@@ -1,0 +1,252 @@
+/* ------------------------------------------------------------------ */
+/* Sham'a layer — absolutely positioned in document space              */
+/* ------------------------------------------------------------------ */
+.shama-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 240px;
+  height: 343px;
+  z-index: 30;
+  transform-origin: 0 0;
+  will-change: transform;
+  pointer-events: none;
+  contain: layout size;
+}
+.shama-layer.is-intro {
+  z-index: 60;
+}
+.shama-hit {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  pointer-events: auto;
+  border-radius: 28px;
+  cursor: pointer;
+  touch-action: manipulation;
+  --focus: var(--signal-mint);
+}
+.shama-hit:focus-visible {
+  outline: 2px solid var(--signal-mint);
+  outline-offset: 2px;
+}
+.shama-layer.is-flying .shama-hit,
+.shama-layer.is-intro .shama-hit {
+  pointer-events: none;
+}
+.shama-svg,
+.shama-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.shama-canvas {
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+.shama-layer[data-renderer='ready'] .shama-canvas {
+  opacity: 1;
+}
+.shama-svg {
+  transition: opacity 420ms ease;
+}
+.shama-layer[data-renderer='ready'] .shama-svg {
+  opacity: 0;
+}
+.sh-eye,
+.sh-mouth,
+.sh-brow {
+  transform-box: view-box;
+}
+
+/* reserved seat — nothing else may sit here */
+.seat {
+  aspect-ratio: 7 / 10;
+  width: 100%;
+  position: relative;
+}
+
+/* ------------------------------------------------------------------ */
+/* Speech / subtitles                                                  */
+/* ------------------------------------------------------------------ */
+.shama-line {
+  max-width: 24em;
+}
+.shama-line__who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: var(--w-medium);
+  color: var(--muted);
+  margin-bottom: 6px;
+  line-height: 1.2;
+}
+.shama-line__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--chrome-dark);
+  transition: background-color var(--t-ui);
+}
+.is-speaking .shama-line__dot {
+  background: var(--market-green);
+}
+.shama-line__text {
+  font-size: var(--fs-line);
+  line-height: 1.55;
+  font-weight: var(--w-medium);
+  text-wrap: pretty;
+}
+.shama-line .w {
+  transition: opacity 140ms linear;
+}
+.shama-line .w.is-ahead {
+  opacity: 0.28;
+}
+.dev-placeholder {
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 8px 10px;
+  border: 1px dashed var(--amber);
+  border-radius: 10px;
+  color: inherit;
+  background: rgba(232, 163, 58, 0.08);
+}
+.dev-placeholder > .num:first-child {
+  font-size: 11px;
+  background: var(--amber);
+  color: var(--ink);
+  border-radius: 4px;
+  padding: 1px 5px;
+  margin-inline-end: 4px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Intro                                                               */
+/* ------------------------------------------------------------------ */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  perspective: 1600px;
+  overflow: hidden;
+  color: var(--text-light);
+  --muted: var(--muted-light);
+  --focus: var(--signal-mint);
+  /* the paper page sits behind; the dark chart opens outward to reveal it */
+}
+.intro__half {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50.5%;
+  background: var(--ink);
+  backface-visibility: hidden;
+  will-change: transform;
+}
+.intro__half--a {
+  left: 0;
+  transform-origin: 0 50%;
+}
+.intro__half--b {
+  right: 0;
+  transform-origin: 100% 50%;
+}
+.intro__chart {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: max(1000px, 100vw);
+  max-width: none;
+  height: auto;
+  transform: translate(-50%, -50%);
+  overflow: visible;
+}
+@media (min-width: 1024px) {
+  .intro__chart {
+    width: min(1300px, 100vw);
+  }
+}
+.intro__price {
+  fill: none;
+  stroke: var(--chrome-mid);
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+.intro__candle line {
+  stroke: var(--chrome-dark);
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+.intro__candle.is-up rect {
+  fill: var(--ink);
+  stroke: var(--market-green);
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+.intro__candle.is-down rect {
+  fill: var(--market-red);
+  opacity: 0.8;
+}
+.intro__slot {
+  fill: none;
+  stroke: var(--chrome-dark);
+  stroke-dasharray: 3 4;
+  vector-effect: non-scaling-stroke;
+}
+.intro__stage {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: clamp(150px, 40vw, 230px);
+  transform: translate(-50%, -54%);
+}
+.intro__wait {
+  position: absolute;
+  inset-inline: 16px;
+  top: calc(46% + clamp(120px, 30vw, 190px));
+  text-align: center;
+  font-family: var(--f-display);
+  font-weight: var(--w-display);
+  font-size: clamp(40px, 11vw, 84px);
+  line-height: 1;
+  opacity: 0;
+}
+.intro__sub {
+  position: absolute;
+  inset-inline: 16px;
+  top: calc(46% + clamp(120px, 30vw, 190px) + clamp(56px, 13vw, 104px));
+  display: flex;
+  justify-content: center;
+  text-align: center;
+  opacity: 0;
+}
+.intro__sub .shama-line__who {
+  justify-content: center;
+}
+.intro__controls {
+  position: absolute;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  inset-inline: var(--margin);
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+@media (max-height: 700px) {
+  .intro__stage {
+    width: clamp(120px, 30vw, 170px);
+  }
+  .intro__wait {
+    top: calc(46% + 100px);
+    font-size: 40px;
+  }
+  .intro__sub {
+    top: calc(46% + 150px);
+  }
+}
