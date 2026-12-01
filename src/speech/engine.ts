@@ -40,11 +40,44 @@ let audioEl: HTMLAudioElement | null = null;
 /** where the recording was when it was stopped — lets the subtitles carry on seamlessly */
 let stoppedAt = 0;
 
+/** One preloaded element per recording, so a line starts instantly (no network wait). */
+const VOICE_FILES = ['intro', 'problem', 'system', 'price', 'checkout', 'final'] as const;
+const pool = new Map<string, HTMLAudioElement>();
+function voiceElement(file: string): HTMLAudioElement {
+  let el = pool.get(file);
+  if (!el) {
+    el = new Audio(`${AUDIO_DIR}${file}.mp3`);
+    el.preload = 'auto';
+    pool.set(file, el);
+  }
+  return el;
+}
+export function preloadVoice(): void {
+  for (const f of VOICE_FILES) voiceElement(f).load();
+}
+
+/**
+ * Time between the audio clock and the sound reaching the ear (speaker,
+ * Bluetooth). Visuals are shifted by this so mouth and subtitles land on the
+ * sound, not ahead of it.
+ */
+let outputLatency = 0.1;
+function measureLatency(): void {
+  try {
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ac = new AC();
+    const l = (ac.outputLatency || 0) + (ac.baseLatency || 0);
+    if (l > 0) outputLatency = Math.min(0.35, Math.max(0.03, l));
+    void ac.close();
+  } catch {
+    /* keep the default */
+  }
+}
+
 function stopAudio() {
   if (audioEl) {
-    stoppedAt = audioEl.currentTime;
+    stoppedAt = Math.max(0, audioEl.currentTime - outputLatency);
     audioEl.pause();
-    audioEl.src = '';
     audioEl = null;
   }
 }
@@ -66,8 +99,12 @@ export function stopSpeech(): void {
 
 async function startAudio(file: string, my: number): Promise<HTMLAudioElement | 'blocked' | null> {
   if (missingFiles.has(file)) return null;
-  const el = new Audio(`${AUDIO_DIR}${file}.mp3`);
-  el.preload = 'auto';
+  const el = voiceElement(file);
+  try {
+    el.currentTime = 0;
+  } catch {
+    /* not seekable yet — it starts at 0 anyway */
+  }
   try {
     await el.play();
     if (my !== token) {
@@ -122,14 +159,14 @@ export async function say(lineId: LineId, seat: Seat): Promise<void> {
   let lastWord = -2;
   let jitter = 0;
   const clock = () => {
-    if (audio && audioEl === audio && !audio.paused) return audio.currentTime;
+    if (audio && audioEl === audio && !audio.paused) return Math.max(0, audio.currentTime - outputLatency);
     if (audio && audioEl !== audio) {
       t0 = performance.now() - stoppedAt * 1000;
       audio = null;
     }
     return (performance.now() - t0) / 1000;
   };
-  if (audio) t0 = performance.now() - audio.currentTime * 1000;
+  if (audio) t0 = performance.now() - Math.max(0, audio.currentTime - outputLatency) * 1000;
 
   return new Promise<void>((resolve) => {
     const tick = () => {
@@ -173,6 +210,7 @@ export function unlockVoice(): void {
   const s = getState();
   if (!s.voiceBlocked) return;
   setState({ voiceBlocked: false });
+  measureLatency();
   if (!s.voiceOn) return;
   const seat: Seat = s.checkoutOpen ? 'checkout' : s.intro === 'playing' ? 'intro' : s.activeSeat;
   const lineId = s.seatLine[seat] ?? (seat === 'checkout' ? 'checkout' : SEAT_LINES[seat]);
@@ -197,6 +235,7 @@ export function armVoiceUnlock(): void {
 
 export function setVoice(on: boolean): void {
   setState({ voiceOn: on, voiceBlocked: false });
+  if (on) measureLatency();
   if (!on) {
     stopAudio();
     return;

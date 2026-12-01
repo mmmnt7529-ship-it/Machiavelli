@@ -19,7 +19,7 @@ import './styles/character.css';
 import './styles/checkout.css';
 
 import { App } from './App';
-import { armVoiceUnlock, preloadFirstLine } from './speech/engine';
+import { armVoiceUnlock, preloadFirstLine, preloadVoice } from './speech/engine';
 
 gsap.registerPlugin(ScrollTrigger);
 gsap.defaults({ overwrite: 'auto' });
@@ -31,4 +31,12 @@ createRoot(document.getElementById('root')!).render(
 );
 
 armVoiceUnlock();
-window.addEventListener('load', () => preloadFirstLine(), { once: true });
+window.addEventListener(
+  'load',
+  () => {
+    preloadFirstLine();
+    // voice is on by default: have all six short recordings ready (~420 KB)
+    preloadVoice();
+  },
+  { once: true },
+);
