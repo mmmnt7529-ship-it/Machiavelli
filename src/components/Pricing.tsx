@@ -5,6 +5,7 @@ import { CURRENCY, OFFER_ENDS_AT, offerState, PLANS, QUESTION_LINK, TWO_MONTH_PE
 import { useApp } from '../lib/store';
 import { choosePlanInScene, openCheckout } from '../lib/plan';
 import { IconArrow } from './Icons';
+import { WhatsAppMark } from './BrandIcons';
 
 function Price({ n, className = '' }: { n: number; className?: string }) {
   return (
@@ -90,6 +91,7 @@ export function Pricing() {
             <IconArrow />
           </button>
           <a href={QUESTION_LINK} className="link-quiet" target="_blank" rel="noopener noreferrer">
+            <WhatsAppMark size={18} />
             عندك سؤال؟ اسأل قبل ما تدفع
           </a>
         </div>

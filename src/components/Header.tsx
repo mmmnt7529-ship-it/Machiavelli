@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Brand } from './Brand';
 import { VoiceToggle } from './VoiceToggle';
 import { IconClose, IconMenu } from './Icons';
+import { WhatsAppMark } from './BrandIcons';
 import { QUESTION_LINK } from '../config/business';
 import { setState, useApp } from '../lib/store';
 import { resetSpoken } from '../character/director';
@@ -82,6 +83,7 @@ export function Header() {
               إعادة المقدمة
             </button>
             <a className="menu__action" href={QUESTION_LINK} target="_blank" rel="noopener noreferrer">
+              <WhatsAppMark size={18} />
               اسأل ميكافيلي على واتساب
             </a>
           </div>

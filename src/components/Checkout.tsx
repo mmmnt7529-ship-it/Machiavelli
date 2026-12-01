@@ -5,7 +5,10 @@ import { copyText } from '../lib/clipboard';
 import { say } from '../speech/engine';
 import { ShamaLine } from './ShamaLine';
 import { BrandMark } from './Brand';
-import { IconCheck, IconChat, IconClose, IconCopy } from './Icons';
+import { IconCheck, IconClose, IconCopy } from './Icons';
+import { VodafoneMark, WhatsAppMark } from './BrandIcons';
+
+const TRUST = ['تحويل مباشر', 'تفعيل بعد مراجعة الإيصال', 'لا يوجد تجديد تلقائي', 'دعم مباشر على واتساب'];
 
 const ORDINAL = ['الأول', 'التاني'];
 
@@ -122,6 +125,15 @@ export function Checkout() {
           )}
         </div>
 
+        <ul className="pay-trust" aria-label="طريقة الاشتراك">
+          {TRUST.map((t) => (
+            <li key={t}>
+              <IconCheck width={16} height={16} />
+              {t}
+            </li>
+          ))}
+        </ul>
+
         <div className="sheet__shama">
           <BrandMark size={28} />
           <ShamaLine seat="checkout" />
@@ -158,10 +170,19 @@ export function Checkout() {
             <h3 className="step__title">
               <span className="step__n num">2</span> حوّل المبلغ
             </h3>
+            <p className="pay-method">
+              <VodafoneMark size={24} title="شعار فودافون" />
+              <span>
+                الدفع عبر <bdi lang="en" dir="ltr">Vodafone Cash</bdi>
+              </span>
+            </p>
             <ul className="pay-nums">
               {TRANSFER_NUMBERS.map((n, i) => (
                 <li key={n} className={`pay-num ${copied === n ? 'is-copied' : ''}`}>
-                  <span className="pay-num__label">رقم التحويل {ORDINAL[i]}</span>
+                  <span className="pay-num__label">
+                    <VodafoneMark size={14} title="Vodafone Cash" />
+                    رقم <bdi lang="en" dir="ltr">Vodafone Cash</bdi> {ORDINAL[i]}
+                  </span>
                   <bdi className="num pay-num__value" dir="ltr">
                     {n}
                   </bdi>
@@ -173,6 +194,9 @@ export function Checkout() {
               ))}
             </ul>
             <p className="step__note">حوّل المبلغ المحدد، ثم اضغط «تم التحويل» وابعت صورة الإيصال على واتساب.</p>
+            <p className="fine pay-disclaimer">
+              <bdi lang="en" dir="ltr">Vodafone Cash</bdi> هي طريقة الدفع فقط؛ الموقع غير تابع لفودافون ولا برعايتها.
+            </p>
           </li>
 
           <li className={`step ${copied ? 'is-current' : ''}`}>
@@ -189,7 +213,7 @@ export function Checkout() {
             )}
             {plan ? (
               <a className="btn btn--ink btn--block" href={checkoutWhatsappLink(plan)} target="_blank" rel="noopener noreferrer">
-                <IconChat />
+                <WhatsAppMark size={22} />
                 تم التحويل — افتح واتساب
               </a>
             ) : (

@@ -25,6 +25,9 @@ export interface LineTiming {
   visemes: VisemeKey[];
   /** true when produced by the estimator rather than aligned against audio */
   estimated?: boolean;
+  /** loudness envelope of the recording (0..1) sampled at envRate Hz */
+  env?: number[];
+  envRate?: number;
 }
 
 const LETTER = /[ء-ي0-9A-Za-z]/g;
@@ -92,6 +95,13 @@ export function visemeAt(timing: LineTiming, t: number): Viseme {
     else break;
   }
   return v;
+}
+
+/** Recorded loudness at time t, or null when the line has no measured envelope. */
+export function envAt(timing: LineTiming, t: number): number | null {
+  if (!timing.env || !timing.envRate) return null;
+  const i = Math.floor(t * timing.envRate);
+  return timing.env[Math.min(timing.env.length - 1, Math.max(0, i))] ?? 0;
 }
 
 export function wordIndexAt(timing: LineTiming, t: number): number {

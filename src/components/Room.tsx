@@ -83,9 +83,33 @@ function Before() {
   );
 }
 
+const TICKER = ['سيولة', 'مخاطرة', 'متابعة', 'خطة', 'تحديث'];
+
+/** Generic labels only — no prices, symbols, logos or live data. Decorative. */
+function Ticker() {
+  const run = [...TICKER, ...TICKER, ...TICKER];
+  return (
+    <div className="ticker" aria-hidden="true">
+      <div className="ticker__track">
+        {[0, 1].map((k) => (
+          <ul key={k} className="ticker__run">
+            {run.map((t, i) => (
+              <li key={i}>
+                <span className={`ticker__mark ticker__mark--${i % 3}`} />
+                {t}
+              </li>
+            ))}
+          </ul>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function During() {
   return (
     <section className="scene during theme-dark" data-scene="during" aria-labelledby="during-title">
+      <Ticker />
       <div className="grid scene__grid">
         <p className="kicker">
           <bdi className="num">02</bdi> أثناء الجلسة

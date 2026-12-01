@@ -337,3 +337,48 @@
   margin-top: 10px;
   text-align: center;
 }
+
+/* payment method + trust */
+.brand-icon {
+  flex: none;
+  display: inline-block;
+}
+.pay-trust {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  margin-bottom: 14px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text-dark);
+}
+.pay-trust li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.pay-trust svg {
+  color: #007a4c;
+  flex: none;
+}
+.pay-method {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: var(--w-medium);
+  margin-bottom: 12px;
+}
+.pay-num__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pay-disclaimer {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.btn .brand-icon--wa {
+  margin-inline-end: -2px;
+}

@@ -4,6 +4,7 @@ import { Seat } from './Seat';
 import { ShamaLine } from './ShamaLine';
 import { QUESTION_LINK } from '../config/business';
 import { reducedMotion } from '../lib/store';
+import { WhatsAppMark } from './BrandIcons';
 
 const CANDLES = [
   { o: 78, c: 46, h: 30, l: 90 },
@@ -58,6 +59,7 @@ export function Final() {
             اختار اشتراكك
           </a>
           <a href={QUESTION_LINK} className="btn btn--ghost-light" target="_blank" rel="noopener noreferrer">
+            <WhatsAppMark />
             اسأل ميكافيلي
           </a>
         </div>

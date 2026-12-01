@@ -1,7 +1,7 @@
 import { LINES, SEAT_LINES, SEAT_MOOD, type LineId, type SeatId } from '../content/lines';
 import { ch } from '../character/state';
 import { getState, setState } from '../lib/store';
-import { estimateTiming, VISEME_SHAPE, visemeAt, wordIndexAt, type LineTiming } from './timing';
+import { envAt, estimateTiming, VISEME_SHAPE, visemeAt, wordIndexAt, type LineTiming } from './timing';
 
 type Seat = SeatId | 'checkout';
 
@@ -37,8 +37,12 @@ let token = 0;
 let raf = 0;
 let audioEl: HTMLAudioElement | null = null;
 
+/** where the recording was when it was stopped — lets the subtitles carry on seamlessly */
+let stoppedAt = 0;
+
 function stopAudio() {
   if (audioEl) {
+    stoppedAt = audioEl.currentTime;
     audioEl.pause();
     audioEl.src = '';
     audioEl = null;
@@ -105,14 +109,25 @@ export async function say(lineId: LineId, seat: Seat): Promise<void> {
   }
   audioEl = audio;
 
-  const t0 = performance.now();
+  // Clock: the recording when it plays, otherwise wall time. If the visitor
+  // mutes mid-line, the clock continues from where the audio was — no jump.
+  let t0 = performance.now();
   let lastWord = -2;
   let jitter = 0;
+  const clock = () => {
+    if (audio && audioEl === audio && !audio.paused) return audio.currentTime;
+    if (audio && audioEl !== audio) {
+      t0 = performance.now() - stoppedAt * 1000;
+      audio = null;
+    }
+    return (performance.now() - t0) / 1000;
+  };
+  if (audio) t0 = performance.now() - audio.currentTime * 1000;
 
   return new Promise<void>((resolve) => {
     const tick = () => {
       if (my !== token) return resolve();
-      const t = audio && !audio.paused ? audio.currentTime : (performance.now() - t0) / 1000;
+      const t = clock();
       const done = audio ? audio.ended || t >= Math.max(timing.duration, audio.duration || 0) : t >= timing.duration;
       if (done) {
         rest();
@@ -128,9 +143,15 @@ export async function say(lineId: LineId, seat: Seat): Promise<void> {
       const shape = VISEME_SHAPE[visemeAt(timing, t)];
       ch.mouthOpen = shape.open;
       ch.mouthWide = shape.wide;
-      jitter += (Math.random() - 0.5) * 0.3;
-      jitter *= 0.85;
-      ch.speak = shape.open > 0.1 ? Math.min(1, 0.35 + shape.open * 0.65 + jitter * 0.2) : 0.12;
+      const level = envAt(timing, t);
+      if (level !== null) {
+        // the waveform follows the recording's real loudness
+        ch.speak = Math.max(0.08, level);
+      } else {
+        jitter += (Math.random() - 0.5) * 0.3;
+        jitter *= 0.85;
+        ch.speak = shape.open > 0.1 ? Math.min(1, 0.35 + shape.open * 0.65 + jitter * 0.2) : 0.12;
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);

@@ -2,6 +2,7 @@ import { Seat } from './Seat';
 import { ShamaLine } from './ShamaLine';
 import { QUESTION_LINK } from '../config/business';
 import { IconDown } from './Icons';
+import { WhatsAppMark } from './BrandIcons';
 
 export function Hero() {
   return (
@@ -29,11 +30,19 @@ export function Hero() {
             <IconDown />
           </a>
           <a href={QUESTION_LINK} className="btn btn--quiet" target="_blank" rel="noopener noreferrer">
+            <WhatsAppMark />
             اسأل قبل ما تدفع
           </a>
         </div>
 
-        <p className="hero__trust fine">متابعة وتحليل تعليمي للبورصة المصرية. التنفيذ وإدارة رأس المال مسؤوليتك.</p>
+        <div className="hero__trust">
+          <p className="market-badge">
+            <span className="market-badge__dot" aria-hidden="true" />
+            <bdi lang="en" className="num">EGX</bdi> • متابعة البورصة المصرية
+          </p>
+          <p className="fine">متابعة وتحليل تعليمي للبورصة المصرية. التنفيذ وإدارة رأس المال مسؤوليتك.</p>
+          <p className="fine">منصة تحليلية مستقلة وغير تابعة للبورصة المصرية أو لأي شركة وساطة.</p>
+        </div>
       </div>
     </section>
   );

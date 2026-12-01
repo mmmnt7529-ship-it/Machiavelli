@@ -22,7 +22,7 @@ node scripts/vitals.mjs http://127.0.0.1:4173                # lab LCP / CLS / t
 | **Prices, transfer numbers, WhatsApp number, prepared messages, optional offer end date** | `src/config/business.ts` (the only place to edit them) |
 | Verified proof (the section is hidden while this is empty) | `src/config/proof.ts` |
 | Everything Sham'a says | `src/content/lines.ts` |
-| Voice files and timings | `public/audio/shamaa/` (see its README) |
+| Voice files and timings (generated with `scripts/generate_voice.py`) | `public/audio/shamaa/` (see its README) |
 | 3D character (procedural Three.js, lazy-loaded) | `src/character/webgl.ts` |
 | SVG fallback character | `src/character/ShamaSvg.tsx` |
 | Seats, flights, taps, wink, "catch" | `src/character/director.ts` |

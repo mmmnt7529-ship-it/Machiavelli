@@ -45,7 +45,6 @@
 }
 .hero__title .reveal-line {
   display: block;
-  text-wrap: balance;
   padding-block: 0.03em;
   will-change: transform;
 }
@@ -94,6 +93,9 @@
   }
 }
 @media (min-width: 768px) and (max-width: 1023px) {
+  .hero__title .reveal-line {
+    text-wrap: balance;
+  }
   .hero__side {
     grid-template-columns: minmax(0, 1fr) 200px;
   }
@@ -1182,4 +1184,102 @@
 }
 .sticky__cta:hover {
   background: #6cefb8;
+}
+
+/* ------------------------------------------------------------------ */
+/* Market context — original badge, no official marks                  */
+/* ------------------------------------------------------------------ */
+.hero__trust {
+  display: grid;
+  gap: 4px;
+  max-width: 40em;
+}
+.market-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+  font-size: 13.5px;
+  font-weight: var(--w-medium);
+  line-height: 1;
+  padding: 7px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  color: var(--text-dark);
+  margin-bottom: 6px;
+}
+.market-badge .num {
+  font-size: 12.5px;
+}
+.market-badge__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--market-green);
+}
+.btn .brand-icon--wa,
+.link-quiet .brand-icon--wa,
+.menu__action .brand-icon--wa {
+  flex: none;
+}
+.link-quiet {
+  gap: 8px;
+}
+.menu__action {
+  gap: 10px;
+}
+
+/* generic market ticker (during scene) */
+.ticker {
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  overflow: hidden;
+  border-bottom: 1px solid var(--rule);
+  height: 40px;
+  direction: ltr;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+.ticker__track {
+  display: flex;
+  width: max-content;
+  height: 100%;
+  animation: ticker 38s linear infinite;
+  animation-play-state: paused;
+}
+.during.is-inview .ticker__track {
+  animation-play-state: running;
+}
+.ticker__run {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.ticker__run li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 22px;
+  font-size: 13.5px;
+  color: var(--muted-light);
+  direction: rtl;
+  white-space: nowrap;
+}
+.ticker__mark {
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background: var(--chrome-dark);
+}
+.ticker__mark--1 {
+  background: rgba(0, 199, 123, 0.7);
+}
+.ticker__mark--2 {
+  background: rgba(255, 83, 103, 0.6);
+}
+@keyframes ticker {
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
 }

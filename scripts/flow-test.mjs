@@ -59,6 +59,14 @@ const origin = new URL(base).origin;
 {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+  await ctx.addInitScript(() => {
+    window.__audios = [];
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      window.__audios.push(this);
+      return play.call(this);
+    };
+  });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -106,11 +114,22 @@ const origin = new URL(base).origin;
   ok((await page.textContent('.sheet__total-value')).includes('900'), 'selected price dominant: 900');
   const nums = await page.$$eval('.pay-num__value', (els) => els.map((e) => e.textContent));
   ok(JSON.stringify(nums) === JSON.stringify(['01029229932', '01041492082']), 'both transfer numbers shown');
+  await page.click('.pay-num:nth-child(1) .pay-num__copy');
+  await page.waitForTimeout(200);
+  ok((await page.textContent('.pay-num:nth-child(1) .pay-num__copy')).includes('تم نسخ الرقم'), 'copy #1 shows copied state');
+  ok((await page.evaluate(() => navigator.clipboard.readText())) === '01029229932', 'clipboard holds 01029229932');
   await page.click('.pay-num:nth-child(2) .pay-num__copy');
   await page.waitForTimeout(200);
   ok((await page.textContent('.pay-num:nth-child(2) .pay-num__copy')).includes('تم نسخ الرقم'), 'copied state shown');
   ok((await page.evaluate(() => navigator.clipboard.readText())) === '01041492082', 'clipboard holds 01041492082');
   ok((await page.textContent('.sheet [role="status"]')).includes('تم نسخ الرقم'), 'copy announced to assistive tech');
+  ok((await page.locator('.pay-method svg[role="img"][aria-label]').count()) === 1, 'Vodafone mark with accessible label beside «الدفع عبر Vodafone Cash»');
+  ok((await page.textContent('.pay-method')).includes('الدفع عبر Vodafone Cash'), 'payment method text');
+  ok((await page.locator('.pay-num__label svg[role="img"]').count()) === 2, 'Vodafone mark beside both numbers');
+  ok((await page.$$eval('.pay-num__value', (els) => els.every((e) => getComputedStyle(e).direction === 'ltr'))), 'numbers render LTR');
+  const trust = (await page.textContent('.pay-trust')).replace(/\s+/g, ' ');
+  ok(['تحويل مباشر', 'تفعيل بعد مراجعة الإيصال', 'لا يوجد تجديد تلقائي', 'دعم مباشر على واتساب'].every((t) => trust.includes(t)), 'payment-trust strip');
+  ok((await page.locator('.sheet a.btn--ink .brand-icon--wa').count()) === 1, 'WhatsApp icon on receipt button');
   await page.screenshot({ path: `${out}/checkout-two.png` });
   const waTwo = await page.getAttribute('.sheet a.btn--ink', 'href');
   ok(
@@ -159,11 +178,61 @@ const origin = new URL(base).origin;
   await page.waitForTimeout(2200);
   ok((await page.evaluate(() => document.querySelectorAll('.sticky').length)) === 1, 'payment UI untouched by egg');
 
-  // voice: no autoplay; enabling shows dev placeholder while recordings are missing
+  // voice: never autoplays; real recordings play in sync; mute keeps subtitles going
+  ok((await page.evaluate(() => window.__audios.length)) === 0, 'no audio before opting in');
+  ok((await page.locator('.hero .btn--quiet .brand-icon--wa').count()) === 1, 'WhatsApp icon on contact button');
+  await page.waitForTimeout(2200); // let the glasses moment finish
   await page.click('.site-header .voice-toggle');
-  await page.waitForTimeout(1500);
-  ok((await page.locator('.dev-placeholder').count()) >= 1, 'missing recording → visible dev placeholder (no robotic TTS)');
-  await page.screenshot({ path: `${out}/voice-placeholder.png` });
+  await page.waitForTimeout(1600);
+  const a = await page.evaluate(() => {
+    const el = window.__audios.at(-1);
+    return el ? { src: el.currentSrc, t: el.currentTime, paused: el.paused } : null;
+  });
+  ok(a && /audio\/shamaa\/problem\.mp3$/.test(a.src) && !a.paused && a.t > 0.5, `voice plays the hero recording (${a && a.src.split('/').pop()} @ ${a && a.t.toFixed(2)}s)`);
+  ok((await page.locator('.dev-placeholder').count()) === 0, 'no DEV note when the recording loads');
+  const timing = await page.evaluate(async () => (await fetch('./audio/shamaa/problem.json')).json());
+  const sync = await page.evaluate((words) => {
+    const el = window.__audios.at(-1);
+    const t = el.currentTime;
+    let expect = -1;
+    words.forEach((w, i) => { if (w.start <= t) expect = i; });
+    const shown = document.querySelectorAll('.hero .shama-line .w:not(.is-ahead)').length - 1;
+    return { t, expect, shown };
+  }, timing.words);
+  ok(Math.abs(sync.expect - sync.shown) <= 1, `subtitle word matches audio time (audio word ${sync.expect}, shown ${sync.shown} @ ${sync.t.toFixed(2)}s)`);
+  const before = await page.locator('.hero .shama-line .w:not(.is-ahead)').count();
+  await page.click('.site-header .voice-toggle'); // mute mid-line
+  await page.waitForTimeout(150);
+  const muted = await page.evaluate(() => window.__audios.at(-1).paused);
+  const after = await page.locator('.hero .shama-line .w:not(.is-ahead)').count();
+  ok(muted, 'mute stops the audio immediately');
+  ok(after >= before, `subtitles continue without jumping back after mute (${before} → ${after} words)`);
+  await page.waitForTimeout(5000);
+  ok((await page.locator('.hero .shama-line.is-speaking').count()) === 0, 'line still completes silently after mute');
+  await page.screenshot({ path: `${out}/voice-on.png` });
+
+  // every recording: served, decodable, duration matches its timing file
+  const files = ['intro', 'problem', 'system', 'price', 'checkout', 'final'];
+  const audits = await page.evaluate(async (names) => {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const outp = [];
+    for (const n of names) {
+      const r = await fetch(`./audio/shamaa/${n}.mp3`);
+      const j = await (await fetch(`./audio/shamaa/${n}.json`)).json();
+      const buf = await ac.decodeAudioData(await r.arrayBuffer());
+      outp.push({ n, status: r.status, type: r.headers.get('content-type'), dur: buf.duration, json: j.duration, words: j.words.length, text: j.text, env: (j.env || []).length });
+    }
+    return outp;
+  }, files);
+  for (const x of audits) {
+    ok(x.status === 200 && /audio\/mpeg/.test(x.type) && Math.abs(x.dur - x.json) < 0.12 && x.words === x.text.split(/\s+/).length && x.env > 0,
+      `${x.n}.mp3 ${x.dur.toFixed(2)}s (json ${x.json}s, ${x.words} words, env ${x.env})`);
+  }
+
+  // ticker: generic labels only
+  const tick = await page.$$eval('.ticker__run:first-child li', (els) => [...new Set(els.map((e) => e.textContent.trim()))]);
+  ok(JSON.stringify(tick.sort()) === JSON.stringify(['تحديث', 'خطة', 'سيولة', 'متابعة', 'مخاطرة'].sort()), 'ticker shows only generic labels');
+  ok((await page.textContent('.hero')).includes('منصة تحليلية مستقلة وغير تابعة للبورصة المصرية أو لأي شركة وساطة.'), 'independence line present');
 
   // keyboard: radio options reachable
   ok(errors.length === 0, `no page errors (${errors.join(' | ')})`);
