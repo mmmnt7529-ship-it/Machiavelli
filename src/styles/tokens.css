@@ -1,0 +1,58 @@
+:root {
+  --paper: #F3F1EA;
+  --paper-deep: #E8E5DC;
+  --ink: #090A0C;
+  --graphite: #15171B;
+  --surface-dark: #1B1E23;
+  --chrome-light: #F1F3F5;
+  --chrome-mid: #A5ABB3;
+  --chrome-dark: #4E545D;
+  --text-dark: #101114;
+  --text-light: #F4F3EE;
+  --muted-dark: #686D75;
+  --muted-light: #A5A9B0;
+  --market-green: #00C77B;
+  --market-red: #FF5367;
+  --signal-mint: #43E6A1;
+  --antique-brass: #A58A55;
+  --amber: #E8A33A;
+
+  --f-display: 'Alexandria Variable', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --f-body: 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --f-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  /* the only three weights used on the page */
+  --w-regular: 400;
+  --w-medium: 500;
+  --w-display: 700;
+
+  --margin: clamp(16px, 5.2vw, 80px);
+  --gutter: clamp(12px, 1.8vw, 28px);
+  --header-h: 76px;
+  --sticky-reserve: calc(92px + env(safe-area-inset-bottom, 0px));
+
+  --t-press: 160ms;
+  --t-ui: 220ms;
+  --t-panel: 400ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
+
+  --fs-body: clamp(17px, 0.95rem + 0.4vw, 19px);
+  --lh-body: 1.75;
+  --fs-hero: clamp(44px, 13vw, 68px);
+  --lh-hero: 1.12;
+  --fs-section: clamp(38px, 10.4vw, 54px);
+  --fs-line: clamp(18px, 4.8vw, 21px);
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --fs-body: clamp(20px, 0.6rem + 0.85vw, 23px);
+    --lh-body: 1.7;
+    --fs-hero: clamp(72px, 8.6vw, 132px);
+    --lh-hero: 1.04;
+    --fs-section: clamp(64px, 6.2vw, 92px);
+    --fs-line: clamp(19px, 1.45vw, 23px);
+    --header-h: 88px;
+  }
+}
