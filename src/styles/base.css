@@ -524,3 +524,11 @@ html.rm *::after {
   animation-duration: 1ms !important;
   animation-iteration-count: 1 !important;
 }
+.voice-toggle.is-waiting svg {
+  animation: voice-hint 1.6s ease-in-out infinite;
+}
+@keyframes voice-hint {
+  50% {
+    opacity: 0.35;
+  }
+}

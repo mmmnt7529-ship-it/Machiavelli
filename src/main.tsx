@@ -19,7 +19,7 @@ import './styles/character.css';
 import './styles/checkout.css';
 
 import { App } from './App';
-import { preloadFirstLine } from './speech/engine';
+import { armVoiceUnlock, preloadFirstLine } from './speech/engine';
 
 gsap.registerPlugin(ScrollTrigger);
 gsap.defaults({ overwrite: 'auto' });
@@ -30,4 +30,5 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
+armVoiceUnlock();
 window.addEventListener('load', () => preloadFirstLine(), { once: true });

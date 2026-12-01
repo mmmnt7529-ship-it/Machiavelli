@@ -50,6 +50,8 @@ node scripts/vitals.mjs http://127.0.0.1:4173                # lab LCP / CLS / t
 - **Reduced motion:** follows the system setting, and the menu has a **تقليل الحركة**
   toggle. Sham'a crossfades between seats instead of flying, and every animation is reduced
   to an instant state change.
+- **Voice:** on by default. It starts with the visitor's first touch, click or key press,
+  because browsers block sound before that. The mute button stays available.
 - **Privacy:** the self-assessment answer is never stored or sent. The chosen plan is kept
   in `sessionStorage` only, so it survives closing and reopening the checkout.
 

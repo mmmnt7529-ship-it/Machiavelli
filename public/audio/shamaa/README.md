@@ -1,6 +1,9 @@
 # Sham'a voice files
 
-No audio ever autoplays. Visitors opt in with **«اسمع شمعة»**.
+The voice is **on by default**. Browsers don't allow sound until the visitor's first touch,
+click or key press, so Sham'a starts speaking with her voice from that first interaction.
+Until then, the voice button reads «المس عشان تسمع». Visitors can mute at any time with
+«كتم الصوت».
 
 | File | Line |
 | --- | --- |

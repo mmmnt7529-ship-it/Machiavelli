@@ -64,7 +64,7 @@ export function stopSpeech(): void {
   if (s.speaking) setState({ speech: { ...s, speaking: false, word: Number.MAX_SAFE_INTEGER } });
 }
 
-async function startAudio(file: string, my: number): Promise<HTMLAudioElement | null> {
+async function startAudio(file: string, my: number): Promise<HTMLAudioElement | 'blocked' | null> {
   if (missingFiles.has(file)) return null;
   const el = new Audio(`${AUDIO_DIR}${file}.mp3`);
   el.preload = 'auto';
@@ -75,7 +75,13 @@ async function startAudio(file: string, my: number): Promise<HTMLAudioElement | 
       return null;
     }
     return el;
-  } catch {
+  } catch (err) {
+    // Browsers hold sound until the visitor's first interaction. That is not a
+    // missing file: remember it and start the voice on the first touch/key.
+    if (err instanceof DOMException && err.name === 'NotAllowedError') {
+      setState({ voiceBlocked: true });
+      return 'blocked';
+    }
     missingFiles.add(file);
     return null;
   }
@@ -103,9 +109,10 @@ export async function say(lineId: LineId, seat: Seat): Promise<void> {
   const file = 'audio' in line ? line.audio : undefined;
   let audio: HTMLAudioElement | null = null;
   if (getState().voiceOn && file) {
-    audio = await startAudio(file, my);
+    const started = await startAudio(file, my);
     if (my !== token) return;
-    if (!audio) setState((s) => ({ speech: { ...s.speech, missingAudio: `${file}.mp3` } }));
+    if (started === null) setState((s) => ({ speech: { ...s.speech, missingAudio: `${file}.mp3` } }));
+    audio = started === 'blocked' ? null : started;
   }
   audioEl = audio;
 
@@ -158,8 +165,38 @@ export async function say(lineId: LineId, seat: Seat): Promise<void> {
   });
 }
 
+/**
+ * Called on the visitor's first touch / key press: the browser now allows
+ * sound, so Sham'a starts the current line with her voice.
+ */
+export function unlockVoice(): void {
+  const s = getState();
+  if (!s.voiceBlocked) return;
+  setState({ voiceBlocked: false });
+  if (!s.voiceOn) return;
+  const seat: Seat = s.checkoutOpen ? 'checkout' : s.intro === 'playing' ? 'intro' : s.activeSeat;
+  const lineId = s.seatLine[seat] ?? (seat === 'checkout' ? 'checkout' : SEAT_LINES[seat]);
+  // only replay lines that have a recording; never restart a silent reaction
+  if ('audio' in LINES[lineId]) void say(lineId, seat);
+}
+
+let unlockArmed = false;
+/** Listen (once per page) for the first interaction that lets audio play. */
+export function armVoiceUnlock(): void {
+  if (unlockArmed) return;
+  unlockArmed = true;
+  const onGesture = (e: Event) => {
+    // the voice button handles its own press (it would otherwise mute)
+    if ((e.target as Element | null)?.closest?.('.voice-toggle')) return;
+    unlockVoice();
+  };
+  for (const type of ['pointerup', 'keydown', 'touchend', 'click']) {
+    window.addEventListener(type, onGesture, { capture: true, passive: true });
+  }
+}
+
 export function setVoice(on: boolean): void {
-  setState({ voiceOn: on });
+  setState({ voiceOn: on, voiceBlocked: false });
   if (!on) {
     stopAudio();
     return;

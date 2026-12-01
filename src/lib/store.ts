@@ -20,7 +20,10 @@ export interface SpeechState {
 export interface AppState {
   plan: PlanId | null;
   checkoutOpen: boolean;
+  /** voice is on by default; the visitor can mute */
   voiceOn: boolean;
+  /** the browser is holding sound until the first touch/key press */
+  voiceBlocked: boolean;
   userReducedMotion: boolean;
   systemReducedMotion: boolean;
   intro: 'pending' | 'playing' | 'done';
@@ -47,7 +50,8 @@ const systemRM =
 let state: AppState = {
   plan: typeof window !== 'undefined' ? initialPlan() : null,
   checkoutOpen: false,
-  voiceOn: false,
+  voiceOn: true,
+  voiceBlocked: false,
   userReducedMotion: typeof window !== 'undefined' && readLocal(MOTION_KEY) === '1',
   systemReducedMotion: !!systemRM?.matches,
   intro: 'pending',

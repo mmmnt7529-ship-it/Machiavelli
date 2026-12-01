@@ -13,7 +13,8 @@ const ok = (cond, msg) => {
   if (!cond) failures++;
 };
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+// enforce real-browser sound rules: no audio until the visitor interacts
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=document-user-activation-required'] });
 const origin = new URL(base).origin;
 
 /* ---------- 1. first visit: intro ---------- */
@@ -178,39 +179,7 @@ const origin = new URL(base).origin;
   await page.waitForTimeout(2200);
   ok((await page.evaluate(() => document.querySelectorAll('.sticky').length)) === 1, 'payment UI untouched by egg');
 
-  // voice: never autoplays; real recordings play in sync; mute keeps subtitles going
-  ok((await page.evaluate(() => window.__audios.length)) === 0, 'no audio before opting in');
-  ok((await page.locator('.hero .btn--quiet .brand-icon--wa').count()) === 1, 'WhatsApp icon on contact button');
-  await page.waitForTimeout(2200); // let the glasses moment finish
-  await page.click('.site-header .voice-toggle');
-  await page.waitForTimeout(1600);
-  const a = await page.evaluate(() => {
-    const el = window.__audios.at(-1);
-    return el ? { src: el.currentSrc, t: el.currentTime, paused: el.paused } : null;
-  });
-  ok(a && /audio\/shamaa\/problem\.mp3$/.test(a.src) && !a.paused && a.t > 0.5, `voice plays the hero recording (${a && a.src.split('/').pop()} @ ${a && a.t.toFixed(2)}s)`);
-  ok((await page.locator('.dev-placeholder').count()) === 0, 'no DEV note when the recording loads');
-  const timing = await page.evaluate(async () => (await fetch('./audio/shamaa/problem.json')).json());
-  const sync = await page.evaluate((words) => {
-    const el = window.__audios.at(-1);
-    const t = el.currentTime;
-    let expect = -1;
-    words.forEach((w, i) => { if (w.start <= t) expect = i; });
-    const shown = document.querySelectorAll('.hero .shama-line .w:not(.is-ahead)').length - 1;
-    return { t, expect, shown };
-  }, timing.words);
-  ok(Math.abs(sync.expect - sync.shown) <= 1, `subtitle word matches audio time (audio word ${sync.expect}, shown ${sync.shown} @ ${sync.t.toFixed(2)}s)`);
-  const before = await page.locator('.hero .shama-line .w:not(.is-ahead)').count();
-  await page.click('.site-header .voice-toggle'); // mute mid-line
-  await page.waitForTimeout(150);
-  const muted = await page.evaluate(() => window.__audios.at(-1).paused);
-  const after = await page.locator('.hero .shama-line .w:not(.is-ahead)').count();
-  ok(muted, 'mute stops the audio immediately');
-  ok(after >= before, `subtitles continue without jumping back after mute (${before} → ${after} words)`);
-  await page.waitForTimeout(5000);
-  ok((await page.locator('.hero .shama-line.is-speaking').count()) === 0, 'line still completes silently after mute');
-  await page.screenshot({ path: `${out}/voice-on.png` });
-
+  // (voice checks run in their own fresh page below)
   // every recording: served, decodable, duration matches its timing file
   const files = ['intro', 'problem', 'system', 'price', 'checkout', 'final'];
   const audits = await page.evaluate(async (names) => {
@@ -236,6 +205,81 @@ const origin = new URL(base).origin;
 
   // keyboard: radio options reachable
   ok(errors.length === 0, `no page errors (${errors.join(' | ')})`);
+  await ctx.close();
+}
+
+/* ---------- 2b. voice: on by default, starts on first touch ---------- */
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await ctx.addInitScript(() => {
+    window.__audios = [];
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      window.__audios.push(this);
+      return play.call(this);
+    };
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(`${base}/?nointro`);
+  await page.waitForTimeout(1500);
+  ok((await page.getAttribute('.site-header .voice-toggle', 'aria-pressed')) === 'true', 'voice is ON by default');
+  const playing = await page.evaluate(() => window.__audios.some((a) => !a.paused));
+  ok(!playing, 'browser holds sound until first touch (no forced autoplay)');
+  ok((await page.textContent('.site-header .voice-toggle')).includes('المس عشان تسمع'), 'button hints "touch to hear" while sound is held');
+  ok((await page.locator('.dev-placeholder').count()) === 0, 'held sound is not reported as a missing file');
+  ok((await page.locator('.hero .btn--quiet .brand-icon--wa').count()) === 1, 'WhatsApp icon on contact button');
+
+  // first tap anywhere (on plain text) starts Sham'a's line with sound
+  await page.click('.hero__lede');
+  await page.waitForTimeout(1600);
+  const a = await page.evaluate(() => {
+    const el = window.__audios.at(-1);
+    return el ? { src: el.currentSrc, t: el.currentTime, paused: el.paused } : null;
+  });
+  ok(a && /audio\/shamaa\/problem\.mp3$/.test(a.src) && !a.paused && a.t > 0.5, `first tap starts the hero recording (${a && a.src.split('/').pop()} @ ${a && a.t.toFixed(2)}s)`);
+  ok((await page.textContent('.site-header .voice-toggle')).includes('كتم الصوت'), 'button now offers mute');
+  ok((await page.locator('.dev-placeholder').count()) === 0, 'no DEV note when the recording loads');
+  const timing = await page.evaluate(async () => (await fetch('./audio/shamaa/problem.json')).json());
+  const sync = await page.evaluate((words) => {
+    const el = window.__audios.at(-1);
+    const t = el.currentTime;
+    let expect = -1;
+    words.forEach((w, i) => { if (w.start <= t) expect = i; });
+    const shown = document.querySelectorAll('.hero .shama-line .w:not(.is-ahead)').length - 1;
+    return { t, expect, shown };
+  }, timing.words);
+  ok(Math.abs(sync.expect - sync.shown) <= 1, `subtitle word matches audio time (audio word ${sync.expect}, shown ${sync.shown} @ ${sync.t.toFixed(2)}s)`);
+
+  // mute mid-line
+  const before = await page.locator('.hero .shama-line .w:not(.is-ahead)').count();
+  await page.click('.site-header .voice-toggle');
+  await page.waitForTimeout(150);
+  ok(await page.evaluate(() => window.__audios.at(-1).paused), 'mute stops the audio immediately');
+  const after = await page.locator('.hero .shama-line .w:not(.is-ahead)').count();
+  ok(after >= before, `subtitles continue without jumping back after mute (${before} → ${after} words)`);
+  await page.click('.hero__lede'); // a later tap must not un-mute
+  await page.waitForTimeout(400);
+  ok(await page.evaluate(() => window.__audios.every((x) => x.paused)), 'tapping the page after mute stays silent');
+  await page.waitForTimeout(5000);
+  ok((await page.locator('.hero .shama-line.is-speaking').count()) === 0, 'line still completes silently after mute');
+
+  // unmute replays the line with sound
+  await page.click('.site-header .voice-toggle');
+  await page.waitForTimeout(1200);
+  const b2 = await page.evaluate(() => { const el = window.__audios.at(-1); return { src: el.currentSrc, paused: el.paused }; });
+  ok(!b2.paused && /problem\.mp3$/.test(b2.src), 'unmute plays the voice again');
+  await page.screenshot({ path: `${out}/voice-on.png` });
+
+  // a recorded line triggered later plays straight away (sound already allowed)
+  await page.evaluate(() => document.querySelector('#pricing').scrollIntoView({ behavior: 'instant' }));
+  await page.waitForTimeout(1400);
+  await page.click('.plan--two');
+  await page.waitForTimeout(2600);
+  const p = await page.evaluate(() => { const el = window.__audios.at(-1); return { src: el.currentSrc, paused: el.paused }; });
+  ok(!p.paused && /price\.mp3$/.test(p.src), 'price line speaks with voice after choosing two months');
+  ok(errors.length === 0, `voice: no page errors (${errors.join(' | ')})`);
   await ctx.close();
 }
 
