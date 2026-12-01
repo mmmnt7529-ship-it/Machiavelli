@@ -3,6 +3,8 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
+  // relative asset URLs: deployable at a domain root or under any sub-path
+  base: './',
   plugins: [react()],
   build: {
     target: 'es2020',

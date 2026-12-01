@@ -5,6 +5,9 @@ import { estimateTiming, VISEME_SHAPE, visemeAt, wordIndexAt, type LineTiming } 
 
 type Seat = SeatId | 'checkout';
 
+/** Base-relative so the site also works when hosted under a sub-path. */
+const AUDIO_DIR = `${import.meta.env.BASE_URL}audio/shamaa/`;
+
 const timingCache = new Map<string, Promise<LineTiming>>();
 const missingFiles = new Set<string>();
 
@@ -15,7 +18,7 @@ function loadTiming(lineId: LineId): Promise<LineTiming> {
   if (!p) {
     const audio = 'audio' in line ? line.audio : undefined;
     p = audio
-      ? fetch(`/audio/shamaa/${audio}.json`)
+      ? fetch(`${AUDIO_DIR}${audio}.json`)
           .then((r) => (r.ok ? r.json() : Promise.reject(new Error('no timing'))))
           .then((j: LineTiming) => (j.text === line.text ? j : estimateTiming(lineId, line.text)))
           .catch(() => estimateTiming(lineId, line.text))
@@ -59,7 +62,7 @@ export function stopSpeech(): void {
 
 async function startAudio(file: string, my: number): Promise<HTMLAudioElement | null> {
   if (missingFiles.has(file)) return null;
-  const el = new Audio(`/audio/shamaa/${file}.mp3`);
+  const el = new Audio(`${AUDIO_DIR}${file}.mp3`);
   el.preload = 'auto';
   try {
     await el.play();
