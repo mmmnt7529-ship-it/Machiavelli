@@ -1,0 +1,26 @@
+{
+  "name": "machiavelli-rescue",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ميكافيلي البورصة — 20s vertical animated short (Remotion)",
+  "scripts": {
+    "studio": "remotion studio",
+    "audio": "node scripts/build-audio.mjs",
+    "stills": "node scripts/render-stills.mjs",
+    "render": "remotion render MachiavelliRescue out/render-raw.mp4 && bash scripts/finalize.sh",
+    "verify": "python3 scripts/verify-frames.py out/machiavelli-rescue.mp4"
+  },
+  "dependencies": {
+    "@fontsource/cairo": "^5.1.0",
+    "@remotion/cli": "4.0.290",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.290"
+  },
+  "devDependencies": {
+    "@remotion/bundler": "^4.0.290",
+    "@remotion/renderer": "^4.0.290",
+    "@types/react": "18.3.12",
+    "typescript": "5.6.3"
+  }
+}

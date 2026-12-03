@@ -1,0 +1,84 @@
+{
+  "fps": 30,
+  "durationInFrames": 600,
+  "voice": {
+    "provider": "elevenlabs",
+    "voiceId": "pNInz6obpgDQGcFmaJgB",
+    "model": "eleven_multilingual_v2"
+  },
+  "vo": [
+    {
+      "id": "vo01",
+      "start": 3,
+      "maxFrames": 80,
+      "speed": 1.15,
+      "text": "قالوله السهم طاير… فدخل بكل السيولة.",
+      "pause": 0.3
+    },
+    {
+      "id": "vo02",
+      "start": 86,
+      "maxFrames": 74,
+      "speed": 1.15,
+      "text": "أول نزلة خوّفته، والتانية عصرت محفظته.",
+      "pause": 0.3
+    },
+    {
+      "id": "vo03",
+      "start": 165,
+      "maxFrames": 48,
+      "speed": 1.15,
+      "text": "قال مش هبيع… هيرجع.",
+      "pause": 0.3
+    },
+    {
+      "id": "vo04",
+      "start": 215,
+      "maxFrames": 36,
+      "speed": 1.15,
+      "text": "وكل يوم كان بيقول بكرة.",
+      "pause": 0.3
+    },
+    {
+      "id": "vo05",
+      "start": 255,
+      "maxFrames": 76,
+      "speed": 1.15,
+      "text": "لحد ما الخوف بقى هو اللي بياخد القرار.",
+      "pause": 0.3
+    },
+    {
+      "id": "vo06",
+      "start": 371,
+      "maxFrames": 46,
+      "speed": 1.15,
+      "text": "ولما بقى على آخر خطوة…",
+      "pause": 0.3
+    },
+    {
+      "id": "vo07",
+      "start": 419,
+      "maxFrames": 29,
+      "speed": 1.15,
+      "text": "ميكافيلي وقفه.",
+      "pause": 0.12,
+      "tts": "مِيكافيلّي وَقّفُه."
+    },
+    {
+      "id": "vo08",
+      "start": 451,
+      "maxFrames": 104,
+      "speed": 1.2,
+      "text": "مش بسهم جديد، بخطة: حجم صفقة، نقطة خروج، وسيولة تتحرك.",
+      "pause": 0.1
+    },
+    {
+      "id": "vo09",
+      "start": 557,
+      "maxFrames": 42,
+      "speed": 1.2,
+      "text": "نفس السوق… بس بعقل جديد.",
+      "pause": 0.16
+    }
+  ]
+}
