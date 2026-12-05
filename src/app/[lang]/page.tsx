@@ -1,4 +1,5 @@
 import Link from "@/components/ui/Link";
+import { providerName } from "@/lib/data/provider";
 import { AdSlot } from "@/components/ui/AdSlot";
 import { Heatmap } from "@/components/Heatmap";
 import { MarketClocks } from "@/components/layout/MarketClocks";
@@ -66,7 +67,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
             {pulse.sentences.map((s, i) => <p key={i}><Prose text={s} /></p>)}
           </div>
           <div className="mt-4">
-            <LiveStatus market={market} timezone={m.timezone} cityAr={m.cityAr} cityEn={m.cityEn} delayMinutes={m.delayMinutes} asOf={asOf} />
+            <LiveStatus source={providerName(locale)} market={market} timezone={m.timezone} cityAr={m.cityAr} cityEn={m.cityEn} delayMinutes={m.delayMinutes} asOf={asOf} />
           </div>
           <p className="mt-2 text-[12px] text-text-2">{t("home.pulseNote")}</p>
         </Card>

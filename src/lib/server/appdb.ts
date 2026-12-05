@@ -15,7 +15,7 @@ export interface AppDb {
 
 const g = globalThis as unknown as { __mbAppDb?: Promise<AppDb> };
 
-const APP_MIGRATIONS = ["002_app.sql"];
+const APP_MIGRATIONS = ["002_app.sql", "003_privacy.sql"];
 
 async function migrate(db: AppDb & { exec(sql: string): Promise<unknown> }) {
   await db.exec(`CREATE TABLE IF NOT EXISTS app_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`);

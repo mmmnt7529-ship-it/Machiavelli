@@ -4,5 +4,5 @@ import { getI18n } from "@/lib/i18n/server";
 export async function generateMetadata() { const { t } = await getI18n(); return { title: t("portfolio.title") }; }
 export default async function Page() {
   const { t } = await getI18n();
-  return <div className="flex flex-col gap-4"><h1>{t("portfolio.title")}</h1><PortfolioClient /></div>;
+  return <div className="flex flex-col gap-4"><h1>{t("portfolio.title")}</h1><p className="text-[13px] text-text-2">{t("legal.trackingOnly.portfolio")}</p><PortfolioClient /></div>;
 }

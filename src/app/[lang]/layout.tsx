@@ -4,6 +4,7 @@ import { Providers } from "@/components/providers";
 import { Header } from "@/components/layout/Header";
 import { TickerBar } from "@/components/layout/TickerBar";
 import { Footer } from "@/components/layout/Footer";
+import { ConsentBanner } from "@/components/ConsentBanner";
 import { getI18n } from "@/lib/i18n/server";
 import { getMainIndices } from "@/lib/data/repo";
 import { isDemoData } from "@/lib/data/provider";
@@ -76,6 +77,7 @@ export default async function RootLayout({ children, params }: { children: React
           )}
           <main id="main" className="mx-auto max-w-[1400px] px-3 lg:px-6 py-6">{children}</main>
           <Footer t={t} />
+          <ConsentBanner />
         </Providers>
       </body>
     </html>

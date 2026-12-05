@@ -13,6 +13,7 @@ import type { Locale } from "../i18n";
 import { getMarket } from "../markets/calendar";
 import type { MarketCode } from "../markets/types";
 import { aiEnabled, FALLBACK_BETA, getClient, MODEL } from "./client";
+import { isClean } from "../compliance";
 
 export interface Scenario { text: string; trigger: number; invalidation: number }
 export interface Reading {
@@ -130,6 +131,11 @@ export async function getReading(market: MarketCode, symbol: string, locale: Loc
           levels: { resistance: lv.r1, support: lv.s1, sma20: lv.mid },
           valuation: f ? { pe: f.pe, pb: f.pb, dividendYieldPct: f.dividendYield } : null,
         });
+        // AI wording that breaks the content rules is dropped for the rule-based text.
+        if (prose && ![...prose.summary, prose.bull, prose.base, prose.bear].every(isClean)) {
+          console.warn("[reading] AI prose failed the content rules, using rules", market, symbol);
+          prose = null;
+        }
         if (prose) by = "ai";
       } catch (e) {
         console.error("[reading] AI failed, using rules", (e as Error).message);

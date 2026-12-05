@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { usePrefs } from "@/components/providers";
 import { useAccount } from "@/lib/client/account";
+import { useConsent } from "@/components/ConsentBanner";
 
 const AD_CLIENT = process.env.NEXT_PUBLIC_ADSENSE_CLIENT;
 
@@ -15,6 +16,7 @@ export function AdSlot({ slot }: { slot: string }) {
   const { t } = usePrefs();
   const account = useAccount();
   const pushed = useRef(false);
+  const consent = useConsent();
   const show = !!AD_CLIENT && account?.limits.ads === true;
   useEffect(() => {
     if (!show || pushed.current) return;
@@ -25,8 +27,14 @@ export function AdSlot({ slot }: { slot: string }) {
       s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${AD_CLIENT}`;
       document.head.appendChild(s);
     }
-    try { ((window as unknown as { adsbygoogle: unknown[] }).adsbygoogle ||= []).push({}); } catch { /* blocked */ }
-  }, [show]);
+    try {
+      const w = window as unknown as { adsbygoogle: unknown[] & { requestNonPersonalizedAds?: number } };
+      w.adsbygoogle ||= [];
+      // Personalised ads only with explicit consent.
+      w.adsbygoogle.requestNonPersonalizedAds = consent?.ads ? 0 : 1;
+      w.adsbygoogle.push({});
+    } catch { /* blocked */ }
+  }, [show, consent?.ads]);
   if (!show) return null;
   return (
     <aside aria-label={t("lock.ad")} className="card p-2 flex flex-col gap-1">

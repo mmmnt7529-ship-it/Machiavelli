@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LEGAL_VERSION } from "@/lib/compliance";
 import { appDb } from "@/lib/server/appdb";
 import { currentUser, hashToken, signInEmail } from "@/lib/server/session";
 
@@ -24,5 +25,13 @@ export async function POST(req: Request) {
   const here = await currentUser();
   const anon = here && !here.email ? here.id : here ? null : t.user_id;
   const user = await signInEmail(t.email, anon);
+  // The sign-in form states that continuing accepts the terms and privacy policy.
+  for (const kind of ["terms", "privacy"]) {
+    await db.query(
+      `INSERT INTO consents (user_id, kind, granted, version) VALUES ($1, $2, true, $3)
+       ON CONFLICT (user_id, kind) DO UPDATE SET granted = true, version = EXCLUDED.version, at = now()`,
+      [user.id, kind, LEGAL_VERSION],
+    );
+  }
   return Response.json({ ok: true, email: user.email });
 }

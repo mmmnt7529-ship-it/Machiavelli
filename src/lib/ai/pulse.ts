@@ -10,6 +10,7 @@ import { formatNumber, formatPct } from "../format";
 import { createT, getMessages, type Locale } from "../i18n";
 import type { MarketCode } from "../markets/types";
 import { aiEnabled, FALLBACK_BETA, getClient, MODEL } from "./client";
+import { isClean } from "../compliance";
 
 export interface Anomaly {
   market: MarketCode; symbol: string; nameAr: string; nameEn: string;
@@ -97,8 +98,8 @@ export async function getPulse(market: MarketCode, locale: Locale): Promise<Puls
         });
         const b = msg.stop_reason !== "refusal" ? msg.content.find((x) => x.type === "text") : undefined;
         if (b && b.type === "text") {
-          sentences = (JSON.parse(b.text) as { sentences: string[] }).sentences;
-          by = "ai";
+          const ai = (JSON.parse(b.text) as { sentences: string[] }).sentences;
+          if (ai.every(isClean)) { sentences = ai; by = "ai"; }
         }
       } catch (e) {
         console.error("[pulse] AI failed, using rules", (e as Error).message);

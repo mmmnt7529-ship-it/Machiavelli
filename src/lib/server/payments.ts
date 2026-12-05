@@ -43,7 +43,7 @@ export class PaymentError extends Error {
 const COLS = `id, reference, user_id, contact_email, plan, period, amount::float8 AS amount, currency, method, sender_number,
   transaction_id, receipt_path, gateway_ref, status, reject_reason, reviewed_by, to_char(reviewed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS reviewed_at, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at, to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at`;
 
-const RECEIPTS_DIR = process.env.RECEIPTS_DIR ?? path.join(process.cwd(), ".data", "receipts");
+export const RECEIPTS_DIR = process.env.RECEIPTS_DIR ?? path.join(process.cwd(), ".data", "receipts");
 
 export { addPeriod, newReference, normalizeTxn, normalizeWallet } from "../payments/normalize";
 import { newReference, normalizeTxn, normalizeWallet } from "../payments/normalize";

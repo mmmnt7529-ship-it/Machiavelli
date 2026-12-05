@@ -67,7 +67,7 @@
     "million": "M",
     "thousand": "K",
     "fils": "fils",
-    "notAdvice": "Educational analysis, not a recommendation to buy or sell.",
+    "notAdvice": "Automated analysis for educational purposes. Not a recommendation to buy or sell. Investing in stocks carries the risk of losing capital.",
     "skip": "Skip to content",
     "updatesPaused": "Updates paused while the market is closed"
   },
@@ -243,7 +243,17 @@
     ],
     "thinking": "Machiavelli is reading the numbers",
     "noKey": "The assistant runs a limited rule-based reading because no AI key is configured.",
-    "quotaDone": "You've used today's {n} questions. They renew tomorrow, or go Pro for {pro} a day."
+    "quotaDone": "You've used today's {n} questions. They renew tomorrow, or go Pro for {pro} a day.",
+    "clearChat": "Clear chat",
+    "chatPrivacy": "This chat is kept only in your browser and is never used to train any model.",
+    "err": {
+      "rate_limited": "The service is busy. Try again in a minute.",
+      "ai_unavailable": "The AI service is unreachable. Try again later.",
+      "refused": "This question can't be answered.",
+      "truncated": "The answer was too long. Try a shorter question.",
+      "internal": "Something went wrong. Try again.",
+      "network": "Connection lost. Check your internet and try again."
+    }
   },
   "screener": {
     "title": "Screener",
@@ -713,5 +723,54 @@
     "ad": "Ad",
     "adPlaceholder": "Ad space. Go Pro to hide ads.",
     "loading": "Loading…"
+  },
+  "legal": {
+    "nav": "Legal",
+    "terms": "Terms of use",
+    "privacy": "Privacy policy",
+    "disclaimer": "Disclaimer",
+    "data-sources": "Data sources",
+    "cookies": "Cookies",
+    "version": "Text version:",
+    "delays": "Delay by market",
+    "market": "Market",
+    "delay": "Delay",
+    "timezone": "Time zone",
+    "contact": "Contact:",
+    "contactAccount": "To contact us or exercise your rights, use the account page.",
+    "agreeA": "By sending the link you agree to the",
+    "agreeAnd": "and the ",
+    "alertNote": "For tracking only, not a buy or sell signal.",
+    "trackingOnly": {
+      "alerts": "Alerts are a tracking tool only, not buy or sell signals. We execute no orders.",
+      "portfolio": "The portfolio is a tracking tool kept in your browser. We execute no orders and hold no money.",
+      "watchlist": "Watchlists are for tracking only and are kept in your browser."
+    }
+  },
+  "consent": {
+    "title": "Cookies",
+    "body": "We use essential storage only, to run the site and remember your preferences. With your consent, free-plan ads may be personalised.",
+    "more": "Details",
+    "ads": "Allow personalised ads on the free plan",
+    "acceptAll": "Accept all",
+    "essential": "Essential only",
+    "customize": "Customise",
+    "save": "Save choice",
+    "settings": "Cookie settings"
+  },
+  "privacy": {
+    "title": "Your data and privacy",
+    "note": "Download a copy of all your data, or delete it permanently. Payment records stay 5 years with nothing that identifies you.",
+    "export": "Export my data",
+    "exporting": "Exporting…",
+    "delete": "Delete my account",
+    "deleteLocal": "Delete my data",
+    "confirmTitle": "Delete permanently?",
+    "confirmBody": "Your account, notifications, consents and receipt images are deleted, and watchlists, portfolio, alerts and chats are cleared from this browser. This cannot be undone.",
+    "confirmPro": "Your current Pro plan ends and is not refunded.",
+    "confirm": "Delete permanently",
+    "deleting": "Deleting…",
+    "cancel": "Cancel",
+    "deleted": "Your data has been deleted."
   }
 }

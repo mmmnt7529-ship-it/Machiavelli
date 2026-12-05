@@ -19,7 +19,7 @@ import { Card, Change, Num, Price, RichText } from "@/components/ui/primitives";
 import { Term } from "@/components/ui/Term";
 import { getReading } from "@/lib/ai/reading";
 import { getBars, getCorporateActions, getFundamentals, getMarketQuotes, getQuote, marketStatus } from "@/lib/data/repo";
-import { getProvider } from "@/lib/data/provider";
+import { getProvider, providerName } from "@/lib/data/provider";
 import { ALL_SECURITIES, EGX_SECURITIES, findSecurity } from "@/lib/data/universe";
 import { formatCompact, formatNumber, formatPct } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
@@ -126,7 +126,7 @@ export default async function StockPage({ params }: Params) {
         ) : (
           <>
             <LivePrice price={q.price} change={q.change} changePct={q.changePct} priceUnit={m.priceUnit} unitLabel={unit} source={q.source} asOf={q.asOf} />
-            <LiveStatus market={code} timezone={m.timezone} cityAr={m.cityAr} cityEn={m.cityEn} delayMinutes={m.delayMinutes} asOf={q.asOf} />
+            <LiveStatus source={providerName(locale)} market={code} timezone={m.timezone} cityAr={m.cityAr} cityEn={m.cityEn} delayMinutes={m.delayMinutes} asOf={q.asOf} />
           </>
         )}
       </header>

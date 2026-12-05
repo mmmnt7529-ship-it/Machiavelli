@@ -1,6 +1,8 @@
 import Link from "@/components/ui/Link";
 import type { TFn } from "@/lib/i18n";
 import { Logo } from "../ui/Logo";
+import { CookieSettingsButton } from "../ConsentBanner";
+import { LEGAL_SLUGS } from "@/lib/legal/content";
 
 export function Footer({ t }: { t: TFn }) {
   return (
@@ -10,7 +12,7 @@ export function Footer({ t }: { t: TFn }) {
           <Logo height={28} />
           <span className="font-kufi text-[18px] font-bold text-brand">{t("brand.full")}</span>
         </Link>
-        <p>{t("footer.disclaimer")}</p>
+        <p>{t("common.notAdvice")}</p>
         <p>
           {t("chart.attribution")}{" "}
           <a className="underline" href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView</a>
@@ -20,6 +22,10 @@ export function Footer({ t }: { t: TFn }) {
           <Link href="/pricing">{t("nav.pricing")}</Link>
           <Link href="/account">{t("nav.account")}</Link>
         </div>
+        <nav aria-label={t("legal.nav")} className="flex flex-wrap gap-x-4 gap-y-2">
+          {LEGAL_SLUGS.map((s) => <Link key={s} href={`/legal/${s}`}>{t(`legal.${s}`)}</Link>)}
+          <CookieSettingsButton className="underline-offset-2 hover:underline" />
+        </nav>
         <p>© {new Date().getFullYear()} {t("footer.rights")}</p>
       </div>
     </footer>

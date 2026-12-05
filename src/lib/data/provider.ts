@@ -21,3 +21,14 @@ export function getProvider(): MarketDataProvider {
 export function isDemoData(): boolean {
   return getProvider().id === "mock";
 }
+
+const PROVIDER_NAMES: Record<string, { ar: string; en: string }> = {
+  mock: { ar: "بيانات تجريبية", en: "Demo data" },
+  twelvedata: { ar: "Twelve Data", en: "Twelve Data" },
+};
+
+/** The data vendor's name as shown next to every price. */
+export function providerName(locale: "ar" | "en"): string {
+  const id = getProvider().id;
+  return PROVIDER_NAMES[id]?.[locale] ?? id;
+}

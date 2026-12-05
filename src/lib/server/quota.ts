@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { cacheGet, cacheSet } from "../cache";
 import { localDate } from "../markets/time";
 import { appDb } from "./appdb";
@@ -35,7 +36,8 @@ export async function askUsedToday(userId: string): Promise<number> {
  * anonymous visitors share a per-IP daily cap.
  */
 export async function consumeIp(ip: string, cap: number): Promise<boolean> {
-  const key = `askip:${ip}:${quotaDay()}`;
+  // Only a salted hash of the address is kept, for about a day.
+  const key = `askip:${createHash("sha256").update(`${process.env.IP_SALT ?? "mb"}:${ip}`).digest("hex").slice(0, 24)}:${quotaDay()}`;
   const used = (await cacheGet<number>(key)) ?? 0;
   if (used >= cap) return false;
   await cacheSet(key, used + 1, 26 * 3600);

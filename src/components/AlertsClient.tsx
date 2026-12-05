@@ -36,7 +36,7 @@ export function AlertsClient({ preset }: { preset?: { market: string; symbol: st
           const r = rules.find((x) => x.id === h.id)!;
           const msg = `${r.market}:${r.symbol} · ${t(`alerts.${r.kind}`)} · ${h.detail}`;
           setToast(msg);
-          if (r.channels.includes("push") && "Notification" in window && Notification.permission === "granted") new Notification("ميكافيلي", { body: msg });
+          if (r.channels.includes("push") && "Notification" in window && Notification.permission === "granted") new Notification(t("brand.full"), { body: `${msg}\n${t("legal.alertNote")}` });
         }
       })
       .catch(() => {});

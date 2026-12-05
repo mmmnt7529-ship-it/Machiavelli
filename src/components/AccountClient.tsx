@@ -27,7 +27,10 @@ export function AccountClient() {
         <NotificationsCard />
         <RequestsCard />
       </div>
-      <PrefsCard />
+      <div className="flex flex-col gap-4">
+        <PrefsCard />
+        <PrivacyCard />
+      </div>
     </div>
   );
 }
@@ -84,6 +87,9 @@ export function SignInCard() {
         <button className="btn btn-brand self-start min-h-11" disabled={state.kind === "sending"}>
           {state.kind === "sending" ? t("account.sending") : t("account.sendLink")}
         </button>
+        <p className="text-[12px] text-text-2">
+          {t("legal.agreeA")} <Link href="/legal/terms" className="underline">{t("legal.terms")}</Link> {t("legal.agreeAnd")}<Link href="/legal/privacy" className="underline">{t("legal.privacy")}</Link>.
+        </p>
       </form>
       {state.msg && <p role="status" className={`text-[14px] ${state.kind === "error" ? "text-down" : "text-up"}`}>{state.msg}</p>}
       {state.devLink && (
@@ -178,6 +184,82 @@ function RequestsCard() {
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/** Local data this site keeps in the browser (prefixes mb: and mb.), minus the admin token. */
+function localData(): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i)!;
+    if (!/^mb[.:]/.test(k) || k === "mb.adminToken" || k === "mb.logos.v1") continue;
+    const v = localStorage.getItem(k);
+    try { out[k] = JSON.parse(v ?? "null"); } catch { out[k] = v; }
+  }
+  return out;
+}
+
+function clearLocalData() {
+  const keys: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; if (/^mb[.:]/.test(k)) keys.push(k); }
+  keys.forEach((k) => localStorage.removeItem(k));
+}
+
+function PrivacyCard() {
+  const { t } = usePrefs();
+  const account = useAccount();
+  const [busy, setBusy] = useState<"export" | "delete" | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+
+  const doExport = async () => {
+    setBusy("export");
+    try {
+      const server = await fetch("/api/me/export", { cache: "no-store" }).then((r) => r.json());
+      const blob = new Blob([JSON.stringify({ ...server, browser: localData() }, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `machiavelli-data-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } finally { setBusy(null); }
+  };
+
+  const doDelete = async () => {
+    setBusy("delete");
+    const r = await fetch("/api/me/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirm: true }) }).catch(() => null);
+    setBusy(null);
+    if (!r?.ok) { setDone(t("account.failed")); return; }
+    clearLocalData();
+    setConfirming(false);
+    setDone(t("privacy.deleted"));
+    await refreshAccount();
+  };
+
+  return (
+    <section className="card p-4 flex flex-col gap-3">
+      <h2 className="!text-[16px]">{t("privacy.title")}</h2>
+      <p className="text-[13px] text-text-2 leading-6">{t("privacy.note")} <Link href="/legal/privacy" className="underline">{t("legal.privacy")}</Link></p>
+      <div className="flex flex-wrap gap-2">
+        <button className="btn min-h-11" onClick={doExport} disabled={busy !== null}>{busy === "export" ? t("privacy.exporting") : t("privacy.export")}</button>
+        <button className="btn min-h-11" onClick={() => { setDone(null); setConfirming(true); }} disabled={busy !== null} style={{ color: "var(--down)" }}>
+          {account?.signedIn ? t("privacy.delete") : t("privacy.deleteLocal")}
+        </button>
+      </div>
+      {confirming && (
+        <div role="alertdialog" aria-labelledby="del-title" className="rounded border p-3 flex flex-col gap-2" style={{ borderColor: "color-mix(in srgb, var(--down) 50%, transparent)" }}>
+          <p id="del-title" className="text-[14px] font-semibold">{t("privacy.confirmTitle")}</p>
+          <p className="text-[13px] text-text-2 leading-6">{account?.plan === "pro" ? t("privacy.confirmPro") : ""} {t("privacy.confirmBody")}</p>
+          <div className="flex gap-2">
+            <button className="btn min-h-11" style={{ background: "var(--down)", color: "#fff" }} onClick={doDelete} disabled={busy !== null}>
+              {busy === "delete" ? t("privacy.deleting") : t("privacy.confirm")}
+            </button>
+            <button className="btn min-h-11" onClick={() => setConfirming(false)}>{t("privacy.cancel")}</button>
+          </div>
+        </div>
+      )}
+      {done && <p role="status" className="text-[14px]">{done}</p>}
     </section>
   );
 }

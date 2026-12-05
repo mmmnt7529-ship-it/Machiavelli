@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { ask } from "@/lib/ai/ask";
+import { SentenceGuard } from "@/lib/compliance";
 import { limitsFor } from "@/lib/server/account";
 import { clientIp, consumeAsk, consumeIp } from "@/lib/server/quota";
 import { ensureUser } from "@/lib/server/session";
@@ -32,12 +33,23 @@ export async function POST(req: Request) {
     async start(controller) {
       const send = (o: unknown) => controller.enqueue(enc.encode(JSON.stringify(o) + "\n"));
       send({ type: "quota", remaining: quota.remaining });
+      // Nothing reaches the reader before it passes the content rules, sentence by sentence.
+      const guard = new SentenceGuard(locale === "ar" ? "حُذفت عبارة لا تتوافق مع سياسة المحتوى." : "A phrase that breaks the content policy was removed.");
+      const release = (text: string) => { if (text) send({ type: "text", delta: text }); };
       try {
-        for await (const ev of ask(parsed.data.messages, parsed.data.dialect, locale)) send(ev);
+        for await (const ev of ask(parsed.data.messages, parsed.data.dialect, locale)) {
+          if (ev.type === "text") release(guard.push(ev.delta));
+          else {
+            if (ev.type === "done" || ev.type === "error") release(guard.flush());
+            send(ev);
+          }
+        }
       } catch (e) {
         console.error("[ask]", e);
+        release(guard.flush());
         send({ type: "error", message: "internal" });
       }
+      if (guard.removedCount) console.warn(`[ask] content guard removed ${guard.removedCount} sentence(s)`);
       controller.close();
     },
   });

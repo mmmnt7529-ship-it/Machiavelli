@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { providerName } from "@/lib/data/provider";
 import Link from "@/components/ui/Link";
 import type { Metadata } from "next";
 import { StockChart } from "@/components/chart/StockChart";
@@ -69,7 +70,7 @@ export default async function MarketPage({ params }: P) {
             <Change value={iq.change} pct={iq.changePct} locale={locale} className="text-[18px]" />
           </div>
         )}
-        {!tvMain && <LiveStatus market={code} timezone={m.timezone} cityAr={m.cityAr} cityEn={m.cityEn} delayMinutes={m.delayMinutes} asOf={iq?.asOf ?? null} />}
+        {!tvMain && <LiveStatus source={providerName(locale)} market={code} timezone={m.timezone} cityAr={m.cityAr} cityEn={m.cityEn} delayMinutes={m.delayMinutes} asOf={iq?.asOf ?? null} />}
       </header>
 
       {tvMain ? (

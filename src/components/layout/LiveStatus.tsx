@@ -16,8 +16,8 @@ export function TimeText({ text, value }: { text: string; value: string }) {
 }
 
 export function LiveStatus({
-  market, timezone, cityAr, cityEn, delayMinutes, asOf, compact = false,
-}: { market: string; timezone: string; cityAr: string; cityEn: string; delayMinutes: number; asOf: string | null; compact?: boolean }) {
+  market, timezone, cityAr, cityEn, delayMinutes, asOf, source, compact = false,
+}: { market: string; timezone: string; cityAr: string; cityEn: string; delayMinutes: number; asOf: string | null; source?: string; compact?: boolean }) {
   const { t, prefs } = usePrefs();
   const live = useLive();
   const [now, setNow] = useState<number | null>(null);
@@ -39,6 +39,7 @@ export function LiveStatus({
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-2 text-[12px] text-text-2">
         <span className="chip chip-warn">{delayMinutes > 0 ? t("common.delayed", { n: delayMinutes }) : t("common.realtime")}</span>
+        {source && <span>{t("common.source")}: {source}</span>}
         {!compact && (
           <span>
             {city ? t("common.lastUpdate", { time: last, city }) : `${t("common.lastUpdate", { time: last, city: "" }).trim()}`}

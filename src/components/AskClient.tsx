@@ -7,10 +7,13 @@ import { tList } from "@/lib/i18n";
 import { Markdown } from "./Markdown";
 import { usePrefs } from "./providers";
 
+const CHAT_KEY = "mb.chat";
+const MAX_SAVED = 40;
+
 interface Msg { role: "user" | "assistant"; content: string; tools?: string[]; error?: string; upgrade?: boolean }
 
 export function AskClient({ initialQuestion, aiOn }: { initialQuestion?: string; aiOn: boolean }) {
-  const { t, prefs, messages: dict } = usePrefs();
+  const { t, messages: dict } = usePrefs();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState(initialQuestion ?? "");
   const [dialect, setDialect] = useState<"fusha" | "egyptian">("fusha");
@@ -20,7 +23,25 @@ export function AskClient({ initialQuestion, aiOn }: { initialQuestion?: string;
   // Before the first answer, show the allowance from the account; afterwards the server's live count.
   const left = remaining ?? (account ? Math.max(0, account.limits.askPerDay - account.usage.askToday) : null);
   const endRef = useRef<HTMLDivElement>(null);
+  const loaded = useRef(false);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs]);
+  // The chat lives only in this browser (see /legal/privacy); restore it once, save after each answer.
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(CHAT_KEY) ?? "null") as Msg[] | null;
+      if (Array.isArray(saved) && saved.length) setMsgs(saved.slice(-MAX_SAVED));
+    } catch { /* ignore */ }
+    loaded.current = true;
+  }, []);
+  useEffect(() => {
+    if (!loaded.current || busy) return;
+    try {
+      const keep = msgs.filter((m) => !m.error && !m.upgrade).slice(-MAX_SAVED);
+      if (keep.length) localStorage.setItem(CHAT_KEY, JSON.stringify(keep));
+      else localStorage.removeItem(CHAT_KEY);
+    } catch { /* quota */ }
+  }, [msgs, busy]);
+  const clearChat = () => { setMsgs([]); try { localStorage.removeItem(CHAT_KEY); } catch { /* ignore */ } };
 
   const send = async (q: string) => {
     if (!q.trim() || busy) return;
@@ -81,6 +102,7 @@ export function AskClient({ initialQuestion, aiOn }: { initialQuestion?: string;
           {(["fusha", "egyptian"] as const).map((d) => <button key={d} aria-pressed={dialect === d} onClick={() => setDialect(d)}>{t(`ai.${d}`)}</button>)}
         </div>
         {left != null && <span className="chip ms-auto">{t("ai.quota", { n: left })}</span>}
+        {msgs.length > 0 && <button className="btn min-h-11" onClick={clearChat} disabled={busy}>{t("ai.clearChat")}</button>}
       </div>
 
       {msgs.length === 0 && (
@@ -100,7 +122,10 @@ export function AskClient({ initialQuestion, aiOn }: { initialQuestion?: string;
             ) : (
               <p>{m.content}</p>
             )}
-            {m.error && <p className="text-[13px]" style={{ color: "var(--warn)" }}>{m.error}</p>}
+            {m.error && <p className="text-[13px]" style={{ color: "var(--warn)" }}>{t(`ai.err.${m.error}`) !== `ai.err.${m.error}` ? t(`ai.err.${m.error}`) : m.error}</p>}
+            {m.role === "assistant" && m.content && !(busy && i === msgs.length - 1) && (
+              <p className="mt-3 pt-2 border-t border-line text-[12px] text-text-2">{t("common.notAdvice")}</p>
+            )}
             {m.upgrade && <Link href="/subscribe" className="btn btn-brand self-start mt-2 min-h-11">{t("account.upgrade")}</Link>}
           </div>
         ))}
@@ -111,7 +136,7 @@ export function AskClient({ initialQuestion, aiOn }: { initialQuestion?: string;
         <input className="input flex-1" value={input} onChange={(e) => setInput(e.target.value)} placeholder={t("ai.askPlaceholder")} aria-label={t("nav.ask")} dir="auto" />
         <button className="btn btn-brand" disabled={busy || !input.trim()}>{t("ai.send")}</button>
       </form>
-      <p className="text-[12px] text-text-2">{t("common.notAdvice")} {prefs.locale === "ar" ? "" : ""}</p>
+      <p className="text-[12px] text-text-2 leading-5">{t("ai.chatPrivacy")} <Link href="/legal/privacy" className="underline">{t("legal.privacy")}</Link></p>
     </div>
   );
 }
