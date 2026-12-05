@@ -12,6 +12,7 @@ export interface Account {
   planUntil: string | null;
   limits: Limits;
   proLimits: Limits;
+  freeLimits: Limits;
   prices: PlanPrices;
   usage: { askToday: number };
 }

@@ -13,6 +13,7 @@ export interface AccountView {
   limits: Limits;
   /** Pro limits, to tell free users what upgrading unlocks. */
   proLimits: Limits;
+  freeLimits: Limits;
   prices: PlanPrices;
   usage: { askToday: number };
 }
@@ -29,6 +30,7 @@ export async function accountView(user: User | null): Promise<AccountView> {
     planUntil: plan === "pro" ? user!.plan_until : null,
     limits: limits[plan],
     proLimits: limits.pro,
+    freeLimits: limits.free,
     prices,
     usage: { askToday: user ? await askUsedToday(user.id) : 0 },
   };

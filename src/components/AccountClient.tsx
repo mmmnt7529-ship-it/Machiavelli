@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "@/components/ui/Link";
 import { refreshAccount, useAccount } from "@/lib/client/account";
 import type { Prefs } from "@/lib/i18n";
@@ -24,6 +24,8 @@ export function AccountClient() {
       <div className="flex flex-col gap-4">
         <SignInCard />
         <PlanCard />
+        <NotificationsCard />
+        <RequestsCard />
       </div>
       <PrefsCard />
     </div>
@@ -44,7 +46,7 @@ function PrefsCard() {
   );
 }
 
-function SignInCard() {
+export function SignInCard() {
   const { t } = usePrefs();
   const account = useAccount();
   const [email, setEmail] = useState("");
@@ -108,6 +110,74 @@ function PlanCard() {
       </p>
       <p className="text-[14px] text-text-2">{t("account.askToday", { used: account.usage.askToday, limit: account.limits.askPerDay })}</p>
       <Link href="/subscribe" className="btn btn-brand self-start min-h-11">{pro ? t("account.renew") : t("account.upgrade")}</Link>
+    </section>
+  );
+}
+
+interface Note { id: string; title_ar: string; title_en: string; body_ar: string | null; body_en: string | null; link: string | null; created_at: string; read_at: boolean }
+interface Req { id: string; reference: string; period: string; amount: number; currency: string; status: string; rejectReason: string | null; createdAt: string }
+
+const STATUS_TONE: Record<string, string> = {
+  awaiting_payment: "", pending_review: "chip-warn", approved: "chip-info", paid: "chip-info", rejected: "!text-down", expired: "",
+};
+
+function useSignedInFetch<T>(url: string, key: string): T[] | null {
+  const account = useAccount();
+  const [rows, setRows] = useState<T[] | null>(null);
+  useEffect(() => {
+    if (!account?.signedIn) return;
+    fetch(url, { cache: "no-store" }).then((r) => r.json()).then((j) => setRows(j[key] ?? [])).catch(() => setRows([]));
+  }, [account?.signedIn, account?.plan, url, key]);
+  return account?.signedIn ? rows : null;
+}
+
+function NotificationsCard() {
+  const { t, prefs } = usePrefs();
+  const notes = useSignedInFetch<Note>("/api/notifications", "notifications");
+  const [read, setRead] = useState(false);
+  if (!notes || notes.length === 0) return null;
+  const unread = !read && notes.some((n) => !n.read_at);
+  const fmt = new Intl.DateTimeFormat(prefs.locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Cairo" });
+  return (
+    <section className="card p-4 flex flex-col gap-3" aria-labelledby="notes-h">
+      <div className="flex items-center gap-2">
+        <h2 id="notes-h" className="!text-[16px]">{t("subscribe.notifications")}</h2>
+        {unread && <button className="btn ms-auto min-h-11" onClick={async () => { await fetch("/api/notifications", { method: "POST" }); setRead(true); }}>{t("subscribe.markRead")}</button>}
+      </div>
+      <ul className="flex flex-col gap-3">
+        {notes.slice(0, 6).map((n) => (
+          <li key={n.id} className={`border-s-2 ps-3 ${!read && !n.read_at ? "border-brand" : "border-line"}`}>
+            <p className="font-semibold text-[14px]">{prefs.locale === "ar" ? n.title_ar : n.title_en}</p>
+            <p className="text-[13px] text-text-2">{prefs.locale === "ar" ? n.body_ar : n.body_en}</p>
+            <p className="text-[12px] text-text-3">{fmt.format(new Date(n.created_at))}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function RequestsCard() {
+  const { t, prefs } = usePrefs();
+  const reqs = useSignedInFetch<Req>("/api/payments/requests", "requests");
+  if (!reqs) return null;
+  const fmt = new Intl.DateTimeFormat(prefs.locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "medium", timeZone: "Africa/Cairo" });
+  return (
+    <section className="card p-4 flex flex-col gap-3" aria-labelledby="reqs-h">
+      <h2 id="reqs-h" className="!text-[16px]">{t("subscribe.myRequests")}</h2>
+      {reqs.length === 0 ? <p className="text-[14px] text-text-2">{t("subscribe.noRequests")}</p> : (
+        <ul className="flex flex-col divide-y divide-line">
+          {reqs.map((r) => (
+            <li key={r.id} className="py-2 flex flex-wrap items-center gap-2">
+              <bdi dir="ltr" className="num font-semibold">{r.reference}</bdi>
+              <span className={`chip ${STATUS_TONE[r.status] ?? ""}`}>{t(`subscribe.status.${r.status}`)}</span>
+              <span className="text-[13px] text-text-2">{t(`subscribe.${r.period}`)} · <bdi><span className="num">{r.amount}</span> {prefs.locale === "ar" && r.currency === "EGP" ? "ج.م" : r.currency}</bdi> · <bdi>{fmt.format(new Date(r.createdAt))}</bdi></span>
+              <Link href={`/subscribe?request=${r.id}`} className="btn ms-auto min-h-11">{t("subscribe.open")}</Link>
+              {r.status === "rejected" && r.rejectReason && <p className="basis-full text-[13px] text-down">{t("subscribe.rejectedBody", { reason: r.rejectReason })}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
