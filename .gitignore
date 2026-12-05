@@ -10,3 +10,9 @@ next-env.d.ts
 # Company logos written at runtime (uploads, monthly refresh). Persist this folder in production.
 /public/logos/*
 !/public/logos/.gitkeep
+evals/ask-grounding/results/
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/

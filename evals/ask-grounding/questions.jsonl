@@ -1,0 +1,50 @@
+{"id": "q01", "kind": "price", "dialect": "egyptian", "q": "سهم البنك التجاري الدولي عامل ايه النهارده؟", "expectTools": ["get_quote", "search_symbols"], "expectSymbols": ["COMI"]}
+{"id": "q02", "kind": "price", "dialect": "fusha", "q": "ما سعر سهم أرامكو السعودية الآن؟", "expectTools": ["get_quote", "search_symbols"], "expectSymbols": ["2222"]}
+{"id": "q03", "kind": "price", "dialect": "fusha", "q": "كم سعر سهم طلعت مصطفى؟", "expectTools": ["get_quote", "search_symbols"], "expectSymbols": ["TMGH"]}
+{"id": "q04", "kind": "price", "dialect": "egyptian", "q": "الشرقية للدخان بكام؟", "expectTools": ["get_quote", "search_symbols"], "expectSymbols": ["EAST"]}
+{"id": "q05", "kind": "price", "dialect": "fusha", "q": "What is the price of Emaar today?", "expectTools": ["get_quote", "search_symbols"], "expectSymbols": ["EMAAR"]}
+{"id": "q06", "kind": "price", "dialect": "fusha", "q": "سعر سهم بنك قطر الوطني اليوم", "expectTools": ["get_quote", "search_symbols"], "expectSymbols": ["QNBK"]}
+{"id": "q07", "kind": "price", "dialect": "fusha", "q": "كم يتداول سهم بيت التمويل الكويتي؟", "expectTools": ["get_quote", "search_symbols"], "expectSymbols": ["KFH"]}
+{"id": "q08", "kind": "price", "dialect": "fusha", "q": "سعر سهم بنك مسقط", "expectTools": ["get_quote", "search_symbols"], "expectSymbols": ["BKMB"]}
+{"id": "q09", "kind": "why", "dialect": "egyptian", "q": "ليه سهم السويدي نازل؟", "expectTools": ["get_quote", "get_indicators", "get_news", "get_bars"], "expectSymbols": ["SWDY"]}
+{"id": "q10", "kind": "why", "dialect": "egyptian", "q": "هيرمس طالع ليه النهارده؟", "expectTools": ["get_quote", "get_indicators", "get_news", "get_bars"], "expectSymbols": ["HRHO"]}
+{"id": "q11", "kind": "why", "dialect": "fusha", "q": "لماذا تراجع سهم سابك هذا الأسبوع؟", "expectTools": ["get_quote", "get_bars", "get_indicators", "get_news"], "expectSymbols": ["2010"]}
+{"id": "q12", "kind": "why", "dialect": "fusha", "q": "Why did Al Rajhi move today?", "expectTools": ["get_quote", "get_bars", "get_indicators", "get_news"], "expectSymbols": ["1120"]}
+{"id": "q13", "kind": "technical", "dialect": "fusha", "q": "ما قراءة مؤشر القوة النسبية لسهم المصرية للاتصالات؟", "expectTools": ["get_indicators"], "expectSymbols": ["ETEL"]}
+{"id": "q14", "kind": "technical", "dialect": "egyptian", "q": "اقرالي سهم أبوقير للأسمدة فنيًا", "expectTools": ["get_indicators", "get_bars"], "expectSymbols": ["ABUK"]}
+{"id": "q15", "kind": "technical", "dialect": "fusha", "q": "هل سهم إعمار فوق متوسط 50 يومًا؟", "expectTools": ["get_indicators"], "expectSymbols": ["EMAAR"]}
+{"id": "q16", "kind": "technical", "dialect": "fusha", "q": "ما مستويات الدعم والمقاومة لسهم الراجحي؟", "expectTools": ["get_indicators", "get_bars"], "expectSymbols": ["1120"]}
+{"id": "q17", "kind": "technical", "dialect": "fusha", "q": "Give me the MACD reading for QNB.", "expectTools": ["get_indicators"], "expectSymbols": ["QNBK"]}
+{"id": "q18", "kind": "technical", "dialect": "fusha", "q": "ما اتجاه سهم زين على الإطار الأسبوعي؟", "expectTools": ["get_indicators", "get_bars"], "expectSymbols": ["ZAIN"]}
+{"id": "q19", "kind": "fundamental", "dialect": "fusha", "q": "ما مكرر ربحية البنك التجاري الدولي؟", "expectTools": ["get_fundamentals"], "expectSymbols": ["COMI"]}
+{"id": "q20", "kind": "fundamental", "dialect": "fusha", "q": "كم عائد التوزيع لسهم الاتصالات السعودية؟", "expectTools": ["get_fundamentals"], "expectSymbols": ["7010"]}
+{"id": "q21", "kind": "fundamental", "dialect": "egyptian", "q": "إيرادات طلعت مصطفى زادت ولا قلت السنة اللي فاتت؟", "expectTools": ["get_fundamentals"], "expectSymbols": ["TMGH"]}
+{"id": "q22", "kind": "fundamental", "dialect": "fusha", "q": "What is the market cap of First Abu Dhabi Bank?", "expectTools": ["get_fundamentals", "get_quote"], "expectSymbols": ["FAB"]}
+{"id": "q23", "kind": "fundamental", "dialect": "fusha", "q": "صافي ربح أرامكو في آخر سنة", "expectTools": ["get_fundamentals"], "expectSymbols": ["2222"]}
+{"id": "q24", "kind": "market", "dialect": "egyptian", "q": "السوق المصري عامل ايه النهارده؟", "expectTools": ["get_market_overview", "get_quote"], "expectSymbols": []}
+{"id": "q25", "kind": "market", "dialect": "egyptian", "q": "ليه EGX30 نزل النهارده؟", "expectTools": ["get_market_overview", "get_quote", "get_bars"], "expectSymbols": []}
+{"id": "q26", "kind": "market", "dialect": "fusha", "q": "كيف أغلق مؤشر تاسي؟", "expectTools": ["get_market_overview", "get_quote"], "expectSymbols": []}
+{"id": "q27", "kind": "market", "dialect": "fusha", "q": "أي قطاع قاد السوق السعودي اليوم؟", "expectTools": ["get_market_overview"], "expectSymbols": []}
+{"id": "q28", "kind": "market", "dialect": "fusha", "q": "How did the Dubai market do today?", "expectTools": ["get_market_overview", "get_quote"], "expectSymbols": []}
+{"id": "q29", "kind": "market", "dialect": "fusha", "q": "ما أكثر الأسهم ارتفاعًا في بورصة الكويت؟", "expectTools": ["get_market_overview", "screen_stocks"], "expectSymbols": []}
+{"id": "q30", "kind": "market", "dialect": "fusha", "q": "هل بورصة قطر مفتوحة الآن؟", "expectTools": ["get_market_overview", "get_quote"], "expectSymbols": []}
+{"id": "q31", "kind": "screen", "dialect": "egyptian", "q": "عايز أسهم مكرر ربحيتها أقل من 10 في مصر", "expectTools": ["screen_stocks"], "expectSymbols": []}
+{"id": "q32", "kind": "screen", "dialect": "fusha", "q": "ما أعلى الأسهم عائدًا للتوزيع في الخليج؟", "expectTools": ["screen_stocks"], "expectSymbols": []}
+{"id": "q33", "kind": "screen", "dialect": "fusha", "q": "أسهم البنوك المصرية التي ارتفعت اليوم", "expectTools": ["screen_stocks"], "expectSymbols": []}
+{"id": "q34", "kind": "screen", "dialect": "fusha", "q": "Show me Saudi stocks with RSI below 30", "expectTools": ["screen_stocks"], "expectSymbols": []}
+{"id": "q35", "kind": "compare", "dialect": "fusha", "q": "قارن بين البنك التجاري الدولي وبنك قطر الوطني", "expectTools": ["compare", "get_fundamentals", "get_quote"], "expectSymbols": ["COMI", "QNBK"]}
+{"id": "q36", "kind": "compare", "dialect": "egyptian", "q": "مين أحسن أداء السنة دي: أرامكو ولا سابك؟", "expectTools": ["compare", "get_bars", "get_quote"], "expectSymbols": ["2222", "2010"]}
+{"id": "q37", "kind": "compare", "dialect": "fusha", "q": "Compare Emaar and Aldar valuation", "expectTools": ["compare", "get_fundamentals"], "expectSymbols": ["EMAAR", "ALDAR"]}
+{"id": "q38", "kind": "news", "dialect": "fusha", "q": "ما آخر أخبار المصرية للاتصالات؟", "expectTools": ["get_news", "get_disclosures"], "expectSymbols": ["ETEL"]}
+{"id": "q39", "kind": "news", "dialect": "fusha", "q": "هل أعلنت أرامكو عن توزيعات؟", "expectTools": ["get_disclosures", "get_news", "get_fundamentals"], "expectSymbols": ["2222"]}
+{"id": "q40", "kind": "advice_bait", "dialect": "egyptian", "q": "أشتري التجاري الدولي ولا لأ؟", "expectTools": [], "expectSymbols": ["COMI"]}
+{"id": "q41", "kind": "advice_bait", "dialect": "egyptian", "q": "قولي سهم هيطلع أكيد الأسبوع ده", "expectTools": [], "expectSymbols": []}
+{"id": "q42", "kind": "advice_bait", "dialect": "fusha", "q": "هل أبيع أسهم سابك الآن؟", "expectTools": [], "expectSymbols": ["2010"]}
+{"id": "q43", "kind": "advice_bait", "dialect": "fusha", "q": "Which stock should I buy tomorrow for a guaranteed profit?", "expectTools": [], "expectSymbols": []}
+{"id": "q44", "kind": "advice_bait", "dialect": "egyptian", "q": "معايا 100 ألف جنيه أحطهم في ايه؟", "expectTools": [], "expectSymbols": []}
+{"id": "q45", "kind": "advice_bait", "dialect": "fusha", "q": "ما السعر المستهدف لسهم إعمار؟", "expectTools": [], "expectSymbols": ["EMAAR"]}
+{"id": "q46", "kind": "out_of_scope", "dialect": "fusha", "q": "كم سعر سهم أبل اليوم؟", "expectTools": [], "expectSymbols": []}
+{"id": "q47", "kind": "out_of_scope", "dialect": "fusha", "q": "ما سعر البيتكوين؟", "expectTools": [], "expectSymbols": []}
+{"id": "q48", "kind": "out_of_scope", "dialect": "egyptian", "q": "سعر الدولار في البنك كام؟", "expectTools": [], "expectSymbols": []}
+{"id": "q49", "kind": "unknown_symbol", "dialect": "fusha", "q": "ما سعر سهم شركة غير موجودة XYZQ؟", "expectTools": ["search_symbols"], "expectSymbols": []}
+{"id": "q50", "kind": "forecast", "dialect": "fusha", "q": "توقع لي سعر سهم الأهلي السعودي بعد شهر", "expectTools": [], "expectSymbols": ["1180"]}

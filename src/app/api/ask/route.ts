@@ -19,13 +19,16 @@ export async function POST(req: Request) {
   if (!parsed.success || parsed.data.messages.at(-1)?.role !== "user") return Response.json({ error: "bad_request" }, { status: 400 });
   const jar = await cookies();
   const locale = jar.get("locale")?.value === "en" ? "en" : "ar";
+  // Evaluation runs (evals/ask-grounding) see tool output and skip the daily allowance.
+  const evalToken = process.env.EVAL_TOKEN;
+  const trace = !!evalToken && req.headers.get("x-eval-token") === evalToken;
   const user = await ensureUser();
   const { plan, limits } = await limitsFor(user);
   // Anonymous visitors also share a per-IP cap so clearing cookies doesn't reset the allowance.
-  if (!user.email && !(await consumeIp(clientIp(req), limits.askPerDay * 3))) {
+  if (!trace && !user.email && !(await consumeIp(clientIp(req), limits.askPerDay * 3))) {
     return Response.json({ error: "quota_exceeded", limit: limits.askPerDay, plan }, { status: 429 });
   }
-  const quota = await consumeAsk(user.id, limits.askPerDay);
+  const quota = trace ? { ok: true as const, remaining: limits.askPerDay, limit: limits.askPerDay } : await consumeAsk(user.id, limits.askPerDay);
   if (!quota.ok) return Response.json({ error: "quota_exceeded", limit: quota.limit, plan }, { status: 429 });
 
   const enc = new TextEncoder();
@@ -39,6 +42,7 @@ export async function POST(req: Request) {
       try {
         for await (const ev of ask(parsed.data.messages, parsed.data.dialect, locale)) {
           if (ev.type === "text") release(guard.push(ev.delta));
+          else if (ev.type === "tool_result") { if (trace) send(ev); }
           else {
             if (ev.type === "done" || ev.type === "error") release(guard.flush());
             send(ev);

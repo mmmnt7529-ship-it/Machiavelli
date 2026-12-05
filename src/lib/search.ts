@@ -74,3 +74,42 @@ export function search(q: string, limit = 10): SearchHit[] {
   }
   return hits.sort((a, b) => b.score - a.score).slice(0, limit);
 }
+
+/** Words too common in company names to identify one on their own. */
+const GENERIC = new Set(["بنك", "مصرف", "شركه", "مجموعه", "قابضه", "للاستثمار", "استثمار", "للاستثمارات", "استثمارات", "مصر", "مصريه", "سعوديه",
+  "وطني", "اسلامي", "عقاريه", "للتنميه", "تنميه", "دولي", "قطر", "كويت", "بحرين", "عمانيه", "اماراتي", "دبي", "ابوظبي",
+  "سعودي", "قطري", "كويتي", "بحريني", "عماني", "مصري", "اهلي", "بورصه", "مؤشر", "سوق", "اسواق", "اسهم", "تداول",
+  "bank", "group", "holding", "company", "national", "islamic", "investment", "development", "international",
+  "saudi", "qatar", "kuwait", "dubai", "egypt", "stocks", "market", "index", "exchange"].map(normalizeArabic));
+
+/**
+ * Securities and indices named anywhere in a sentence ("ليه سهم السويدي نازل؟",
+ * "Why did Al Rajhi move today?"). Longest matches first; one hit per security.
+ */
+export function findMentions(text: string, limit = 3): SearchHit[] {
+  const t = ` ${normalizeArabic(text)} `;
+  const raw = ` ${text.toUpperCase()} `;
+  const has = (needle: string) => needle.length >= 2 && t.includes(` ${needle} `);
+  const hits: SearchHit[] = [];
+  const consider = (kind: SearchHit["kind"], market: string, symbol: string, nameAr: string, nameEn: string, names: string[]) => {
+    let best = 0;
+    if (symbol.length >= 3 && new RegExp(`[^A-Z0-9]${symbol.replace(/[^A-Z0-9]/gi, "")}[^A-Z0-9]`).test(raw)) best = 100 + symbol.length;
+    for (const n of names) {
+      const nn = normalizeArabic(n);
+      if (!nn) continue;
+      if (has(nn)) best = Math.max(best, 90 + nn.length);
+      const words = nn.split(" ");
+      // Any run of two or more consecutive words ("طلعت مصطفي", "تجاري دولي").
+      for (let i = 0; i < words.length; i++) for (let j = i + 2; j <= words.length; j++) {
+        const run = words.slice(i, j).join(" ");
+        if (has(run)) best = Math.max(best, 60 + run.length);
+      }
+      // A single distinctive word of five letters or more ("السويدي", "ارامكو", "emaar").
+      for (const w of words) if (w.length >= 5 && !GENERIC.has(w) && has(w)) best = Math.max(best, 40 + w.length);
+    }
+    if (best) hits.push({ kind, market, symbol, nameAr, nameEn, score: best + (market === "EGX" ? 1 : 0) });
+  };
+  for (const s of ALL_SECURITIES) consider("stock", s.market, s.symbol, s.nameAr, s.nameEn, [s.nameAr, s.nameEn, ...(s.aliases ?? [])]);
+  for (const i of INDICES) consider("index", i.market, i.code, i.nameAr, i.nameEn, [i.nameAr, i.nameEn]);
+  return hits.sort((a, b) => b.score - a.score).slice(0, limit);
+}

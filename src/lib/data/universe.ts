@@ -38,7 +38,7 @@ const E = (
 
 export const EGX_SECURITIES: Security[] = [
   E("COMI", "البنك التجاري الدولي", "Commercial International Bank", "banks", 82.5, 3040, true, ["سي اي بي", "التجاري الدولي", "CIB"]),
-  E("HRHO", "إي إف جي القابضة", "EFG Holding", "financial_services", 27.4, 1460, true, ["هيرميس", "اي اف جي"]),
+  E("HRHO", "إي إف جي القابضة", "EFG Holding", "financial_services", 27.4, 1460, true, ["هيرميس", "هيرمس", "اي اف جي"]),
   E("TMGH", "مجموعة طلعت مصطفى القابضة", "Talaat Moustafa Group", "real_estate", 58.9, 2060, true, ["طلعت مصطفى"]),
   E("EAST", "الشرقية للدخان", "Eastern Company", "food", 33.2, 3000, true, ["ايسترن", "الدخان"]),
   E("SWDY", "السويدي إليكتريك", "Elsewedy Electric", "industrial", 74.1, 2180, true, ["السويدي"]),
