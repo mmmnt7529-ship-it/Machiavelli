@@ -1,3 +1,5 @@
+import { abs, jsonLd, pageMeta } from "@/lib/seo";
+import { localizePath } from "@/lib/i18n/paths";
 import Link from "@/components/ui/Link";
 import { providerName } from "@/lib/data/provider";
 import { AdSlot } from "@/components/ui/AdSlot";
@@ -19,6 +21,11 @@ import { DEFAULT_MARKET } from "@/lib/markets/config";
 import type { MarketCode } from "@/lib/markets/types";
 
 
+export async function generateMetadata() {
+  const { t, locale } = await getI18n();
+  return pageMeta("/", locale, `${t("brand.full")} — ${t("brand.tagline")}`, t("seo.home"), { title: { absolute: `${t("brand.full")} — ${t("brand.tagline")}` } });
+}
+
 export default async function Home({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const { t, locale } = await getI18n();
   const demo = TV_WIDGETS_ENABLED ? <DemoBadge /> : null;
@@ -34,6 +41,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
 
   return (
     <div className="flex flex-col gap-6">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd([
+        {
+          "@context": "https://schema.org", "@type": "WebSite", name: t("brand.full"), url: abs(localizePath("/", locale)), inLanguage: locale,
+          potentialAction: { "@type": "SearchAction", target: `${abs(localizePath("/ask", locale))}?q={search_term_string}`, "query-input": "required name=search_term_string" },
+        },
+        { "@context": "https://schema.org", "@type": "Organization", name: t("brand.full"), url: abs("/"), logo: abs("/brand/icon-512.png") },
+      ]) }} />
       <section className="relative overflow-hidden card px-5 py-8 lg:py-12">
         <div className="pattern-layer pattern-star" aria-hidden />
         <div className="relative flex flex-col lg:flex-row lg:items-center gap-4 lg:gap-8">

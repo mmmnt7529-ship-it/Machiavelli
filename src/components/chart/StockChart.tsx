@@ -1,9 +1,12 @@
 "use client";
 
-import {
-  AreaSeries, BarSeries, CandlestickSeries, createChart, createTextWatermark, HistogramSeries, LineSeries, LineStyle,
-  PriceScaleMode, type IChartApi, type ISeriesApi, type MouseEventParams, type SeriesType, type Time, type UTCTimestamp,
-} from "lightweight-charts";
+import type { IChartApi, ISeriesApi, MouseEventParams, SeriesType, Time, UTCTimestamp } from "lightweight-charts";
+
+// The charting library (~45 KB gzip) is fetched when a chart mounts, not with the page.
+type Lib = typeof import("lightweight-charts");
+let lib: Lib | null = null;
+const loadLib = () => import("lightweight-charts").then((m) => (lib = m));
+const L = () => lib!;
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { bollinger, ema, macd, rsi, sma, stochastic, vwap, type Series } from "@/lib/analysis/indicators";
 import { heikinAshi } from "@/lib/data/aggregate";
@@ -111,6 +114,10 @@ export function StockChart(props: StockChartProps) {
   useEffect(() => {
     const el = elRef.current;
     if (!el) return;
+    let disposed = false;
+    let cleanup: (() => void) | null = null;
+    loadLib().then(({ createChart, createTextWatermark }) => {
+    if (disposed) return;
     const c = readColors();
     colorsRef.current = c;
     const chart = createChart(el, {
@@ -137,7 +144,7 @@ export function StockChart(props: StockChartProps) {
     // Theme switches: re-read tokens.
     const mo = new MutationObserver(() => setThemeVer((v) => v + 1));
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-colors"] });
-    return () => {
+    cleanup = () => {
       mo.disconnect();
       chart.remove();
       chartRef.current = null;
@@ -147,6 +154,8 @@ export function StockChart(props: StockChartProps) {
       cmpRef.current = null;
       setChartReady(false);
     };
+    }).catch(() => setError(true));
+    return () => { disposed = true; cleanup?.(); };
   }, [locale]);
 
   // ---- theme updates ----
@@ -198,25 +207,25 @@ export function StockChart(props: StockChartProps) {
     if (mainRef.current) { chart.removeSeries(mainRef.current); mainRef.current = null; }
     if (volRef.current) { chart.removeSeries(volRef.current); volRef.current = null; }
     const scaleId = locale === "ar" ? "left" : "right";
-    const common = { priceScaleId: scaleId, priceLineStyle: LineStyle.Dashed, priceFormat: { type: "price" as const, precision: decimals, minMove: 1 / 10 ** decimals } };
+    const common = { priceScaleId: scaleId, priceLineStyle: L().LineStyle.Dashed, priceFormat: { type: "price" as const, precision: decimals, minMove: 1 / 10 ** decimals } };
     let s: ISeriesApi<SeriesType>;
     if (type === "candles" || type === "heikin") {
-      s = chart.addSeries(CandlestickSeries, { ...common, upColor: c.up, downColor: c.down, borderUpColor: c.up, borderDownColor: c.down, wickUpColor: c.up, wickDownColor: c.down });
+      s = chart.addSeries(L().CandlestickSeries, { ...common, upColor: c.up, downColor: c.down, borderUpColor: c.up, borderDownColor: c.down, wickUpColor: c.up, wickDownColor: c.down });
       s.setData(display.map((b) => ({ time: b.time as UTCTimestamp, open: b.open, high: b.high, low: b.low, close: b.close })));
     } else if (type === "bars") {
-      s = chart.addSeries(BarSeries, { ...common, upColor: c.up, downColor: c.down });
+      s = chart.addSeries(L().BarSeries, { ...common, upColor: c.up, downColor: c.down });
       s.setData(display.map((b) => ({ time: b.time as UTCTimestamp, open: b.open, high: b.high, low: b.low, close: b.close })));
     } else {
       const last = display[display.length - 1], first = display[0];
       const col = last && first && last.close < first.close ? c.down : c.up;
       s = type === "area"
-        ? chart.addSeries(AreaSeries, { ...common, lineColor: col, lineWidth: 2, topColor: alpha(col, 0.24), bottomColor: alpha(col, 0) })
-        : chart.addSeries(LineSeries, { ...common, color: col, lineWidth: 2 });
+        ? chart.addSeries(L().AreaSeries, { ...common, lineColor: col, lineWidth: 2, topColor: alpha(col, 0.24), bottomColor: alpha(col, 0) })
+        : chart.addSeries(L().LineSeries, { ...common, color: col, lineWidth: 2 });
       s.setData(display.map((b) => ({ time: b.time as UTCTimestamp, value: b.close })));
     }
     mainRef.current = s;
-    s.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.24 }, mode: cmp ? PriceScaleMode.Percentage : PriceScaleMode.Normal });
-    const v = chart.addSeries(HistogramSeries, { priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
+    s.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.24 }, mode: cmp ? L().PriceScaleMode.Percentage : L().PriceScaleMode.Normal });
+    const v = chart.addSeries(L().HistogramSeries, { priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
     v.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
     v.setData(display.map((b) => ({ time: b.time as UTCTimestamp, value: b.volume, color: alpha(b.close >= b.open ? c.up : c.down, 0.4) })));
     volRef.current = v;
@@ -238,7 +247,7 @@ export function StockChart(props: StockChartProps) {
     chart.timeScale().fitContent();
     // Support/resistance from the AI reading as dashed --info lines.
     if (overlays.includes("sr") && levels) {
-      for (const p of [...levels.support, ...levels.resistance]) s.createPriceLine({ price: p, color: c.info, lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: "" });
+      for (const p of [...levels.support, ...levels.resistance]) s.createPriceLine({ price: p, color: c.info, lineStyle: L().LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: "" });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [display, type, chartReady, themeVer, locale, decimals, intraday, cmp, levels, overlays.includes("sr")]);
@@ -253,7 +262,7 @@ export function StockChart(props: StockChartProps) {
     const closes = bars.map((b) => b.close);
     const scaleId = locale === "ar" ? "left" : "right";
     const line = (data: Series, color: string, pane = 0, opts: Record<string, unknown> = {}) => {
-      const s = chart.addSeries(LineSeries, { color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceScaleId: pane === 0 ? scaleId : undefined, ...opts }, pane);
+      const s = chart.addSeries(L().LineSeries, { color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceScaleId: pane === 0 ? scaleId : undefined, ...opts }, pane);
       s.setData(bars.flatMap((b, i) => (data[i] == null ? [] : [{ time: b.time as UTCTimestamp, value: data[i]! }])));
       indRef.current.push(s);
       return s;
@@ -263,10 +272,10 @@ export function StockChart(props: StockChartProps) {
     for (const o of overlays) {
       if (o === "sr") continue;
       if (o.startsWith("sma")) line(sma(closes, Number(o.slice(3))), palette[k++ % palette.length]!);
-      else if (o.startsWith("ema")) line(ema(closes, Number(o.slice(3))), palette[k++ % palette.length]!, 0, { lineStyle: LineStyle.Dotted });
+      else if (o.startsWith("ema")) line(ema(closes, Number(o.slice(3))), palette[k++ % palette.length]!, 0, { lineStyle: L().LineStyle.Dotted });
       else if (o === "bb") {
         const b = bollinger(closes);
-        line(b.upper, c.text3); line(b.mid, c.text3, 0, { lineStyle: LineStyle.Dashed }); line(b.lower, c.text3);
+        line(b.upper, c.text3); line(b.mid, c.text3, 0, { lineStyle: L().LineStyle.Dashed }); line(b.lower, c.text3);
       } else if (o === "vwap" && intraday) {
         const dayKey = (i: number) => new Date(bars[i]!.time * 1000).toLocaleDateString("en-CA", { timeZone: timezone });
         line(vwap(bars, dayKey), c.warn, 0, { lineWidth: 2 });
@@ -276,11 +285,11 @@ export function StockChart(props: StockChartProps) {
       const pane = idx + 1;
       if (p === "rsi") {
         const s = line(rsi(closes), c.info, pane, { lineWidth: 2 });
-        s.createPriceLine({ price: 70, color: c.text3, lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: "" });
-        s.createPriceLine({ price: 30, color: c.text3, lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: "" });
+        s.createPriceLine({ price: 70, color: c.text3, lineStyle: L().LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: "" });
+        s.createPriceLine({ price: 30, color: c.text3, lineStyle: L().LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: "" });
       } else if (p === "macd") {
         const m = macd(closes);
-        const h = chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false }, pane);
+        const h = chart.addSeries(L().HistogramSeries, { priceLineVisible: false, lastValueVisible: false }, pane);
         h.setData(bars.flatMap((b, i) => (m.hist[i] == null ? [] : [{ time: b.time as UTCTimestamp, value: m.hist[i]!, color: alpha(m.hist[i]! >= 0 ? c.up : c.down, 0.6) }])));
         indRef.current.push(h);
         line(m.line, c.info, pane, { lineWidth: 2 });
@@ -289,8 +298,8 @@ export function StockChart(props: StockChartProps) {
         const st = stochastic(bars.map((b) => b.high), bars.map((b) => b.low), closes);
         const s = line(st.k, c.info, pane, { lineWidth: 2 });
         line(st.d, c.warn, pane);
-        s.createPriceLine({ price: 80, color: c.text3, lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: "" });
-        s.createPriceLine({ price: 20, color: c.text3, lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: "" });
+        s.createPriceLine({ price: 80, color: c.text3, lineStyle: L().LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: "" });
+        s.createPriceLine({ price: 20, color: c.text3, lineStyle: L().LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: "" });
       }
       chart.panes()[pane]?.setHeight(compact ? 70 : 100);
     });
@@ -307,7 +316,7 @@ export function StockChart(props: StockChartProps) {
     const q = new URLSearchParams({ market: cmp.market, symbol: cmp.symbol, range, interval });
     fetch(`/api/bars?${q}`).then((r) => r.json()).then((d: { bars: Bar[] }) => {
       if (cancelled || !chartRef.current) return;
-      const s = chart.addSeries(LineSeries, { color: c.info, lineWidth: 2, priceScaleId: locale === "ar" ? "left" : "right", title: cmp.symbol, priceLineVisible: false });
+      const s = chart.addSeries(L().LineSeries, { color: c.info, lineWidth: 2, priceScaleId: locale === "ar" ? "left" : "right", title: cmp.symbol, priceLineVisible: false });
       s.setData(d.bars.map((b) => ({ time: b.time as UTCTimestamp, value: b.close })));
       cmpRef.current = s;
     });

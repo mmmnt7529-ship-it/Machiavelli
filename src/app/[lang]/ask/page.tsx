@@ -1,8 +1,9 @@
+import { pageMeta } from "@/lib/seo";
 import { AskClient } from "@/components/AskClient";
 import { aiEnabled } from "@/lib/ai/client";
 import { getI18n } from "@/lib/i18n/server";
 
-export async function generateMetadata() { const { t } = await getI18n(); return { title: t("nav.ask") }; }
+export async function generateMetadata() { const { t, locale } = await getI18n(); return pageMeta("/ask", locale, t("nav.ask"), t("seo.ask")); }
 
 export default async function AskPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { t } = await getI18n();

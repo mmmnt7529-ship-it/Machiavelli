@@ -2,7 +2,8 @@
   "brand": {
     "name": "Machiavelli",
     "full": "Machiavelli Bourse",
-    "tagline": "Read the market as a prince reads his realm"
+    "tagline": "Read the market as a prince reads his realm",
+    "short": "Machiavelli"
   },
   "nav": {
     "home": "Home",
@@ -772,5 +773,24 @@
     "deleting": "Deleting…",
     "cancel": "Cancel",
     "deleted": "Your data has been deleted."
+  },
+  "seo": {
+    "home": "Egyptian and Gulf stock prices, charts and indicators, with an automated reading of why a stock moves.",
+    "ask": "Ask about any Egyptian or Gulf stock in plain language and get an answer grounded in the platform's data.",
+    "calendar": "Dividends, general assemblies and earnings dates for Egyptian and Gulf stocks.",
+    "compare": "Compare Egyptian and Gulf stocks on price, performance and valuation.",
+    "heatmap": "Heatmap of Egyptian and Gulf stocks by sector and daily change.",
+    "learn": "Short lessons on technical and fundamental analysis and reading financial statements.",
+    "news": "News and disclosures for companies listed on the Egyptian and Gulf exchanges.",
+    "pricing": "Free and Pro plans on Machiavelli Bourse; pay with Fawry, wallets or InstaPay.",
+    "screener": "Screen Egyptian and Gulf stocks by sector, change, P/E and dividend yield.",
+    "market": "{name} today: top gainers and losers, sectors and market breadth.",
+    "stockTitle": "{name} ({symbol}) stock: price and analysis today",
+    "stockDesc": "{name} ({symbol}) on {market} today at {price} {ccy}: chart, technical indicators, financial statements and dividends."
+  },
+  "offline": {
+    "title": "You're offline",
+    "body": "This page isn't saved on your device. Pages you opened before are available with their last saved data.",
+    "retry": "Try again"
   }
 }

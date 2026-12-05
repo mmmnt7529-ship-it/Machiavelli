@@ -27,6 +27,8 @@ import { getMarket } from "@/lib/markets/calendar";
 import { formatTime } from "@/lib/markets/time";
 import type { MarketCode } from "@/lib/markets/types";
 import { USD_PER } from "@/lib/screener";
+import { abs, jsonLd, pageMeta } from "@/lib/seo";
+import { localizePath } from "@/lib/i18n/paths";
 
 // Static, regenerated every 15 minutes and on demand after each worker cycle.
 export const revalidate = 900;
@@ -39,9 +41,17 @@ type Params = { params: Promise<{ market: string; symbol: string }> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { market, symbol } = await params;
-  const { locale } = await getI18n();
+  const { t, locale } = await getI18n();
   const s = findSecurity(market, symbol);
-  return { title: s ? `${locale === "ar" ? s.nameAr : s.nameEn} (${s.symbol})` : symbol };
+  const m = getMarket(market);
+  if (!s || !m) return { title: symbol };
+  const q = await getQuote(m.code as MarketCode, s.symbol);
+  const name = locale === "ar" ? s.nameAr : s.nameEn;
+  const vars = {
+    name, symbol: s.symbol, market: locale === "ar" ? m.nameAr : m.nameEn,
+    price: q ? formatNumber(q.price, locale) : "—", ccy: m.priceUnit === "fils" ? t("currency.fils") : t(`currency.${m.currency}`),
+  };
+  return pageMeta(`/stock/${m.code}/${encodeURIComponent(s.symbol)}`, locale, t("seo.stockTitle", vars), t("seo.stockDesc", vars));
 }
 
 export default async function StockPage({ params }: Params) {
@@ -94,8 +104,26 @@ export default async function StockPage({ params }: Params) {
     <span className={x === "up" ? "up" : x === "down" ? "down" : "flat"}>{x === "up" ? "▲" : x === "down" ? "▼" : "■"} {t(`ai.${x}`)}</span>
   );
 
+  const path = `/stock/${code}/${encodeURIComponent(sec.symbol)}`;
+  const ld = [
+    {
+      "@context": "https://schema.org", "@type": "Corporation",
+      name: locale === "ar" ? sec.nameAr : sec.nameEn, alternateName: locale === "ar" ? sec.nameEn : sec.nameAr,
+      tickerSymbol: `${m.mic}:${sec.symbol}`, url: abs(localizePath(path, locale)),
+    },
+    {
+      "@context": "https://schema.org", "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: t("nav.home"), item: abs(localizePath("/", locale)) },
+        { "@type": "ListItem", position: 2, name: locale === "ar" ? m.nameAr : m.nameEn, item: abs(localizePath(`/market/${code}`, locale)) },
+        { "@type": "ListItem", position: 3, name: locale === "ar" ? sec.nameAr : sec.nameEn, item: abs(localizePath(path, locale)) },
+      ],
+    },
+  ];
+
   return (
     <div className="flex flex-col gap-6">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(ld) }} />
       {/* 1. Header */}
       <header className="flex flex-col gap-3">
         <nav className="text-[13px] text-text-2 flex gap-2" aria-label="breadcrumb">

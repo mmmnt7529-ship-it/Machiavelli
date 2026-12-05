@@ -1,8 +1,9 @@
+import { pageMeta } from "@/lib/seo";
 import { GLOSSARY } from "@/lib/glossary";
 import { tList } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n/server";
 
-export async function generateMetadata() { const { t } = await getI18n(); return { title: t("learn.title") }; }
+export async function generateMetadata() { const { t, locale } = await getI18n(); return pageMeta("/learn", locale, t("learn.title"), t("seo.learn")); }
 
 export default async function LearnPage() {
   const { t, locale, messages } = await getI18n();

@@ -1,10 +1,12 @@
 import type { Metadata, Viewport } from "next";
+import { SITE_URL } from "@/lib/seo";
 import { IBM_Plex_Mono, IBM_Plex_Sans, IBM_Plex_Sans_Arabic, Reem_Kufi } from "next/font/google";
 import { Providers } from "@/components/providers";
 import { Header } from "@/components/layout/Header";
 import { TickerBar } from "@/components/layout/TickerBar";
 import { Footer } from "@/components/layout/Footer";
 import { ConsentBanner } from "@/components/ConsentBanner";
+import { ServiceWorker } from "@/components/ServiceWorker";
 import { getI18n } from "@/lib/i18n/server";
 import { getMainIndices } from "@/lib/data/repo";
 import { isDemoData } from "@/lib/data/provider";
@@ -21,9 +23,12 @@ const plexMono = IBM_Plex_Mono({ weight: ["400", "500"], subsets: ["latin"], dis
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
   return {
+    metadataBase: new URL(SITE_URL),
+    applicationName: t("brand.full"),
     title: { default: `${t("brand.full")} — ${t("brand.tagline")}`, template: `%s · ${t("brand.full")}` },
     description: t("home.hero"),
     icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/brand/icon-32.png", sizes: "32x32" }], apple: "/brand/icon-180.png" },
+    appleWebApp: { capable: true, title: t("brand.short"), statusBarStyle: "black-translucent" },
     manifest: "/manifest.webmanifest",
   };
 }
@@ -78,6 +83,7 @@ export default async function RootLayout({ children, params }: { children: React
           <main id="main" className="mx-auto max-w-[1400px] px-3 lg:px-6 py-6">{children}</main>
           <Footer t={t} />
           <ConsentBanner />
+          <ServiceWorker />
         </Providers>
       </body>
     </html>

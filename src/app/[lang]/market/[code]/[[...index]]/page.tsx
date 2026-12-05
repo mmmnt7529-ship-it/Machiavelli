@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { providerName } from "@/lib/data/provider";
+import { pageMeta } from "@/lib/seo";
 import Link from "@/components/ui/Link";
 import type { Metadata } from "next";
 import { StockChart } from "@/components/chart/StockChart";
@@ -27,10 +28,12 @@ export function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: P): Promise<Metadata> {
-  const { code } = await params;
-  const { locale } = await getI18n();
+  const { code, index } = await params;
+  const { t, locale } = await getI18n();
   const m = getMarket(code);
-  return { title: m ? (locale === "ar" ? m.nameAr : m.nameEn) : code };
+  if (!m) return { title: code };
+  const name = locale === "ar" ? m.nameAr : m.nameEn;
+  return pageMeta(`/market/${m.code}${index?.[0] ? `/${index[0]}` : ""}`, locale, name, t("seo.market", { name }));
 }
 
 export default async function MarketPage({ params }: P) {

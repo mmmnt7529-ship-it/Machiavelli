@@ -1,15 +1,26 @@
 {
-  "name": "Machiavelli Bourse — ميكافيلي البورصة",
+  "id": "/",
+  "name": "ميكافيلي البورصة — Machiavelli Bourse",
   "short_name": "ميكافيلي",
-  "start_url": "/",
+  "description": "أسعار البورصة المصرية وبورصات الخليج، شارتات ومؤشرات، وقراءة آلية لحركة الأسهم.",
+  "start_url": "/?source=pwa",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#13110F",
   "theme_color": "#13110F",
   "dir": "rtl",
   "lang": "ar",
+  "categories": ["finance", "education", "news"],
   "icons": [
-    { "src": "/brand/icon-180.png", "sizes": "180x180", "type": "image/png" },
-    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
     { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "shortcuts": [
+    { "name": "اسأل ميكافيلي", "short_name": "اسأل", "url": "/ask?source=pwa", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] },
+    { "name": "الفلتر", "url": "/screener?source=pwa", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] },
+    { "name": "قائمة المتابعة", "url": "/watchlist?source=pwa", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] }
   ]
 }

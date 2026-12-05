@@ -1,10 +1,11 @@
+import { pageMeta } from "@/lib/seo";
 import { Heatmap } from "@/components/Heatmap";
 import { getAllQuotes } from "@/lib/data/repo";
 import { getI18n } from "@/lib/i18n/server";
 import { enabledMarkets } from "@/lib/markets/calendar";
 import { USD_PER } from "@/lib/screener";
 
-export async function generateMetadata() { const { t } = await getI18n(); return { title: t("heatmap.title") }; }
+export async function generateMetadata() { const { t, locale } = await getI18n(); return pageMeta("/heatmap", locale, t("heatmap.title"), t("seo.heatmap")); }
 
 const CCY: Record<string, string> = { EGX: "EGP", TASI: "SAR", ADX: "AED", DFM: "AED", QSE: "QAR", BK: "KWD", BHB: "BHD", MSX: "OMR" };
 

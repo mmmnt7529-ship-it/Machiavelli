@@ -1,3 +1,4 @@
+import { pageMeta } from "@/lib/seo";
 import Link from "@/components/ui/Link";
 import { MarketFilter } from "@/components/MarketFilter";
 import { Num } from "@/components/ui/primitives";
@@ -6,7 +7,7 @@ import { getI18n } from "@/lib/i18n/server";
 import { getMarket } from "@/lib/markets/calendar";
 import type { MarketCode } from "@/lib/markets/types";
 
-export async function generateMetadata() { const { t } = await getI18n(); return { title: t("calendar.title") }; }
+export async function generateMetadata() { const { t, locale } = await getI18n(); return pageMeta("/calendar", locale, t("calendar.title"), t("seo.calendar")); }
 
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const { t, locale } = await getI18n();

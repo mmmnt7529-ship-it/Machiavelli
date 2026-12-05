@@ -1,7 +1,8 @@
+import { pageMeta } from "@/lib/seo";
 import { PricingTable } from "@/components/PricingTable";
 import { getI18n } from "@/lib/i18n/server";
 
-export async function generateMetadata() { const { t } = await getI18n(); return { title: t("pricing.title") }; }
+export async function generateMetadata() { const { t, locale } = await getI18n(); return pageMeta("/pricing", locale, t("pricing.title"), t("seo.pricing")); }
 
 export default async function PricingPage() {
   const { t } = await getI18n();

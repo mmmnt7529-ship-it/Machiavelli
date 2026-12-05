@@ -4,6 +4,7 @@ import Link from "@/components/ui/Link";
 import { CookieSettingsButton } from "@/components/ConsentBanner";
 import { LEGAL_VERSION } from "@/lib/compliance";
 import { providerName } from "@/lib/data/provider";
+import { pageMeta } from "@/lib/seo";
 import { getI18n } from "@/lib/i18n/server";
 import { LEGAL, LEGAL_SLUGS, type LegalSlug } from "@/lib/legal/content";
 import { enabledMarkets } from "@/lib/markets/calendar";
@@ -18,7 +19,7 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
   const { doc } = await params;
   const { locale } = await getI18n();
   const d = LEGAL[doc as LegalSlug];
-  return d ? { title: d.title[locale], description: d.summary[locale] } : {};
+  return d ? pageMeta(`/legal/${doc}`, locale, d.title[locale], d.summary[locale]) : {};
 }
 
 export default async function LegalPage({ params }: P) {
