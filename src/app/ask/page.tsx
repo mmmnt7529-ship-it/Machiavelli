@@ -1,0 +1,16 @@
+import { AskClient } from "@/components/AskClient";
+import { aiEnabled } from "@/lib/ai/client";
+import { getI18n } from "@/lib/i18n/server";
+
+export async function generateMetadata() { const { t } = await getI18n(); return { title: t("nav.ask") }; }
+
+export default async function AskPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const { t } = await getI18n();
+  const { q } = await searchParams;
+  return (
+    <div className="max-w-3xl mx-auto flex flex-col gap-4">
+      <h1>{t("nav.ask")}</h1>
+      <AskClient initialQuestion={q} aiOn={aiEnabled()} />
+    </div>
+  );
+}

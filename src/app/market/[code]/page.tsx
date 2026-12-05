@@ -1,0 +1,115 @@
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { StockChart } from "@/components/chart/StockChart";
+import { LiveStatus } from "@/components/layout/LiveStatus";
+import { QuoteTable } from "@/components/QuoteTable";
+import { Card, Change, Num, RichText } from "@/components/ui/primitives";
+import { getPulse, scanAnomalies } from "@/lib/ai/pulse";
+import { getBars, getBreadth, getIndexQuote, getMarketQuotes, getSectors, marketStatus } from "@/lib/data/repo";
+import { INDICES, MAIN_INDEX_BY_MARKET } from "@/lib/data/universe";
+import { formatCompact, formatNumber, toDisplayDigits } from "@/lib/format";
+import { getI18n } from "@/lib/i18n/server";
+import { getMarket } from "@/lib/markets/calendar";
+import type { MarketCode } from "@/lib/markets/types";
+
+export const dynamic = "force-dynamic";
+type P = { params: Promise<{ code: string }>; searchParams: Promise<{ index?: string }> };
+
+export async function generateMetadata({ params }: P): Promise<Metadata> {
+  const { code } = await params;
+  const { locale } = await getI18n();
+  const m = getMarket(code);
+  return { title: m ? (locale === "ar" ? m.nameAr : m.nameEn) : code };
+}
+
+export default async function MarketPage({ params, searchParams }: P) {
+  const { code: raw } = await params;
+  const sp = await searchParams;
+  const { t, locale, prefs } = await getI18n();
+  const m = getMarket(raw);
+  if (!m) notFound();
+  const code = m.code as MarketCode;
+  const indices = INDICES.filter((i) => i.market === code);
+  const idxCode = indices.find((i) => i.code === sp.index)?.code ?? MAIN_INDEX_BY_MARKET[code];
+  const [iq, breadth, sectors, rows, bars, pulse, anomalies] = await Promise.all([
+    getIndexQuote(idxCode), getBreadth(code), getSectors(code), getMarketQuotes(code),
+    getBars({ market: code, symbol: idxCode, range: "1D" }), getPulse(code, locale), scanAnomalies(code, locale),
+  ]);
+  const status = marketStatus(code);
+  const total = breadth.up + breadth.down + breadth.flat || 1;
+  const largest = [...rows].sort((a, b) => b.marketCap - a.marketCap).slice(0, 10);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <header className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h1>{locale === "ar" ? m.nameAr : m.nameEn}</h1>
+          <span className="chip">{m.mic}</span>
+          <span className="chip">{t(`status.${status.status}`)}</span>
+        </div>
+        <div className="flex flex-wrap gap-1">
+          {indices.map((i) => (
+            <a key={i.code} href={`/market/${code}?index=${i.code}`} className={`chip !text-[13px] ${i.code === idxCode ? "!text-brand !border-brand" : ""}`}>{locale === "ar" ? i.nameAr : i.nameEn}</a>
+          ))}
+        </div>
+        {iq && (
+          <div className="flex flex-wrap items-baseline gap-4">
+            <Num className="text-[32px] lg:text-[40px]">{formatNumber(iq.price, locale)}</Num>
+            <Change value={iq.change} pct={iq.changePct} locale={locale} className="text-[18px]" />
+          </div>
+        )}
+        <LiveStatus market={code} timezone={m.timezone} cityAr={m.cityAr} cityEn={m.cityEn} delayMinutes={m.delayMinutes} asOf={iq?.asOf ?? null} />
+      </header>
+
+      <Card>
+        <StockChart key={idxCode} market={code} symbol={idxCode} timezone={m.timezone} priceUnit="index" initialRange="1D" initialBars={bars.bars} />
+      </Card>
+
+      <div className="grid lg:grid-cols-3 gap-6">
+        <Card title={t("home.pulse")}>
+          {pulse.sentences.map((s, i) => <p key={i}><RichText text={toDisplayDigits(s, prefs.digits)} /></p>)}
+          {anomalies.length > 0 && (
+            <ul className="mt-4 flex flex-col gap-2 text-[14px]">
+              {anomalies.slice(0, 4).map((a) => (
+                <li key={`${a.symbol}${a.kind}`} className="border-s-2 ps-3" style={{ borderColor: "var(--info)" }}>
+                  <RichText text={a.note} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+        <Card title={t("market.breadth")}>
+          <div className="flex h-3 rounded overflow-hidden" role="img" aria-label={`${breadth.up} ${t("market.up")}, ${breadth.down} ${t("market.down")}, ${breadth.flat} ${t("market.flat")}`}>
+            <div style={{ width: `${(breadth.up / total) * 100}%`, background: "var(--up)" }} />
+            <div style={{ width: `${(breadth.flat / total) * 100}%`, background: "var(--flat)" }} />
+            <div style={{ width: `${(breadth.down / total) * 100}%`, background: "var(--down)" }} />
+          </div>
+          <dl className="grid grid-cols-3 mt-3 text-center">
+            <div><dt className="text-[12px] text-text-2">▲ {t("market.up")}</dt><dd className="up num text-[20px]">{breadth.up}</dd></div>
+            <div><dt className="text-[12px] text-text-2">■ {t("market.flat")}</dt><dd className="flat num text-[20px]">{breadth.flat}</dd></div>
+            <div><dt className="text-[12px] text-text-2">▼ {t("market.down")}</dt><dd className="down num text-[20px]">{breadth.down}</dd></div>
+          </dl>
+          <dl className="grid grid-cols-2 mt-4 gap-2">
+            <div><dt className="text-[12px] text-text-2">{t("market.turnover")}</dt><dd><Num dir="auto">{formatCompact(breadth.value, locale)}</Num> <span className="text-[12px] text-text-2">{t(`currency.${m.currency}`)}</span></dd></div>
+            <div><dt className="text-[12px] text-text-2">{t("common.volume")}</dt><dd><Num dir="auto">{formatCompact(breadth.volume, locale)}</Num></dd></div>
+          </dl>
+        </Card>
+        <Card title={t("market.sectors")}>
+          <table className="tbl">
+            <tbody>
+              {sectors.map((s) => (
+                <tr key={s.sector}>
+                  <td>{t(`sectors.${s.sector}`)} <span className="text-text-2 text-[12px]">({s.count})</span></td>
+                  <td className="n"><Change pct={s.changePct} locale={locale} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      </div>
+
+      <Card title={t("market.largest")}><QuoteTable rows={largest} locale={locale} t={t} cols={["sector", "price", "changePct", "value", "marketCap"]} /></Card>
+      <Card title={t("market.constituents")}><QuoteTable rows={[...rows].sort((a, b) => a.symbol.localeCompare(b.symbol))} locale={locale} t={t} cols={["sector", "price", "changePct", "volume", "value", "marketCap"]} /></Card>
+    </div>
+  );
+}

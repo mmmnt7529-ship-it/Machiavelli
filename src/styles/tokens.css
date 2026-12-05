@@ -1,0 +1,71 @@
+/*
+ * "حبر فلورنسا" (Florentine Ink) design tokens.
+ * Every colour in the app comes from here. No hex values in components.
+ */
+:root,
+[data-theme="dark"] {
+  --bg: #13110f;          /* حبر السيبيا */
+  --surface: #1c1916;     /* جلد مدبوغ */
+  --surface-2: #26221d;   /* خشب الجوز */
+  --line: #2f2a24;        /* خط الفحم */
+  --text: #ede6d6;        /* رقّ — 15.2:1 */
+  --text-2: #a89f8d;      /* ورق قديم — 7.2:1 */
+  --text-3: #7a7163;      /* رماد — 3.9:1, axis labels / large text only */
+  --brand: #c8a45c;       /* ذهب ميديتشي — 8.0:1 */
+  --brand-ink: #13110f;   /* text on brand fill */
+  --up: #3fb394;          /* نحاس مؤكسد — 7.3:1 */
+  --down: #e0643f;        /* زنجفر — 5.4:1 */
+  --info: #6f8fd8;        /* لازورد — 5.9:1 */
+  --warn: #e2b04a;        /* كهرمان */
+  --flat: #8c8678;        /* رصاص */
+  --noise-opacity: 0.02;
+  --pattern-opacity: 0.06;
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: #f4eee2;
+  --surface: #fbf8f1;
+  --surface-2: #efe7d7;
+  --line: #e2d9c6;
+  --text: #1c1712;        /* 15.4:1 */
+  --text-2: #5c5345;      /* 6.5:1 */
+  --text-3: #7a6f5f;
+  --brand: #7d5f17;       /* ≥ 4.5:1 */
+  --brand-ink: #fbf8f1;
+  --up: #1b6f59;
+  --down: #b23a1e;        /* 5.2:1 */
+  --info: #2f4e9e;        /* 6.7:1 */
+  --warn: #8a5a00;
+  --flat: #6b6558;
+  --noise-opacity: 0.025;
+  --pattern-opacity: 0.08;
+  color-scheme: light;
+}
+
+/* Classic up/down colours for users who prefer the familiar palette. */
+[data-colors="classic"] {
+  --up: #22a06b;
+  --down: #e5484d;
+}
+[data-theme="light"][data-colors="classic"] {
+  --up: #17794f;
+  --down: #c62a2f;
+}
+
+/* Inverted (East-Asian convention): red up, green down. */
+[data-theme="dark"][data-colors="inverted"] {
+  --up: #e0643f;
+  --down: #3fb394;
+}
+[data-theme="light"][data-colors="inverted"] {
+  --up: #b23a1e;
+  --down: #1b6f59;
+}
+
+:root {
+  --radius: 6px;
+  --font-kufi: var(--font-reem-kufi), var(--font-plex-arabic), system-ui, sans-serif;
+  --font-sans: var(--font-plex-sans), var(--font-plex-arabic), system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+}
