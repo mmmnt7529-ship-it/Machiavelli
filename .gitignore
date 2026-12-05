@@ -10,3 +10,4 @@ video3d/out/
 video3d/preview/
 video3d/tts/
 video3d/*.wav
+__pycache__/
