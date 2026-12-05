@@ -21,7 +21,10 @@
     "pricing": "الاشتراكات",
     "account": "الحساب",
     "admin": "الإدارة",
-    "more": "المزيد"
+    "more": "المزيد",
+    "indices": "المؤشرات الرئيسية",
+    "mobile": "التنقل السريع",
+    "askShort": "اسأل"
   },
   "search": {
     "placeholder": "ابحث بالاسم أو الرمز",
@@ -208,7 +211,15 @@
       "1w": "أسبوع",
       "1mo": "شهر"
     },
-    "attribution": "الشارت مبني على TradingView Lightweight Charts"
+    "attribution": "الشارت مبني على TradingView Lightweight Charts",
+    "summary": "شارت {symbol} لفترة {range}: من {from} إلى {to} ({pct})، الأعلى {hi} والأدنى {lo}.",
+    "showTable": "عرض البيانات كجدول",
+    "hideTable": "إخفاء الجدول",
+    "date": "التاريخ",
+    "loading": "جارٍ تحميل الشارت",
+    "range": "الفترة",
+    "interval": "الفاصل الزمني",
+    "type": "نوع الشارت"
   },
   "ai": {
     "trend": "الاتجاه",

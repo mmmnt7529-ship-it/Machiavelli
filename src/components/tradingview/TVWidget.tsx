@@ -24,7 +24,7 @@ function readTheme(): TVTheme {
 export function TVWidget({
   widget, config, height, className = "", lazy = true, label,
 }: {
-  widget: "advanced-chart" | "ticker-tape" | "symbol-overview" | "symbol-info";
+  widget: "advanced-chart" | "ticker-tape" | "tickers" | "symbol-overview" | "symbol-info";
   config: (theme: TVTheme) => Record<string, unknown>;
   height: number;
   className?: string;
@@ -71,8 +71,8 @@ export function TVWidget({
   return (
     <figure className={`flex flex-col gap-1 m-0 ${className}`} aria-label={label}>
       <div ref={box} className="tv-host w-full overflow-hidden" style={{ height }} />
-      <figcaption className="tradingview-widget-copyright text-[11px] text-text-2">
-        <a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank" className="hover:text-brand">{t("tv.attribution")}</a>
+      <figcaption className="text-[11px] text-text-2">
+        <a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank" className="hover:text-brand" style={{ color: "var(--text-2)" }}>{t("tv.attribution")}</a>
       </figcaption>
     </figure>
   );

@@ -85,7 +85,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
           </div>
           <p className="mt-2 text-[12px] text-text-2">{t("home.pulseNote")}</p>
         </Card>
-        <Card className="lg:col-span-2" title={<>{t("home.heatmap")}{demo}</>} action={<Link className="text-[13px] text-info" href="/heatmap">{t("common.viewAll")}</Link>}>
+        <Card className="lg:col-span-2" title={<>{t("home.heatmap")}{demo}</>} action={<Link className="text-[13px] text-info inline-flex items-center min-h-11 px-1" href="/heatmap">{t("common.viewAll")}</Link>}>
           <Heatmap
             key={market}
             initial={market}

@@ -111,18 +111,18 @@ export function TVSymbolOverview({ symbols, height = 460 }: { symbols: { label: 
 /** Scrolling strip of EGX indices and leading stocks (top bar). */
 export function TVTickerTape() {
   const { prefs, t } = usePrefs();
+  // The static "tickers" widget, not the scrolling "ticker-tape": nothing on the site moves on its own.
   return (
     <TVWidget
-      widget="ticker-tape"
-      height={46}
+      widget="tickers"
+      height={72}
       lazy={false}
       className="px-2"
       label={t("tv.tapeLabel")}
       config={(th: TVTheme) => ({
-        symbols: TV_TAPE.map(([code, title]) => ({ proName: tvSymbol("EGX", code), title })),
+        symbols: TV_TAPE.slice(0, 6).map(([code, title]) => ({ proName: tvSymbol("EGX", code), title })),
         showSymbolLogo: true,
         isTransparent: true,
-        displayMode: "adaptive",
         colorTheme: th.mode,
         locale: tvLocale(prefs.locale),
       })}

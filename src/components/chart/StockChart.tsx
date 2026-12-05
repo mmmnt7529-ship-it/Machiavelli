@@ -430,6 +430,20 @@ export function StockChart(props: StockChartProps) {
     if (hits[0]) setCmp({ market: hits[0].market, symbol: hits[0].symbol });
   };
 
+  // Text alternative for the canvas: a one-sentence summary and an optional data table.
+  const summary = useMemo(() => {
+    if (!bars?.length) return "";
+    const first = bars[0]!, last = bars[bars.length - 1]!;
+    const hi = Math.max(...bars.map((b) => b.high)), lo = Math.min(...bars.map((b) => b.low));
+    const pct = first.close ? ((last.close - first.close) / first.close) * 100 : 0;
+    return t("chart.summary", {
+      symbol, range: t(`chart.ranges.${range}`),
+      from: formatNumber(first.close, locale, decimals), to: formatNumber(last.close, locale, decimals),
+      pct: formatPct(pct, locale), hi: formatNumber(hi, locale, decimals), lo: formatNumber(lo, locale, decimals),
+    });
+  }, [bars, symbol, range, locale, decimals, t]);
+  const [showTable, setShowTable] = useState(false);
+
   const h = props.height ?? (compact ? 280 : 460);
   const paneExtra = compact ? panes.length * 70 : panes.length * 100;
 
@@ -437,15 +451,15 @@ export function StockChart(props: StockChartProps) {
     <div ref={wrapRef} className="bg-surface flex flex-col gap-2 [&:fullscreen]:p-4">
       {!compact && (
         <div className="flex flex-wrap items-center gap-2 text-[13px]">
-          <div className="relative seg max-w-full overflow-x-auto" role="group" aria-label="range">
+          <div className="relative seg max-w-full overflow-x-auto" role="group" aria-label={t("chart.range")}>
             {RANGES.map((r) => (
               <button key={r} aria-pressed={range === r} onClick={() => { setRange(r); setInterval(DEFAULT_INTERVAL[r]); }}>{t(`chart.ranges.${r}`)}</button>
             ))}
           </div>
-          <select className="input !py-1" value={interval} onChange={(e) => setInterval(e.target.value as Interval)} aria-label="interval">
+          <select className="input !py-1" value={interval} onChange={(e) => setInterval(e.target.value as Interval)} aria-label={t("chart.interval")}>
             {INTERVALS.map((i) => <option key={i} value={i}>{t(`chart.intervals.${i}`)}</option>)}
           </select>
-          <select className="input !py-1" value={type} onChange={(e) => setType(e.target.value as ChartType)} aria-label="type">
+          <select className="input !py-1" value={type} onChange={(e) => setType(e.target.value as ChartType)} aria-label={t("chart.type")}>
             {(["candles", "line", "area", "bars", "heikin"] as const).map((x) => <option key={x} value={x}>{t(`chart.${x}`)}</option>)}
           </select>
           <div className="relative">
@@ -482,7 +496,7 @@ export function StockChart(props: StockChartProps) {
           </div>
           <button className="btn !py-1" aria-pressed={!adjusted} onClick={() => setAdjusted((a) => !a)}>{adjusted ? t("chart.adjusted") : t("chart.unadjusted")}</button>
           <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); addCompare(); }}>
-            <input className="input !py-1 w-28" placeholder={t("chart.compareWith")} value={cmpInput} onChange={(e) => setCmpInput(e.target.value)} />
+            <input className="input !py-1 w-28" aria-label={t("chart.compareWith")} placeholder={t("chart.compareWith")} value={cmpInput} onChange={(e) => setCmpInput(e.target.value)} />
             {cmp && <button type="button" className="chip" onClick={() => { setCmp(null); setCmpInput(""); }}>{cmp.symbol} ×</button>}
           </form>
           <div className="ms-auto flex gap-1">
@@ -492,7 +506,7 @@ export function StockChart(props: StockChartProps) {
         </div>
       )}
       {compact && (
-        <div className="seg self-start" role="group" aria-label="range">
+        <div className="seg self-start" role="group" aria-label={t("chart.range")}>
           {(["1D", "5D", "1M", "6M", "1Y"] as Range[]).map((r) => (
             <button key={r} aria-pressed={range === r} onClick={() => { setRange(r); setInterval(DEFAULT_INTERVAL[r]); }}>{t(`chart.ranges.${r}`)}</button>
           ))}
@@ -517,6 +531,38 @@ export function StockChart(props: StockChartProps) {
         {!bars && !error && <ChartSkeleton />}
         {bars && bars.length === 0 && <div className="absolute inset-0 grid place-items-center text-text-2">{t("common.noData")}</div>}
       </div>
+      {bars && bars.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-[12px] text-text-2 flex-1 min-w-0">{summary}</p>
+            <button className="btn !py-1 text-[12px]" aria-expanded={showTable} onClick={() => setShowTable((v) => !v)}>
+              {showTable ? t("chart.hideTable") : t("chart.showTable")}
+            </button>
+          </div>
+          {showTable && (
+            <div className="overflow-x-auto max-h-80 overflow-y-auto">
+              <table className="tbl w-full text-[13px]">
+                <caption className="sr-only">{summary}</caption>
+                <thead>
+                  <tr><th scope="col">{t("chart.date")}</th><th scope="col" className="n">{t("chart.o")}</th><th scope="col" className="n">{t("chart.h")}</th><th scope="col" className="n">{t("chart.l")}</th><th scope="col" className="n">{t("chart.c")}</th><th scope="col" className="n">{t("chart.v")}</th></tr>
+                </thead>
+                <tbody>
+                  {bars.slice(-30).reverse().map((b) => (
+                    <tr key={b.time}>
+                      <th scope="row" className="font-normal text-text-2 whitespace-nowrap">{fmtTime(b.time, intraday)}</th>
+                      <td className="n">{formatNumber(b.open, locale, decimals)}</td>
+                      <td className="n">{formatNumber(b.high, locale, decimals)}</td>
+                      <td className="n">{formatNumber(b.low, locale, decimals)}</td>
+                      <td className="n">{formatNumber(b.close, locale, decimals)}</td>
+                      <td className="n">{formatCompact(b.volume, locale)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -17,12 +17,12 @@ export function Footer({ t }: { t: TFn }) {
           {t("chart.attribution")}{" "}
           <a className="underline" href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView</a>
         </p>
-        <div className="flex flex-wrap gap-4">
+        <div className="flex flex-wrap gap-x-4 [&>a]:inline-flex [&>a]:items-center [&>a]:min-h-11">
           <Link href="/learn">{t("nav.learn")}</Link>
           <Link href="/pricing">{t("nav.pricing")}</Link>
           <Link href="/account">{t("nav.account")}</Link>
         </div>
-        <nav aria-label={t("legal.nav")} className="flex flex-wrap gap-x-4 gap-y-2">
+        <nav aria-label={t("legal.nav")} className="flex flex-wrap gap-x-4 [&>a]:inline-flex [&>a]:items-center [&>a]:min-h-11 [&>button]:min-h-11">
           {LEGAL_SLUGS.map((s) => <Link key={s} href={`/legal/${s}`}>{t(`legal.${s}`)}</Link>)}
           <CookieSettingsButton className="underline-offset-2 hover:underline" />
         </nav>

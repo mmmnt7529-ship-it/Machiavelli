@@ -21,7 +21,10 @@
     "pricing": "Pricing",
     "account": "Account",
     "admin": "Admin",
-    "more": "More"
+    "more": "More",
+    "indices": "Main indices",
+    "mobile": "Quick navigation",
+    "askShort": "Ask"
   },
   "search": {
     "placeholder": "Search name or symbol",
@@ -208,7 +211,15 @@
       "1w": "1W",
       "1mo": "1M"
     },
-    "attribution": "Charts by TradingView Lightweight Charts"
+    "attribution": "Charts by TradingView Lightweight Charts",
+    "summary": "{symbol} chart over {range}: from {from} to {to} ({pct}), high {hi}, low {lo}.",
+    "showTable": "Show data as a table",
+    "hideTable": "Hide table",
+    "date": "Date",
+    "loading": "Loading chart",
+    "range": "Range",
+    "interval": "Interval",
+    "type": "Chart type"
   },
   "ai": {
     "trend": "Trend",

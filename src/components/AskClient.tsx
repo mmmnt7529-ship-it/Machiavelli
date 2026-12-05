@@ -24,7 +24,10 @@ export function AskClient({ initialQuestion, aiOn }: { initialQuestion?: string;
   const left = remaining ?? (account ? Math.max(0, account.limits.askPerDay - account.usage.askToday) : null);
   const endRef = useRef<HTMLDivElement>(null);
   const loaded = useRef(false);
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs]);
+  useEffect(() => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    endRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "end" });
+  }, [msgs]);
   // The chat lives only in this browser (see /legal/privacy); restore it once, save after each answer.
   useEffect(() => {
     try {
@@ -132,7 +135,7 @@ export function AskClient({ initialQuestion, aiOn }: { initialQuestion?: string;
         <div ref={endRef} />
       </div>
 
-      <form className="sticky bottom-2 card p-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); send(input); }}>
+      <form className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] lg:bottom-2 card p-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); send(input); }}>
         <input className="input flex-1" value={input} onChange={(e) => setInput(e.target.value)} placeholder={t("ai.askPlaceholder")} aria-label={t("nav.ask")} dir="auto" />
         <button className="btn btn-brand" disabled={busy || !input.trim()}>{t("ai.send")}</button>
       </form>

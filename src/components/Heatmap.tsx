@@ -19,7 +19,8 @@ export function Heatmap({ items, markets, initial = "EGX", height = 420, allowAl
   const color = (pct: number) => {
     const k = Math.min(1, Math.abs(pct) / 4);
     const base = pct > 0 ? "var(--up)" : pct < 0 ? "var(--down)" : "var(--flat)";
-    return `color-mix(in srgb, ${base} ${Math.round(18 + k * 62)}%, var(--surface))`;
+    // Capped at 52% so tile text keeps a 4.5:1 contrast in both themes (WCAG AA).
+    return `color-mix(in srgb, ${base} ${Math.round(14 + k * 38)}%, var(--surface))`;
   };
   return (
     <div>

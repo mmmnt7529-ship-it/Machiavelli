@@ -5,6 +5,7 @@ import { Providers } from "@/components/providers";
 import { Header } from "@/components/layout/Header";
 import { TickerBar } from "@/components/layout/TickerBar";
 import { Footer } from "@/components/layout/Footer";
+import { BottomNav } from "@/components/layout/BottomNav";
 import { ConsentBanner } from "@/components/ConsentBanner";
 import { ServiceWorker } from "@/components/ServiceWorker";
 import { getI18n } from "@/lib/i18n/server";
@@ -42,7 +43,7 @@ export function generateStaticParams() {
 /** Applies cookie preferences before first paint, so static HTML needs no per-user rendering. */
 const PREFS_SCRIPT = `(function(){try{var c=document.cookie,d=document.documentElement,g=function(n){var m=c.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null};var t=g("theme"),k=g("colors");if(t==="light"||t==="dark")d.dataset.theme=t;if(k==="classic"||k==="inverted"||k==="florence")d.dataset.colors=k;}catch(e){}})();`;
 
-export const viewport: Viewport = { themeColor: "#13110F", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#13110F", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default async function RootLayout({ children, params }: { children: React.ReactNode; params: Promise<{ lang: string }> }) {
   const { lang } = await params;
@@ -63,7 +64,7 @@ export default async function RootLayout({ children, params }: { children: React
       </head>
       <body>
         <Providers prefs={prefs} messages={messages}>
-          <a href="#main" className="sr-only start-0 top-0 focus:not-sr-only focus:absolute focus:z-50 focus:p-2 focus:bg-surface">{t("common.skip")}</a>
+          <a href="#main" className="skip-link">{t("common.skip")}</a>
           {isDemoData() && (
             <div role="note" className="text-center text-[12px] py-1 border-b border-line" style={{ color: "var(--warn)" }}>
               {TV_WIDGETS_ENABLED ? t("tv.banner") : t("demo.banner")}
@@ -71,7 +72,7 @@ export default async function RootLayout({ children, params }: { children: React
           )}
           <Header />
           {TV_WIDGETS_ENABLED ? (
-            <div className="border-b border-line bg-surface min-h-[64px]"><TVTickerTape /></div>
+            <div className="border-b border-line bg-surface min-h-[72px]"><TVTickerTape /></div>
           ) : (
           <TickerBar
               items={indices.map((i) => ({
@@ -82,6 +83,9 @@ export default async function RootLayout({ children, params }: { children: React
           )}
           <main id="main" className="mx-auto max-w-[1400px] px-3 lg:px-6 py-6">{children}</main>
           <Footer t={t} />
+          <BottomNav />
+          {/* Room for the mobile bottom nav so the footer is never hidden behind it. */}
+          <div aria-hidden className="h-[calc(3.5rem+env(safe-area-inset-bottom))] lg:hidden" />
           <ConsentBanner />
           <ServiceWorker />
         </Providers>

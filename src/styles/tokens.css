@@ -67,6 +67,13 @@
 
 :root {
   --radius: 6px;
+  /* Motion: short and purposeful. Everything collapses to ~0 under prefers-reduced-motion. */
+  --dur-1: 120ms;    /* hover, press, colour changes */
+  --dur-2: 200ms;    /* menus, popovers, small reveals */
+  --dur-3: 320ms;    /* panels, sheets */
+  --dur-flash: 900ms; /* price tick highlight, plays once */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --font-kufi: var(--font-reem-kufi), var(--font-plex-arabic), system-ui, sans-serif;
   --font-sans: var(--font-plex-sans), var(--font-plex-arabic), system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, monospace;

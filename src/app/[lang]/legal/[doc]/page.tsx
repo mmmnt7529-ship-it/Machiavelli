@@ -42,7 +42,7 @@ export default async function LegalPage({ params }: P) {
         <header className="flex flex-col gap-2">
           <h1>{d.title[locale]}</h1>
           <p className="text-[15px] leading-7">{d.summary[locale]}</p>
-          <p className="text-[12px] text-text-3">{t("legal.version")} <bdi className="num">{LEGAL_VERSION}</bdi></p>
+          <p className="text-[12px] text-text-2">{t("legal.version")} <bdi className="num">{LEGAL_VERSION}</bdi></p>
         </header>
         {d.sections.map((sec) => (
           <section key={sec.h.en} className="flex flex-col gap-2">
