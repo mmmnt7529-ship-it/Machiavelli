@@ -1,4 +1,5 @@
 import Link from "@/components/ui/Link";
+import { AdSlot } from "@/components/ui/AdSlot";
 import { Heatmap } from "@/components/Heatmap";
 import { MarketClocks } from "@/components/layout/MarketClocks";
 import { LiveStatus } from "@/components/layout/LiveStatus";
@@ -85,6 +86,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
         <Card title={<>{t("home.losers")}{demo}</>}><QuoteTable rows={losers} locale={locale} t={t} cols={["price", "changePct"]} /></Card>
         <Card title={<>{t("home.active")}{demo}</>}><QuoteTable rows={active} locale={locale} t={t} cols={["price", "value"]} /></Card>
       </div>
+      <AdSlot slot="home-bottom" />
     </div>
   );
 }

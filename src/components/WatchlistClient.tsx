@@ -6,7 +6,9 @@ import { useState } from "react";
 import { DEFAULT_COLUMNS, useStored, type Watchlist } from "@/lib/client/store";
 import { useQuotes } from "@/lib/client/useQuotes";
 import { formatCompact, formatNumber } from "@/lib/format";
+import { useAccount } from "@/lib/client/account";
 import { usePrefs } from "./providers";
+import { ProLock } from "./ui/ProLock";
 import { SymbolPicker } from "./SymbolPicker";
 import { Change, Num } from "./ui/primitives";
 
@@ -22,6 +24,12 @@ export function WatchlistClient() {
   const list = all[Math.min(active, all.length - 1)]!;
   const quotes = useQuotes(list.items);
   const update = (fn: (l: Watchlist) => Watchlist) => setLists(all.map((l) => (l.id === list.id ? fn(l) : l)));
+  // Plan limits (null = unlimited). Lists already over a limit (after a downgrade) are kept, not trimmed.
+  const account = useAccount();
+  const maxLists = account?.limits.watchlists ?? null;
+  const maxItems = account?.limits.watchlistItems ?? null;
+  const canAddList = maxLists == null || all.length < maxLists;
+  const canAddItem = maxItems == null || list.items.length < maxItems;
 
   if (!ready) return <p className="text-text-2">{t("common.loading")}</p>;
   return (
@@ -30,7 +38,9 @@ export function WatchlistClient() {
         {all.map((l, i) => (
           <button key={l.id} className={`chip !text-[13px] !py-1 ${i === active ? "!text-brand !border-brand" : ""}`} onClick={() => setActive(i)}>{l.name} ({l.items.length})</button>
         ))}
-        <button className="btn !py-1" onClick={() => { const name = prompt(t("watchlist.new")); if (name) { setLists([...all, { id: crypto.randomUUID(), name, items: [], columns: DEFAULT_COLUMNS }]); setActive(all.length); } }}>+ {t("watchlist.new")}</button>
+        {canAddList
+          ? <button className="btn !py-1 min-h-11" onClick={() => { const name = prompt(t("watchlist.new")); if (name) { setLists([...all, { id: crypto.randomUUID(), name, items: [], columns: DEFAULT_COLUMNS }]); setActive(all.length); } }}>+ {t("watchlist.new")}</button>
+          : <ProLock compact text={t("lock.watchlists", { n: maxLists ?? 0 })} />}
         {all.length > 1 && <button className="btn !py-1 text-down" onClick={() => { setLists(all.filter((l) => l.id !== list.id)); setActive(0); }}>{t("common.delete")}</button>}
         <div className="relative ms-auto">
           <button className="btn !py-1" onClick={() => setShowCols((s) => !s)}>{t("watchlist.columns")}</button>
@@ -46,7 +56,7 @@ export function WatchlistClient() {
           )}
         </div>
       </div>
-      <SymbolPicker onPick={(h) => update((l) => (l.items.some((i) => i.symbol === h.symbol && i.market === h.market) ? l : { ...l, items: [...l.items, { market: h.market, symbol: h.symbol }] }))} />
+      {!canAddItem ? <ProLock text={t("lock.watchlistItems", { n: maxItems ?? 0 })} /> : <SymbolPicker onPick={(h) => update((l) => (l.items.some((i) => i.symbol === h.symbol && i.market === h.market) ? l : { ...l, items: [...l.items, { market: h.market, symbol: h.symbol }] }))} />}
       {list.items.length === 0 ? (
         <p className="text-text-2">{t("watchlist.empty")}</p>
       ) : (

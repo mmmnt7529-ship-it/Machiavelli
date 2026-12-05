@@ -5,11 +5,15 @@ import Link from "@/components/ui/Link";
 import { useEffect, useState } from "react";
 import type { Filters, ScreenRow } from "@/lib/screener";
 import { formatCompact, formatNumber } from "@/lib/format";
+import { useAccount } from "@/lib/client/account";
 import { usePrefs } from "./providers";
+import { LockIcon, ProLock } from "./ui/ProLock";
 import { Change, Num } from "./ui/primitives";
 
 const MARKETS = ["EGX", "TASI", "ADX", "DFM", "QSE", "BK", "BHB", "MSX"];
 const SECTORS = ["banks", "financial_services", "real_estate", "basic_resources", "industrial", "telecom", "food", "healthcare", "energy", "construction", "consumer", "travel", "chemicals", "utilities", "technology"];
+/** Change % is a basic filter; the others need Pro. */
+const BASIC_NUMERIC = new Set<keyof Filters>(["changeMin", "changeMax"]);
 const NUMERIC: [keyof Filters, string][] = [["peMin", "stock.pe"], ["peMax", "stock.pe"], ["pbMax", "stock.pb"], ["dyMin", "stock.dy"], ["rsiMin", "RSI"], ["rsiMax", "RSI"], ["changeMin", "common.changePct"], ["changeMax", "common.changePct"]];
 
 export function ScreenerClient() {
@@ -19,10 +23,14 @@ export function ScreenerClient() {
   const [rows, setRows] = useState<ScreenRow[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [parsedBy, setParsedBy] = useState<string | null>(null);
+  const account = useAccount();
+  const advanced = !!account?.limits.screenerAdvanced;
+  const textOk = !!account?.limits.screenerText;
 
   const run = async (body: { text?: string; filters?: Filters }) => {
     setBusy(true);
     const r = await fetch("/api/screener", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) { setBusy(false); return; }
     const d = (await r.json()) as { filters: Filters; rows: ScreenRow[]; parsedBy: string };
     setFilters(d.filters);
     setRows(d.rows);
@@ -42,10 +50,14 @@ export function ScreenerClient() {
     <div className="flex flex-col gap-4">
       <form className="card p-4 flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) run({ text }); }}>
         <label htmlFor="nl" className="text-[14px] text-text-2">{t("screener.nl")}</label>
-        <div className="flex gap-2">
-          <input id="nl" className="input flex-1" value={text} onChange={(e) => setText(e.target.value)} placeholder={t("screener.nlExample")} />
-          <button className="btn btn-brand" disabled={busy}>{t("screener.apply")}</button>
-        </div>
+        {account && !textOk ? (
+          <ProLock text={t("lock.screenerAdvanced")} />
+        ) : (
+          <div className="flex gap-2">
+            <input id="nl" className="input flex-1 min-h-11" value={text} onChange={(e) => setText(e.target.value)} placeholder={t("screener.nlExample")} />
+            <button className="btn btn-brand min-h-11" disabled={busy || !account}>{t("screener.apply")}</button>
+          </div>
+        )}
         {parsedBy && <p className="text-[12px] text-text-2">{parsedBy === "ai" ? t("ai.generatedBy") : t("ai.ruleBased")}</p>}
       </form>
 
@@ -61,13 +73,18 @@ export function ScreenerClient() {
           ))}
         </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-          {NUMERIC.map(([k, label]) => (
-            <label key={k} className="flex flex-col text-[12px] text-text-2">
-              {label.includes(".") ? t(label) : label} · {String(k).endsWith("Min") ? t("screener.min") : t("screener.max")}
-              <input type="number" step="any" className="input num" value={(filters[k] as number | undefined) ?? ""} onChange={(e) => setNum(k, e.target.value)} />
-            </label>
-          ))}
+          {NUMERIC.map(([k, label]) => {
+            const locked = !advanced && !BASIC_NUMERIC.has(k);
+            return (
+              <label key={k} className="flex flex-col text-[12px] text-text-2">
+                <span className="flex items-center gap-1">{locked && <LockIcon size={12} />}{label.includes(".") ? t(label) : label} · {String(k).endsWith("Min") ? t("screener.min") : t("screener.max")}</span>
+                <input type="number" step="any" className="input num min-h-11" disabled={locked} aria-describedby={locked ? "screener-lock" : undefined}
+                  value={(filters[k] as number | undefined) ?? ""} onChange={(e) => setNum(k, e.target.value)} />
+              </label>
+            );
+          })}
         </div>
+        {account && !advanced && <div id="screener-lock"><ProLock compact text={t("lock.screenerAdvanced")} /></div>}
         <div className="flex gap-2">
           <button className="btn btn-brand" onClick={() => run({ filters })} disabled={busy}>{t("screener.apply")}</button>
           <button className="btn" onClick={() => { setText(""); run({ filters: { markets: ["EGX"] } }); }}>{t("screener.reset")}</button>

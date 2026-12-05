@@ -7,13 +7,24 @@ import { useStored, type Trade } from "@/lib/client/store";
 import { useQuotes } from "@/lib/client/useQuotes";
 import { formatCompact, formatNumber, formatPct, formatSigned } from "@/lib/format";
 import { usePrefs } from "./providers";
+import { useAccount } from "@/lib/client/account";
 import { SymbolPicker } from "./SymbolPicker";
+import { ProLock } from "./ui/ProLock";
 import { Num } from "./ui/primitives";
 
 const CCY: Record<string, string> = { EGX: "EGP", TASI: "SAR", ADX: "AED", DFM: "AED", QSE: "QAR", BK: "KWD", BHB: "BHD", MSX: "OMR" };
 const USD_PER: Record<string, number> = { EGP: 1 / 48.5, SAR: 1 / 3.75, AED: 1 / 3.6725, QAR: 1 / 3.64, KWD: 3.25, BHD: 2.65, OMR: 2.6, USD: 1 };
 
+/** The portfolio is a Pro feature: free users see what it is and a lock; any saved trades stay untouched. */
 export function PortfolioClient() {
+  const { t } = usePrefs();
+  const account = useAccount();
+  if (!account) return <p className="text-text-2" aria-busy="true">{t("common.loading")}</p>;
+  if (!account.limits.portfolio) return <ProLock text={t("lock.portfolio")} />;
+  return <Portfolio />;
+}
+
+function Portfolio() {
   const { t, prefs } = usePrefs();
   const [trades, setTrades, ready] = useStored<Trade[]>("mb:trades", []);
   const [unified, setUnified] = useState("EGP");

@@ -3,7 +3,9 @@
 import Link from "@/components/ui/Link";
 import { useEffect, useState } from "react";
 import { useStored, type AlertKind, type AlertRule } from "@/lib/client/store";
+import { useAccount } from "@/lib/client/account";
 import { useLive, usePrefs } from "./providers";
+import { ProLock } from "./ui/ProLock";
 import { SymbolPicker } from "./SymbolPicker";
 
 const KINDS: AlertKind[] = ["price_above", "price_below", "change_pct", "unusual_volume", "sma_cross", "disclosure"];
@@ -15,6 +17,10 @@ export function AlertsClient({ preset }: { preset?: { market: string; symbol: st
   const [rules, setRules, ready] = useStored<AlertRule[]>("mb:alerts", []);
   const [draft, setDraft] = useState<Partial<AlertRule>>({ ...preset, kind: "price_above", channels: ["site"] });
   const [toast, setToast] = useState<string | null>(null);
+  const account = useAccount();
+  const kindOk = (k: AlertKind) => !account || account.limits.alertKinds.includes(k);
+  const active = rules.filter((r) => !r.triggeredAt).length;
+  const full = account?.limits.alerts != null && active >= account.limits.alerts;
 
   // Re-evaluate after each 15-minute refresh.
   useEffect(() => {
@@ -38,7 +44,7 @@ export function AlertsClient({ preset }: { preset?: { market: string; symbol: st
   }, [live.version, ready]);
 
   const add = () => {
-    if (!draft.market || !draft.symbol || !draft.kind) return;
+    if (!draft.market || !draft.symbol || !draft.kind || full || !kindOk(draft.kind)) return;
     if (NEEDS_VALUE.includes(draft.kind) && (draft.value == null || Number.isNaN(draft.value))) return;
     if (draft.channels?.includes("push") && "Notification" in window && Notification.permission === "default") Notification.requestPermission();
     setRules([...rules, { id: crypto.randomUUID(), market: draft.market, symbol: draft.symbol, kind: draft.kind, value: draft.value, channels: draft.channels ?? ["site"], createdAt: new Date().toISOString() }]);
@@ -53,7 +59,7 @@ export function AlertsClient({ preset }: { preset?: { market: string; symbol: st
         {draft.symbol ? <div className="num">{draft.market}:{draft.symbol} <button className="text-text-2" onClick={() => setDraft({ ...draft, market: undefined, symbol: undefined })}>×</button></div> : <SymbolPicker onPick={(h) => setDraft({ ...draft, market: h.market, symbol: h.symbol })} />}
         <div className="grid md:grid-cols-3 gap-2">
           <label className="flex flex-col text-[12px] text-text-2">{t("alerts.type")}
-            <select className="input" value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value as AlertKind })}>{KINDS.map((k) => <option key={k} value={k}>{t(`alerts.${k}`)}</option>)}</select>
+            <select className="input" value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value as AlertKind })}>{KINDS.map((k) => <option key={k} value={k} disabled={!kindOk(k)}>{t(`alerts.${k}`)}{kindOk(k) ? "" : ` — ${t("lock.pro")}`}</option>)}</select>
           </label>
           {draft.kind && NEEDS_VALUE.includes(draft.kind) && (
             <label className="flex flex-col text-[12px] text-text-2">{draft.kind === "unusual_volume" ? "x" : draft.kind === "change_pct" ? "%" : t("common.price")}
@@ -69,7 +75,10 @@ export function AlertsClient({ preset }: { preset?: { market: string; symbol: st
             </div>
           </fieldset>
         </div>
-        <button className="btn btn-brand self-start" onClick={add}>{t("common.add")}</button>
+        {account && account.limits.alertKinds.length < KINDS.length && <ProLock compact text={t("lock.alertKinds")} />}
+        {full
+          ? <ProLock text={t("lock.alerts", { n: account?.limits.alerts ?? 0 })} />
+          : <button className="btn btn-brand self-start min-h-11" onClick={add}>{t("common.add")}</button>}
       </div>
       {ready && rules.length === 0 && <p className="text-text-2">{t("alerts.empty")}</p>}
       <ul className="flex flex-col gap-2">

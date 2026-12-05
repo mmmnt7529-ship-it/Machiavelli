@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { ProLock } from "@/components/ui/ProLock";
+import { useAccount } from "@/lib/client/account";
 import type { Fundamentals, StatementLine } from "@/lib/data/types";
 import { formatCompact } from "@/lib/format";
 import { usePrefs } from "../providers";
@@ -18,8 +20,20 @@ function MiniBars({ values }: { values: number[] }) {
   );
 }
 
-export function Financials({ f }: { f: Fundamentals }) {
+/**
+ * The cached page carries the free years only (`f`); Pro users get the longer
+ * history from /api/fundamentals, which trims by plan on the server.
+ */
+export function Financials({ f: initial, freeYears }: { f: Fundamentals; freeYears: number }) {
   const { t, prefs } = usePrefs();
+  const account = useAccount();
+  const [f, setF] = useState(initial);
+  const years = account?.limits.financialYears ?? freeYears;
+  useEffect(() => {
+    if (years <= freeYears) return;
+    fetch(`/api/fundamentals?market=${initial.market}&symbol=${encodeURIComponent(initial.symbol)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null)).then((x) => { if (x) setF(x); }).catch(() => {});
+  }, [years, freeYears, initial.market, initial.symbol]);
   const [tab, setTab] = useState<"income" | "balance" | "cashflow">("income");
   const [period, setPeriod] = useState<"annual" | "quarterly">("annual");
   const lines: StatementLine[] = f[tab][period];
@@ -38,6 +52,9 @@ export function Financials({ f }: { f: Fundamentals }) {
           ))}
         </div>
         <span className="chip ms-auto">{f.currency}</span>
+        {account?.limits.financialExport
+          ? <a className="btn min-h-11" href={`/api/fundamentals/export?market=${f.market}&symbol=${encodeURIComponent(f.symbol)}&locale=${prefs.locale}`} download>{t("lock.export")}</a>
+          : account && <ProLock compact text={t("lock.exportLocked")} />}
       </div>
       <div className="relative overflow-x-auto">
         <table className="tbl">
@@ -59,6 +76,9 @@ export function Financials({ f }: { f: Fundamentals }) {
           </tbody>
         </table>
       </div>
+      {account && !account.limits.financialExport && (
+        <ProLock className="mt-3" text={t("lock.financialYears", { n: account.limits.financialYears, pro: account.proLimits.financialYears })} />
+      )}
     </div>
   );
 }

@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { evaluate, type Rule } from "@/lib/alerts";
+import { limitsFor } from "@/lib/server/account";
+import { currentUser } from "@/lib/server/session";
+
+export const dynamic = "force-dynamic";
 
 const Body = z.object({
   rules: z.array(z.object({
@@ -12,5 +16,11 @@ const Body = z.object({
 export async function POST(req: Request) {
   const p = Body.safeParse(await req.json().catch(() => null));
   if (!p.success) return Response.json({ error: "bad_request" }, { status: 400 });
-  return Response.json(await evaluate(p.data.rules as Rule[]));
+  // Only the alert kinds and count the plan allows are evaluated (oldest first).
+  const { limits } = await limitsFor(await currentUser());
+  const allowed = p.data.rules
+    .filter((r) => limits.alertKinds.includes(r.kind))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .slice(0, limits.alerts ?? undefined);
+  return Response.json(await evaluate(allowed as Rule[]));
 }

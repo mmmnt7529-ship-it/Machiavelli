@@ -11,6 +11,8 @@ import type { Bar, Interval } from "@/lib/data/types";
 import { formatCompact, formatNumber, formatPct, decimalsFor } from "@/lib/format";
 import { useLive, usePrefs, useMarketStatus, TRADING_STATUSES } from "../providers";
 import { alpha, readColors, type ChartColors } from "./theme";
+import { ProLock } from "@/components/ui/ProLock";
+import { useAccount } from "@/lib/client/account";
 import { DrawingLayer, type DrawTool, type Drawing, type Pt } from "./Drawings";
 
 type ChartType = "candles" | "line" | "area" | "bars" | "heikin";
@@ -82,6 +84,12 @@ export function StockChart(props: StockChartProps) {
 
   const decimals = useMemo(() => decimalsFor(bars?.[bars.length - 1]?.close ?? 10, priceUnit), [bars, priceUnit]);
   const drawKey = `mb:draw:${market}:${symbol}`;
+  // Plan limits: indicators shown at once (overlays + panes) and drawing tools.
+  const account = useAccount();
+  const maxInd = account?.limits.indicators ?? null;
+  const indCount = overlays.length + panes.length;
+  const indFull = maxInd != null && indCount >= maxInd;
+  const canDraw = !!account?.limits.drawings;
 
   // ---- persistence of drawings (per user per symbol; server sync when signed in) ----
   useEffect(() => {
@@ -436,28 +444,30 @@ export function StockChart(props: StockChartProps) {
             {menu === "ind" && (
               <div className="absolute z-30 mt-1 start-0 card p-2 w-60 flex flex-col gap-1">
                 {OVERLAYS.map((o) => (
-                  <label key={o} className="flex items-center gap-2 px-1"><input type="checkbox" checked={overlays.includes(o)} onChange={() => setOverlays((x) => toggle(x, o))} />{IND_LABEL[o]}</label>
+                  <label key={o} className="flex items-center gap-2 px-1"><input type="checkbox" checked={overlays.includes(o)} disabled={!overlays.includes(o) && indFull} onChange={() => setOverlays((x) => toggle(x, o))} />{IND_LABEL[o]}</label>
                 ))}
                 <hr className="border-line my-1" />
                 {PANES.map((p) => (
                   <label key={p} className="flex items-center gap-2 px-1">
-                    <input type="checkbox" checked={panes.includes(p)} disabled={!panes.includes(p) && panes.length >= 3} onChange={() => setPanes((x) => toggle(x, p))} />{IND_LABEL[p]}
+                    <input type="checkbox" checked={panes.includes(p)} disabled={!panes.includes(p) && (panes.length >= 3 || indFull)} onChange={() => setPanes((x) => toggle(x, p))} />{IND_LABEL[p]}
                   </label>
                 ))}
                 <p className="text-[11px] text-text-2 px-1">{t("chart.maxPanes")}</p>
+                {indFull && <ProLock compact text={t("lock.indicators", { n: maxInd ?? 0 })} className="px-1" />}
               </div>
             )}
           </div>
           <div className="relative">
             <button className="btn !py-1" aria-expanded={menu === "draw"} onClick={() => setMenu(menu === "draw" ? null : "draw")}>{t("chart.draw")}{tool !== "none" ? " •" : ""}</button>
             {menu === "draw" && (
-              <div className="absolute z-30 mt-1 start-0 card p-1 w-48 flex flex-col">
-                {(["trend", "hline", "rect", "fib"] as const).map((d) => (
+              <div className="absolute z-30 mt-1 start-0 card p-1 w-56 flex flex-col">
+                {!canDraw && <div className="p-2 flex flex-col gap-1"><p className="text-[13px]">{t("lock.drawings")}</p><ProLock compact text={t("lock.drawings")} /></div>}
+                {canDraw && (["trend", "hline", "rect", "fib"] as const).map((d) => (
                   <button key={d} className={`text-start px-2 py-1 rounded hover:bg-surface-2 ${tool === d ? "text-brand" : ""}`} onClick={() => { setTool(d); setPending(null); setMenu(null); }}>
                     {t(`chart.${d === "trend" ? "trendline" : d}`)}
                   </button>
                 ))}
-                <button className="text-start px-2 py-1 rounded hover:bg-surface-2 text-down" onClick={() => { saveDrawings([]); setMenu(null); }}>{t("chart.clearDrawings")}</button>
+                {drawings.length > 0 && <button className="text-start px-2 py-1 rounded hover:bg-surface-2 text-down" onClick={() => { saveDrawings([]); setMenu(null); }}>{t("chart.clearDrawings")}</button>}
               </div>
             )}
           </div>

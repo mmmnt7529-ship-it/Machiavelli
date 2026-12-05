@@ -4,6 +4,10 @@ import type { Metadata } from "next";
 import { StockChart } from "@/components/chart/StockChart";
 import { LiveStatus } from "@/components/layout/LiveStatus";
 import { Financials } from "@/components/stock/Financials";
+import { ProReading } from "@/components/stock/ProReading";
+import { AdSlot } from "@/components/ui/AdSlot";
+import { limitStatements } from "@/lib/fundamentals-limit";
+import { DEFAULT_LIMITS } from "@/lib/plans";
 import { LivePrice } from "@/components/stock/LivePrice";
 import { AlertButton, WatchButton } from "@/components/stock/StockActions";
 import { Prose } from "@/components/ui/Prose";
@@ -135,7 +139,6 @@ export default async function StockPage({ params }: Params) {
         <StockChart
           market={code} symbol={sec.symbol} timezone={m.timezone} priceUnit={m.priceUnit}
           initialRange="1D" initialBars={bars1d.bars} closedNote={closedNote}
-          levels={reading ? { support: reading.snapshot.support, resistance: reading.snapshot.resistance } : undefined}
         />
       </Card>
       )}
@@ -186,39 +189,12 @@ export default async function StockPage({ params }: Params) {
                 <div><dt className="text-text-2 text-[12px]"><Term k="macd">MACD</Term></dt><dd><Num>{formatNumber(reading.snapshot.macd.hist, locale, 3)}</Num></dd></div>
                 <div><dt className="text-text-2 text-[12px]"><Term k="sma">SMA 20 / 50 / 200</Term></dt><dd><Num className="text-[13px]">{[reading.snapshot.sma20, reading.snapshot.sma50, reading.snapshot.sma200].map((x) => formatNumber(x, locale, 2)).join(" / ")}</Num></dd></div>
                 <div><dt className="text-text-2 text-[12px]">{t("ai.volumeVsAvg")}</dt><dd><Num>{reading.snapshot.volumeVsAvg20 != null ? `${formatNumber(reading.snapshot.volumeVsAvg20, locale, 2)}x` : "—"}</Num></dd></div>
-                <div><dt className="text-text-2 text-[12px]"><Term k="support">{t("ai.support")}</Term></dt><dd className="text-info">{reading.snapshot.support.map((x, i) => <Num key={i} className="me-2">{formatNumber(x, locale, 2)}</Num>)}</dd></div>
-                <div><dt className="text-text-2 text-[12px]"><Term k="resistance">{t("ai.resistance")}</Term></dt><dd className="text-info">{reading.snapshot.resistance.map((x, i) => <Num key={i} className="me-2">{formatNumber(x, locale, 2)}</Num>)}</dd></div>
               </dl>
               <div>
                 <h3 className="!text-[16px] mb-1">{t("ai.summary")}</h3>
                 {reading.summary.map((s, i) => <p key={i}><Prose text={s} /></p>)}
               </div>
-              <div>
-                <h3 className="!text-[16px] mb-2">{t("ai.scenarios")}</h3>
-                <div className="grid md:grid-cols-3 gap-3">
-                  {(["bull", "base", "bear"] as const).map((k) => {
-                    const sc = reading.scenarios[k];
-                    const tone = k === "bull" ? "var(--up)" : k === "bear" ? "var(--down)" : "var(--flat)";
-                    return (
-                      <div key={k} className="rounded border border-line p-3 flex flex-col gap-2" style={{ borderInlineStartColor: tone, borderInlineStartWidth: 3 }}>
-                        <div className="font-medium">{t(`ai.${k}`)}</div>
-                        <p className="text-[14px] text-text-2"><Prose text={sc.text} /></p>
-                        <div className="text-[13px]">
-                          {t("ai.trigger")}:{" "}
-                          <Num>
-                            {k === "base" && "triggerHigh" in sc
-                              ? `${formatNumber(sc.trigger, locale, 2)} – ${formatNumber((sc as { triggerHigh: number }).triggerHigh, locale, 2)}`
-                              : `${k === "bull" ? ">" : "<"} ${formatNumber(sc.trigger, locale, 2)}`}
-                          </Num>
-                        </div>
-                        <div className="text-[13px]">
-                          {t("ai.invalidation")}: <Num>{k === "base" ? `${formatNumber(reading.scenarios.base.trigger, locale, 2)} / ${formatNumber(reading.scenarios.base.triggerHigh, locale, 2)}` : `${k === "bull" ? "<" : ">"} ${formatNumber(sc.invalidation, locale, 2)}`}</Num>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              <ProReading market={code} symbol={sec.symbol} />
               <p className="text-[12px] text-text-2">
                 {t("common.notAdvice")}{" "}
                 {reading.asOf && (locale === "ar" ? `البيانات حتى ${formatTime(new Date(q.asOf), m.timezone, locale)} بتوقيت ${m.cityAr}، متأخرة ${m.delayMinutes} دقيقة.` : `Data as of ${formatTime(new Date(q.asOf), m.timezone, locale)} ${m.cityEn} time, delayed ${m.delayMinutes} minutes.`)}
@@ -228,10 +204,12 @@ export default async function StockPage({ params }: Params) {
         </Card>
       </div>
 
+      <AdSlot slot="stock-mid" />
+
       {/* 5. Financials */}
       {f && (
         <Card title={<>{t("stock.financials")}{demo}</>}>
-          <Financials f={f} />
+          <Financials f={limitStatements(f, DEFAULT_LIMITS.free.financialYears)} freeYears={DEFAULT_LIMITS.free.financialYears} />
         </Card>
       )}
 

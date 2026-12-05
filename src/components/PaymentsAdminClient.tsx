@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { PRICE_ALERT_KINDS, type Limits, type Plan } from "@/lib/plans";
+import { refreshAccount } from "@/lib/client/account";
 import { usePrefs } from "./providers";
 import { CopyButton } from "./SubscribeClient";
 
@@ -13,6 +15,7 @@ interface Method { id: string; name_ar: string; name_en: string; kind: string; n
 interface Data {
   requests: AdminReq[]; methods: Method[]; prices: { monthly: number; yearly: number };
   settings: { reviewHoursAr: string; reviewHoursEn: string; reminderDays: number };
+  limits: Record<Plan, Limits>;
 }
 
 const TABS = ["pending_review", "awaiting_payment", "approved", "paid", "rejected", "all"] as const;
@@ -65,6 +68,7 @@ export function PaymentsAdminClient({ fawryReady }: { fawryReady: boolean }) {
       </div>
 
       {data && <Settings data={data} post={post} />}
+      {data && <LimitsEditor initial={data.limits} post={post} />}
     </div>
   );
 }
@@ -189,6 +193,62 @@ function MethodRow({ m, post, locale }: { m: Method; post: (b: object) => Promis
           </select></label>
         <button className="btn min-h-11">{t("payadmin.save")}</button>
       </div>
+    </form>
+  );
+}
+
+const NUM_NULLABLE = ["indicators", "watchlists", "watchlistItems", "alerts"] as const;
+const NUM = ["askPerDay", "financialYears"] as const;
+const BOOL = ["readingFull", "drawings", "screenerAdvanced", "screenerText", "portfolio", "financialExport", "ads"] as const;
+const ALL_ALERT_KINDS: Limits["alertKinds"] = ["price_above", "price_below", "change_pct", "unusual_volume", "sma_cross", "disclosure"];
+
+/** Every Free/Pro limit, editable; empty number = unlimited. */
+function LimitsEditor({ initial, post }: { initial: Record<Plan, Limits>; post: (b: object) => Promise<boolean> }) {
+  const { t } = usePrefs();
+  const [l, setL] = useState(initial);
+  const set = (plan: Plan, patch: Partial<Limits>) => setL((x) => ({ ...x, [plan]: { ...x[plan], ...patch } }));
+  const plans: Plan[] = ["free", "pro"];
+  return (
+    <form className="card p-4 flex flex-col gap-3" onSubmit={async (e) => { e.preventDefault(); if (await post({ action: "limits", ...l })) void refreshAccount(); }}>
+      <h2 className="!text-[16px]">{t("payadmin.limits")}</h2>
+      <p className="text-[12px] text-text-2">{t("payadmin.limitsNote")}</p>
+      <div className="relative overflow-x-auto">
+        <table className="tbl">
+          <thead><tr><th>{t("payadmin.field")}</th>{plans.map((p) => <th key={p}>{t(`payadmin.${p}`)}</th>)}</tr></thead>
+          <tbody>
+            {[...NUM_NULLABLE, ...NUM].map((k) => (
+              <tr key={k}>
+                <th scope="row" className="!font-normal !text-text">{t(`payadmin.f.${k}`)}</th>
+                {plans.map((p) => (
+                  <td key={p}>
+                    <input className="input min-h-11 w-24 num" type="number" min={0} dir="ltr" aria-label={`${t(`payadmin.f.${k}`)} — ${t(`payadmin.${p}`)}`}
+                      required={(NUM as readonly string[]).includes(k)} placeholder="∞"
+                      value={l[p][k] ?? ""} onChange={(e) => set(p, { [k]: e.target.value === "" ? null : Number(e.target.value) } as Partial<Limits>)} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+            {BOOL.map((k) => (
+              <tr key={k}>
+                <th scope="row" className="!font-normal !text-text">{t(`payadmin.f.${k}`)}</th>
+                {plans.map((p) => (
+                  <td key={p}><input type="checkbox" className="size-5 accent-[var(--brand)]" aria-label={`${t(`payadmin.f.${k}`)} — ${t(`payadmin.${p}`)}`}
+                    checked={l[p][k]} onChange={(e) => set(p, { [k]: e.target.checked } as Partial<Limits>)} /></td>
+                ))}
+              </tr>
+            ))}
+            <tr>
+              <th scope="row" className="!font-normal !text-text">{t("payadmin.f.advancedAlerts")}</th>
+              {plans.map((p) => (
+                <td key={p}><input type="checkbox" className="size-5 accent-[var(--brand)]" aria-label={`${t("payadmin.f.advancedAlerts")} — ${t(`payadmin.${p}`)}`}
+                  checked={l[p].alertKinds.length > PRICE_ALERT_KINDS.length}
+                  onChange={(e) => set(p, { alertKinds: e.target.checked ? ALL_ALERT_KINDS : PRICE_ALERT_KINDS })} /></td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <button className="btn btn-brand self-start min-h-11">{t("payadmin.save")}</button>
     </form>
   );
 }

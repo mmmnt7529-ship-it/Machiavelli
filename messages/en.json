@@ -672,6 +672,46 @@
     "hoursEn": "Review hours (English)",
     "reminderDays": "Remind before expiry (days)",
     "fawryOff": "Fawry is off: add FAWRY_MERCHANT_CODE and FAWRY_SECURE_KEY, and register the notification URL in the Fawry portal.",
-    "statusLabel": "Status"
+    "statusLabel": "Status",
+    "limits": "Plan limits",
+    "limitsNote": "Leave a box empty for unlimited. Changes apply to everyone immediately.",
+    "field": "Feature",
+    "free": "Free",
+    "pro": "Pro",
+    "f": {
+      "indicators": "Indicators at once",
+      "drawings": "Drawings, saved",
+      "readingFull": "Full reading",
+      "askPerDay": "Questions per day",
+      "screenerAdvanced": "Advanced filters",
+      "screenerText": "Plain-language screener",
+      "watchlists": "Watchlists",
+      "watchlistItems": "Stocks per list",
+      "alerts": "Alerts",
+      "advancedAlerts": "Volume, disclosure, indicator alerts",
+      "portfolio": "Portfolio",
+      "financialYears": "Years of statements",
+      "financialExport": "Excel export",
+      "ads": "Ads"
+    }
+  },
+  "lock": {
+    "pro": "Pro",
+    "subscribe": "Subscribe",
+    "readingFull": "The three scenarios and support/resistance levels are in Machiavelli Pro.",
+    "financialYears": "Free shows the last {n} years. Pro shows {pro} years with Excel export.",
+    "export": "Export to Excel",
+    "exportLocked": "Excel export is in Pro",
+    "indicators": "Free shows {n} indicators at a time. Remove one or go Pro.",
+    "drawings": "Drawing on the chart and saving it is in Pro.",
+    "watchlists": "Free includes {n} watchlist.",
+    "watchlistItems": "Free includes {n} stocks per list.",
+    "alerts": "Free includes {n} price alerts.",
+    "alertKinds": "Volume, disclosure and indicator alerts are in Pro.",
+    "portfolio": "The portfolio is in Machiavelli Pro.",
+    "screenerAdvanced": "Valuation and indicator filters and plain-language search are in Pro.",
+    "ad": "Ad",
+    "adPlaceholder": "Ad space. Go Pro to hide ads.",
+    "loading": "Loading…"
   }
 }
