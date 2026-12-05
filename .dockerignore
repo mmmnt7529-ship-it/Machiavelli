@@ -1,0 +1,12 @@
+node_modules
+.next
+.data
+.env
+.env.*
+!.env.example
+test-results
+playwright-report
+blob-report
+evals/ask-grounding/results
+*.tsbuildinfo
+.git

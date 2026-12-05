@@ -86,6 +86,10 @@ Vendor ──▶ MarketDataProvider (mock | twelvedata)
 
 راجع `.env.example`. أهمها `MARKET_DATA_PROVIDER` و`DATABASE_URL` و`REDIS_URL` و`ANTHROPIC_API_KEY` و`ADMIN_TOKEN` و`NEXT_PUBLIC_SITE_URL` و`IP_SALT`.
 
+## النشر
+
+خطوات النشر على Railway بالتفصيل في [DEPLOY-RAILWAY.md](DEPLOY-RAILWAY.md) (`Dockerfile` و`railway.json` جاهزين، والبيانات على قرص دائم في `/data`).
+
 ## قبل الإطلاق
 
 القائمة الكاملة لما يحتاج مفاتيح أو قرارات منك في [TODO.md](TODO.md): الدومين، فوري، تيليجرام وResend، مراجعة محامٍ، التخزين الدائم، مزوّد بيانات مرخّص، ومواعيد رمضان.

@@ -26,7 +26,8 @@ export type LogoSource = "manual" | "provider" | "logo_service";
 export const REFRESH_DAYS = 30;
 const MAX_BYTES = 2 * 1024 * 1024;
 
-export const LOGO_DIR = path.join(process.cwd(), "public", "logos");
+// LOGO_DIR points at a persistent volume in production (e.g. /data/logos on Railway).
+export const LOGO_DIR = process.env.LOGO_DIR ?? path.join(process.cwd(), "public", "logos");
 export const logoFile = (market: string, symbol: string) => path.join(LOGO_DIR, market, `${symbol}.webp`);
 
 /** Resize to a square webp, transparent padding. Throws when the bytes are not an image. */
