@@ -5,3 +5,8 @@ video/tts/
 video/*.wav
 video/*.mp4
 *.mp4
+video3d/node_modules/
+video3d/out/
+video3d/preview/
+video3d/tts/
+video3d/*.wav
