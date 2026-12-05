@@ -242,7 +242,8 @@
       "Read Talaat Moustafa for me"
     ],
     "thinking": "Machiavelli is reading the numbers",
-    "noKey": "The assistant runs a limited rule-based reading because no AI key is configured."
+    "noKey": "The assistant runs a limited rule-based reading because no AI key is configured.",
+    "quotaDone": "You've used today's {n} questions. They renew tomorrow, or go Pro for {pro} a day."
   },
   "screener": {
     "title": "Screener",
@@ -401,9 +402,24 @@
     "sendLink": "Send sign-in link",
     "prefs": "Preferences",
     "signInNote": "Sign in with a link sent to your email. No passwords.",
-    "soon": "Accounts are being set up; your preferences are saved on this device.",
     "plan": "Plan",
-    "usage": "Questions left today"
+    "usage": "Questions left today",
+    "signedInAs": "Signed in as",
+    "signOut": "Sign out",
+    "linkSent": "We sent a sign-in link to {email}. Open it on this or any device within 20 minutes.",
+    "devLink": "Development mode (no email provider): open the link directly",
+    "tooMany": "Too many links requested. Wait 15 minutes and try again.",
+    "badEmail": "Enter a valid email address.",
+    "failed": "Couldn't send. Try again.",
+    "sending": "Sending…",
+    "planFree": "Free",
+    "planPro": "Machiavelli Pro",
+    "until": "Active until {date}",
+    "upgrade": "Go Pro",
+    "renew": "Renew",
+    "askToday": "Questions today: {used} of {limit}",
+    "whySignIn": "Sign in to keep your subscription and use it on any device. Anything you did before signing in comes with you.",
+    "subscription": "Subscription"
   },
   "admin": {
     "title": "Admin",
@@ -504,5 +520,14 @@
     "badType": "Not a supported image",
     "badWebsite": "That website doesn't look right",
     "egxNote": "The list holds the securities the platform carries today. Once the data provider is connected, every EGX listing appears here automatically."
+  },
+  "signin": {
+    "title": "Confirm sign-in",
+    "body": "Press the button to finish signing in.",
+    "confirm": "Sign in",
+    "working": "Signing in…",
+    "done": "You're signed in.",
+    "expired": "This link has expired or was already used. Request a new one from your account page.",
+    "toAccount": "Account page"
   }
 }

@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "@/components/ui/Link";
+import { useAccount } from "@/lib/client/account";
 import { tList } from "@/lib/i18n";
 import { Markdown } from "./Markdown";
 import { usePrefs } from "./providers";
 
-interface Msg { role: "user" | "assistant"; content: string; tools?: string[]; error?: string }
+interface Msg { role: "user" | "assistant"; content: string; tools?: string[]; error?: string; upgrade?: boolean }
 
 export function AskClient({ initialQuestion, aiOn }: { initialQuestion?: string; aiOn: boolean }) {
   const { t, prefs, messages: dict } = usePrefs();
@@ -14,6 +16,9 @@ export function AskClient({ initialQuestion, aiOn }: { initialQuestion?: string;
   const [dialect, setDialect] = useState<"fusha" | "egyptian">("fusha");
   const [busy, setBusy] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(null);
+  const account = useAccount();
+  // Before the first answer, show the allowance from the account; afterwards the server's live count.
+  const left = remaining ?? (account ? Math.max(0, account.limits.askPerDay - account.usage.askToday) : null);
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs]);
 
@@ -30,7 +35,12 @@ export function AskClient({ initialQuestion, aiOn }: { initialQuestion?: string;
       });
       if (res.status === 429) {
         setRemaining(0);
-        setMsgs((m) => [...m.slice(0, -1), { role: "assistant", content: "", error: t("ai.quota", { n: 0 }) }]);
+        const j = await res.json().catch(() => ({}));
+        const pro = account?.plan === "pro";
+        setMsgs((m) => [...m.slice(0, -1), {
+          role: "assistant", content: "", upgrade: !pro,
+          error: pro ? t("ai.quota", { n: 0 }) : t("ai.quotaDone", { n: j.limit ?? account?.limits.askPerDay ?? "", pro: account?.proLimits.askPerDay ?? "" }),
+        }]);
         return;
       }
       const reader = res.body!.getReader();
@@ -70,7 +80,7 @@ export function AskClient({ initialQuestion, aiOn }: { initialQuestion?: string;
         <div className="seg">
           {(["fusha", "egyptian"] as const).map((d) => <button key={d} aria-pressed={dialect === d} onClick={() => setDialect(d)}>{t(`ai.${d}`)}</button>)}
         </div>
-        {remaining != null && <span className="chip ms-auto">{t("ai.quota", { n: remaining })}</span>}
+        {left != null && <span className="chip ms-auto">{t("ai.quota", { n: left })}</span>}
       </div>
 
       {msgs.length === 0 && (
@@ -91,6 +101,7 @@ export function AskClient({ initialQuestion, aiOn }: { initialQuestion?: string;
               <p>{m.content}</p>
             )}
             {m.error && <p className="text-[13px]" style={{ color: "var(--warn)" }}>{m.error}</p>}
+            {m.upgrade && <Link href="/subscribe" className="btn btn-brand self-start mt-2 min-h-11">{t("account.upgrade")}</Link>}
           </div>
         ))}
         <div ref={endRef} />

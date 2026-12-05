@@ -1,7 +1,9 @@
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { ask } from "@/lib/ai/ask";
-import { consume } from "@/lib/ai/quota";
+import { limitsFor } from "@/lib/server/account";
+import { clientIp, consumeAsk, consumeIp } from "@/lib/server/quota";
+import { ensureUser } from "@/lib/server/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,13 +18,14 @@ export async function POST(req: Request) {
   if (!parsed.success || parsed.data.messages.at(-1)?.role !== "user") return Response.json({ error: "bad_request" }, { status: 400 });
   const jar = await cookies();
   const locale = jar.get("locale")?.value === "en" ? "en" : "ar";
-  let uid = jar.get("mb_uid")?.value;
-  if (!uid) {
-    uid = crypto.randomUUID();
-    jar.set("mb_uid", uid, { httpOnly: true, sameSite: "lax", maxAge: 60 * 60 * 24 * 365, path: "/" });
+  const user = await ensureUser();
+  const { plan, limits } = await limitsFor(user);
+  // Anonymous visitors also share a per-IP cap so clearing cookies doesn't reset the allowance.
+  if (!user.email && !(await consumeIp(clientIp(req), limits.askPerDay * 3))) {
+    return Response.json({ error: "quota_exceeded", limit: limits.askPerDay, plan }, { status: 429 });
   }
-  const quota = await consume(uid, "free");
-  if (!quota.ok) return Response.json({ error: "quota_exceeded", limit: quota.limit }, { status: 429 });
+  const quota = await consumeAsk(user.id, limits.askPerDay);
+  if (!quota.ok) return Response.json({ error: "quota_exceeded", limit: quota.limit, plan }, { status: 429 });
 
   const enc = new TextEncoder();
   const body = new ReadableStream({
