@@ -5,18 +5,12 @@ import { localDate } from "@/lib/markets/time";
 import { getMarket } from "@/lib/markets/calendar";
 import { invalidate } from "@/lib/data/repo";
 import { getPool } from "@/lib/data/db";
+import { requireAdmin } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
 
-/** Simple shared-secret guard. Replace with real auth/roles before launch. */
-function authorized(req: Request) {
-  const token = process.env.ADMIN_TOKEN;
-  if (!token) return process.env.NODE_ENV !== "production";
-  return req.headers.get("x-admin-token") === token;
-}
-
 export async function GET(req: Request) {
-  if (!authorized(req)) return Response.json({ error: "forbidden" }, { status: 403 });
+  if (!(await requireAdmin(req))) return Response.json({ error: "forbidden" }, { status: 403 });
   return Response.json(getCalendar());
 }
 
@@ -28,7 +22,7 @@ const Action = z.discriminatedUnion("action", [
 ]);
 
 export async function POST(req: Request) {
-  if (!authorized(req)) return Response.json({ error: "forbidden" }, { status: 403 });
+  if (!(await requireAdmin(req))) return Response.json({ error: "forbidden" }, { status: 403 });
   const p = Action.safeParse(await req.json().catch(() => null));
   if (!p.success) return Response.json({ error: "bad_request" }, { status: 400 });
   const a = p.data;
