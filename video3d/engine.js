@@ -12,7 +12,8 @@ const TL = window.TL;
 const W = 1920, H = 1080;
 const canvas = document.getElementById('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(1); renderer.setSize(W, H, false);
+const PR = +(new URLSearchParams(location.search).get('pr') || 1);
+renderer.setPixelRatio(PR); renderer.setSize(W, H, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -24,7 +25,7 @@ scene.background = new THREE.Color(0x05060a);
 scene.fog = new THREE.FogExp2(0x05060a, 0.018);
 const camera = new THREE.PerspectiveCamera(35, W / H, 0.05, 400);
 
-const composer = new EffectComposer(renderer);
+const composer = new EffectComposer(renderer); composer.setPixelRatio(PR);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(W / 2, H / 2), 0.45, 0.5, 0.9);
 composer.addPass(bloom);
