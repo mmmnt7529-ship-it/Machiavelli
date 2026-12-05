@@ -68,7 +68,8 @@
     "thousand": "K",
     "fils": "fils",
     "notAdvice": "Educational analysis, not a recommendation to buy or sell.",
-    "skip": "Skip to content"
+    "skip": "Skip to content",
+    "updatesPaused": "Updates paused while the market is closed"
   },
   "currency": {
     "EGP": "EGP",
@@ -452,5 +453,14 @@
     "title": "Page not found",
     "body": "We could not find that. Try searching by ticker or company name.",
     "home": "Back to home"
+  },
+  "tv": {
+    "attribution": "Data from TradingView",
+    "chartLabel": "{symbol} chart from TradingView",
+    "priceLabel": "{symbol} price from TradingView",
+    "overviewLabel": "Egyptian Exchange indices from TradingView",
+    "tapeLabel": "Egyptian Exchange ticker tape from TradingView",
+    "demoSection": "Demo figures",
+    "banner": "Charts and EGX prices in the top bar and on stock pages come from TradingView. Other figures (heatmap, top movers, screener, analysis) are demo data for display only."
   }
 }

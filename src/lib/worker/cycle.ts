@@ -59,6 +59,20 @@ async function pullMarket(market: Market, now: Date, final: boolean) {
   return newest ? new Date(newest * 1000).toISOString() : null;
 }
 
+/** Ask the web app to regenerate its cached pages (ISR) before browsers refresh. */
+async function revalidatePages() {
+  const base = process.env.APP_URL ?? `http://127.0.0.1:${process.env.PORT ?? 3000}`;
+  try {
+    await fetch(`${base}/api/revalidate`, {
+      method: "POST",
+      headers: { "x-revalidate-secret": process.env.REVALIDATE_SECRET ?? "" },
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch (e) {
+    console.warn("[worker] page revalidation failed", (e as Error).message);
+  }
+}
+
 export async function runCycle(now = new Date(), opts: { force?: boolean } = {}) {
   const bus = await getBus();
   const results: { market: string; decision: CycleDecision; ok: boolean }[] = [];
@@ -71,6 +85,7 @@ export async function runCycle(now = new Date(), opts: { force?: boolean } = {})
         try {
           const asOf = await pullMarket(market, now, decision === "final");
           invalidate();
+          await revalidatePages();
           await bus.publish({
             type: "market:updated", market: market.code, ok: true, asOf, lastOk: new Date().toISOString(),
             at: new Date().toISOString(), final: decision === "final",

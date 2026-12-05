@@ -1,9 +1,12 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { Heatmap } from "@/components/Heatmap";
 import { MarketClocks } from "@/components/layout/MarketClocks";
 import { LiveStatus } from "@/components/layout/LiveStatus";
 import { QuoteTable } from "@/components/QuoteTable";
 import { Logo } from "@/components/ui/Logo";
+import { Prose } from "@/components/ui/Prose";
+import { TV_WIDGETS_ENABLED } from "@/components/tradingview/config";
+import { DemoBadge } from "@/components/tradingview/DemoBadge";
 import { Card, RichText } from "@/components/ui/primitives";
 import { getPulse } from "@/lib/ai/pulse";
 import { clockItems } from "@/lib/clocks";
@@ -12,12 +15,11 @@ import { getI18n } from "@/lib/i18n/server";
 import { enabledMarkets, getMarket } from "@/lib/markets/calendar";
 import { DEFAULT_MARKET } from "@/lib/markets/config";
 import type { MarketCode } from "@/lib/markets/types";
-import { toDisplayDigits } from "@/lib/format";
 
-export const dynamic = "force-dynamic";
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
-  const { t, locale, prefs } = await getI18n();
+  const { t, locale } = await getI18n();
+  const demo = TV_WIDGETS_ENABLED ? <DemoBadge /> : null;
   const sp = await searchParams;
   const market = (getMarket(sp.m ?? "")?.code ?? DEFAULT_MARKET) as MarketCode;
   const m = getMarket(market)!;
@@ -57,17 +59,17 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
       <div className="grid lg:grid-cols-3 gap-6">
         <Card
           className="lg:col-span-1"
-          title={<span className="flex items-center gap-2">{t("home.pulse")} <span className="chip chip-info">{pulse.generatedBy === "ai" ? t("ai.generatedBy") : t("ai.ruleBased")}</span></span>}
+          title={<span className="flex items-center gap-2">{t("home.pulse")}{demo} <span className="chip chip-info">{pulse.generatedBy === "ai" ? t("ai.generatedBy") : t("ai.ruleBased")}</span></span>}
         >
           <div className="flex flex-col gap-2 text-[15px]">
-            {pulse.sentences.map((s, i) => <p key={i}><RichText text={toDisplayDigits(s, prefs.digits)} /></p>)}
+            {pulse.sentences.map((s, i) => <p key={i}><Prose text={s} /></p>)}
           </div>
           <div className="mt-4">
             <LiveStatus market={market} timezone={m.timezone} cityAr={m.cityAr} cityEn={m.cityEn} delayMinutes={m.delayMinutes} asOf={asOf} />
           </div>
           <p className="mt-2 text-[12px] text-text-2">{t("home.pulseNote")}</p>
         </Card>
-        <Card className="lg:col-span-2" title={t("home.heatmap")} action={<Link className="text-[13px] text-info" href="/heatmap">{t("common.viewAll")}</Link>}>
+        <Card className="lg:col-span-2" title={<>{t("home.heatmap")}{demo}</>} action={<Link className="text-[13px] text-info" href="/heatmap">{t("common.viewAll")}</Link>}>
           <Heatmap
             key={market}
             initial={market}
@@ -79,9 +81,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
       </div>
 
       <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-6">
-        <Card title={t("home.gainers")}><QuoteTable rows={gainers} locale={locale} t={t} cols={["price", "changePct"]} /></Card>
-        <Card title={t("home.losers")}><QuoteTable rows={losers} locale={locale} t={t} cols={["price", "changePct"]} /></Card>
-        <Card title={t("home.active")}><QuoteTable rows={active} locale={locale} t={t} cols={["price", "value"]} /></Card>
+        <Card title={<>{t("home.gainers")}{demo}</>}><QuoteTable rows={gainers} locale={locale} t={t} cols={["price", "changePct"]} /></Card>
+        <Card title={<>{t("home.losers")}{demo}</>}><QuoteTable rows={losers} locale={locale} t={t} cols={["price", "changePct"]} /></Card>
+        <Card title={<>{t("home.active")}{demo}</>}><QuoteTable rows={active} locale={locale} t={t} cols={["price", "value"]} /></Card>
       </div>
     </div>
   );

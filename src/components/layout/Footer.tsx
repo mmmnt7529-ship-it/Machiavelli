@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import type { TFn } from "@/lib/i18n";
 import { Logo } from "../ui/Logo";
 

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { StockChart } from "@/components/chart/StockChart";
@@ -6,20 +6,29 @@ import { LiveStatus } from "@/components/layout/LiveStatus";
 import { Financials } from "@/components/stock/Financials";
 import { LivePrice } from "@/components/stock/LivePrice";
 import { AlertButton, WatchButton } from "@/components/stock/StockActions";
+import { Prose } from "@/components/ui/Prose";
+import { tvSymbol } from "@/components/tradingview/config";
+import { DemoBadge } from "@/components/tradingview/DemoBadge";
+import { TVAdvancedChart, TVSymbolInfo } from "@/components/tradingview/widgets";
 import { Card, Change, Num, Price, RichText } from "@/components/ui/primitives";
 import { Term } from "@/components/ui/Term";
 import { getReading } from "@/lib/ai/reading";
 import { getBars, getCorporateActions, getFundamentals, getMarketQuotes, getQuote, marketStatus } from "@/lib/data/repo";
 import { getProvider } from "@/lib/data/provider";
-import { ALL_SECURITIES, findSecurity } from "@/lib/data/universe";
-import { formatCompact, formatNumber, formatPct, toDisplayDigits } from "@/lib/format";
+import { ALL_SECURITIES, EGX_SECURITIES, findSecurity } from "@/lib/data/universe";
+import { formatCompact, formatNumber, formatPct } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import { getMarket } from "@/lib/markets/calendar";
 import { formatTime } from "@/lib/markets/time";
 import type { MarketCode } from "@/lib/markets/types";
 import { USD_PER } from "@/lib/screener";
 
-export const dynamic = "force-dynamic";
+// Static, regenerated every 15 minutes and on demand after each worker cycle.
+export const revalidate = 900;
+/** EGX names are prerendered at build; other symbols are generated on first request. */
+export function generateStaticParams() {
+  return EGX_SECURITIES.map((s) => ({ market: "EGX", symbol: s.symbol }));
+}
 
 type Params = { params: Promise<{ market: string; symbol: string }> };
 
@@ -32,7 +41,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function StockPage({ params }: Params) {
   const p = await params;
-  const { t, locale, prefs } = await getI18n();
+  const { t, locale } = await getI18n();
   const sec = findSecurity(p.market, p.symbol);
   const m = getMarket(p.market);
   if (!sec || !m) notFound();
@@ -49,6 +58,9 @@ export default async function StockPage({ params }: Params) {
     getMarketQuotes(code),
   ]);
   if (!q) notFound();
+  // Real EGX prices via TradingView widgets until a licensed vendor is connected.
+  const tv = tvSymbol(code, sec.symbol);
+  const demo = tv ? <DemoBadge /> : null;
   const unit = m.priceUnit === "fils" ? t("currency.fils") : t(`currency.${m.currency}`);
   const status = marketStatus(code);
   const closedNote =
@@ -101,11 +113,20 @@ export default async function StockPage({ params }: Params) {
             <AlertButton market={code} symbol={sec.symbol} />
           </div>
         </div>
-        <LivePrice price={q.price} change={q.change} changePct={q.changePct} priceUnit={m.priceUnit} unitLabel={unit} source={q.source} asOf={q.asOf} />
-        <LiveStatus market={code} timezone={m.timezone} cityAr={m.cityAr} cityEn={m.cityEn} delayMinutes={m.delayMinutes} asOf={q.asOf} />
+        {tv ? (
+          <TVSymbolInfo symbol={tv} />
+        ) : (
+          <>
+            <LivePrice price={q.price} change={q.change} changePct={q.changePct} priceUnit={m.priceUnit} unitLabel={unit} source={q.source} asOf={q.asOf} />
+            <LiveStatus market={code} timezone={m.timezone} cityAr={m.cityAr} cityEn={m.cityEn} delayMinutes={m.delayMinutes} asOf={q.asOf} />
+          </>
+        )}
       </header>
 
       {/* 2. Chart */}
+      {tv ? (
+        <Card><TVAdvancedChart symbol={tv} timezone={m.timezone} /></Card>
+      ) : (
       <Card>
         <StockChart
           market={code} symbol={sec.symbol} timezone={m.timezone} priceUnit={m.priceUnit}
@@ -113,10 +134,11 @@ export default async function StockPage({ params }: Params) {
           levels={reading ? { support: reading.snapshot.support, resistance: reading.snapshot.resistance } : undefined}
         />
       </Card>
+      )}
 
       <div className="grid lg:grid-cols-3 gap-6">
         {/* 3. Key stats */}
-        <Card title={t("stock.stats")} className="lg:col-span-1">
+        <Card title={<>{t("stock.stats")}{demo}</>} className="lg:col-span-1">
           <dl className="grid grid-cols-2 gap-x-4">
             {stat(t("stock.prevClose"), px(q.prevClose))}
             {stat(t("stock.open"), px(q.open))}
@@ -141,7 +163,7 @@ export default async function StockPage({ params }: Params) {
         <Card
           className="lg:col-span-2"
           id="reading"
-          title={<span className="flex items-center gap-2">{t("stock.reading")} <span className="chip chip-info">{reading?.generatedBy === "ai" ? t("ai.generatedBy") : t("ai.ruleBased")}</span></span>}
+          title={<span className="flex items-center gap-2">{t("stock.reading")}{demo} <span className="chip chip-info">{reading?.generatedBy === "ai" ? t("ai.generatedBy") : t("ai.ruleBased")}</span></span>}
         >
           {!reading ? (
             <p className="text-text-2">{t("common.noData")}</p>
@@ -165,7 +187,7 @@ export default async function StockPage({ params }: Params) {
               </dl>
               <div>
                 <h3 className="!text-[16px] mb-1">{t("ai.summary")}</h3>
-                {reading.summary.map((s, i) => <p key={i}><RichText text={toDisplayDigits(s, prefs.digits)} /></p>)}
+                {reading.summary.map((s, i) => <p key={i}><Prose text={s} /></p>)}
               </div>
               <div>
                 <h3 className="!text-[16px] mb-2">{t("ai.scenarios")}</h3>
@@ -176,7 +198,7 @@ export default async function StockPage({ params }: Params) {
                     return (
                       <div key={k} className="rounded border border-line p-3 flex flex-col gap-2" style={{ borderInlineStartColor: tone, borderInlineStartWidth: 3 }}>
                         <div className="font-medium">{t(`ai.${k}`)}</div>
-                        <p className="text-[14px] text-text-2"><RichText text={toDisplayDigits(sc.text, prefs.digits)} /></p>
+                        <p className="text-[14px] text-text-2"><Prose text={sc.text} /></p>
                         <div className="text-[13px]">
                           {t("ai.trigger")}:{" "}
                           <Num>
@@ -204,14 +226,14 @@ export default async function StockPage({ params }: Params) {
 
       {/* 5. Financials */}
       {f && (
-        <Card title={t("stock.financials")}>
+        <Card title={<>{t("stock.financials")}{demo}</>}>
           <Financials f={f} />
         </Card>
       )}
 
       <div className="grid lg:grid-cols-2 gap-6">
         {/* 6. Dividends + corporate actions */}
-        <Card title={t("stock.dividends")}>
+        <Card title={<>{t("stock.dividends")}{demo}</>}>
           <table className="tbl">
             <thead><tr><th>{t("stock.exDate")}</th><th>{t("stock.payDate")}</th><th className="n">{t("stock.amount")}</th><th className="n">{t("stock.yield")}</th></tr></thead>
             <tbody>
@@ -272,7 +294,7 @@ export default async function StockPage({ params }: Params) {
       </Card>
 
       {/* 8. Peers */}
-      <Card title={t("stock.peers")}>
+      <Card title={<>{t("stock.peers")}{demo}</>}>
         <div className="relative overflow-x-auto">
           <table className="tbl">
             <thead>

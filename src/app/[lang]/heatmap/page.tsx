@@ -4,7 +4,6 @@ import { getI18n } from "@/lib/i18n/server";
 import { enabledMarkets } from "@/lib/markets/calendar";
 import { USD_PER } from "@/lib/screener";
 
-export const dynamic = "force-dynamic";
 export async function generateMetadata() { const { t } = await getI18n(); return { title: t("heatmap.title") }; }
 
 const CCY: Record<string, string> = { EGX: "EGP", TASI: "SAR", ADX: "AED", DFM: "AED", QSE: "QAR", BK: "KWD", BHB: "BHD", MSX: "OMR" };

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { formatCompact } from "@/lib/format";
 import type { Locale, TFn } from "@/lib/i18n";
 import { getMarket } from "@/lib/markets/calendar";

@@ -7,7 +7,10 @@ import { Footer } from "@/components/layout/Footer";
 import { getI18n } from "@/lib/i18n/server";
 import { getMainIndices } from "@/lib/data/repo";
 import { isDemoData } from "@/lib/data/provider";
-import "./globals.css";
+import { TV_WIDGETS_ENABLED } from "@/components/tradingview/config";
+import { TVTickerTape } from "@/components/tradingview/widgets";
+import { notFound } from "next/navigation";
+import "../globals.css";
 
 const kufi = Reem_Kufi({ weight: ["500", "700"], subsets: ["arabic", "latin"], display: "swap", variable: "--font-reem-kufi" });
 const plexArabic = IBM_Plex_Sans_Arabic({ weight: ["400", "500", "600"], subsets: ["arabic", "latin"], display: "swap", variable: "--font-plex-arabic" });
@@ -24,35 +27,53 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
+// Pages are static and regenerated every 15 minutes (and on demand after each worker cycle).
+export const revalidate = 900;
+export function generateStaticParams() {
+  return [{ lang: "ar" }, { lang: "en" }];
+}
+
+/** Applies cookie preferences before first paint, so static HTML needs no per-user rendering. */
+const PREFS_SCRIPT = `(function(){try{var c=document.cookie,d=document.documentElement,g=function(n){var m=c.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null};var t=g("theme"),k=g("colors");if(t==="light"||t==="dark")d.dataset.theme=t;if(k==="classic"||k==="inverted"||k==="florence")d.dataset.colors=k;}catch(e){}})();`;
+
 export const viewport: Viewport = { themeColor: "#13110F", width: "device-width", initialScale: 1 };
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children, params }: { children: React.ReactNode; params: Promise<{ lang: string }> }) {
+  const { lang } = await params;
+  if (lang !== "ar" && lang !== "en") notFound();
   const { prefs, messages, t } = await getI18n();
   const indices = await getMainIndices();
   return (
     <html
       lang={prefs.locale}
       dir={prefs.locale === "ar" ? "rtl" : "ltr"}
-      data-theme={prefs.theme}
-      data-colors={prefs.colors}
+      data-theme="dark"
+      data-colors="florence"
       className={`${kufi.variable} ${plexArabic.variable} ${plexSans.variable} ${plexMono.variable}`}
       suppressHydrationWarning
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: PREFS_SCRIPT }} />
+      </head>
       <body>
         <Providers prefs={prefs} messages={messages}>
           <a href="#main" className="sr-only start-0 top-0 focus:not-sr-only focus:absolute focus:z-50 focus:p-2 focus:bg-surface">{t("common.skip")}</a>
           {isDemoData() && (
             <div role="note" className="text-center text-[12px] py-1 border-b border-line" style={{ color: "var(--warn)" }}>
-              {t("demo.banner")}
+              {TV_WIDGETS_ENABLED ? t("tv.banner") : t("demo.banner")}
             </div>
           )}
           <Header />
+          {TV_WIDGETS_ENABLED ? (
+            <div className="border-b border-line bg-surface min-h-[64px]"><TVTickerTape /></div>
+          ) : (
           <TickerBar
-            items={indices.map((i) => ({
-              market: i.market, symbol: i.symbol, nameAr: i.nameAr, nameEn: i.nameEn, price: i.price,
-              change: i.change, changePct: i.changePct, spark: i.spark,
-            }))}
-          />
+              items={indices.map((i) => ({
+                market: i.market, symbol: i.symbol, nameAr: i.nameAr, nameEn: i.nameEn, price: i.price,
+                change: i.change, changePct: i.changePct, spark: i.spark,
+              }))}
+            />
+          )}
           <main id="main" className="mx-auto max-w-[1400px] px-3 lg:px-6 py-6">{children}</main>
           <Footer t={t} />
         </Providers>

@@ -1,5 +1,6 @@
 "use client";
 
+import { localizePath } from "@/lib/i18n/paths";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { SearchHit } from "@/lib/search";
@@ -43,7 +44,7 @@ export function SearchBox() {
   const go = (h: SearchHit) => {
     setOpen(false);
     setQ("");
-    router.push(h.kind === "index" ? `/market/${h.market}` : `/stock/${h.market}/${encodeURIComponent(h.symbol)}`);
+    router.push(localizePath(h.kind === "index" ? `/market/${h.market}/${h.symbol}` : `/stock/${h.market}/${encodeURIComponent(h.symbol)}`, prefs.locale));
   };
 
   return (

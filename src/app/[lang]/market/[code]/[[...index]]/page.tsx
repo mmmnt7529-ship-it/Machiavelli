@@ -1,19 +1,29 @@
 import { notFound } from "next/navigation";
+import Link from "@/components/ui/Link";
 import type { Metadata } from "next";
 import { StockChart } from "@/components/chart/StockChart";
-import { LiveStatus } from "@/components/layout/LiveStatus";
+import { LiveStatus, StatusChip } from "@/components/layout/LiveStatus";
 import { QuoteTable } from "@/components/QuoteTable";
+import { Prose } from "@/components/ui/Prose";
+import { tvSymbol } from "@/components/tradingview/config";
+import { DemoBadge } from "@/components/tradingview/DemoBadge";
+import { TVSymbolOverview } from "@/components/tradingview/widgets";
 import { Card, Change, Num, RichText } from "@/components/ui/primitives";
 import { getPulse, scanAnomalies } from "@/lib/ai/pulse";
 import { getBars, getBreadth, getIndexQuote, getMarketQuotes, getSectors, marketStatus } from "@/lib/data/repo";
 import { INDICES, MAIN_INDEX_BY_MARKET } from "@/lib/data/universe";
-import { formatCompact, formatNumber, toDisplayDigits } from "@/lib/format";
+import { formatCompact, formatNumber } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
-import { getMarket } from "@/lib/markets/calendar";
+import { enabledMarkets, getMarket } from "@/lib/markets/calendar";
 import type { MarketCode } from "@/lib/markets/types";
 
-export const dynamic = "force-dynamic";
-type P = { params: Promise<{ code: string }>; searchParams: Promise<{ index?: string }> };
+// Static, regenerated every 15 minutes and on demand after each worker cycle.
+export const revalidate = 900;
+type P = { params: Promise<{ code: string; index?: string[] }> };
+
+export function generateStaticParams() {
+  return enabledMarkets().flatMap((m) => [{ code: m.code, index: [] as string[] }, ...INDICES.filter((i) => i.market === m.code).map((i) => ({ code: m.code, index: [i.code] }))]);
+}
 
 export async function generateMetadata({ params }: P): Promise<Metadata> {
   const { code } = await params;
@@ -22,20 +32,21 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
   return { title: m ? (locale === "ar" ? m.nameAr : m.nameEn) : code };
 }
 
-export default async function MarketPage({ params, searchParams }: P) {
-  const { code: raw } = await params;
-  const sp = await searchParams;
-  const { t, locale, prefs } = await getI18n();
+export default async function MarketPage({ params }: P) {
+  const { code: raw, index: idxParam } = await params;
+  const { t, locale } = await getI18n();
   const m = getMarket(raw);
   if (!m) notFound();
   const code = m.code as MarketCode;
   const indices = INDICES.filter((i) => i.market === code);
-  const idxCode = indices.find((i) => i.code === sp.index)?.code ?? MAIN_INDEX_BY_MARKET[code];
+  const idxCode = indices.find((i) => i.code === idxParam?.[0])?.code ?? MAIN_INDEX_BY_MARKET[code];
   const [iq, breadth, sectors, rows, bars, pulse, anomalies] = await Promise.all([
     getIndexQuote(idxCode), getBreadth(code), getSectors(code), getMarketQuotes(code),
     getBars({ market: code, symbol: idxCode, range: "1D" }), getPulse(code, locale), scanAnomalies(code, locale),
   ]);
   const status = marketStatus(code);
+  const tvMain = tvSymbol(code, idxCode);
+  const demo = tvMain ? <DemoBadge /> : null;
   const total = breadth.up + breadth.down + breadth.flat || 1;
   const largest = [...rows].sort((a, b) => b.marketCap - a.marketCap).slice(0, 10);
 
@@ -45,29 +56,35 @@ export default async function MarketPage({ params, searchParams }: P) {
         <div className="flex flex-wrap items-baseline gap-3">
           <h1>{locale === "ar" ? m.nameAr : m.nameEn}</h1>
           <span className="chip">{m.mic}</span>
-          <span className="chip">{t(`status.${status.status}`)}</span>
+          <StatusChip market={code} initial={status.status} />
         </div>
         <div className="flex flex-wrap gap-1">
           {indices.map((i) => (
-            <a key={i.code} href={`/market/${code}?index=${i.code}`} className={`chip !text-[13px] ${i.code === idxCode ? "!text-brand !border-brand" : ""}`}>{locale === "ar" ? i.nameAr : i.nameEn}</a>
+            <Link key={i.code} href={i.code === MAIN_INDEX_BY_MARKET[code] ? `/market/${code}` : `/market/${code}/${i.code}`} className={`chip !text-[13px] ${i.code === idxCode ? "!text-brand !border-brand" : ""}`}>{locale === "ar" ? i.nameAr : i.nameEn}</Link>
           ))}
         </div>
-        {iq && (
+        {!tvMain && iq && (
           <div className="flex flex-wrap items-baseline gap-4">
             <Num className="text-[32px] lg:text-[40px]">{formatNumber(iq.price, locale)}</Num>
             <Change value={iq.change} pct={iq.changePct} locale={locale} className="text-[18px]" />
           </div>
         )}
-        <LiveStatus market={code} timezone={m.timezone} cityAr={m.cityAr} cityEn={m.cityEn} delayMinutes={m.delayMinutes} asOf={iq?.asOf ?? null} />
+        {!tvMain && <LiveStatus market={code} timezone={m.timezone} cityAr={m.cityAr} cityEn={m.cityEn} delayMinutes={m.delayMinutes} asOf={iq?.asOf ?? null} />}
       </header>
 
+      {tvMain ? (
+        <Card>
+          <TVSymbolOverview symbols={[idxCode, ...indices.map((i) => i.code).filter((c) => c !== idxCode)].map((c) => ({ label: INDICES.find((i) => i.code === c)?.[locale === "ar" ? "nameAr" : "nameEn"] ?? c, symbol: tvSymbol(code, c)! }))} />
+        </Card>
+      ) : (
       <Card>
         <StockChart key={idxCode} market={code} symbol={idxCode} timezone={m.timezone} priceUnit="index" initialRange="1D" initialBars={bars.bars} />
       </Card>
+      )}
 
       <div className="grid lg:grid-cols-3 gap-6">
-        <Card title={t("home.pulse")}>
-          {pulse.sentences.map((s, i) => <p key={i}><RichText text={toDisplayDigits(s, prefs.digits)} /></p>)}
+        <Card title={<>{t("home.pulse")}{demo}</>}>
+          {pulse.sentences.map((s, i) => <p key={i}><Prose text={s} /></p>)}
           {anomalies.length > 0 && (
             <ul className="mt-4 flex flex-col gap-2 text-[14px]">
               {anomalies.slice(0, 4).map((a) => (
@@ -78,7 +95,7 @@ export default async function MarketPage({ params, searchParams }: P) {
             </ul>
           )}
         </Card>
-        <Card title={t("market.breadth")}>
+        <Card title={<>{t("market.breadth")}{demo}</>}>
           <div className="flex h-3 rounded overflow-hidden" role="img" aria-label={`${breadth.up} ${t("market.up")}, ${breadth.down} ${t("market.down")}, ${breadth.flat} ${t("market.flat")}`}>
             <div style={{ width: `${(breadth.up / total) * 100}%`, background: "var(--up)" }} />
             <div style={{ width: `${(breadth.flat / total) * 100}%`, background: "var(--flat)" }} />
@@ -94,7 +111,7 @@ export default async function MarketPage({ params, searchParams }: P) {
             <div><dt className="text-[12px] text-text-2">{t("common.volume")}</dt><dd><Num dir="auto">{formatCompact(breadth.volume, locale)}</Num></dd></div>
           </dl>
         </Card>
-        <Card title={t("market.sectors")}>
+        <Card title={<>{t("market.sectors")}{demo}</>}>
           <table className="tbl">
             <tbody>
               {sectors.map((s) => (
@@ -108,8 +125,8 @@ export default async function MarketPage({ params, searchParams }: P) {
         </Card>
       </div>
 
-      <Card title={t("market.largest")}><QuoteTable rows={largest} locale={locale} t={t} cols={["sector", "price", "changePct", "value", "marketCap"]} /></Card>
-      <Card title={t("market.constituents")}><QuoteTable rows={[...rows].sort((a, b) => a.symbol.localeCompare(b.symbol))} locale={locale} t={t} cols={["sector", "price", "changePct", "volume", "value", "marketCap"]} /></Card>
+      <Card title={<>{t("market.largest")}{demo}</>}><QuoteTable rows={largest} locale={locale} t={t} cols={["sector", "price", "changePct", "value", "marketCap"]} /></Card>
+      <Card title={<>{t("market.constituents")}{demo}</>}><QuoteTable rows={[...rows].sort((a, b) => a.symbol.localeCompare(b.symbol))} locale={locale} t={t} cols={["sector", "price", "changePct", "volume", "value", "marketCap"]} /></Card>
     </div>
   );
 }

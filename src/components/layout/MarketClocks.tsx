@@ -1,12 +1,11 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "@/components/ui/Link";
 import { useEffect, useState } from "react";
 import { formatDuration } from "@/lib/format";
 import { formatTime } from "@/lib/markets/time";
 import type { MarketStatus } from "@/lib/markets/types";
-import { usePrefs } from "../providers";
+import { useMarketStatus, usePrefs } from "../providers";
 import { TimeText } from "./LiveStatus";
 
 export interface ClockItem {
@@ -18,19 +17,16 @@ const DOT: Record<MarketStatus, string> = {
   trade_at_last: "var(--warn)", closed: "var(--flat)", holiday: "var(--down)",
 };
 
-export function MarketClocks({ items }: { items: ClockItem[] }) {
+export function MarketClocks({ items: initial }: { items: ClockItem[] }) {
   const { t, prefs } = usePrefs();
-  const router = useRouter();
+  const live = useMarketStatus();
+  const items = initial.map((i) => live[i.code] ?? i);
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
-  useEffect(() => {
-    if (now == null) return;
-    if (items.some((i) => i.nextChange && Date.parse(i.nextChange) <= now && Date.parse(i.nextChange) > now - 1500)) router.refresh();
-  }, [now, items, router]);
 
   return (
     <ul className="grid grid-cols-2 sm:grid-cols-4 gap-2">

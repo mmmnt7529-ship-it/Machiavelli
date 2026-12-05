@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { useState } from "react";
 import { DEFAULT_COLUMNS, useStored, type Watchlist } from "@/lib/client/store";
 import { useQuotes } from "@/lib/client/useQuotes";

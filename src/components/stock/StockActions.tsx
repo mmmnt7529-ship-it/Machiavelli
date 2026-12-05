@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { useStored, type Watchlist, DEFAULT_COLUMNS } from "@/lib/client/store";
 import { usePrefs } from "../providers";
 

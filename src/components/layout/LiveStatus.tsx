@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { formatDuration } from "@/lib/format";
 import { formatTime } from "@/lib/markets/time";
-import { useLive, usePrefs } from "../providers";
+import { TRADING_STATUSES, useLive, useMarketStatus, usePrefs } from "../providers";
 
 /**
  * "متأخر 15 د" badge, countdown to next refresh, last update in market time,
@@ -27,6 +27,9 @@ export function LiveStatus({
     return () => clearInterval(id);
   }, []);
   const u = live.updates[market];
+  const st = useMarketStatus()[market];
+  // Refreshes run only while the market trades (or is an index of one).
+  const trading = st ? TRADING_STATUSES.has(st.status) : null;
   const tz = prefs.tz === "user" ? Intl.DateTimeFormat().resolvedOptions().timeZone : timezone;
   const city = prefs.tz === "user" ? "" : prefs.locale === "ar" ? cityAr : cityEn;
   const lastIso = (u?.ok ? u.asOf : null) ?? asOf;
@@ -42,7 +45,9 @@ export function LiveStatus({
           </span>
         )}
         <span suppressHydrationWarning>
-          {now != null ? <TimeText text={t("common.nextUpdate", { t: "\u0000" })} value={formatDuration(live.nextRunAt - now)} /> : ""}
+          {now == null || trading == null ? "" : trading
+            ? <TimeText text={t("common.nextUpdate", { t: "\u0000" })} value={formatDuration(live.nextRunAt - now)} />
+            : t("common.updatesPaused")}
         </span>
       </div>
       {failed && (
@@ -52,4 +57,11 @@ export function LiveStatus({
       )}
     </div>
   );
+}
+
+/** Market status chip that stays correct on statically cached pages. */
+export function StatusChip({ market, initial }: { market: string; initial: string }) {
+  const { t } = usePrefs();
+  const st = useMarketStatus()[market];
+  return <span className="chip">{t(`status.${st?.status ?? initial}`)}</span>;
 }

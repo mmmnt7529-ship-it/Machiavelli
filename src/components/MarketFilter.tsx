@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { enabledMarkets } from "@/lib/markets/calendar";
 import type { Locale } from "@/lib/i18n";
 

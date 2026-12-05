@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { MarketFilter } from "@/components/MarketFilter";
 import { Num } from "@/components/ui/primitives";
 import { getEvents } from "@/lib/events";
@@ -6,7 +6,6 @@ import { getI18n } from "@/lib/i18n/server";
 import { getMarket } from "@/lib/markets/calendar";
 import type { MarketCode } from "@/lib/markets/types";
 
-export const dynamic = "force-dynamic";
 export async function generateMetadata() { const { t } = await getI18n(); return { title: t("calendar.title") }; }
 
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {

@@ -9,7 +9,7 @@ import { bollinger, ema, macd, rsi, sma, stochastic, vwap, type Series } from "@
 import { heikinAshi } from "@/lib/data/aggregate";
 import type { Bar, Interval } from "@/lib/data/types";
 import { formatCompact, formatNumber, formatPct, decimalsFor } from "@/lib/format";
-import { useLive, usePrefs } from "../providers";
+import { useLive, usePrefs, useMarketStatus, TRADING_STATUSES } from "../providers";
 import { alpha, readColors, type ChartColors } from "./theme";
 import { DrawingLayer, type DrawTool, type Drawing, type Pt } from "./Drawings";
 
@@ -45,6 +45,8 @@ interface Legend { time: string; o: number; h: number; l: number; c: number; v: 
 
 export function StockChart(props: StockChartProps) {
   const { market, symbol, timezone, priceUnit, levels, closedNote, compact = false } = props;
+  const liveStatus = useMarketStatus()[market];
+  const tradingNow = liveStatus ? TRADING_STATUSES.has(liveStatus.status) : false;
   const { t, prefs } = usePrefs();
   const live = useLive();
   const locale = prefs.locale;
@@ -477,7 +479,7 @@ export function StockChart(props: StockChartProps) {
           ))}
         </div>
       )}
-      {closedNote && <div className="text-[12px] px-3 py-1 rounded border border-line text-text-2">{closedNote}</div>}
+      {closedNote && !tradingNow && <div className="text-[12px] px-3 py-1 rounded border border-line text-text-2">{closedNote}</div>}
       {error && <div className="text-[12px] px-3 py-1 rounded border" style={{ color: "var(--warn)", borderColor: "var(--warn)" }}>{t("common.updateFailed", { time: legend?.time ?? "—" })}</div>}
       <div className="relative" style={{ height: h + paneExtra }}>
         {legend && (

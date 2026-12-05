@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { Change, Num, Sparkline } from "../ui/primitives";
 import { formatNumber } from "@/lib/format";
 import { usePrefs } from "../providers";

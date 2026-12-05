@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/Link";
 import { useEffect, useState } from "react";
 import type { Filters, ScreenRow } from "@/lib/screener";
 import { formatCompact, formatNumber } from "@/lib/format";

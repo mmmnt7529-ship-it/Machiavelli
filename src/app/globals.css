@@ -111,3 +111,7 @@
 /* No gradients: skeletons pulse in opacity only. */
 .skeleton { background: var(--surface-2); animation: sk 1.4s ease-in-out infinite; }
 @keyframes sk { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+
+/* TradingView widgets are transparent; a dark page must not force an opaque
+   (white) iframe canvas, so frames keep the widget document's own scheme. */
+.tv-host iframe { color-scheme: normal; }

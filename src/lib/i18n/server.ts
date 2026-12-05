@@ -1,14 +1,18 @@
-import "server-only";
-import { cookies } from "next/headers";
-import { createT, getMessages, parsePrefs, type Prefs } from "./index";
+import { lang } from "next/root-params";
+import { createT, DEFAULT_PREFS, getMessages, type Locale, type Prefs } from "./index";
 
-export async function getPrefs(): Promise<Prefs> {
-  const c = await cookies();
-  return parsePrefs((n) => c.get(n)?.value);
+/**
+ * Locale comes from the URL (/ = Arabic, /en = English) so pages can be
+ * statically generated and revalidated. Theme, colours, digits and timezone
+ * are applied on the client from cookies (see PrefsScript and Providers).
+ */
+export async function getLocale(): Promise<Locale> {
+  return (await lang()) === "en" ? "en" : "ar";
 }
 
 export async function getI18n() {
-  const prefs = await getPrefs();
-  const messages = getMessages(prefs.locale);
-  return { prefs, locale: prefs.locale, messages, t: createT(messages) };
+  const locale = await getLocale();
+  const prefs: Prefs = { ...DEFAULT_PREFS, locale };
+  const messages = getMessages(locale);
+  return { prefs, locale, messages, t: createT(messages) };
 }
