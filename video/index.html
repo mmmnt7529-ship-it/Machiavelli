@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>animation</title>
+<style>
+@font-face{font-family:Cairo;font-weight:400;src:url(node_modules/@fontsource/cairo/files/cairo-arabic-400-normal.woff2)}
+@font-face{font-family:Cairo;font-weight:700;src:url(node_modules/@fontsource/cairo/files/cairo-arabic-700-normal.woff2)}
+@font-face{font-family:Cairo;font-weight:900;src:url(node_modules/@fontsource/cairo/files/cairo-arabic-900-normal.woff2)}
+@font-face{font-family:Cairo;font-weight:400 900;src:url(node_modules/@fontsource/cairo/files/cairo-latin-700-normal.woff2);unicode-range:U+0000-00FF}
+@font-face{font-family:Lalezar;src:url(node_modules/@fontsource/lalezar/files/lalezar-arabic-400-normal.woff2)}
+@font-face{font-family:Lalezar;src:url(node_modules/@fontsource/lalezar/files/lalezar-latin-400-normal.woff2);unicode-range:U+0000-00FF}
+:root{--cream:#FFF4DE;--ink:#2B2340;--green:#2F6B4F;--orange:#FF8A3D;--blue:#3D8BFF;--red:#E5484D;--yellow:#FFC93C;--purple:#8E6CFF;--teal:#18B7A0}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:clip;background:var(--cream);font-family:Cairo,"Noto Color Emoji",sans-serif;color:var(--ink)}
+.emo{font-family:"Noto Color Emoji";line-height:1}
+#bg{position:absolute;inset:0;overflow:hidden}
+#bg .dot{position:absolute;border-radius:50%;opacity:.18}
+#frame{position:absolute;inset:0;overflow:clip}
+#teacher{position:absolute;left:30px;bottom:20px;width:470px;height:620px;z-index:5}
+#stage{position:absolute;left:520px;top:120px;width:1360px;height:740px}
+.scene{position:absolute;inset:0;opacity:0}
+.hdr{position:absolute;top:-96px;right:0;background:var(--ink);color:#fff;font-family:Lalezar;font-size:46px;padding:4px 34px 0;border-radius:40px;box-shadow:0 6px 0 rgba(0,0,0,.15)}
+.hdr b{color:var(--yellow);font-weight:400}
+#sub{position:absolute;left:540px;right:40px;bottom:26px;min-height:150px;display:flex;align-items:center;justify-content:center;z-index:6}
+#sub div{background:#fff;border:5px solid var(--ink);border-radius:30px;padding:12px 32px;font-size:36px;font-weight:700;line-height:1.45;text-align:center;box-shadow:0 8px 0 rgba(43,35,64,.18);max-width:1320px}
+#prog{position:absolute;top:0;left:0;height:12px;background:linear-gradient(90deg,var(--orange),var(--yellow));z-index:9}
+#prog-bg{position:absolute;top:0;left:0;right:0;height:12px;background:rgba(43,35,64,.08)}
+.a{position:absolute}
+[data-in]{opacity:0}
+.card{background:#fff;border:5px solid var(--ink);border-radius:34px;box-shadow:0 10px 0 rgba(43,35,64,.18);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.lbl{font-family:Lalezar;font-size:44px;line-height:1.1}
+.big{font-family:Lalezar;font-size:120px;line-height:1}
+.chalk{background:var(--green);border:16px solid #9B6A3C;border-radius:24px;box-shadow:inset 0 0 60px rgba(0,0,0,.3),0 12px 0 rgba(0,0,0,.15);color:#F8F5E8}
+.chalk .lbl{color:#fff}
+.tag{display:inline-block;background:var(--yellow);border:4px solid var(--ink);border-radius:20px;padding:2px 22px;font-weight:900;font-size:34px}
+.x{color:var(--red)}
+.ok{color:var(--teal)}
+.bubble{background:#fff;border:5px solid var(--ink);border-radius:30px;padding:14px 26px;font-weight:900;font-size:36px;line-height:1.35;text-align:center}
+.pill{border-radius:999px;padding:6px 26px;border:4px solid var(--ink);font-weight:900;font-size:34px;background:#fff}
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<div id="prog-bg"></div><div id="prog"></div>
+<div id="frame">
+ <div id="teacher"></div>
+ <div id="stage"></div>
+ <div id="sub"><div id="subt"></div></div>
+</div>
+<script>
+// ───────────── SVG helpers ─────────────
+const chipSVG = (w=220, label='AI', col='#2B2340') => {
+  let pins='';for(let i=0;i<6;i++){const p=40+i*28;pins+=`<rect x="${p}" y="6" width="12" height="26" rx="4" fill="#E8B54A"/><rect x="${p}" y="208" width="12" height="26" rx="4" fill="#E8B54A"/><rect x="6" y="${p}" width="26" height="12" rx="4" fill="#E8B54A"/><rect x="208" y="${p}" width="26" height="12" rx="4" fill="#E8B54A"/>`}
+  return `<svg width="${w}" height="${w}" viewBox="0 0 240 240">${pins}<rect x="28" y="28" width="184" height="184" rx="26" fill="${col}" stroke="#111" stroke-width="6"/><rect x="62" y="62" width="116" height="116" rx="16" fill="#76B900" opacity=".9"/><text x="120" y="138" text-anchor="middle" font-family="Lalezar" font-size="52" fill="#fff">${label}</text></svg>`};
+const person = (o={}) => { const {suit='#222',skin='#F0C29A',hair='#333',w=260,tie='#E5484D',glasses=false,hairStyle='short',mouth='smile'}=o;
+  const hairP = hairStyle==='bald' ? `<path d="M70 92 Q70 40 130 38 Q190 40 190 92 Q180 70 130 66 Q80 70 70 92Z" fill="${hair}" opacity=".35"/>` :
+     hairStyle==='side' ? `<path d="M66 100 Q60 30 130 28 Q205 30 194 100 Q190 62 150 60 Q100 58 80 74 Z" fill="${hair}"/>` :
+     `<path d="M66 98 Q62 26 130 24 Q200 26 194 98 Q186 58 130 56 Q76 58 66 98Z" fill="${hair}"/>`;
+  const m = mouth==='sad' ? `<path d="M110 150 Q130 136 150 150" stroke="#5a2a1a" stroke-width="6" fill="none" stroke-linecap="round"/>` :
+            mouth==='o' ? `<ellipse cx="130" cy="148" rx="12" ry="15" fill="#5a2a1a"/>` :
+            `<path d="M108 140 Q130 162 152 140" stroke="#5a2a1a" stroke-width="6" fill="none" stroke-linecap="round"/>`;
+  return `<svg width="${w}" height="${w*1.45}" viewBox="0 0 260 377">
+   <path d="M30 377 L40 250 Q50 200 130 196 Q210 200 220 250 L230 377Z" fill="${suit}" stroke="#111" stroke-width="6"/>
+   <path d="M105 200 L130 260 L155 200Z" fill="#fff" stroke="#111" stroke-width="4"/>
+   <path d="M124 214 L136 214 L142 270 L130 286 L118 270Z" fill="${tie}" stroke="#111" stroke-width="3"/>
+   <rect x="112" y="170" width="36" height="36" fill="${skin}"/>
+   <ellipse cx="130" cy="110" rx="66" ry="74" fill="${skin}" stroke="#111" stroke-width="6"/>
+   ${hairP}
+   <circle cx="106" cy="112" r="8" fill="#111"/><circle cx="154" cy="112" r="8" fill="#111"/>
+   ${glasses?`<circle cx="106" cy="112" r="20" fill="none" stroke="#111" stroke-width="5"/><circle cx="154" cy="112" r="20" fill="none" stroke="#111" stroke-width="5"/><path d="M126 112 H134" stroke="#111" stroke-width="5"/>`:''}
+   ${m}
+   <ellipse cx="88" cy="136" rx="10" ry="6" fill="#FF8A8A" opacity=".5"/><ellipse cx="172" cy="136" rx="10" ry="6" fill="#FF8A8A" opacity=".5"/>
+  </svg>`};
+const robotSVG = (w=240) => `<svg width="${w}" height="${w*1.2}" viewBox="0 0 240 288">
+  <line x1="120" y1="10" x2="120" y2="44" stroke="#2B2340" stroke-width="8"/><circle cx="120" cy="14" r="12" fill="#FF8A3D" stroke="#2B2340" stroke-width="5"/>
+  <rect x="30" y="44" width="180" height="130" rx="40" fill="#F4E9DA" stroke="#2B2340" stroke-width="7"/>
+  <rect x="56" y="76" width="128" height="66" rx="30" fill="#2B2340"/>
+  <circle cx="94" cy="108" r="13" fill="#FFC93C"/><circle cx="146" cy="108" r="13" fill="#FFC93C"/>
+  <rect x="60" y="182" width="120" height="96" rx="28" fill="#D97757" stroke="#2B2340" stroke-width="7"/>
+  <text x="120" y="244" text-anchor="middle" font-family="Lalezar" font-size="34" fill="#fff">Claude</text></svg>`;
+const lockSVG = (w=260, col='#FFC93C', label='') => `<svg width="${w}" height="${w*1.15}" viewBox="0 0 260 300">
+  <path d="M60 130 V88 Q60 26 130 26 Q200 26 200 88 V130" fill="none" stroke="#7A8794" stroke-width="30" stroke-linecap="round"/>
+  <path d="M60 130 V88 Q60 26 130 26 Q200 26 200 88 V130" fill="none" stroke="#2B2340" stroke-width="6" stroke-linecap="round" opacity=".5"/>
+  <rect x="22" y="120" width="216" height="168" rx="34" fill="${col}" stroke="#2B2340" stroke-width="8"/>
+  <circle cx="130" cy="190" r="22" fill="#2B2340"/><rect x="121" y="196" width="18" height="44" rx="8" fill="#2B2340"/>
+  ${label?`<text x="130" y="276" text-anchor="middle" font-family="Lalezar" font-size="34" fill="#2B2340">${label}</text>`:''}</svg>`;
+const fridgeSVG = (w=90) => `<svg width="${w}" height="${w*1.7}" viewBox="0 0 100 170"><rect x="6" y="4" width="88" height="162" rx="14" fill="#EAF4FF" stroke="#2B2340" stroke-width="6"/><line x1="6" y1="62" x2="94" y2="62" stroke="#2B2340" stroke-width="5"/><rect x="74" y="24" width="8" height="26" rx="4" fill="#2B2340"/><rect x="74" y="80" width="8" height="40" rx="4" fill="#2B2340"/></svg>`;
+const houseSVG = () => `<svg width="620" height="520" viewBox="0 0 620 520">
+  <path d="M40 210 L310 40 L580 210Z" fill="#E5484D" stroke="#2B2340" stroke-width="8" stroke-linejoin="round"/>
+  <rect x="70" y="210" width="480" height="40" fill="#F4E9DA" stroke="#2B2340" stroke-width="7"/>
+  <rect x="100" y="250" width="56" height="230" fill="#fff" stroke="#2B2340" stroke-width="6"/>
+  <rect x="464" y="250" width="56" height="230" fill="#fff" stroke="#2B2340" stroke-width="6"/>
+  <rect x="272" y="250" width="76" height="230" fill="#76B900" stroke="#2B2340" stroke-width="7"/>
+  <text x="310" y="380" text-anchor="middle" font-family="Lalezar" font-size="34" fill="#fff" transform="rotate(-90 310 370)">إنفيديا</text>
+  <rect x="50" y="480" width="520" height="30" fill="#9B6A3C" stroke="#2B2340" stroke-width="6"/></svg>`;
+const chairSVG = (w=300) => `<svg width="${w}" height="${w*1.2}" viewBox="0 0 300 360"><rect x="60" y="10" width="180" height="190" rx="40" fill="#8E6CFF" stroke="#2B2340" stroke-width="8"/><rect x="40" y="190" width="220" height="56" rx="24" fill="#A98BFF" stroke="#2B2340" stroke-width="8"/><rect x="138" y="246" width="24" height="70" fill="#2B2340"/><path d="M70 340 L150 312 L230 340" stroke="#2B2340" stroke-width="14" fill="none" stroke-linecap="round"/></svg>`;
+const calSVG = (id) => `<div class="card" id="${id}" style="width:230px;height:240px;overflow:hidden;padding:0"><div style="background:var(--red);color:#fff;width:100%;font-family:Lalezar;font-size:38px;padding-top:6px">نوفمبر</div><div class="cal-d" style="font-family:Lalezar;font-size:120px;line-height:1.25">12</div></div>`;
+
+// ───────────── Scenes (positions are inside the 1360×740 stage) ─────────────
+const SCENES = [
+// 0 intro
+`<div class="a chalk" style="left:40px;top:20px;width:1280px;height:600px"></div>
+ <div class="a lbl" data-in="hello" data-a="pop" style="left:0;right:0;top:70px;text-align:center;font-size:96px;color:#fff">يا أهلًا يا صاحبي! <span class="emo">👋</span></div>
+ <div class="a lbl" data-in="three" data-a="up" style="left:0;right:0;top:210px;text-align:center;font-size:64px;color:var(--yellow)">النهارده: ٣ حكايات… و٣ ألغاز <span class="emo">🧩</span></div>
+ <div class="a card" data-in="chip" data-a="pop" style="right:110px;top:330px;width:330px;height:260px">${chipSVG(150)}<div class="lbl">شرايح ذكية</div></div>
+ <div class="a card" data-in="lock" data-a="pop" style="right:515px;top:330px;width:330px;height:260px"><span class="emo" style="font-size:130px">🔐</span><div class="lbl">قفل سحري</div></div>
+ <div class="a card" data-in="spain" data-a="pop" style="right:920px;top:330px;width:330px;height:260px"><span class="emo" style="font-size:130px">🇪🇸</span><div class="lbl">إسبانيا</div></div>
+ <div class="a" data-in="egypt" data-a="stamp" style="left:480px;top:600px;width:400px;text-align:center"><span class="pill" style="font-size:44px;background:var(--yellow)"><span class="emo">🇪🇬</span> وإحنا مالنا؟ <span class="emo" id="q0">❓</span></span></div>`,
+// 1 nvidia
+`<div class="hdr">الحكاية <b>١</b>: الراجل اللي مشي ورجع</div>
+ <div data-out="jensen">
+  <div class="a card" data-in="factory" data-a="pop" style="right:40px;top:60px;width:400px;height:420px"><span class="emo" style="font-size:200px">🏭</span><div class="lbl" style="color:#5C8F00">إنفيديا</div><div style="font-size:30px;font-weight:700">بتعمل شرايح</div></div>
+  <div class="a" data-in="chip" data-a="pop" style="right:540px;top:110px;text-align:center">${chipSVG(250)}<div class="lbl">شريحة</div><div class="pill" style="font-size:30px;margin-top:10px">قد ضافرك <span class="emo">💅</span></div></div>
+  <div class="a lbl" data-in="brain" data-a="right" style="right:830px;top:200px;font-size:110px;color:var(--orange)">=</div>
+  <div class="a card" data-in="brain" data-d="0.4" data-a="pop" style="right:950px;top:80px;width:360px;height:420px"><span class="emo" style="font-size:200px">🧠</span><div class="lbl">مخ الذكاء الاصطناعي</div></div>
+ </div>
+ <div data-out="pillar">
+  <div class="a" data-in="jensen" data-a="pop" style="right:420px;top:130px">${chairSVG(330)}</div>
+  <div class="a" id="jh" data-in="jensen" data-a="down" data-d="0.3" style="right:460px;top:30px;text-align:center">${person({suit:'#1b1b1b',hair:'#cfcfcf',tie:'#1b1b1b',w:250})}</div>
+  <div class="a pill" data-in="jensen" data-d="0.6" data-a="up" style="right:400px;top:620px;font-size:40px;background:#76B900;color:#fff">جينسن هوانج</div>
+  <div class="a" data-in="leave" data-a="pop" style="right:40px;top:40px">${calSVG('cal1')}</div>
+  <div class="a bubble" data-in="rumor" data-a="pop" data-out="back" style="left:20px;top:40px;width:420px"><span class="emo" style="font-size:80px">📰🕵️</span><br>اتقال: قريب من ست<br>ليها علاقة بالمخابرات الصينية؟</div>
+  <div class="a emo" data-in="panic" data-a="pop" data-out="back" style="left:40px;top:390px;font-size:110px">😱</div>
+  <div class="a emo" data-in="panic" data-d="0.25" data-a="pop" data-out="back" style="left:180px;top:420px;font-size:110px">😨</div>
+  <div class="a emo" data-in="panic" data-d="0.5" data-a="pop" data-out="back" style="left:320px;top:390px;font-size:110px">😱</div>
+  <div class="a bubble" data-in="panic" data-d="0.7" data-a="up" data-out="back" style="left:40px;top:540px;width:420px;background:#FFE3E3">الشركة هتقع!</div>
+  <div class="a pill" data-in="back" data-d="0.6" data-a="pop" style="right:30px;top:300px;background:var(--yellow);font-size:38px">بعد ١١ يوم بس!</div>
+  <div class="a bubble" data-in="trump" data-a="left" style="left:30px;top:150px;width:440px;background:#E8F0FF"><span class="emo" style="font-size:90px">🇺🇸✋</span><br>ضغط من ترامب<br>«رجّعوه!»</div>
+ </div>
+ <div class="a" id="house" data-in="pillar" data-a="up" style="right:380px;top:60px">${houseSVG()}</div>
+ <div class="a bubble" data-in="pillar" data-d="2.2" data-a="pop" style="left:20px;top:80px;width:340px">العمود لو اتهز…<br>البيت كله يتهز!</div>
+ <div class="a card" data-in="probe" data-a="pop" style="left:40px;top:330px;width:320px;height:250px"><span class="emo" style="font-size:110px">🔍</span><div class="lbl" style="font-size:36px">التحقيق لسه<br>ما خلصش</div></div>`,
+// 2 the deal
+`<div class="hdr">الحكاية <b>١</b>: صندوق الشرايح العملاق</div>
+ <div data-out="map"><div class="a big" data-in="why" data-a="pop" style="left:0;right:0;top:120px;text-align:center;font-size:300px;color:var(--orange)">؟</div>
+  <div class="a lbl" data-in="why" data-d="0.3" data-a="up" style="left:0;right:0;top:520px;text-align:center;font-size:64px">ليه الاستعجال ده كله؟</div></div>
+ <div data-out="count">
+  <svg class="a" data-in="map" data-a="fade" style="left:40px;top:10px" width="1280" height="640" viewBox="0 0 1280 640">
+   <rect width="1280" height="640" rx="36" fill="#F7E3B8" stroke="#2B2340" stroke-width="6"/>
+   <path d="M0 36 Q0 0 36 0 H1244 Q1280 0 1280 36 V150 Q1100 190 940 170 Q800 150 700 200 Q560 240 380 200 Q200 160 0 190Z" fill="#8FD3F5" stroke="#2B2340" stroke-width="5"/>
+   <text x="560" y="105" text-anchor="middle" font-family="Lalezar" font-size="46" fill="#1d5f86">البحر المتوسط</text>
+   <path d="M330 200 Q380 300 400 640" stroke="#E5484D" stroke-width="8" stroke-dasharray="22 16" fill="none" id="border"/>
+   <text x="980" y="420" text-anchor="middle" font-family="Lalezar" font-size="92" fill="#2B2340">مصر</text>
+   <text x="200" y="330" text-anchor="middle" font-family="Lalezar" font-size="60" fill="#2B2340">الكيان</text>
+  </svg>
+  <div class="a emo" data-in="map" data-d="0.3" style="left:880px;top:450px;font-size:110px">🇪🇬</div>
+  <div class="a emo" data-in="map" data-d="1.5" data-a="pop" style="left:80px;top:370px;font-size:96px">🏭</div>
+  <div class="a emo" data-in="map" data-d="2.0" data-a="pop" style="left:200px;top:440px;font-size:96px">🏭</div>
+  <div class="a emo" id="truck" data-in="map" data-d="0.8" style="left:40px;top:190px;font-size:80px">🚚</div>
+  <div class="a pill" data-in="map" data-d="4.5" data-a="pop" style="left:440px;top:560px;background:#FFE3E3;font-size:38px">قريب جدًا من حدودنا!</div>
+ </div>
+ <div data-out="per50">
+  <div class="a" id="grid200" data-in="count" data-a="fade" style="left:40px;top:20px;width:1280px;height:330px"></div>
+  <div class="a big" data-in="count" data-a="pop" style="left:0;right:0;top:340px;text-align:center;font-size:150px;color:var(--ink)"><span id="cnt">0</span>+</div>
+  <div class="a lbl" data-in="count" data-d="0.4" data-a="up" style="left:0;right:0;top:490px;text-align:center;font-size:56px">شريحة ذكاء اصطناعي</div>
+  <div class="a pill" data-in="models" data-a="pop" style="right:240px;top:600px;background:#76B900;color:#fff;font-size:40px">Blackwell</div>
+  <div class="a pill" data-in="models" data-d="0.5" data-a="pop" style="right:520px;top:600px;background:var(--purple);color:#fff;font-size:40px">Rubin</div>
+  <div class="a pill" data-in="models" data-d="2.4" data-a="pop" style="left:200px;top:600px;background:var(--yellow);font-size:40px">لحد <span>2030</span> <span class="emo">📅</span></div>
+ </div>
+ <div data-out="x200">
+  <div class="a" id="people" data-in="per50" data-a="fade" style="left:280px;top:70px;width:760px;font-size:62px;line-height:1.2;text-align:center"></div>
+  <div class="a" data-in="per50" data-d="f0.55" data-a="stamp" style="left:1060px;top:120px;text-align:center">${chipSVG(190)}</div>
+  <div class="a lbl" data-in="per50" data-d="f0.6" data-a="up" style="left:0;right:0;top:560px;text-align:center;font-size:58px">شريحة واحدة لكل <span style="color:var(--orange)">٥٠</span> واحد!</div>
+ </div>
+ <div data-out="uses">
+  <div class="a" data-in="jan" data-a="up" style="left:950px;bottom:60px;text-align:center"><div id="barA" style="width:200px;height:40px;background:var(--blue);border:5px solid var(--ink);border-radius:14px;margin:auto"></div><div class="lbl" style="margin-top:12px">يناير<br><span style="font-size:36px">١٠٠٠ شريحة</span></div></div>
+  <div class="a" data-in="x200" data-a="fade" style="left:300px;bottom:60px;text-align:center"><div id="barB" style="width:300px;height:40px;background:var(--orange);border:5px solid var(--ink);border-radius:14px;margin:auto"></div><div class="lbl" style="margin-top:12px">الجديد<br><span style="font-size:36px">٢٠٠ ألف</span></div></div>
+  <div class="a big" data-in="x200" data-d="1.2" data-a="stamp" style="left:680px;top:110px;color:var(--red);font-size:150px;direction:ltr">×200</div>
+ </div>
+ <div data-out="power">
+  <div class="a lbl" data-in="uses" data-a="up" style="left:0;right:0;top:20px;text-align:center;font-size:62px">هيعملوا بيه إيه؟</div>
+  <div class="a card" data-in="uses" data-d="f0.12" data-a="pop" style="right:20px;top:150px;width:310px;height:340px"><span class="emo" style="font-size:150px">🛡️</span><div class="lbl" style="font-size:38px">دروع ضد<br>الاختراق</div></div>
+  <div class="a card" data-in="uses" data-d="f0.3" data-a="pop" style="right:355px;top:150px;width:310px;height:340px"><span class="emo" style="font-size:150px">🤖</span><div class="lbl" style="font-size:38px">روبوتات ومعدات<br>عسكرية ذكية</div></div>
+  <div class="a card" data-in="uses" data-d="f0.5" data-a="pop" style="right:690px;top:150px;width:310px;height:340px"><span class="emo" style="font-size:150px">👁️</span><div class="lbl" style="font-size:38px">عيون<br>بتراقب</div></div>
+  <div class="a card" data-in="uses" data-d="f0.66" data-a="pop" style="right:1025px;top:150px;width:310px;height:340px"><span class="emo" style="font-size:150px">🧠</span><div class="lbl" style="font-size:38px">يعلّموا الذكاء<br>لوحدهم</div></div>
+ </div>
+ <div class="a emo" id="plug" data-in="power" data-a="pop" data-out="fridge" style="left:540px;top:40px;font-size:240px">🔌</div>
+ <div class="a lbl" data-in="power" data-d="0.5" data-a="up" data-out="fridge" style="left:0;right:0;top:330px;text-align:center;font-size:72px;color:var(--red)">المشكلة: الكهربا <span class="emo">⚡</span></div>
+ <div class="a" data-in="power2" data-a="up" data-out="fridge" style="left:0;right:0;top:470px;display:flex;justify-content:center;gap:60px"><span class="pill" style="font-size:40px">قبل: ٢٠٠ ميجاوات</span><span class="pill" style="font-size:40px;background:var(--yellow)">محتاجين: ٢ جيجاوات</span></div>
+ <div class="a" id="fridges" data-in="fridge" data-a="fade" style="left:20px;top:80px;width:1320px;display:flex;flex-wrap:nowrap;justify-content:center;gap:18px"></div>
+ <div class="a big" data-in="fridge" data-d="0.3" data-a="stamp" style="left:0;right:0;top:420px;text-align:center;color:var(--red);direction:ltr">×10 <span class="emo" style="font-size:100px">⚡</span></div>`,
+// 3 the lock
+`<div class="hdr">الحكاية <b>٢</b>: القفل السحري بتاع البنك</div>
+ <div data-out="rsa">
+  <div class="a" data-in="musk" data-a="up" data-d="2" style="right:60px;top:60px;text-align:center">${person({suit:'#3D3D3D',hair:'#5a4636',tie:'#3D8BFF',w:230,mouth:'o'})}<div class="pill" style="font-size:36px">إيلون ماسك <span class="emo">📢</span></div></div>
+  <div class="a bubble" data-in="musk" data-d="f0.55" data-a="pop" style="right:380px;top:60px;width:520px;font-size:40px">معمل ذكاء اصطناعي<br><span style="color:var(--red)">يمكن</span> كسر قفل البنوك؟!</div>
+  <div class="a card" data-in="joke" data-a="pop" style="left:40px;top:240px;width:440px;height:330px"><span class="emo" style="font-size:150px">🏦</span><div class="lbl">١٥٠ جنيه؟ <span class="emo">😱</span></div></div>
+  <div class="a pill" data-in="joke" data-d="f0.55" data-a="stamp" style="left:120px;top:600px;font-size:42px;background:var(--yellow)">بهزر <span class="emo">😄</span></div>
+  <div class="a big x" data-in="nope" data-a="stamp" style="right:420px;top:240px;font-size:340px;color:var(--red);opacity:.9">✗</div>
+  <div class="a pill" data-in="nope" data-d="0.5" data-a="pop" style="right:420px;top:560px;font-size:48px;background:#FFE3E3">ما حصلش! مفيش دليل</div>
+ </div>
+ <div data-out="quantum">
+  <div class="a" data-in="rsa" data-a="pop" style="right:60px;top:30px;text-align:center"><div class="card" style="width:400px;height:420px;background:#B9C4CF"><span class="emo" style="font-size:120px">🏦</span>${lockSVG(190,'#FFC93C','RSA')}</div></div>
+  <div class="a bubble" data-in="rsa" data-d="f0.45" data-a="pop" style="right:520px;top:40px;width:760px;font-size:38px">الرقم ده جه من ضرب<br><span style="color:var(--orange)">أنهي رقمين</span> في بعض؟ <span class="emo">🤔</span></div>
+  <div class="a chalk" data-in="q15" data-a="up" style="right:520px;top:250px;width:760px;height:180px;display:flex;align-items:center;justify-content:center"><span class="big" style="font-size:100px;direction:ltr;unicode-bidi:isolate">15 = 3 × 5 <span class="ok">✓</span></span></div>
+  <div class="a chalk" data-in="bignum" data-a="up" style="left:20px;top:470px;width:1320px;height:150px;overflow:hidden;display:flex;align-items:center;padding:0 30px;direction:ltr"><div id="digits" style="font-family:Lalezar;font-size:56px;white-space:nowrap;direction:ltr;letter-spacing:2px"></div></div>
+  <div class="a pill" data-in="bignum" data-d="f0.45" data-a="pop" style="left:60px;top:640px;font-size:38px;background:var(--yellow)"><span class="emo">⏳</span> ملايين السنين!</div>
+  <div class="a pill" data-in="bignum" data-d="f0.8" data-a="pop" style="right:60px;top:640px;font-size:38px;background:#D7F7EF">فلوسك في أمان <span class="ok">✓</span></div>
+ </div>
+ <div data-out="newlock">
+  <div class="a" data-in="quantum" data-a="pop" style="right:120px;top:40px;text-align:center"><svg width="380" height="420" viewBox="0 0 380 420" id="qc"><g stroke="#2B2340" stroke-width="7"><rect x="60" y="20" width="260" height="40" rx="12" fill="#FFC93C"/><rect x="90" y="110" width="200" height="34" rx="12" fill="#FFC93C"/><rect x="120" y="196" width="140" height="30" rx="12" fill="#FFC93C"/><rect x="150" y="276" width="80" height="28" rx="10" fill="#FFC93C"/></g><g stroke="#E8B54A" stroke-width="10" fill="none"><path d="M110 60 V110 M190 60 V110 M270 60 V110 M140 144 V196 M240 144 V196 M170 226 V276 M210 226 V276 M190 304 V360"/></g><circle cx="190" cy="372" r="26" fill="#8E6CFF" stroke="#2B2340" stroke-width="7"/></svg><div class="pill" style="font-size:38px;background:var(--purple);color:#fff">كمبيوتر كمّي</div></div>
+  <div class="a" id="oldlock" data-in="quantum" data-d="0.6" data-a="pop" style="left:120px;top:90px">${lockSVG(260,'#FFC93C','RSA')}</div>
+  <div class="a pill" data-in="quantum" data-d="f0.65" data-a="stamp" style="left:130px;top:470px;font-size:44px;background:#FFE3E3">في كام يوم بس! <span class="emo">😮</span></div>
+ </div>
+ <div data-out="claude">
+  <div class="a" data-in="newlock" data-a="pop" style="right:520px;top:40px">${lockSVG(300,'#18B7A0','ML-KEM')}</div>
+  <div class="a emo" data-in="newlock" data-d="0.4" data-a="pop" style="right:420px;top:30px;font-size:110px">✨</div>
+  <div class="a card" data-in="newlock" data-d="f0.42" data-a="pop" style="right:40px;top:90px;width:340px;height:300px"><span class="emo" style="font-size:130px">🌐</span><div class="lbl">Chrome</div><div style="font-weight:700;font-size:30px">بقاله حوالي سنتين</div></div>
+  <div class="a pill" data-in="newlock" data-d="f0.75" data-a="pop" style="right:420px;top:520px;font-size:40px;background:#D7F7EF">حتى الكمبيوتر الكمّي ما يقدرش عليه <span class="emo">🛡️</span></div>
+ </div>
+ <div data-out="worry">
+  <div class="a" id="biglock" data-in="claude" data-a="pop" style="right:140px;top:40px">${lockSVG(300,'#18B7A0','ML-KEM')}</div>
+  <svg class="a" data-in="claude" data-d="f0.65" data-a="draw" style="right:140px;top:40px" width="300" height="345" viewBox="0 0 260 300"><path d="M200 150 L176 186 L192 206 L168 250" stroke="#2B2340" stroke-width="6" fill="none" stroke-linecap="round"/></svg>
+  <div class="a" id="cl" data-in="claude" data-d="0.5" data-a="up" style="left:520px;top:140px">${robotSVG(230)}</div>
+  <div class="a emo" id="mag" data-in="claude" data-d="1.4" data-a="pop" style="left:720px;top:160px;font-size:110px">🔍</div>
+  <div class="a pill" data-in="claude" data-d="f0.7" data-a="pop" data-out="galaxy" style="right:120px;top:450px;font-size:38px;background:var(--yellow)">نقطة ضعف صغيرة… في الرياضيات</div>
+  <div class="a" data-in="relax" data-a="stamp" style="left:40px;top:60px;text-align:center"><span class="emo" style="font-size:180px">✋</span><div class="lbl" style="font-size:72px;color:var(--teal)">لأ خالص!</div></div>
+  <div class="a card" data-in="galaxy" data-a="pop" style="left:40px;top:400px;width:620px;height:240px;flex-direction:row;gap:24px"><span class="emo" style="font-size:120px">🌌</span><div class="lbl" style="font-size:38px">بتشتغل بس على أقفال<br>أكبر بكتير جدًا</div></div>
+  <div class="a card" data-in="galaxy" data-d="f0.38" data-a="pop" style="right:40px;top:520px;width:600px;height:180px;flex-direction:row;gap:24px;background:#D7F7EF"><span class="emo" style="font-size:100px">📱</span><div class="lbl" style="font-size:40px">اللي على تليفونك<br>في أمان <span class="ok">✓</span></div></div>
+ </div>
+ <div class="a" data-in="worry" data-a="up" style="right:80px;top:80px">${robotSVG(260)}</div>
+ <div class="a emo" data-in="worry" data-d="0.8" data-a="pop" style="right:330px;top:40px;font-size:120px">❗</div>
+ <div class="a emo" data-in="worry" data-d="f0.45" data-a="pop" style="right:480px;top:220px;font-size:140px">👩‍🔬</div>
+ <div class="a emo" data-in="worry" data-d="f0.55" data-a="pop" style="right:640px;top:220px;font-size:140px">👨‍🔬</div>
+ <div class="a bubble" data-in="worry" data-d="f0.6" data-a="pop" style="right:480px;top:60px;width:420px">ده لقى حاجة ما كناش متوقعينها! <span class="emo">😯</span></div>
+ <div class="a card" data-in="delay" data-a="pop" style="left:40px;top:120px;width:460px;height:470px"><span class="emo" style="font-size:150px">🚪⏸️</span><div class="lbl" style="font-size:46px">الموديل الجاي:<br>استنى <span style="color:var(--red)">٦ أسابيع</span><br>على الأقل</div><div style="font-weight:700;font-size:28px">عشان الأمان</div></div>`,
+// 4 spain
+`<div class="hdr">الحكاية <b>٣</b>: إسبانيا غيّرت الكابتن</div>
+ <div data-out="why">
+  <svg class="a" data-in="pitch" data-a="fade" style="left:20px;top:10px" width="1320" height="660" viewBox="0 0 1320 660"><rect width="1320" height="660" rx="34" fill="#5BBF5B" stroke="#2B2340" stroke-width="6"/><g fill="#52B052"><rect x="0" y="0" width="120" height="660"/><rect x="240" y="0" width="120" height="660"/><rect x="480" y="0" width="120" height="660"/><rect x="720" y="0" width="120" height="660"/><rect x="960" y="0" width="120" height="660"/><rect x="1200" y="0" width="120" height="660"/></g><g stroke="#fff" stroke-width="7" fill="none" opacity=".9"><rect x="30" y="30" width="1260" height="600" rx="10"/><line x1="660" y1="30" x2="660" y2="630"/><circle cx="660" cy="330" r="90"/></g></svg>
+  <div class="a" id="cap" data-in="pitch" data-d="f0.5" data-a="up" style="right:470px;top:120px;text-align:center">${person({suit:'#C8102E',hair:'#2b2b2b',tie:'#FFC400',w:230,hairStyle:'side'})}<div class="pill" style="font-size:36px;background:#FFC400">الكابتن سانشيز <span class="emo">🇪🇸</span></div></div>
+  <div class="a emo" data-in="pitch" data-d="f0.3" data-a="pop" style="right:120px;top:420px;font-size:110px">⚽</div>
+  <div class="a card" data-in="lost" data-d="f0.4" data-a="pop" style="left:50px;top:60px;width:430px;height:300px;background:#2B2340;color:#fff"><div class="lbl" style="color:var(--yellow)">النتيجة <span class="emo">📊</span></div><div class="lbl" style="font-size:40px">الحزب الشعبي + فوكس <span class="ok">✓</span></div><div style="font-size:32px;font-weight:700">٢٩ نوفمبر</div></div>
+  <div class="a" data-in="happy" data-a="up" style="left:60px;top:330px;text-align:center">${person({suit:'#2F4B7C',hair:'#555',w:150,hairStyle:'bald'})}<div class="pill" style="font-size:30px">ساعر <span class="emo">👏</span></div></div>
+  <div class="a" data-in="happy" data-d="f0.55" data-a="up" style="left:290px;top:330px;text-align:center">${person({suit:'#1F3A93',hair:'#F2C14E',tie:'#E5484D',w:150,hairStyle:'side'})}<div class="pill" style="font-size:30px">ترامب <span class="emo">👏</span></div></div>
+ </div>
+ <div data-out="new">
+  <div class="a lbl" data-in="why" data-a="up" style="left:0;right:0;top:20px;text-align:center;font-size:62px">كان واقف مع القضية <span class="emo">✊</span></div>
+  <div class="a card" data-in="ships" data-a="pop" style="right:30px;top:150px;width:410px;height:430px"><span class="emo" style="font-size:150px">🚢⛔</span><div class="lbl" style="font-size:40px">منع سفن السلاح<br>للكيان في موانيه</div></div>
+  <div class="a card" data-in="nato" data-a="pop" style="right:475px;top:150px;width:410px;height:430px"><span class="emo" style="font-size:150px">💰⛔</span><div class="lbl" style="font-size:40px">رفض يزوّد صرف<br>الجيش في الناتو</div></div>
+  <div class="a card" data-in="iran" data-a="pop" style="right:920px;top:150px;width:410px;height:430px"><span class="emo" style="font-size:150px">✈️⛔</span><div class="lbl" style="font-size:40px">رفض استخدام قواعده<br>وسماه ضد إيران</div></div>
+ </div>
+ <div data-out="how">
+  <div class="a" data-in="new" data-a="up" style="right:60px;top:40px;text-align:center">${person({suit:'#1C5DA8',hair:'#9a9a9a',tie:'#5DADE2',w:210,hairStyle:'bald',glasses:true})}<div class="pill" style="font-size:34px;background:#5DADE2">فيخو: الكابتن الجديد</div></div>
+  <div class="a bubble" data-in="new" data-d="f0.12" data-a="pop" style="right:330px;top:60px;width:470px">أقرب أكتر من <span class="emo">🇺🇸</span><br>أمريكا والكيان</div>
+  <div class="a" data-in="new" data-d="f0.42" data-a="up" style="left:60px;top:200px;text-align:center">${person({suit:'#2E7D32',hair:'#222',tie:'#81C784',w:210,hairStyle:'short'})}<div class="pill" style="font-size:34px;background:#81C784">أباسكال (فوكس)</div></div>
+  <div class="a card" data-in="new" data-d="f0.6" data-a="pop" style="left:330px;top:420px;width:620px;height:230px;flex-direction:row;gap:20px"><span class="emo" style="font-size:110px">🚧</span><div class="lbl" style="font-size:38px">طرد المهاجرين غير النظاميين<br>وحدود المغرب منطقة عسكرية</div></div>
+ </div>
+ <div data-out="next">
+  <div class="a lbl" data-in="how" data-a="up" style="left:0;right:0;top:10px;text-align:center;font-size:62px">طب خسر إزاي؟ الناس كانت تعبانة <span class="emo">😓</span></div>
+  <div class="a card" data-in="houses" data-a="pop" style="right:30px;top:130px;width:410px;height:500px"><span class="emo" style="font-size:140px">🏠</span><div class="big" style="font-size:84px;color:var(--red)">750,000</div><div class="lbl" style="font-size:38px">شقة ناقصة</div></div>
+  <div class="a card" data-in="youth" data-a="pop" style="right:475px;top:130px;width:410px;height:500px"><svg width="210" height="210" viewBox="0 0 42 42"><circle cx="21" cy="21" r="16" fill="#F4E9DA" stroke="#2B2340" stroke-width="1.5"/><circle id="pie" cx="21" cy="21" r="8" fill="none" stroke="#FF8A3D" stroke-width="16" stroke-dasharray="0 100" transform="rotate(-90 21 21)" pathLength="100"/><circle cx="21" cy="21" r="16" fill="none" stroke="#2B2340" stroke-width="1.5"/></svg><div class="big" style="font-size:80px;color:var(--orange)">٢ من ٣</div><div class="lbl" style="font-size:34px">شباب في بيت أهلهم <span class="emo">🛏️</span></div></div>
+  <div class="a card" data-in="train" data-a="pop" style="right:920px;top:130px;width:410px;height:500px"><span class="emo" style="font-size:120px">⚖️</span><div class="lbl" style="font-size:40px">قضايا فساد</div><span class="emo" style="font-size:110px;margin-top:10px">🚄</span><div class="lbl" style="font-size:38px">أكتر من ١٠٠ ضحية</div></div>
+ </div>
+ <div class="a lbl" data-in="next" data-a="up" style="left:0;right:0;top:40px;text-align:center;font-size:60px">السنة الجاية… نفس الموجة؟ <span class="emo">🌊</span></div>
+ <div class="a card" data-in="next" data-d="f0.5" data-a="pop" style="right:80px;top:220px;width:340px;height:330px"><span class="emo" style="font-size:150px">🇫🇷</span><div class="lbl">فرنسا ❓</div></div>
+ <div class="a card" data-in="next" data-d="f0.6" data-a="pop" style="right:510px;top:220px;width:340px;height:330px"><span class="emo" style="font-size:150px">🇮🇹</span><div class="lbl">إيطاليا ❓</div></div>
+ <div class="a card" data-in="next" data-d="f0.7" data-a="pop" style="right:940px;top:220px;width:340px;height:330px"><span class="emo" style="font-size:150px">🇵🇱</span><div class="lbl">بولندا ❓</div></div>`,
+// 5 recap
+`<div class="hdr">نلمّ الحكايات <b>مع بعض</b></div>
+ <div class="a chalk" style="left:20px;top:0;width:1320px;height:670px"></div>
+ <div data-out="lesson">
+  <div class="a lbl" data-in="r1" data-a="right" style="color:#fff;right:110px;top:90px;font-size:60px;display:flex;gap:30px;align-items:center">${chipSVG(120)} ١. شرايح ضخمة بتتبني جنبنا</div>
+  <div class="a lbl" data-in="r2" data-a="right" style="color:#fff;right:110px;top:260px;font-size:60px;display:flex;gap:30px;align-items:center"><span class="emo" style="font-size:110px">🔓</span> ٢. ذكاء اصطناعي بيلاقي نقط ضعف</div>
+  <div class="a lbl" data-in="r3" data-a="right" style="color:#fff;right:110px;top:430px;font-size:60px;display:flex;gap:30px;align-items:center"><span class="emo" style="font-size:110px">🔄</span> ٣. حلفاء بيتغيّروا في أوروبا</div>
+ </div>
+ <div class="a lbl" data-in="lesson" data-a="pop" style="left:0;right:0;top:130px;text-align:center;font-size:96px;color:var(--yellow)">العالم بيتغيّر بسرعة <span class="emo">🌍💨</span></div>
+ <div class="a lbl" data-in="lesson" data-d="f0.5" data-a="up" style="left:0;right:0;top:330px;text-align:center;font-size:72px;color:#fff">خلّي قرارك في إيدك <span class="emo">✋</span></div>`,
+// 6 outro
+`<div class="a card" data-in="comment" data-a="pop" style="right:60px;top:40px;width:560px;height:300px"><span class="emo" style="font-size:130px">💬</span><div class="lbl">رأيك إيه؟ اكتبه في الكومنتات</div></div>
+ <div class="a card" data-in="book" data-a="pop" style="right:680px;top:40px;width:620px;height:300px"><span class="emo" style="font-size:130px">📘</span><div class="lbl">كتاب الذكاء الاصطناعي</div><div style="font-weight:700;font-size:30px">اللينك في الكومنتات</div></div>
+ <div class="a" data-in="sub" data-a="pop" style="right:100px;top:400px;display:flex;align-items:center;gap:24px"><div id="subbtn" style="background:#E5484D;color:#fff;font-family:Lalezar;font-size:64px;padding:8px 50px 0;border-radius:24px;border:5px solid var(--ink)">اشترك</div><span class="emo" id="bell" style="font-size:110px">🔔</span></div>
+ <div class="a" data-in="share" data-a="pop" style="left:60px;top:400px;display:flex;align-items:center;gap:20px"><span class="emo" style="font-size:110px">👍</span><span class="big" style="font-size:96px" id="likes">0</span></div>
+ <div class="a card" data-in="bye" data-a="up" style="left:330px;top:560px;width:700px;height:150px;background:var(--ink);color:#fff;flex-direction:row;gap:30px"><div class="lbl" style="font-size:56px">عدنان مجدي</div><div class="lbl" style="font-size:48px;color:var(--yellow)">ربنا يستر <span class="emo">🤲</span></div></div>`
+];
+</script>
+<script src="anim.js"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+video/node_modules/
+video/out/
+video/preview/
+video/tts/
+video/*.wav
+video/*.mp4
