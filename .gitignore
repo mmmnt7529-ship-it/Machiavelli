@@ -4,3 +4,4 @@ video/preview/
 video/tts/
 video/*.wav
 video/*.mp4
+*.mp4
