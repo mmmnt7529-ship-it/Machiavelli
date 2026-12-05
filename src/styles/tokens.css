@@ -20,6 +20,7 @@
   --flat: #8c8678;        /* رصاص */
   --noise-opacity: 0.02;
   --pattern-opacity: 0.06;
+  --logo-bg: #f4efe6;     /* company logos are drawn for light paper */
   color-scheme: dark;
 }
 
@@ -40,6 +41,7 @@
   --flat: #6b6558;
   --noise-opacity: 0.025;
   --pattern-opacity: 0.08;
+  --logo-bg: #ffffff;
   color-scheme: light;
 }
 

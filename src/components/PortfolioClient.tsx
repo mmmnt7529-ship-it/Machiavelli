@@ -1,5 +1,6 @@
 "use client";
 
+import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import Link from "@/components/ui/Link";
 import { useMemo, useState } from "react";
 import { useStored, type Trade } from "@/lib/client/store";
@@ -88,7 +89,7 @@ export function PortfolioClient() {
               <tbody>
                 {positions.map((p) => (
                   <tr key={`${p.market}:${p.symbol}`}>
-                    <td><Link href={`/stock/${p.market}/${p.symbol}`}>{p.q ? (L === "ar" ? p.q.nameAr : p.q.nameEn) : p.symbol}</Link> <span className="text-[12px] text-text-2">{CCY[p.market]}</span></td>
+                    <td><span className="flex items-center gap-2"><CompanyLogo market={p.market} symbol={p.symbol} nameAr={p.q?.nameAr ?? p.symbol} nameEn={p.q?.nameEn} size={32} /><span><Link href={`/stock/${p.market}/${p.symbol}`}>{p.q ? (L === "ar" ? p.q.nameAr : p.q.nameEn) : p.symbol}</Link> <span className="text-[12px] text-text-2">{CCY[p.market]}</span></span></span></td>
                     <td className="n">{formatNumber(p.qty, L, 0)}</td>
                     <td className="n">{formatNumber(p.q?.price, L)}</td>
                     <td className="n">{formatNumber(p.value, L)}</td>

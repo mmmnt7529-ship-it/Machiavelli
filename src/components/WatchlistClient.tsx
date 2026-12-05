@@ -1,5 +1,6 @@
 "use client";
 
+import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import Link from "@/components/ui/Link";
 import { useState } from "react";
 import { DEFAULT_COLUMNS, useStored, type Watchlist } from "@/lib/client/store";
@@ -60,7 +61,7 @@ export function WatchlistClient() {
                     onDrop={() => { if (drag == null || drag === idx) return; update((l) => { const items = [...l.items]; const [m] = items.splice(drag, 1); items.splice(idx, 0, m!); return { ...l, items }; }); setDrag(null); }}
                     className={drag === idx ? "opacity-50" : ""}>
                     <td className="cursor-grab text-text-3" aria-hidden>⋮⋮</td>
-                    <td><Link href={`/stock/${it.market}/${encodeURIComponent(it.symbol)}`} className="flex flex-col leading-tight"><span>{q ? (prefs.locale === "ar" ? q.nameAr : q.nameEn) : it.symbol}</span><span className="num text-[12px] text-text-2">{it.market}:{it.symbol}</span></Link></td>
+                    <td><Link href={`/stock/${it.market}/${encodeURIComponent(it.symbol)}`} className="flex items-center gap-2 leading-tight"><CompanyLogo market={it.market} symbol={it.symbol} nameAr={q?.nameAr ?? it.symbol} nameEn={q?.nameEn} size={32} /><span className="flex flex-col"><span>{q ? (prefs.locale === "ar" ? q.nameAr : q.nameEn) : it.symbol}</span><span className="num text-[12px] text-text-2">{it.market}:{it.symbol}</span></span></Link></td>
                     {list.columns.map((c) => (
                       <td key={c} className={c === "sector" ? "text-text-2" : "n"}>
                         {!q ? "—" : c === "price" ? formatNumber(q.price, prefs.locale) : c === "changePct" ? <Change pct={q.changePct} locale={prefs.locale} /> : c === "change" ? <Change value={q.change} locale={prefs.locale} />

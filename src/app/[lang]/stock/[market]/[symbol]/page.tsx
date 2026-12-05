@@ -10,6 +10,7 @@ import { Prose } from "@/components/ui/Prose";
 import { tvSymbol } from "@/components/tradingview/config";
 import { DemoBadge } from "@/components/tradingview/DemoBadge";
 import { TVAdvancedChart, TVSymbolInfo } from "@/components/tradingview/widgets";
+import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { Card, Change, Num, Price, RichText } from "@/components/ui/primitives";
 import { Term } from "@/components/ui/Term";
 import { getReading } from "@/lib/ai/reading";
@@ -99,7 +100,9 @@ export default async function StockPage({ params }: Params) {
           <span>{t(`sectors.${sec.sector}`)}</span>
         </nav>
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
+          <div className="flex items-center gap-4 min-w-0">
+            <CompanyLogo market={sec.market} symbol={sec.symbol} nameAr={sec.nameAr} nameEn={sec.nameEn} size={64} />
+            <div className="min-w-0">
             <h1 className="!font-sans !text-[24px] lg:!text-[32px] !font-semibold">{locale === "ar" ? sec.nameAr : sec.nameEn}</h1>
             <p className="text-text-2 text-[14px] flex flex-wrap gap-2 items-center">
               <span>{locale === "ar" ? sec.nameEn : sec.nameAr}</span>
@@ -107,6 +110,7 @@ export default async function StockPage({ params }: Params) {
               <bdi dir="ltr" className="num">{sec.symbol}</bdi>
               <span className="chip">{m.mic}</span>
             </p>
+            </div>
           </div>
           <div className="flex gap-2">
             <WatchButton market={code} symbol={sec.symbol} />
@@ -302,13 +306,13 @@ export default async function StockPage({ params }: Params) {
             </thead>
             <tbody>
               <tr className="bg-surface-2">
-                <td>{locale === "ar" ? sec.nameAr : sec.nameEn}</td><td>{code}</td><td className="n">{formatNumber(q.price, locale)}</td>
+                <td><span className="flex items-center gap-2"><CompanyLogo market={sec.market} symbol={sec.symbol} nameAr={sec.nameAr} nameEn={sec.nameEn} size={20} />{locale === "ar" ? sec.nameAr : sec.nameEn}</span></td><td>{code}</td><td className="n">{formatNumber(q.price, locale)}</td>
                 <td className="n"><Change pct={q.changePct} locale={locale} /></td><td className="n">{formatNumber(f?.pe, locale)}</td><td className="n">{formatNumber(f?.pb, locale)}</td>
                 <td className="n">{formatNumber(f?.dividendYield, locale)}%</td><td className="n">{formatCompact((f?.marketCap ?? 0) * (USD_PER[m.currency] ?? 0), locale)}</td>
               </tr>
               {samePeers.map((r, i) => (
                 <tr key={r.symbol}>
-                  <td><Link href={`/stock/${code}/${encodeURIComponent(r.symbol)}`}>{locale === "ar" ? r.nameAr : r.nameEn}</Link></td><td>{code}</td>
+                  <td><Link href={`/stock/${code}/${encodeURIComponent(r.symbol)}`} className="flex items-center gap-2"><CompanyLogo market={code} symbol={r.symbol} nameAr={r.nameAr} nameEn={r.nameEn} size={20} />{locale === "ar" ? r.nameAr : r.nameEn}</Link></td><td>{code}</td>
                   <td className="n">{formatNumber(r.price, locale)}</td><td className="n"><Change pct={r.changePct} locale={locale} /></td>
                   <td className="n">{formatNumber(peerFund[i]?.pe, locale)}</td><td className="n">{formatNumber(peerFund[i]?.pb, locale)}</td>
                   <td className="n">{formatNumber(peerFund[i]?.dividendYield, locale)}%</td><td className="n">{formatCompact((peerFund[i]?.marketCap ?? 0) * (USD_PER[m.currency] ?? 0), locale)}</td>
@@ -316,7 +320,7 @@ export default async function StockPage({ params }: Params) {
               ))}
               {otherPeers.map(({ s, q: oq, f: of }) => (
                 <tr key={`${s.market}:${s.symbol}`}>
-                  <td><Link href={`/stock/${s.market}/${encodeURIComponent(s.symbol)}`}>{locale === "ar" ? s.nameAr : s.nameEn}</Link></td><td>{s.market}</td>
+                  <td><Link href={`/stock/${s.market}/${encodeURIComponent(s.symbol)}`} className="flex items-center gap-2"><CompanyLogo market={s.market} symbol={s.symbol} nameAr={s.nameAr} nameEn={s.nameEn} size={20} />{locale === "ar" ? s.nameAr : s.nameEn}</Link></td><td>{s.market}</td>
                   <td className="n">{formatNumber(oq!.price, locale)}</td><td className="n"><Change pct={oq!.changePct} locale={locale} /></td>
                   <td className="n">{formatNumber(of?.pe, locale)}</td><td className="n">{formatNumber(of?.pb, locale)}</td>
                   <td className="n">{formatNumber(of?.dividendYield, locale)}%</td><td className="n">{formatCompact((of?.marketCap ?? 0) * (USD_PER[of?.currency ?? ""] ?? 0), locale)}</td>

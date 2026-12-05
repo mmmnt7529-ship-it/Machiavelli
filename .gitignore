@@ -6,3 +6,7 @@ out
 *.tsbuildinfo
 next-env.d.ts
 .data
+
+# Company logos written at runtime (uploads, monthly refresh). Persist this folder in production.
+/public/logos/*
+!/public/logos/.gitkeep

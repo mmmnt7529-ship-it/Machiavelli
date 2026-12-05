@@ -115,3 +115,17 @@
 /* TradingView widgets are transparent; a dark page must not force an opaque
    (white) iframe canvas, so frames keep the widget document's own scheme. */
 .tv-host iframe { color-scheme: normal; }
+
+/* Company logo: a circle on light paper; initials badge when there is no logo. */
+.co-logo {
+  display: inline-grid; place-items: center; flex: none; border-radius: 999px; overflow: hidden;
+  background: var(--logo-bg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 80%, transparent);
+  font-family: var(--font-kufi); font-weight: 700; line-height: 1; user-select: none;
+}
+.co-logo img { width: 78%; height: 78%; object-fit: contain; }
+.co-logo[data-initials] {
+  background: color-mix(in srgb, var(--badge) 16%, var(--surface));
+  color: var(--badge);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--badge) 35%, transparent);
+}
+.co-logo[data-pending] { background: var(--surface-2); box-shadow: none; }

@@ -1,5 +1,6 @@
 "use client";
 
+import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import Link from "@/components/ui/Link";
 import { useMemo, useState } from "react";
 import { formatPct } from "@/lib/format";
@@ -48,6 +49,7 @@ export function Heatmap({ items, markets, initial = "EGX", height = 420, allowAl
             >
               {r.w > 45 && r.h > 28 && (
                 <>
+                  {r.h > 64 && r.w > 60 && <CompanyLogo market={i.market} symbol={i.symbol} nameAr={i.nameAr} nameEn={i.nameEn} size={big && r.h > 110 ? 32 : 20} className="mb-1" />}
                   <span className={`num ${big ? "text-[14px]" : "text-[11px]"} font-medium text-text`}>{i.symbol}</span>
                   <span className={`num ${big ? "text-[13px]" : "text-[10px]"} text-text`}>{formatPct(i.changePct, prefs.locale)}</span>
                 </>

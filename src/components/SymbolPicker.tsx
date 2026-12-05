@@ -1,5 +1,6 @@
 "use client";
 
+import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { useEffect, useState } from "react";
 import type { SearchHit } from "@/lib/search";
 import { usePrefs } from "./providers";
@@ -21,7 +22,7 @@ export function SymbolPicker({ onPick, placeholder }: { onPick: (h: SearchHit) =
           {hits.filter((h) => h.kind === "stock").map((h) => (
             <li key={`${h.market}:${h.symbol}`}>
               <button type="button" className="w-full text-start px-3 py-1.5 rounded hover:bg-surface-2 flex justify-between gap-2 text-sm" onClick={() => { onPick(h); setQ(""); setHits([]); }}>
-                <span>{prefs.locale === "ar" ? h.nameAr : h.nameEn}</span>
+                <span className="flex items-center gap-2"><CompanyLogo market={h.market} symbol={h.symbol} nameAr={h.nameAr} nameEn={h.nameEn} size={20} />{prefs.locale === "ar" ? h.nameAr : h.nameEn}</span>
                 <span className="num text-text-2">{h.market}:{h.symbol}</span>
               </button>
             </li>

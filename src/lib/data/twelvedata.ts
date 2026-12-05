@@ -83,6 +83,12 @@ export class TwelveDataProvider implements MarketDataProvider {
     return this.toBars(r.values ?? [], m.timezone);
   }
 
+  /** GET /logo → { meta, url }. Empty url when Twelve Data has no logo for the symbol. */
+  async getLogoUrl(market: MarketCode, symbol: string): Promise<string | null> {
+    const r = await this.call<{ url?: string }>("/logo", { symbol, exchange: EXCHANGE[market] });
+    return r.url && /^https:\/\//.test(r.url) ? r.url : null;
+  }
+
   async getFundamentals(): Promise<Fundamentals | null> { return null; }
   async getCorporateActions(): Promise<CorporateAction[]> { return []; }
   async getNews(): Promise<NewsItem[]> { return []; }

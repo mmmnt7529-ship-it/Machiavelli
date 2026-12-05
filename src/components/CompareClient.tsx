@@ -1,5 +1,6 @@
 "use client";
 
+import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { createChart, LineSeries, PriceScaleMode, type IChartApi, type UTCTimestamp } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
 import type { Bar, Fundamentals, Quote } from "@/lib/data/types";
@@ -64,7 +65,7 @@ export function CompareClient() {
         <div className="flex flex-wrap gap-2 items-center">
           {items.map((i) => (
             <span key={`${i.market}:${i.symbol}`} className="chip !text-[13px]">
-              {prefs.locale === "ar" ? i.nameAr : i.nameEn} <bdi dir="ltr" className="num">{i.market}:{i.symbol}</bdi>
+              <CompanyLogo market={i.market} symbol={i.symbol} nameAr={i.nameAr} nameEn={i.nameEn} size={20} /> {prefs.locale === "ar" ? i.nameAr : i.nameEn} <bdi dir="ltr" className="num">{i.market}:{i.symbol}</bdi>
               <button aria-label={t("common.delete")} onClick={() => setItems((x) => x.filter((y) => y !== i))}>×</button>
             </span>
           ))}
@@ -92,7 +93,7 @@ export function CompareClient() {
               const first = d?.bars[0]?.close, last = d?.bars[d.bars.length - 1]?.close;
               return (
                 <tr key={`${i.market}:${i.symbol}`}>
-                  <td>{prefs.locale === "ar" ? i.nameAr : i.nameEn} <span className="text-text-2 text-[12px]">{i.market}</span></td>
+                  <td><CompanyLogo market={i.market} symbol={i.symbol} nameAr={i.nameAr} nameEn={i.nameEn} size={20} className="align-middle me-2" />{prefs.locale === "ar" ? i.nameAr : i.nameEn} <span className="text-text-2 text-[12px]">{i.market}</span></td>
                   <td className="n">{formatNumber(d?.q?.price, prefs.locale)} <span className="text-[11px] text-text-2">{i.market === "BK" ? t("currency.fils") : d?.f?.currency}</span></td>
                   <td className="n">{formatNumber(unitPx * fx, prefs.locale, 3)}</td>
                   <td className="n"><Change pct={d?.q?.changePct} locale={prefs.locale} /></td>

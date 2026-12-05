@@ -1,4 +1,5 @@
 import Link from "@/components/ui/Link";
+import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { formatCompact } from "@/lib/format";
 import type { Locale, TFn } from "@/lib/i18n";
 import { getMarket } from "@/lib/markets/calendar";
@@ -26,9 +27,12 @@ export function QuoteTable({ rows, locale, t, cols = ["price", "changePct", "val
             return (
               <tr key={`${r.market}:${r.symbol}`}>
                 <td className="max-w-[220px]">
-                  <Link href={`/stock/${r.market}/${encodeURIComponent(r.symbol)}`} className="flex flex-col leading-tight">
-                    <span className="truncate">{locale === "ar" ? r.nameAr : r.nameEn}</span>
-                    <bdi dir="ltr" className="num text-[12px] text-text-2">{r.symbol}</bdi>
+                  <Link href={`/stock/${r.market}/${encodeURIComponent(r.symbol)}`} className="flex items-center gap-2 leading-tight min-w-0">
+                    <CompanyLogo market={r.market} symbol={r.symbol} nameAr={r.nameAr} nameEn={r.nameEn} size={32} />
+                    <span className="flex flex-col min-w-0">
+                      <span className="truncate">{locale === "ar" ? r.nameAr : r.nameEn}</span>
+                      <bdi dir="ltr" className="num text-[12px] text-text-2">{r.symbol}</bdi>
+                    </span>
                   </Link>
                 </td>
                 {cols.includes("sector") && <td className="text-text-2 whitespace-nowrap">{t(`sectors.${r.sector}`)}</td>}

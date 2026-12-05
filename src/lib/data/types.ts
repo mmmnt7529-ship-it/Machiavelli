@@ -120,4 +120,6 @@ export interface MarketDataProvider {
   getCorporateActions(market: MarketCode, symbol: string): Promise<CorporateAction[]>;
   getNews(filter: { market?: MarketCode; symbol?: string; limit?: number }): Promise<NewsItem[]>;
   getDisclosures(filter: { market?: MarketCode; symbol?: string; limit?: number }): Promise<Disclosure[]>;
+  /** Optional: URL of the company's logo image, if the vendor has one. */
+  getLogoUrl?(market: MarketCode, symbol: string): Promise<string | null>;
 }

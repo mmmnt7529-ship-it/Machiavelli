@@ -1,5 +1,6 @@
 "use client";
 
+import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import Link from "@/components/ui/Link";
 import { useEffect, useState } from "react";
 import type { Filters, ScreenRow } from "@/lib/screener";
@@ -83,7 +84,7 @@ export function ScreenerClient() {
             <tbody>
               {rows?.map((r) => (
                 <tr key={`${r.market}:${r.symbol}`}>
-                  <td><Link href={`/stock/${r.market}/${encodeURIComponent(r.symbol)}`} className="flex flex-col leading-tight"><span>{prefs.locale === "ar" ? r.nameAr : r.nameEn}</span><bdi dir="ltr" className="num text-[12px] text-text-2">{r.symbol}</bdi></Link></td>
+                  <td><Link href={`/stock/${r.market}/${encodeURIComponent(r.symbol)}`} className="flex items-center gap-2 leading-tight"><CompanyLogo market={r.market} symbol={r.symbol} nameAr={r.nameAr} nameEn={r.nameEn} size={32} /><span className="flex flex-col"><span>{prefs.locale === "ar" ? r.nameAr : r.nameEn}</span><bdi dir="ltr" className="num text-[12px] text-text-2">{r.symbol}</bdi></span></Link></td>
                   <td>{r.market}</td>
                   <td className="text-text-2">{t(`sectors.${r.sector}`)}</td>
                   <td className="n">{formatNumber(r.price, prefs.locale)}</td>

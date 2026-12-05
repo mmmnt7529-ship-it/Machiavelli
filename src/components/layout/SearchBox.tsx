@@ -1,5 +1,6 @@
 "use client";
 
+import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { localizePath } from "@/lib/i18n/paths";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -79,7 +80,10 @@ export function SearchBox() {
                 onMouseDown={(e) => { e.preventDefault(); go(h); }}
                 className={`w-full text-start flex items-center justify-between gap-3 px-3 py-2 rounded text-sm ${i === active ? "bg-surface-2" : ""}`}
               >
-                <span className="truncate">{prefs.locale === "ar" ? h.nameAr : h.nameEn}</span>
+                <span className="flex items-center gap-2 min-w-0">
+                  {h.kind !== "index" && <CompanyLogo market={h.market} symbol={h.symbol} nameAr={h.nameAr} nameEn={h.nameEn} size={20} />}
+                  <span className="truncate">{prefs.locale === "ar" ? h.nameAr : h.nameEn}</span>
+                </span>
                 <span className="flex items-center gap-2 shrink-0">
                   <bdi dir="ltr" className="num text-text-2">{h.symbol}</bdi>
                   <span className="chip">{h.kind === "index" ? t("search.indices") : h.market}</span>
