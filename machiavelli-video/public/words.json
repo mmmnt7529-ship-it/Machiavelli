@@ -1,0 +1,536 @@
+[
+ {
+  "word": "المُؤشِّر",
+  "start": 0.0,
+  "end": 0.673,
+  "sentence": 1
+ },
+ {
+  "word": "نِزِل",
+  "start": 0.836,
+  "end": 1.184,
+  "sentence": 1
+ },
+ {
+  "word": "أقل",
+  "start": 1.265,
+  "end": 1.533,
+  "sentence": 1
+ },
+ {
+  "word": "من",
+  "start": 1.614,
+  "end": 1.695,
+  "sentence": 1
+ },
+ {
+  "word": "خُمس",
+  "start": 1.776,
+  "end": 2.032,
+  "sentence": 1
+ },
+ {
+  "word": "في",
+  "start": 2.09,
+  "end": 2.136,
+  "sentence": 1
+ },
+ {
+  "word": "المية",
+  "start": 2.171,
+  "end": 2.602,
+  "sentence": 1
+ },
+ {
+  "word": "طب",
+  "start": 2.711,
+  "end": 2.862,
+  "sentence": 1
+ },
+ {
+  "word": "ليه",
+  "start": 2.897,
+  "end": 2.978,
+  "sentence": 1
+ },
+ {
+  "word": "مَحفَظتك",
+  "start": 3.001,
+  "end": 3.454,
+  "sentence": 1
+ },
+ {
+  "word": "خسرانة",
+  "start": 3.512,
+  "end": 3.86,
+  "sentence": 1
+ },
+ {
+  "word": "أكتر",
+  "start": 3.884,
+  "end": 4.391,
+  "sentence": 1
+ },
+ {
+  "word": "إي",
+  "start": 4.482,
+  "end": 4.586,
+  "sentence": 2
+ },
+ {
+  "word": "جي",
+  "start": 4.667,
+  "end": 4.783,
+  "sentence": 2
+ },
+ {
+  "word": "إكس",
+  "start": 4.818,
+  "end": 5.016,
+  "sentence": 2
+ },
+ {
+  "word": "تلاتين",
+  "start": 5.085,
+  "end": 5.457,
+  "sentence": 2
+ },
+ {
+  "word": "قَفَل",
+  "start": 5.492,
+  "end": 5.759,
+  "sentence": 2
+ },
+ {
+  "word": "النهارده",
+  "start": 5.805,
+  "end": 6.316,
+  "sentence": 2
+ },
+ {
+  "word": "عند",
+  "start": 6.514,
+  "end": 6.723,
+  "sentence": 2
+ },
+ {
+  "word": "خمسين",
+  "start": 6.793,
+  "end": 7.119,
+  "sentence": 2
+ },
+ {
+  "word": "ألف",
+  "start": 7.165,
+  "end": 7.396,
+  "sentence": 2
+ },
+ {
+  "word": "وتمنمية",
+  "start": 7.466,
+  "end": 8.001,
+  "sentence": 2
+ },
+ {
+  "word": "وعشرة",
+  "start": 8.024,
+  "end": 8.348,
+  "sentence": 2
+ },
+ {
+  "word": "نُقطة",
+  "start": 8.383,
+  "end": 8.762,
+  "sentence": 2
+ },
+ {
+  "word": "بس",
+  "start": 9.006,
+  "end": 9.192,
+  "sentence": 3
+ },
+ {
+  "word": "إي",
+  "start": 9.273,
+  "end": 9.32,
+  "sentence": 3
+ },
+ {
+  "word": "جي",
+  "start": 9.401,
+  "end": 9.494,
+  "sentence": 3
+ },
+ {
+  "word": "إكس",
+  "start": 9.54,
+  "end": 9.761,
+  "sentence": 3
+ },
+ {
+  "word": "سبعين",
+  "start": 9.877,
+  "end": 10.426,
+  "sentence": 3
+ },
+ {
+  "word": "بتاع",
+  "start": 10.579,
+  "end": 10.892,
+  "sentence": 3
+ },
+ {
+  "word": "الأسهم",
+  "start": 10.938,
+  "end": 11.391,
+  "sentence": 3
+ },
+ {
+  "word": "الصُّغيَّرة",
+  "start": 11.449,
+  "end": 12.076,
+  "sentence": 3
+ },
+ {
+  "word": "والمِتوسطة",
+  "start": 12.216,
+  "end": 13.168,
+  "sentence": 3
+ },
+ {
+  "word": "نِزِل",
+  "start": 13.307,
+  "end": 13.62,
+  "sentence": 3
+ },
+ {
+  "word": "أكتر",
+  "start": 13.69,
+  "end": 13.98,
+  "sentence": 3
+ },
+ {
+  "word": "من",
+  "start": 14.015,
+  "end": 14.108,
+  "sentence": 3
+ },
+ {
+  "word": "أربع",
+  "start": 14.154,
+  "end": 14.456,
+  "sentence": 3
+ },
+ {
+  "word": "أضعاف",
+  "start": 14.491,
+  "end": 14.99,
+  "sentence": 3
+ },
+ {
+  "word": "مية",
+  "start": 15.146,
+  "end": 15.39,
+  "sentence": 4
+ },
+ {
+  "word": "تمانية",
+  "start": 15.424,
+  "end": 15.785,
+  "sentence": 4
+ },
+ {
+  "word": "وعشرين",
+  "start": 15.808,
+  "end": 16.214,
+  "sentence": 4
+ },
+ {
+  "word": "شِركة",
+  "start": 16.272,
+  "end": 16.574,
+  "sentence": 4
+ },
+ {
+  "word": "قفلت",
+  "start": 16.598,
+  "end": 16.888,
+  "sentence": 4
+ },
+ {
+  "word": "حمرا",
+  "start": 16.957,
+  "end": 17.378,
+  "sentence": 4
+ },
+ {
+  "word": "والسوق",
+  "start": 17.465,
+  "end": 17.848,
+  "sentence": 4
+ },
+ {
+  "word": "خِسِر",
+  "start": 17.906,
+  "end": 18.15,
+  "sentence": 4
+ },
+ {
+  "word": "سبعتاشر",
+  "start": 18.219,
+  "end": 18.753,
+  "sentence": 4
+ },
+ {
+  "word": "مليار",
+  "start": 18.8,
+  "end": 19.055,
+  "sentence": 4
+ },
+ {
+  "word": "جنيه",
+  "start": 19.113,
+  "end": 19.345,
+  "sentence": 4
+ },
+ {
+  "word": "في",
+  "start": 19.392,
+  "end": 19.45,
+  "sentence": 4
+ },
+ {
+  "word": "يوم",
+  "start": 19.473,
+  "end": 19.589,
+  "sentence": 4
+ },
+ {
+  "word": "واحد",
+  "start": 19.636,
+  "end": 19.982,
+  "sentence": 4
+ },
+ {
+  "word": "مين",
+  "start": 20.085,
+  "end": 20.271,
+  "sentence": 5
+ },
+ {
+  "word": "اللي",
+  "start": 20.319,
+  "end": 20.445,
+  "sentence": 5
+ },
+ {
+  "word": "باع",
+  "start": 20.48,
+  "end": 20.837,
+  "sentence": 5
+ },
+ {
+  "word": "المستثمرين",
+  "start": 20.97,
+  "end": 21.69,
+  "sentence": 5
+ },
+ {
+  "word": "العرب",
+  "start": 21.737,
+  "end": 22.207,
+  "sentence": 5
+ },
+ {
+  "word": "والمصريين",
+  "start": 22.324,
+  "end": 22.974,
+  "sentence": 5
+ },
+ {
+  "word": "والأجانب",
+  "start": 23.02,
+  "end": 23.496,
+  "sentence": 5
+ },
+ {
+  "word": "كانوا",
+  "start": 23.543,
+  "end": 23.728,
+  "sentence": 5
+ },
+ {
+  "word": "بيشتروا",
+  "start": 23.763,
+  "end": 24.262,
+  "sentence": 5
+ },
+ {
+  "word": "أهم",
+  "start": 24.39,
+  "end": 24.646,
+  "sentence": 6
+ },
+ {
+  "word": "رقم",
+  "start": 24.75,
+  "end": 25.006,
+  "sentence": 6
+ },
+ {
+  "word": "دلوقتي",
+  "start": 25.075,
+  "end": 25.633,
+  "sentence": 6
+ },
+ {
+  "word": "خمسين",
+  "start": 25.795,
+  "end": 26.213,
+  "sentence": 6
+ },
+ {
+  "word": "ألف",
+  "start": 26.248,
+  "end": 26.626,
+  "sentence": 6
+ },
+ {
+  "word": "والمقاومة",
+  "start": 26.739,
+  "end": 27.366,
+  "sentence": 6
+ },
+ {
+  "word": "بين",
+  "start": 27.4,
+  "end": 27.528,
+  "sentence": 6
+ },
+ {
+  "word": "واحد",
+  "start": 27.575,
+  "end": 27.865,
+  "sentence": 6
+ },
+ {
+  "word": "وخمسين",
+  "start": 27.9,
+  "end": 28.26,
+  "sentence": 6
+ },
+ {
+  "word": "ألف",
+  "start": 28.294,
+  "end": 28.515,
+  "sentence": 6
+ },
+ {
+  "word": "وأربعمية",
+  "start": 28.654,
+  "end": 29.481,
+  "sentence": 6
+ },
+ {
+  "word": "وواحد",
+  "start": 29.602,
+  "end": 30.02,
+  "sentence": 6
+ },
+ {
+  "word": "وخمسين",
+  "start": 30.055,
+  "end": 30.439,
+  "sentence": 6
+ },
+ {
+  "word": "ألف",
+  "start": 30.462,
+  "end": 30.648,
+  "sentence": 6
+ },
+ {
+  "word": "وسبعمية",
+  "start": 30.694,
+  "end": 31.319,
+  "sentence": 6
+ },
+ {
+  "word": "يعني",
+  "start": 31.453,
+  "end": 31.697,
+  "sentence": 7
+ },
+ {
+  "word": "المُؤشِّر",
+  "start": 31.72,
+  "end": 32.184,
+  "sentence": 7
+ },
+ {
+  "word": "بيشيله",
+  "start": 32.254,
+  "end": 32.602,
+  "sentence": 7
+ },
+ {
+  "word": "كام",
+  "start": 32.649,
+  "end": 32.776,
+  "sentence": 7
+ },
+ {
+  "word": "سهم",
+  "start": 32.846,
+  "end": 33.055,
+  "sentence": 7
+ },
+ {
+  "word": "كبير",
+  "start": 33.136,
+  "end": 33.624,
+  "sentence": 7
+ },
+ {
+  "word": "ومَحفَظتك",
+  "start": 33.738,
+  "end": 34.318,
+  "sentence": 7
+ },
+ {
+  "word": "مش",
+  "start": 34.365,
+  "end": 34.492,
+  "sentence": 7
+ },
+ {
+  "word": "هي",
+  "start": 34.562,
+  "end": 34.667,
+  "sentence": 7
+ },
+ {
+  "word": "المُؤشِّر",
+  "start": 34.701,
+  "end": 35.245,
+  "sentence": 7
+ },
+ {
+  "word": "تابِع",
+  "start": 35.356,
+  "end": 35.647,
+  "sentence": 8
+ },
+ {
+  "word": "ميكافيلِّي",
+  "start": 35.705,
+  "end": 36.134,
+  "sentence": 8
+ },
+ {
+  "word": "البورصة",
+  "start": 36.158,
+  "end": 36.819,
+  "sentence": 8
+ }
+]

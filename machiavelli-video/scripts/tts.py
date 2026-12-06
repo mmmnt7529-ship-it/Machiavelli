@@ -1,6 +1,6 @@
 # Generates VO via ElevenLabs with timestamps. Auth is injected by the network proxy; no key is read or stored here.
 import json, sys, base64, urllib.request, subprocess, os
-VOICE = "68MRVrnQAt8vLbu0FCzw"
+VOICE = "nPczCjzI2devNBz1zQrb"  # Brian (premade, Arabic-verified; free plan)
 here = os.path.dirname(os.path.abspath(__file__))
 pub = os.path.join(here, "..", "public")
 text = open(os.path.join(here, "vo_text.txt"), encoding="utf-8").read().strip()

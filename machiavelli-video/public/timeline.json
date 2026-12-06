@@ -1,0 +1,29 @@
+{
+ "fps": 30,
+ "durationInFrames": 1180,
+ "voEnd": 36.819,
+ "sceneStarts": [
+  0,
+  134,
+  270,
+  454,
+  603,
+  732,
+  944,
+  1061
+ ],
+ "cues": {
+  "s1_wallet": 90,
+  "s3_egx70": 278,
+  "s3_fourfold": 425,
+  "s4_17bn": 547,
+  "s5_arabs": 652,
+  "s5_egyptians": 670,
+  "s5_foreigners": 691,
+  "s6_support": 774,
+  "s6_resistance": 802,
+  "s7_wallet": 1012,
+  "s7_not": 1031,
+  "s7_index": 1041
+ }
+}

@@ -1,3 +1,6 @@
 node_modules/
 machiavelli-video/out/frames_tmp/
 .env
+machiavelli-video/out/bundle/
+machiavelli-video/out/audio_tmp/
+machiavelli-video/out/review/*.png
