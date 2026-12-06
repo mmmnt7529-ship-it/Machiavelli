@@ -1,7 +1,7 @@
 "use client";
 
 import { usePrefs } from "../providers";
-import { TV_TAPE, TV_TAPE_MARKETS, tvLocale, tvSymbol } from "./config";
+import { TV_TAPE, TV_TAPE_MARKETS, tvLocale, tvSymbol, type Screen } from "./config";
 import { TVWidget, type TVTheme } from "./TVWidget";
 
 const alpha = (hex: string, a: number) => {
@@ -233,6 +233,40 @@ export function TVMarketQuotes({ title, symbols, height = 560 }: { title: string
         width: "100%", height: "100%", isTransparent: true, showSymbolLogo: true,
         locale: tvLocale(prefs.locale), colorTheme: th.mode,
         symbolsGroups: [{ name: title, symbols: symbols.map(({ s, d }) => ({ name: s, displayName: d })) }],
+      })}
+    />
+  );
+}
+
+/** Every listed stock of one market, sortable, with gainers / losers / most active screens. */
+export function TVScreener({ market, screen = "general", height = 640 }: { market: string; screen?: Screen; height?: number }) {
+  const { prefs, t } = usePrefs();
+  return (
+    <TVWidget
+      widget="screener"
+      height={height}
+      label={t("tv.screenerLabel")}
+      config={(th: TVTheme) => ({
+        width: "100%", height: "100%", defaultColumn: "overview", defaultScreen: screen, market,
+        showToolbar: true, isTransparent: true, locale: tvLocale(prefs.locale), colorTheme: th.mode,
+      })}
+    />
+  );
+}
+
+/** Market heatmap by sector, sized by market value. */
+export function TVHeatmap({ source, height = 560 }: { source: string; height?: number }) {
+  const { prefs, t } = usePrefs();
+  return (
+    <TVWidget
+      widget="stock-heatmap"
+      height={height}
+      label={t("tv.heatmapLabel")}
+      config={(th: TVTheme) => ({
+        dataSource: source, blockSize: "market_cap_basic", blockColor: "change", grouping: "sector",
+        locale: tvLocale(prefs.locale), symbolUrl: "", colorTheme: th.mode, hasTopBar: true,
+        isDataSetEnabled: false, isZoomEnabled: true, hasSymbolTooltip: true, isMonoSize: false,
+        width: "100%", height: "100%",
       })}
     />
   );

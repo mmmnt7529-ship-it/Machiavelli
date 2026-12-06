@@ -8,9 +8,9 @@ import { StockChart } from "@/components/chart/StockChart";
 import { LiveStatus, StatusChip } from "@/components/layout/LiveStatus";
 import { QuoteTable } from "@/components/QuoteTable";
 import { Prose } from "@/components/ui/Prose";
-import { tvExchange, tvQuoteList, tvSymbol } from "@/components/tradingview/config";
+import { tvExchange, tvQuoteList, tvScreenerMarket, tvSymbol } from "@/components/tradingview/config";
 import { DemoBadge } from "@/components/tradingview/DemoBadge";
-import { TVMarketQuotes, TVSymbolOverview } from "@/components/tradingview/widgets";
+import { TVMarketQuotes, TVScreener, TVSymbolOverview } from "@/components/tradingview/widgets";
 import { Card, Change, Num, RichText } from "@/components/ui/primitives";
 import { getPulse, scanAnomalies } from "@/lib/ai/pulse";
 import { getBars, getBreadth, getIndexQuote, getMarketQuotes, getSectors, marketStatus } from "@/lib/data/repo";
@@ -56,6 +56,7 @@ export default async function MarketPage({ params }: P) {
     // No licensed data yet: real TradingView data where it is allowed, nothing invented elsewhere.
     const ex = tvExchange(code);
     const tvIdx = tvSymbol(code, idxCode);
+    const scr = tvScreenerMarket(code);
     return (
       <div className="flex flex-col gap-6">
         <header className="flex flex-col gap-2">
@@ -73,8 +74,13 @@ export default async function MarketPage({ params }: P) {
             </Card>
             <Card title={t("tv.quotes")}><TVMarketQuotes title={locale === "ar" ? m.nameAr : m.nameEn} symbols={tvQuoteList(code, locale, 30)} height={720} /></Card>
           </>
-        ) : (
+        ) : !scr ? (
           <ComingSoon t={t} kind="market" />
+        ) : null}
+        {scr && (
+          <Card title={t("tv.allStocks")} action={<Link className="text-[13px] text-info inline-flex items-center min-h-11 px-1" href={`/screener?m=${code === "DFM" ? "ADX" : code}`}>{t("common.viewAll")}</Link>}>
+            <TVScreener market={scr} screen="general" height={680} />
+          </Card>
         )}
       </div>
     );

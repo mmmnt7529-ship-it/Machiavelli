@@ -58,3 +58,17 @@ export function tvQuoteList(market: string, locale: "ar" | "en", n = 20): { s: s
     .map((x) => ({ s: tvSymbol(market, x.symbol), d: locale === "ar" ? x.nameAr : x.nameEn }))
     .filter((x): x is { s: string; d: string } => !!x.s);
 }
+
+/**
+ * TradingView screener markets (all stocks, gainers, losers) and heatmap sources,
+ * checked in a browser (Dec 2026). Saudi, Qatar, Bahrain and Oman fall back to the
+ * US market in these widgets, so they are left out.
+ */
+const TV_SCREENER: Partial<Record<MarketCode, string>> = { EGX: "egypt", BK: "kuwait", ADX: "uae", DFM: "uae" };
+const TV_HEATMAP: Partial<Record<MarketCode, string>> = { EGX: "AllEG", BK: "AllKW" };
+export const tvScreenerMarket = (m: string) => (TV_WIDGETS_ENABLED ? TV_SCREENER[m as MarketCode] ?? null : null);
+export const tvHeatmapSource = (m: string) => (TV_WIDGETS_ENABLED ? TV_HEATMAP[m as MarketCode] ?? null : null);
+export const SCREENER_MARKETS = ["EGX", "BK", "ADX"] as const;
+export const HEATMAP_MARKETS = ["EGX", "BK"] as const;
+export const SCREENS = ["general", "top_gainers", "top_losers", "volume_leaders"] as const;
+export type Screen = (typeof SCREENS)[number];

@@ -3,8 +3,8 @@ import { localizePath } from "@/lib/i18n/paths";
 import Link from "@/components/ui/Link";
 import { demoHidden, providerName } from "@/lib/data/provider";
 import { ComingSoon } from "@/components/ComingSoon";
-import { tvExchange, tvQuoteList, tvSymbol } from "@/components/tradingview/config";
-import { TVMarketQuotes, TVSymbolOverview } from "@/components/tradingview/widgets";
+import { tvExchange, tvHeatmapSource, tvQuoteList, tvScreenerMarket, tvSymbol } from "@/components/tradingview/config";
+import { TVHeatmap, TVMarketQuotes, TVScreener, TVSymbolOverview } from "@/components/tradingview/widgets";
 import { INDICES, MAIN_INDEX_BY_MARKET } from "@/lib/data/universe";
 import { AdSlot } from "@/components/ui/AdSlot";
 import { Heatmap } from "@/components/Heatmap";
@@ -117,14 +117,46 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
 /** Production without a licensed data source: TradingView where it is allowed, "coming soon" elsewhere. */
 function RealOnly({ market, locale, t, name }: { market: MarketCode; locale: "ar" | "en"; t: TFn; name: string }) {
   const ex = tvExchange(market);
-  if (!ex) return <ComingSoon t={t} kind="market" title={name} />;
+  const scr = tvScreenerMarket(market);
+  const heat = tvHeatmapSource(market);
+  const more = (s: string) => <Link className="text-[13px] text-info inline-flex items-center min-h-11 px-1" href={`/screener?m=${market === "DFM" ? "ADX" : market}&s=${s}`}>{t("common.viewAll")}</Link>;
+  if (!ex && !scr) return <><ComingSoon t={t} kind="market" title={name} /><SubscribeCta t={t} /></>;
   const symbols = INDICES.filter((i) => i.market === market)
     .sort((a, b) => (a.code === MAIN_INDEX_BY_MARKET[market] ? -1 : b.code === MAIN_INDEX_BY_MARKET[market] ? 1 : 0))
     .map((i) => ({ label: locale === "ar" ? i.nameAr : i.nameEn, symbol: tvSymbol(market, i.code)! }));
   return (
-    <div className="grid lg:grid-cols-5 gap-6">
-      <Card className="lg:col-span-3" title={name}><TVSymbolOverview symbols={symbols} height={440} /></Card>
-      <Card className="lg:col-span-2" title={t("tv.quotes")}><TVMarketQuotes title={name} symbols={tvQuoteList(market, locale)} height={440} /></Card>
-    </div>
+    <>
+      {ex && (
+        <div className="grid lg:grid-cols-5 gap-6">
+          <Card className="lg:col-span-3" title={name}><TVSymbolOverview symbols={symbols} height={440} /></Card>
+          <Card className="lg:col-span-2" title={t("tv.quotes")}><TVMarketQuotes title={name} symbols={tvQuoteList(market, locale)} height={440} /></Card>
+        </div>
+      )}
+      {scr && (
+        <div className="grid lg:grid-cols-2 gap-6">
+          <Card title={t("tv.screens.top_gainers")} action={more("top_gainers")}><TVScreener market={scr} screen="top_gainers" height={480} /></Card>
+          <Card title={t("tv.screens.top_losers")} action={more("top_losers")}><TVScreener market={scr} screen="top_losers" height={480} /></Card>
+        </div>
+      )}
+      {heat && (
+        <Card title={t("home.heatmap")} action={<Link className="text-[13px] text-info inline-flex items-center min-h-11 px-1" href={`/heatmap?m=${market}`}>{t("common.viewAll")}</Link>}>
+          <TVHeatmap source={heat} height={460} />
+        </Card>
+      )}
+      <SubscribeCta t={t} />
+    </>
+  );
+}
+
+/** Plans teaser so the subscription is one tap away from the home page. */
+function SubscribeCta({ t }: { t: TFn }) {
+  return (
+    <section className="card p-5 flex flex-col md:flex-row md:items-center gap-4 justify-between" style={{ borderColor: "var(--brand)" }}>
+      <div>
+        <h2 className="!text-[20px] text-brand">{t("home.ctaTitle")}</h2>
+        <p className="text-text-2 mt-1 max-w-2xl">{t("home.ctaBody")}</p>
+      </div>
+      <Link href="/pricing" className="btn btn-brand min-h-11 inline-flex items-center justify-center shrink-0">{t("home.ctaButton")}</Link>
+    </section>
   );
 }

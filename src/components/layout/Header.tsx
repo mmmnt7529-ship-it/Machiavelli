@@ -37,6 +37,7 @@ export function Header() {
           <SearchBox />
         </div>
         <div className="flex items-center gap-1 shrink-0">
+          <Link href="/pricing" className="btn btn-brand hidden sm:inline-flex">{t("nav.subscribe")}</Link>
           <button className="btn !px-2" onClick={() => setPref("locale", prefs.locale === "ar" ? "en" : "ar")} aria-label={t("account.language")}>
             {prefs.locale === "ar" ? "EN" : "ع"}
           </button>

@@ -24,7 +24,8 @@
     "more": "More",
     "indices": "Main indices",
     "mobile": "Quick navigation",
-    "askShort": "Ask"
+    "askShort": "Ask",
+    "subscribe": "Subscribe"
   },
   "search": {
     "placeholder": "Search name or symbol",
@@ -106,7 +107,10 @@
     "gainers": "Top gainers",
     "losers": "Top losers",
     "active": "Most traded by value",
-    "hero": "An Arabic-first platform for Egyptian and Gulf equities. Charts refreshed every 15 minutes, and analysis that explains why a stock moves."
+    "hero": "An Arabic-first platform for Egyptian and Gulf equities. Charts refreshed every 15 minutes, and analysis that explains why a stock moves.",
+    "ctaTitle": "Go Machiavelli Pro",
+    "ctaBody": "More questions for Ask Machiavelli, deeper readings for every stock, the advanced screener, unlimited watchlists and alerts, and no ads. Pay with Vodafone Cash, InstaPay or Orange Cash.",
+    "ctaButton": "See plans and prices"
   },
   "market": {
     "sectors": "Sectors",
@@ -295,7 +299,9 @@
     "new": "New list",
     "empty": "This list is empty. Add stocks from search or a stock page.",
     "columns": "Columns",
-    "defaultName": "My list"
+    "defaultName": "My list",
+    "emptyReal": "Your list is empty. Open any stock and tap “Add to watchlist”, or browse all stocks.",
+    "soonNote": "Prices for these stocks are coming soon:"
   },
   "portfolio": {
     "title": "Portfolio",
@@ -527,7 +533,7 @@
     "overviewLabel": "Market indices from TradingView",
     "tapeLabel": "Price tape from TradingView",
     "demoSection": "Demo figures",
-    "banner": "Real prices for the Egyptian Exchange and Boursa Kuwait from TradingView. The other Gulf markets are coming soon.",
+    "banner": "Real prices from TradingView: the Egyptian Exchange and Boursa Kuwait in full, and every UAE stock in the stock list. Saudi, Qatar, Bahrain and Muscat coming soon.",
     "hotlistsLabel": "Top gainers, losers and most active from TradingView",
     "technicalLabel": "Technical analysis of {symbol} from TradingView",
     "financialsLabel": "Financial statements of {symbol} from TradingView",
@@ -535,7 +541,18 @@
     "technical": "Technical indicators",
     "financials": "Financial statements",
     "quotes": "Leading stocks",
-    "quotesLabel": "Leading stock prices from TradingView"
+    "quotesLabel": "Leading stock prices from TradingView",
+    "screenerLabel": "Stock list from TradingView",
+    "heatmapLabel": "Heatmap from TradingView",
+    "allStocks": "All stocks",
+    "screens": {
+      "general": "All stocks",
+      "top_gainers": "Top gainers",
+      "top_losers": "Top losers",
+      "volume_leaders": "Most active"
+    },
+    "uae": "UAE (Abu Dhabi and Dubai)",
+    "screenerNote": "Use “Filters” to filter by price, change, sector and indicators. Prices are delayed (D)."
   },
   "logos": {
     "title": "Company logos",
@@ -823,7 +840,7 @@
   "soon": {
     "title": "Coming soon",
     "market": "Real prices for this market are coming soon.",
-    "marketWhy": "We show real prices only, and a licensed data source for this market isn't connected yet. The Egyptian Exchange and Boursa Kuwait are live now.",
+    "marketWhy": "We show real prices only, and a licensed data source for this market isn't connected yet. Live now: the Egyptian Exchange, Boursa Kuwait and UAE stocks.",
     "feature": "This feature is coming soon.",
     "featureWhy": "It needs complete data for every stock, and it will switch on as soon as the licensed data source is connected, so we never show inaccurate numbers. Real prices and charts are live on the market and stock pages.",
     "browse": "Browse the Egyptian Exchange"
