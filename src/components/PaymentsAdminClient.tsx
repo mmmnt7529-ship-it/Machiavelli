@@ -24,6 +24,8 @@ const TOKEN_KEY = "mb.adminToken";
 export function PaymentsAdminClient({ fawryReady }: { fawryReady: boolean }) {
   const { t } = usePrefs();
   const [token, setToken] = useState("");
+  // A signed-in admin needs no token; the field appears only when the API refuses this browser.
+  const [needToken, setNeedToken] = useState(false);
   const [tab, setTab] = useState<(typeof TABS)[number]>("pending_review");
   const [data, setData] = useState<Data | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -32,7 +34,7 @@ export function PaymentsAdminClient({ fawryReady }: { fawryReady: boolean }) {
 
   const load = useCallback(async () => {
     const r = await fetch(`/api/admin/payments?status=${tab}`, { headers, cache: "no-store" });
-    if (!r.ok) { setData(null); setMsg(t("payadmin.failed")); return; }
+    if (!r.ok) { if (r.status === 403) setNeedToken(true); setData(null); setMsg(t("payadmin.failed")); return; }
     setData(await r.json()); setMsg(null);
   }, [headers, tab, t]);
   useEffect(() => { void load(); }, [load]);
@@ -46,11 +48,13 @@ export function PaymentsAdminClient({ fawryReady }: { fawryReady: boolean }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <label className="flex flex-col text-[12px] text-text-2 self-start">
+      {(needToken || token) && (
+        <label className="flex flex-col text-[12px] text-text-2 self-start">
         {t("admin.token")}
         <input className="input min-h-11" type="password" dir="ltr" value={token}
           onChange={(e) => { setToken(e.target.value); sessionStorage.setItem(TOKEN_KEY, e.target.value); }} />
       </label>
+        )}
       {!fawryReady && <p className="chip chip-warn self-start !whitespace-normal">{t("payadmin.fawryOff")}</p>}
 
       <div role="tablist" className="flex flex-wrap gap-1">

@@ -1,7 +1,7 @@
 "use client";
 
 import { usePrefs } from "../providers";
-import { TV_TAPE, tvLocale, tvSymbol } from "./config";
+import { TV_TAPE, TV_TAPE_MARKETS, tvLocale, tvSymbol } from "./config";
 import { TVWidget, type TVTheme } from "./TVWidget";
 
 const alpha = (hex: string, a: number) => {
@@ -108,23 +108,131 @@ export function TVSymbolOverview({ symbols, height = 460 }: { symbols: { label: 
   );
 }
 
-/** Scrolling strip of EGX indices and leading stocks (top bar). */
+const tapeSymbols = () => [
+  ...TV_TAPE_MARKETS.map(([m, code]) => ({ proName: tvSymbol(m, code), title: code })),
+  ...TV_TAPE.slice(3, 6).map(([code, title]) => ({ proName: tvSymbol("EGX", code), title })),
+].filter((x) => x.proName);
+
+/**
+ * Top bar: main indices of the markets with free data, plus leading EGX stocks.
+ * Wide screens get the static "tickers" row; phones get the compact tape, which
+ * fits one line instead of squeezing a single ticker. Each loads only when shown.
+ */
 export function TVTickerTape() {
   const { prefs, t } = usePrefs();
-  // The static "tickers" widget, not the scrolling "ticker-tape": nothing on the site moves on its own.
+  return (
+    <>
+      <div className="hidden md:block">
+        <TVWidget
+          widget="tickers"
+          height={72}
+          className="px-2"
+          label={t("tv.tapeLabel")}
+          config={(th: TVTheme) => ({
+            symbols: tapeSymbols().slice(0, 6),
+            showSymbolLogo: true,
+            isTransparent: true,
+            colorTheme: th.mode,
+            locale: tvLocale(prefs.locale),
+          })}
+        />
+      </div>
+      <div className="md:hidden">
+        <TVWidget
+          widget="ticker-tape"
+          height={46}
+          label={t("tv.tapeLabel")}
+          config={(th: TVTheme) => ({
+            symbols: tapeSymbols(),
+            showSymbolLogo: false,
+            isTransparent: true,
+            displayMode: "compact",
+            colorTheme: th.mode,
+            locale: tvLocale(prefs.locale),
+          })}
+        />
+      </div>
+    </>
+  );
+}
+
+/** Real top gainers / losers / most active for one exchange. */
+export function TVHotlists({ exchange, height = 520 }: { exchange: string; height?: number }) {
+  const { prefs, t } = usePrefs();
   return (
     <TVWidget
-      widget="tickers"
-      height={72}
-      lazy={false}
-      className="px-2"
-      label={t("tv.tapeLabel")}
+      widget="hotlists"
+      height={height}
+      label={t("tv.hotlistsLabel")}
       config={(th: TVTheme) => ({
-        symbols: TV_TAPE.slice(0, 6).map(([code, title]) => ({ proName: tvSymbol("EGX", code), title })),
-        showSymbolLogo: true,
-        isTransparent: true,
-        colorTheme: th.mode,
+        exchange,
+        dateRange: "1D",
+        showChart: true,
+        width: "100%",
+        height: "100%",
         locale: tvLocale(prefs.locale),
+        colorTheme: th.mode,
+        isTransparent: true,
+        showSymbolLogo: true,
+        showFloatingTooltip: false,
+        plotLineColorGrowing: th.up,
+        plotLineColorFalling: th.down,
+        belowLineFillColorGrowing: alpha(th.up, 0.12),
+        belowLineFillColorFalling: alpha(th.down, 0.12),
+        belowLineFillColorGrowingBottom: alpha(th.up, 0),
+        belowLineFillColorFallingBottom: alpha(th.down, 0),
+        gridLineColor: alpha(th.line, 0),
+        scaleFontColor: th.text2,
+        symbolActiveColor: alpha(th.brand, 0.12),
+      })}
+    />
+  );
+}
+
+/** Technical rating from TradingView's own indicators (stock page). */
+export function TVTechnical({ symbol, height = 450 }: { symbol: string; height?: number }) {
+  const { prefs, t } = usePrefs();
+  return (
+    <TVWidget
+      widget="technical-analysis"
+      height={height}
+      label={t("tv.technicalLabel", { symbol })}
+      config={(th: TVTheme) => ({
+        symbol, interval: "1D", width: "100%", height: "100%", isTransparent: true,
+        showIntervalTabs: true, displayMode: "single", locale: tvLocale(prefs.locale), colorTheme: th.mode,
+      })}
+    />
+  );
+}
+
+/** Reported financials (stock page). */
+export function TVFinancials({ symbol, height = 560 }: { symbol: string; height?: number }) {
+  const { prefs, t } = usePrefs();
+  return (
+    <TVWidget
+      widget="financials"
+      height={height}
+      label={t("tv.financialsLabel", { symbol })}
+      config={(th: TVTheme) => ({
+        symbol, width: "100%", height: "100%", isTransparent: true, displayMode: "regular",
+        locale: tvLocale(prefs.locale), colorTheme: th.mode,
+      })}
+    />
+  );
+}
+
+/** Real prices and daily change for a list of symbols, in one table (home and market pages). */
+export function TVMarketQuotes({ title, symbols, height = 560 }: { title: string; symbols: { s: string; d: string }[]; height?: number }) {
+  const { prefs, t } = usePrefs();
+  return (
+    <TVWidget
+      widget="market-quotes"
+      height={height}
+      label={t("tv.quotesLabel")}
+      config={(th: TVTheme) => ({
+        width: "100%", height: "100%", isTransparent: true, showSymbolLogo: true,
+        locale: tvLocale(prefs.locale), colorTheme: th.mode,
+        symbolsGroups: [{ name: title, symbols: symbols.map(({ s, d }) => ({ name: s, displayName: d })) }],
       })}
     />
   );

@@ -1,3 +1,5 @@
+import { demoHidden } from "@/lib/data/provider";
+import { ComingSoon } from "@/components/ComingSoon";
 import { pageMeta } from "@/lib/seo";
 import { Heatmap } from "@/components/Heatmap";
 import { getAllQuotes } from "@/lib/data/repo";
@@ -11,6 +13,7 @@ const CCY: Record<string, string> = { EGX: "EGP", TASI: "SAR", ADX: "AED", DFM: 
 
 export default async function HeatmapPage() {
   const { t } = await getI18n();
+  if (demoHidden()) return <div className="flex flex-col gap-4"><h1>{t("heatmap.title")}</h1><ComingSoon t={t} kind="feature" /></div>;
   const rows = await getAllQuotes();
   return (
     <div className="flex flex-col gap-4">

@@ -11,6 +11,8 @@ const WD_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export function AdminClient() {
   const { t, prefs } = usePrefs();
   const [token, setToken] = useState("");
+  // A signed-in admin needs no token; the field appears only when the API refuses this browser.
+  const [needToken, setNeedToken] = useState(false);
   const [cal, setCal] = useState<{ sessions: MarketSession[]; holidays: MarketHoliday[] } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [market, setMarket] = useState("EGX");
@@ -19,7 +21,7 @@ export function AdminClient() {
 
   const load = useCallback(async () => {
     const r = await fetch("/api/admin/calendar", { headers: { "x-admin-token": token } });
-    if (r.ok) setCal(await r.json()); else { setCal(null); setMsg(t("admin.failed")); }
+    if (r.ok) setCal(await r.json()); else { if (r.status === 403) setNeedToken(true); setCal(null); setMsg(t("admin.failed")); }
   }, [token, t]);
   useEffect(() => { load(); }, [load]);
 
@@ -37,7 +39,9 @@ export function AdminClient() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-3 items-end">
+        {(needToken || token) && (
         <label className="flex flex-col text-[12px] text-text-2">{t("admin.token")}<input className="input" type="password" value={token} onChange={(e) => setToken(e.target.value)} dir="ltr" /></label>
+        )}
         <label className="flex flex-col text-[12px] text-text-2">{t("admin.market")}
           <select className="input" value={market} onChange={(e) => setMarket(e.target.value)}>{MARKETS.map((m) => <option key={m}>{m}</option>)}</select>
         </label>
@@ -47,7 +51,7 @@ export function AdminClient() {
         <section className="card p-4 flex flex-col gap-2">
           <h2 className="!text-[16px]">{t("admin.sessions")}</h2>
           <table className="tbl"><thead><tr><th>{t("admin.days")}</th><th>{t("admin.type")}</th><th className="n">{t("admin.open")}</th><th className="n">{t("admin.close")}</th></tr></thead>
-            <tbody>{sessions.map((s, i) => <tr key={i}><td>{wd[s.weekday]}</td><td>{s.type}</td><td className="n">{s.start}</td><td className="n">{s.end}</td></tr>)}</tbody></table>
+            <tbody>{sessions.map((s, i) => <tr key={i}><td>{wd[s.weekday]}</td><td>{t(`admin.stype.${s.type}`) === `admin.stype.${s.type}` ? s.type : t(`admin.stype.${s.type}`)}</td><td className="n">{s.start}</td><td className="n">{s.end}</td></tr>)}</tbody></table>
           {market === "EGX" && (
             <label className="flex gap-2 items-center mt-2"><input type="checkbox" checked={!!egxExtended} onChange={(e) => post({ action: "egx_extended", enabled: e.target.checked })} />{t("admin.egxExtended")}</label>
           )}

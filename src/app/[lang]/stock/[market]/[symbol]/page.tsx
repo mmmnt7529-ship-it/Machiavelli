@@ -13,13 +13,14 @@ import { AlertButton, WatchButton } from "@/components/stock/StockActions";
 import { Prose } from "@/components/ui/Prose";
 import { tvSymbol } from "@/components/tradingview/config";
 import { DemoBadge } from "@/components/tradingview/DemoBadge";
-import { TVAdvancedChart, TVSymbolInfo } from "@/components/tradingview/widgets";
+import { TVAdvancedChart, TVFinancials, TVSymbolInfo, TVTechnical } from "@/components/tradingview/widgets";
 import { CompanyLogo } from "@/components/ui/CompanyLogo";
 import { Card, Change, Num, Price, RichText } from "@/components/ui/primitives";
 import { Term } from "@/components/ui/Term";
 import { getReading } from "@/lib/ai/reading";
 import { getBars, getCorporateActions, getFundamentals, getMarketQuotes, getQuote, marketStatus } from "@/lib/data/repo";
-import { getProvider, providerName } from "@/lib/data/provider";
+import { demoHidden, getProvider, providerName } from "@/lib/data/provider";
+import { ComingSoon } from "@/components/ComingSoon";
 import { ALL_SECURITIES, EGX_SECURITIES, findSecurity } from "@/lib/data/universe";
 import { formatCompact, formatNumber, formatPct } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
@@ -45,13 +46,14 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const s = findSecurity(market, symbol);
   const m = getMarket(market);
   if (!s || !m) return { title: symbol };
-  const q = await getQuote(m.code as MarketCode, s.symbol);
+  const hide = demoHidden();
+  const q = hide ? null : await getQuote(m.code as MarketCode, s.symbol);
   const name = locale === "ar" ? s.nameAr : s.nameEn;
   const vars = {
     name, symbol: s.symbol, market: locale === "ar" ? m.nameAr : m.nameEn,
     price: q ? formatNumber(q.price, locale) : "—", ccy: m.priceUnit === "fils" ? t("currency.fils") : t(`currency.${m.currency}`),
   };
-  return pageMeta(`/stock/${m.code}/${encodeURIComponent(s.symbol)}`, locale, t("seo.stockTitle", vars), t("seo.stockDesc", vars));
+  return pageMeta(`/stock/${m.code}/${encodeURIComponent(s.symbol)}`, locale, t("seo.stockTitle", vars), t(hide ? "seo.stockDescNoPrice" : "seo.stockDesc", vars));
 }
 
 export default async function StockPage({ params }: Params) {
@@ -61,6 +63,48 @@ export default async function StockPage({ params }: Params) {
   const m = getMarket(p.market);
   if (!sec || !m) notFound();
   const code = m.code as MarketCode;
+  if (demoHidden()) {
+    // No licensed data yet: TradingView where allowed, otherwise no numbers at all.
+    const tvs = tvSymbol(code, sec.symbol);
+    return (
+      <div className="flex flex-col gap-6">
+        <header className="flex flex-col gap-3">
+          <nav className="text-[13px] text-text-2 flex gap-2" aria-label="breadcrumb">
+            <Link href={`/market/${code}`}>{locale === "ar" ? m.nameAr : m.nameEn}</Link>
+            <span aria-hidden>/</span>
+            <span>{t(`sectors.${sec.sector}`)}</span>
+          </nav>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex items-center gap-4 min-w-0">
+              <CompanyLogo market={sec.market} symbol={sec.symbol} nameAr={sec.nameAr} nameEn={sec.nameEn} size={64} />
+              <div className="min-w-0">
+                <h1 className="!font-sans !text-[24px] lg:!text-[32px] !font-semibold">{locale === "ar" ? sec.nameAr : sec.nameEn}</h1>
+                <p className="text-text-2 text-[14px] flex flex-wrap gap-2 items-center">
+                  <span>{locale === "ar" ? sec.nameEn : sec.nameAr}</span>
+                  <span aria-hidden>·</span>
+                  <bdi dir="ltr" className="num">{sec.symbol}</bdi>
+                  <span className="chip">{m.mic}</span>
+                </p>
+              </div>
+            </div>
+            <WatchButton market={code} symbol={sec.symbol} />
+          </div>
+          {tvs && <TVSymbolInfo symbol={tvs} />}
+        </header>
+        {tvs ? (
+          <>
+            <Card><TVAdvancedChart symbol={tvs} timezone={m.timezone} /></Card>
+            <div className="grid lg:grid-cols-2 gap-6">
+              <Card title={t("tv.technical")}><TVTechnical symbol={tvs} /></Card>
+              <Card title={t("tv.financials")}><TVFinancials symbol={tvs} /></Card>
+            </div>
+          </>
+        ) : (
+          <ComingSoon t={t} kind="market" />
+        )}
+      </div>
+    );
+  }
   const provider = getProvider();
   const [q, f, reading, bars1d, actions, disclosures, news, marketRows] = await Promise.all([
     getQuote(code, sec.symbol),

@@ -1,7 +1,11 @@
 import { abs, jsonLd, pageMeta } from "@/lib/seo";
 import { localizePath } from "@/lib/i18n/paths";
 import Link from "@/components/ui/Link";
-import { providerName } from "@/lib/data/provider";
+import { demoHidden, providerName } from "@/lib/data/provider";
+import { ComingSoon } from "@/components/ComingSoon";
+import { tvExchange, tvQuoteList, tvSymbol } from "@/components/tradingview/config";
+import { TVMarketQuotes, TVSymbolOverview } from "@/components/tradingview/widgets";
+import { INDICES, MAIN_INDEX_BY_MARKET } from "@/lib/data/universe";
 import { AdSlot } from "@/components/ui/AdSlot";
 import { Heatmap } from "@/components/Heatmap";
 import { MarketClocks } from "@/components/layout/MarketClocks";
@@ -19,6 +23,7 @@ import { getI18n } from "@/lib/i18n/server";
 import { enabledMarkets, getMarket } from "@/lib/markets/calendar";
 import { DEFAULT_MARKET } from "@/lib/markets/config";
 import type { MarketCode } from "@/lib/markets/types";
+import type { TFn } from "@/lib/i18n";
 
 
 export async function generateMetadata() {
@@ -33,7 +38,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
   const market = (getMarket(sp.m ?? "")?.code ?? DEFAULT_MARKET) as MarketCode;
   const m = getMarket(market)!;
   const markets = enabledMarkets();
-  const [rows, all, pulse] = await Promise.all([getMarketQuotes(market), getAllQuotes(), getPulse(market, locale)]);
+  const hide = demoHidden();
+  const [rows, all, pulse] = hide ? [[], [], null] : await Promise.all([getMarketQuotes(market), getAllQuotes(), getPulse(market, locale)]);
   const gainers = [...rows].sort((a, b) => b.changePct - a.changePct).slice(0, 10);
   const losers = [...rows].sort((a, b) => a.changePct - b.changePct).slice(0, 10);
   const active = [...rows].sort((a, b) => b.value - a.value).slice(0, 10);
@@ -72,6 +78,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
         ))}
       </div>
 
+      {hide ? <RealOnly market={market} locale={locale} t={t} name={locale === "ar" ? m.nameAr : m.nameEn} /> : pulse && (<>
       <div className="grid lg:grid-cols-3 gap-6">
         <Card
           className="lg:col-span-1"
@@ -101,7 +108,23 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
         <Card title={<>{t("home.losers")}{demo}</>}><QuoteTable rows={losers} locale={locale} t={t} cols={["price", "changePct"]} /></Card>
         <Card title={<>{t("home.active")}{demo}</>}><QuoteTable rows={active} locale={locale} t={t} cols={["price", "value"]} /></Card>
       </div>
+      </>)}
       <AdSlot slot="home-bottom" />
+    </div>
+  );
+}
+
+/** Production without a licensed data source: TradingView where it is allowed, "coming soon" elsewhere. */
+function RealOnly({ market, locale, t, name }: { market: MarketCode; locale: "ar" | "en"; t: TFn; name: string }) {
+  const ex = tvExchange(market);
+  if (!ex) return <ComingSoon t={t} kind="market" title={name} />;
+  const symbols = INDICES.filter((i) => i.market === market)
+    .sort((a, b) => (a.code === MAIN_INDEX_BY_MARKET[market] ? -1 : b.code === MAIN_INDEX_BY_MARKET[market] ? 1 : 0))
+    .map((i) => ({ label: locale === "ar" ? i.nameAr : i.nameEn, symbol: tvSymbol(market, i.code)! }));
+  return (
+    <div className="grid lg:grid-cols-5 gap-6">
+      <Card className="lg:col-span-3" title={name}><TVSymbolOverview symbols={symbols} height={440} /></Card>
+      <Card className="lg:col-span-2" title={t("tv.quotes")}><TVMarketQuotes title={name} symbols={tvQuoteList(market, locale)} height={440} /></Card>
     </div>
   );
 }

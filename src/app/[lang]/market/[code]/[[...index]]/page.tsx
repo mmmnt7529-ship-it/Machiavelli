@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
-import { providerName } from "@/lib/data/provider";
+import { demoHidden, providerName } from "@/lib/data/provider";
+import { ComingSoon } from "@/components/ComingSoon";
 import { pageMeta } from "@/lib/seo";
 import Link from "@/components/ui/Link";
 import type { Metadata } from "next";
@@ -7,9 +8,9 @@ import { StockChart } from "@/components/chart/StockChart";
 import { LiveStatus, StatusChip } from "@/components/layout/LiveStatus";
 import { QuoteTable } from "@/components/QuoteTable";
 import { Prose } from "@/components/ui/Prose";
-import { tvSymbol } from "@/components/tradingview/config";
+import { tvExchange, tvQuoteList, tvSymbol } from "@/components/tradingview/config";
 import { DemoBadge } from "@/components/tradingview/DemoBadge";
-import { TVSymbolOverview } from "@/components/tradingview/widgets";
+import { TVMarketQuotes, TVSymbolOverview } from "@/components/tradingview/widgets";
 import { Card, Change, Num, RichText } from "@/components/ui/primitives";
 import { getPulse, scanAnomalies } from "@/lib/ai/pulse";
 import { getBars, getBreadth, getIndexQuote, getMarketQuotes, getSectors, marketStatus } from "@/lib/data/repo";
@@ -44,6 +45,40 @@ export default async function MarketPage({ params }: P) {
   const code = m.code as MarketCode;
   const indices = INDICES.filter((i) => i.market === code);
   const idxCode = indices.find((i) => i.code === idxParam?.[0])?.code ?? MAIN_INDEX_BY_MARKET[code];
+  const indexChips = (
+    <div className="flex flex-wrap gap-1">
+      {indices.map((i) => (
+        <Link key={i.code} href={i.code === MAIN_INDEX_BY_MARKET[code] ? `/market/${code}` : `/market/${code}/${i.code}`} className={`chip !text-[13px] ${i.code === idxCode ? "!text-brand !border-brand" : ""}`}>{locale === "ar" ? i.nameAr : i.nameEn}</Link>
+      ))}
+    </div>
+  );
+  if (demoHidden()) {
+    // No licensed data yet: real TradingView data where it is allowed, nothing invented elsewhere.
+    const ex = tvExchange(code);
+    const tvIdx = tvSymbol(code, idxCode);
+    return (
+      <div className="flex flex-col gap-6">
+        <header className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-baseline gap-3">
+            <h1>{locale === "ar" ? m.nameAr : m.nameEn}</h1>
+            <span className="chip">{m.mic}</span>
+            <StatusChip market={code} initial={marketStatus(code).status} />
+          </div>
+          {ex && indexChips}
+        </header>
+        {ex && tvIdx ? (
+          <>
+            <Card>
+              <TVSymbolOverview symbols={[idxCode, ...indices.map((i) => i.code).filter((c) => c !== idxCode)].map((c) => ({ label: INDICES.find((i) => i.code === c)?.[locale === "ar" ? "nameAr" : "nameEn"] ?? c, symbol: tvSymbol(code, c)! }))} />
+            </Card>
+            <Card title={t("tv.quotes")}><TVMarketQuotes title={locale === "ar" ? m.nameAr : m.nameEn} symbols={tvQuoteList(code, locale, 30)} height={720} /></Card>
+          </>
+        ) : (
+          <ComingSoon t={t} kind="market" />
+        )}
+      </div>
+    );
+  }
   const [iq, breadth, sectors, rows, bars, pulse, anomalies] = await Promise.all([
     getIndexQuote(idxCode), getBreadth(code), getSectors(code), getMarketQuotes(code),
     getBars({ market: code, symbol: idxCode, range: "1D" }), getPulse(code, locale), scanAnomalies(code, locale),
@@ -62,11 +97,7 @@ export default async function MarketPage({ params }: P) {
           <span className="chip">{m.mic}</span>
           <StatusChip market={code} initial={status.status} />
         </div>
-        <div className="flex flex-wrap gap-1">
-          {indices.map((i) => (
-            <Link key={i.code} href={i.code === MAIN_INDEX_BY_MARKET[code] ? `/market/${code}` : `/market/${code}/${i.code}`} className={`chip !text-[13px] ${i.code === idxCode ? "!text-brand !border-brand" : ""}`}>{locale === "ar" ? i.nameAr : i.nameEn}</Link>
-          ))}
-        </div>
+        {indexChips}
         {!tvMain && iq && (
           <div className="flex flex-wrap items-baseline gap-4">
             <Num className="text-[32px] lg:text-[40px]">{formatNumber(iq.price, locale)}</Num>

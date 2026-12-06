@@ -24,7 +24,7 @@ function readTheme(): TVTheme {
 export function TVWidget({
   widget, config, height, className = "", lazy = true, label,
 }: {
-  widget: "advanced-chart" | "ticker-tape" | "tickers" | "symbol-overview" | "symbol-info";
+  widget: "advanced-chart" | "ticker-tape" | "tickers" | "symbol-overview" | "symbol-info" | "hotlists" | "market-quotes" | "technical-analysis" | "financials";
   config: (theme: TVTheme) => Record<string, unknown>;
   height: number;
   className?: string;

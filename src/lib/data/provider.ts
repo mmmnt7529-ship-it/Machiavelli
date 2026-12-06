@@ -22,6 +22,17 @@ export function isDemoData(): boolean {
   return getProvider().id === "mock";
 }
 
+/**
+ * True when demo numbers must not be shown: the mock provider in production,
+ * unless DEMO_NUMBERS=show. Pages then show only TradingView data or a
+ * "coming soon" card. Development and tests keep the demo numbers
+ * (DEMO_NUMBERS=hide turns this on locally).
+ */
+export function demoHidden(): boolean {
+  const mode = process.env.DEMO_NUMBERS ?? (process.env.NODE_ENV === "production" ? "hide" : "show");
+  return isDemoData() && mode === "hide";
+}
+
 const PROVIDER_NAMES: Record<string, { ar: string; en: string }> = {
   mock: { ar: "بيانات تجريبية", en: "Demo data" },
   twelvedata: { ar: "Twelve Data", en: "Twelve Data" },

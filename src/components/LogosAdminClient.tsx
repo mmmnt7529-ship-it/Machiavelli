@@ -16,6 +16,8 @@ const ERR: Record<string, string> = { too_large: "logos.tooLarge", bad_type: "lo
 export function LogosAdminClient() {
   const { t } = usePrefs();
   const [token, setToken] = useState("");
+  // A signed-in admin needs no token; the field appears only when the API refuses this browser.
+  const [needToken, setNeedToken] = useState(false);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [services, setServices] = useState<Services | null>(null);
   const [filter, setFilter] = useState<"all" | "missing">("missing");
@@ -30,7 +32,7 @@ export function LogosAdminClient() {
 
   const load = useCallback(async () => {
     const r = await fetch("/api/admin/logos", { headers });
-    if (!r.ok) { setRows(null); setMsg(t("logos.failed")); return; }
+    if (!r.ok) { if (r.status === 403) setNeedToken(true); setRows(null); setMsg(t("logos.failed")); return; }
     const j = (await r.json()) as { rows: Row[]; services: Services };
     setRows(j.rows); setServices(j.services); setMsg(null);
   }, [headers, t]);
@@ -71,11 +73,13 @@ export function LogosAdminClient() {
   return (
     <div className="flex flex-col gap-4">
       <div className="card p-4 flex flex-wrap gap-4 items-end">
+        {(needToken || token) && (
         <label className="flex flex-col text-[12px] text-text-2">
           {t("admin.token")}
           <input className="input" type="password" dir="ltr" value={token}
             onChange={(e) => { setToken(e.target.value); sessionStorage.setItem(TOKEN_KEY, e.target.value); }} />
         </label>
+        )}
         {services && (
           <div className="flex flex-col gap-1 text-[13px]">
             <span className="text-text-2 text-[12px]">{t("logos.services")}</span>

@@ -484,7 +484,14 @@
     "close": "Close",
     "type": "Type",
     "days": "Days",
-    "noHolidays": "No holidays recorded"
+    "noHolidays": "No holidays recorded",
+    "stype": {
+      "pre_open": "Pre-open",
+      "opening_auction": "Opening auction",
+      "continuous": "Continuous trading",
+      "closing_auction": "Closing auction",
+      "trade_at_last": "Trade at last"
+    }
   },
   "sectors": {
     "banks": "Banks",
@@ -517,10 +524,18 @@
     "attribution": "Data from TradingView",
     "chartLabel": "{symbol} chart from TradingView",
     "priceLabel": "{symbol} price from TradingView",
-    "overviewLabel": "Egyptian Exchange indices from TradingView",
-    "tapeLabel": "Egyptian Exchange ticker tape from TradingView",
+    "overviewLabel": "Market indices from TradingView",
+    "tapeLabel": "Price tape from TradingView",
     "demoSection": "Demo figures",
-    "banner": "Charts and EGX prices in the top bar and on stock pages come from TradingView. Other figures (heatmap, top movers, screener, analysis) are demo data for display only."
+    "banner": "Real prices for the Egyptian Exchange and Boursa Kuwait from TradingView. The other Gulf markets are coming soon.",
+    "hotlistsLabel": "Top gainers, losers and most active from TradingView",
+    "technicalLabel": "Technical analysis of {symbol} from TradingView",
+    "financialsLabel": "Financial statements of {symbol} from TradingView",
+    "hotlists": "Top gainers, losers and most active",
+    "technical": "Technical indicators",
+    "financials": "Financial statements",
+    "quotes": "Leading stocks",
+    "quotesLabel": "Leading stock prices from TradingView"
   },
   "logos": {
     "title": "Company logos",
@@ -797,11 +812,20 @@
     "screener": "Screen Egyptian and Gulf stocks by sector, change, P/E and dividend yield.",
     "market": "{name} today: top gainers and losers, sectors and market breadth.",
     "stockTitle": "{name} ({symbol}) stock: price and analysis today",
-    "stockDesc": "{name} ({symbol}) on {market} today at {price} {ccy}: chart, technical indicators, financial statements and dividends."
+    "stockDesc": "{name} ({symbol}) on {market} today at {price} {ccy}: chart, technical indicators, financial statements and dividends.",
+    "stockDescNoPrice": "{name} ({symbol}) on {market}: chart, technical indicators and financial statements."
   },
   "offline": {
     "title": "You're offline",
     "body": "This page isn't saved on your device. Pages you opened before are available with their last saved data.",
     "retry": "Try again"
+  },
+  "soon": {
+    "title": "Coming soon",
+    "market": "Real prices for this market are coming soon.",
+    "marketWhy": "We show real prices only, and a licensed data source for this market isn't connected yet. The Egyptian Exchange and Boursa Kuwait are live now.",
+    "feature": "This feature is coming soon.",
+    "featureWhy": "It needs complete data for every stock, and it will switch on as soon as the licensed data source is connected, so we never show inaccurate numbers. Real prices and charts are live on the market and stock pages.",
+    "browse": "Browse the Egyptian Exchange"
   }
 }

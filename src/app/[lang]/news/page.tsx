@@ -1,3 +1,5 @@
+import { demoHidden } from "@/lib/data/provider";
+import { ComingSoon } from "@/components/ComingSoon";
 import { pageMeta } from "@/lib/seo";
 import Link from "@/components/ui/Link";
 import { MarketFilter } from "@/components/MarketFilter";
@@ -16,6 +18,7 @@ const SCORE = { positive: 1, neutral: 0, negative: -1 } as const;
 
 export default async function NewsPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const { t, locale } = await getI18n();
+  if (demoHidden()) return <div className="flex flex-col gap-4"><h1>{t("news.title")}</h1><ComingSoon t={t} kind="feature" /></div>;
   const sp = await searchParams;
   const market = getMarket(sp.m ?? "")?.code as MarketCode | undefined;
   const p = getProvider();
