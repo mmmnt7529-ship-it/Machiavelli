@@ -275,6 +275,7 @@ export class OrderBook {
       aggressor: aggressorSide,
       buyOrderId: buy.id, sellOrderId: sell.id,
       buyOwner: buy.owner, sellOwner: sell.owner,
+      buyAcct: buy.acct || buy.owner, sellAcct: sell.acct || sell.owner,
       buyTag: buy.tag, sellTag: sell.tag,
     };
     this._recordTrade(t, now);

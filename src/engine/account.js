@@ -153,6 +153,25 @@ export class Account {
     return { interest };
   }
 
+  // ------------------------------------------------------------ persistence (career saves)
+  toJSON() {
+    return {
+      brokerId: this.broker.id, cash: this.cash, startCash: this.startCash, useMargin: this.useMargin,
+      unsettled: this.unsettled, positions: [...this.positions.values()].filter((p) => p.qty || p.realized || p.pendingQty),
+      fees: this.fees, feesTotal: this.feesTotal, realizedPnl: this.realizedPnl, dividends: this.dividends,
+      interestPaid: this.interestPaid, fines: this.fines, day: this.day,
+    };
+  }
+  static fromJSON(j, cfg) {
+    const broker = cfg.brokers.find((b) => b.id === j.brokerId) || cfg.brokers[0];
+    const a = new Account({ cfg, broker, cash: j.cash, useMargin: j.useMargin });
+    Object.assign(a, { startCash: j.startCash, unsettled: j.unsettled || [], fees: j.fees || {}, feesTotal: j.feesTotal || 0, realizedPnl: j.realizedPnl || 0, dividends: j.dividends || 0, interestPaid: j.interestPaid || 0, fines: j.fines || 0, day: j.day || 0 });
+    for (const p of j.positions || []) a.positions.set(p.symbol, { ...p, boughtToday: 0 });
+    return a;
+  }
+  /** Money in/out of the brokerage account (deposit settled / withdrawal). */
+  transfer(amount) { this.cash = round2(this.cash + amount); }
+
   creditDividend(net) { this.cash = round2(this.cash + net); this.dividends = round2(this.dividends + net); }
   fine(amount) { this.cash = round2(this.cash - amount); this.fines = round2(this.fines + amount); }
 }

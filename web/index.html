@@ -7,8 +7,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./game.css" />
 </head>
 <body data-v="stock">
+  <!-- The game world (title, city, locations, paperwork, research, inspector). The terminal below is one screen of it. -->
+  <div id="game" class="game">
+    <header class="g-hud" id="g-hud"></header>
+    <main class="g-stage" id="g-stage"><div class="loading big">♞ …</div></main>
+  </div>
+
   <header class="topbar">
     <div class="brand">
       <span class="logo">♞</span>
@@ -23,6 +30,7 @@
     </div>
     <div class="indices" id="indices"></div>
     <div class="controls">
+      <button class="btn ghost" id="btn-exit" title="exit">🗺️</button>
       <button class="btn icon" id="btn-play" title="play/pause">▶</button>
       <div class="speeds" id="speeds"></div>
       <button class="btn ghost" id="btn-close-day" data-i18n="skip_close">اقفل اليوم</button>
@@ -105,9 +113,9 @@
   <div id="toasts" class="toasts"></div>
 
   <!-- Start modal -->
-  <div class="modal" id="start-modal">
+  <div class="modal hidden" id="start-modal">
     <div class="modal-card start">
-      <div style="display:flex;justify-content:flex-end;gap:6px"><button class="btn ghost small" id="btn-lang-start" data-i18n="lang">English</button></div>
+      <div style="display:flex;justify-content:space-between;gap:6px"><button class="btn ghost small" id="btn-start-back">← القائمة / Menu</button><button class="btn ghost small" id="btn-lang-start" data-i18n="lang">English</button></div>
       <div class="start-hero">
         <div class="logo big">♞</div>
         <h1 data-i18n="app_title">ميكافيلي البورصة</h1>
@@ -131,6 +139,6 @@
     <div class="modal-card report" id="report"></div>
   </div>
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./game.js"></script>
 </body>
 </html>

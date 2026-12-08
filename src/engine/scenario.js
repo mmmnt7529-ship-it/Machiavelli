@@ -13,18 +13,28 @@ export const SCENARIOS = {
   euphoria: { label_ar: 'يوم الصفقة الخليجية', label_en: 'Gulf mega-deal euphoria' },
 };
 
-export function buildDayScript({ rng, scenario = 'normal', companies, brokerId }) {
+/** The classic single-day demo plan. Career days and detective cases pass their own plan. */
+export const DEFAULT_PLAN = { pump: 'OBEN', leak: 'WAHA', fake: 'RMTX', earnings: ['DCBK'], guru: null, block: null, macro: true, ambient: true, outage: true };
+
+/**
+ * plan: which stock gets which story today. Any key may be null/absent to skip that story.
+ *   pump, leak, fake, guru, block : symbol | null
+ *   earnings                      : symbol[]  (beat/miss is rolled, or forced with earningsBeat: { SYM: true|false })
+ *   macro, ambient, outage        : boolean
+ */
+export function buildDayScript({ rng, scenario = 'normal', companies, brokerId, plan = DEFAULT_PLAN }) {
   const ev = [];
   const stories = [];
   const bySym = Object.fromEntries(companies.map((c) => [c.symbol, c]));
   const fmt = (p) => (p < 1 ? p.toFixed(3) : p.toFixed(2));
   const jitter = (t, j = 6) => t + rng.int(-j, j);
+  plan = { ...DEFAULT_PLAN, ...plan };
 
   // ------------------------------------------------------------ 1) Pump & dump on a penny stock
-  {
-    const s = bySym.OBEN;
+  if (bySym[plan.pump]) {
+    const s = bySym[plan.pump];
     const p0 = s.price;
-    const id = 'pump_OBEN';
+    const id = 'pump_' + s.symbol;
     const tAcc = hm('10:00'), tSq = jitter(hm('11:25')), tWh = jitter(hm('11:45'), 4), tTg = jitter(hm('12:05'), 3);
     const tFb = tTg + rng.int(15, 25), tDist = tTg + rng.int(3, 8), tInq = tFb + rng.int(25, 45);
     const tReply = tInq + rng.int(20, 35), tDone = Math.min(hm('14:20'), tReply + 10);
@@ -59,9 +69,9 @@ export function buildDayScript({ rng, scenario = 'normal', companies, brokerId }
   }
 
   // ------------------------------------------------------------ 2) Real leak → tender offer
-  {
-    const s = bySym.WAHA;
-    const id = 'leak_WAHA';
+  if (bySym[plan.leak]) {
+    const s = bySym[plan.leak];
+    const id = 'leak_' + s.symbol;
     const premium = rng.range(0.28, 0.42);
     const offer = Math.round(s.price * (1 + premium) * 100) / 100;
     const tIns = jitter(hm('10:10')), tWh = jitter(hm('11:05')), tTg = jitter(hm('12:30'), 8);
@@ -78,7 +88,7 @@ export function buildDayScript({ rng, scenario = 'normal', companies, brokerId }
         { t: tDisc, key: 'disclosure', label_ar: `إفصاح: عرض شراء بـ ${offer.toFixed(2)}` },
       ],
     });
-    ev.push({ t: tIns, kind: 'insider', symbol: s.symbol, dir: 1, strength: 1.6, until: tSusp, storyId: id });
+    ev.push({ t: tIns, kind: 'insider', symbol: s.symbol, dir: 1, strength: 1.6, until: tSusp, accts: ['INSIDER-1', 'INSIDER-2', 'INSIDER-3'], storyId: id });
     ev.push({ t: tIns, kind: 'fv', symbol: s.symbol, truePct: premium * 0.95, storyId: id });
     ev.push({ t: tWh, kind: 'post', persona: 'shella', symbol: s.symbol, tpl: 'real_leak_whisper', vars: {}, effect: { hype: 0.15, follow: { intensity: 1.2, duration: 30, side: 'BUY' } }, storyId: id });
     ev.push({ t: tTg, kind: 'post', persona: 'bullnile', symbol: s.symbol, tpl: 'real_leak_telegram', vars: {}, effect: { hype: 0.25, follow: { intensity: 2.5, duration: 25, side: 'BUY' } }, storyId: id });
@@ -89,9 +99,9 @@ export function buildDayScript({ rng, scenario = 'normal', companies, brokerId }
   }
 
   // ------------------------------------------------------------ 3) Fake rumor
-  {
-    const s = bySym.RMTX;
-    const id = 'fake_RMTX';
+  if (bySym[plan.fake]) {
+    const s = bySym[plan.fake];
+    const id = 'fake_' + s.symbol;
     const tFb = jitter(hm('10:40')), tAmp = tFb + rng.int(10, 18), tInq = jitter(hm('12:05'), 10), tRep = tInq + rng.int(30, 50);
     stories.push({
       id, type: 'fake_rumor', symbol: s.symbol, truth: 'fake',
@@ -109,11 +119,13 @@ export function buildDayScript({ rng, scenario = 'normal', companies, brokerId }
     ev.push({ t: tRep, kind: 'news', outlet: 'exchange', key: 'no_material_events', symbol: s.symbol, effect: { hype: -rng.range(0.6, 1.0), panic: rng.range(0.25, 0.85), follow: { intensity: rng.range(3, 8), duration: 40, side: 'SELL' } }, storyId: id });
   }
 
-  // ------------------------------------------------------------ 4) Earnings on the bank
-  {
-    const s = bySym.DCBK;
-    const id = 'earn_DCBK';
-    const beat = rng.chance(0.55);
+  // ------------------------------------------------------------ 4) Earnings
+  for (const sym of plan.earnings || []) {
+    const s = bySym[sym];
+    if (!s) continue;
+    const id = 'earn_' + s.symbol;
+    const rolled = rng.chance(0.55);
+    const beat = plan.earningsBeat?.[sym] ?? rolled;
     const surprise = rng.range(0.02, 0.05) * (beat ? 1 : -1);
     const tDisc = jitter(hm('11:00'), 10);
     stories.push({
@@ -132,7 +144,8 @@ export function buildDayScript({ rng, scenario = 'normal', companies, brokerId }
   }
 
   // ------------------------------------------------------------ 5) Macro
-  if (scenario === 'black_day') {
+  if (!plan.macro) { /* quiet macro day */ }
+  else if (scenario === 'black_day') {
     const id = 'macro_tax';
     const t = jitter(hm('10:35'), 5);
     stories.push({ id, type: 'macro', truth: 'real', title_ar: 'صدمة مسودة الضريبة الجديدة', stages: [{ t, key: 'news', label_ar: 'تسريب مسودة تعديل ضريبي' }] });
@@ -160,12 +173,50 @@ export function buildDayScript({ rng, scenario = 'normal', companies, brokerId }
   }
 
   // ------------------------------------------------------------ 6) Ambient: uncle, dealer, analyst, outage
-  {
-    const uncleSym = rng.pick(['WAHA', 'RMTX', 'AHRE', 'QNSH']);
+  if (plan.ambient) {
+    const pool = (xs) => { const ok = xs.filter((x) => bySym[x]); return ok.length ? ok : companies.map((c) => c.symbol); };
+    const uncleSym = rng.pick(pool(['WAHA', 'RMTX', 'AHRE', 'QNSH']));
     ev.push({ t: rng.int(hm('10:30'), hm('12:30')), kind: 'post', persona: 'uncle', symbol: uncleSym, tpl: 'uncle_tip', vars: {}, effect: {} });
-    ev.push({ t: hm('09:40'), kind: 'post', persona: 'dealer', symbol: rng.pick(['DCBK', 'AHRE', 'SNFR']), tpl: 'dealer_tip', vars: {}, effect: {} });
+    ev.push({ t: hm('09:40'), kind: 'post', persona: 'dealer', symbol: rng.pick(pool(['DCBK', 'AHRE', 'SNFR'])), tpl: 'dealer_tip', vars: {}, effect: {} });
   }
-  if (brokerId) {
+  // ------------------------------------------------------------ 7) Scalping guru (detective / career)
+  if (bySym[plan.guru]) {
+    const s = bySym[plan.guru];
+    const id = 'guru_' + s.symbol;
+    const tBuy = jitter(hm('10:05'), 5), tPost = jitter(hm('11:20'), 10), tSell = tPost + rng.int(2, 6), tEnd = tPost + rng.int(55, 80);
+    const lot = s.price < 1 ? 9000 : 22000;
+    stories.push({
+      id, type: 'scalping', symbol: s.symbol, truth: 'manipulation', guruPersona: 'hazem',
+      title_ar: `"الخبير" لمّ ${s.name_ar} قبل ما يرشحه وباع في متابعينه`,
+      stages: [
+        { t: tBuy, key: 'accumulate', label_ar: 'حساب الخبير بيشتري بهدوء' },
+        { t: tPost, key: 'facebook', label_ar: 'بوست ترشيح "فرصة العمر"' },
+        { t: tSell, key: 'distribute', label_ar: 'البيع في المتابعين' },
+        { t: tEnd, key: 'done', label_ar: 'خرج بالكامل' },
+      ],
+    });
+    ev.push({ t: tBuy, kind: 'guru', symbol: s.symbol, buyFrom: tBuy, buyUntil: tPost - 3, sellFrom: tSell, sellUntil: tEnd, lot, target: Math.round((s.price < 1 ? 1_400_000 : 120_000) * rng.range(0.7, 1.3) * (s.price < 1 ? 1 : 10 / Math.max(5, s.price))), storyId: id });
+    ev.push({ t: tPost, kind: 'post', persona: 'hazem', symbol: s.symbol, tpl: 'guru_pick', vars: { N: s.name_ar, T1: fmt(s.price * 1.25), T2: fmt(s.price * 1.6) }, effect: { hype: 0.65, follow: { intensity: 8, duration: 40, side: 'BUY' } }, storyId: id });
+    ev.push({ t: tPost + rng.int(6, 12), kind: 'post', persona: 'saqr', symbol: s.symbol, tpl: 'pump_amplify', vars: { T1: fmt(s.price * 1.25), T2: fmt(s.price * 1.6) }, effect: { hype: 0.25, follow: { intensity: 3, duration: 25, side: 'BUY' } }, storyId: id });
+  }
+  // ------------------------------------------------------------ 8) Legit block buyer (false alarm)
+  if (bySym[plan.block]) {
+    const s = bySym[plan.block];
+    const id = 'block_' + s.symbol;
+    const t0 = jitter(hm('10:15'), 10), t1 = t0 + rng.int(150, 200);
+    stories.push({
+      id, type: 'block_rebalance', symbol: s.symbol, truth: 'real',
+      title_ar: `صندوق أجنبي بيزوّد وزن ${s.name_ar} بعد مراجعة مؤشر عالمي — مفيش مخالفة`,
+      stages: [
+        { t: hm('09:00'), key: 'disclosure', label_ar: 'إعلان مراجعة المؤشر العالمي (منشور من أسبوع)' },
+        { t: t0, key: 'block', label_ar: 'تنفيذ شراء الصندوق على مدار الجلسة' },
+        { t: t1, key: 'done', label_ar: 'انتهى الشراء' },
+      ],
+    });
+    ev.push({ t: t0, kind: 'insider', symbol: s.symbol, dir: 1, strength: 2.2, until: t1, owner: 'FOREIGN', tag: { cls: 'foreign', nat: 'FR', kind: 'INST' }, accts: ['FOREIGN-FUND-INDEX'], capMul: 1.07, size: 120000, storyId: id });
+    ev.push({ t: t0 + rng.int(40, 70), kind: 'post', persona: 'shella', symbol: s.symbol, tpl: 'pump_whisper', vars: { P: fmt(s.price * 1.03) }, effect: { hype: 0.1, follow: { intensity: 1, duration: 15, side: 'BUY' } }, storyId: id });
+  }
+  if (brokerId && plan.outage) {
     const p = { nile_sec: 0.25, barq: 0.45, pyramid_pro: 0.15, horus_prime: 0.08 }[brokerId] ?? 0.2;
     if (rng.chance(p)) {
       // Outages cluster around the busiest, most news-heavy minutes.

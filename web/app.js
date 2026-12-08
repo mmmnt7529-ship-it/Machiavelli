@@ -23,6 +23,7 @@ const S = {
   feedTab: 'social', platform: 'all', bottomTab: 'portfolio',
   ticket: { side: 'BUY', type: 'LIMIT', tif: 'DAY' },
   tapes: {}, prevLast: {}, feedCount: -1, chartKey: '', setup: null,
+  mode: 'quick', onDone: null, onExit: null, langListeners: [],
 };
 
 // ------------------------------------------------------------------ formatting
@@ -56,6 +57,8 @@ const fillVars = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
 const name = (c) => (S.lang === 'ar' ? c.name_ar : c.name_en);
 
 // ------------------------------------------------------------------ boot
+let readyResolve;
+export const ready = new Promise((r) => { readyResolve = r; });
 async function boot() {
   // Resolve relative to this module, not the page, so it works wherever the page is hosted.
   try {
@@ -70,6 +73,7 @@ async function boot() {
   bindStatic();
   applyLang();
   requestAnimationFrame(frame);
+  readyResolve(S.cfg);
 }
 
 function buildStartModal() {
@@ -110,6 +114,8 @@ function bindStatic() {
   };
   $('btn-lang').onclick = $('btn-lang-start').onclick = () => { S.lang = S.lang === 'ar' ? 'en' : 'ar'; applyLang(); };
   $('btn-nums').onclick = () => { S.nums = S.nums === 'ar' ? 'en' : 'ar'; applyLang(); };
+  $('btn-exit').onclick = exitTerminal;
+  $('btn-start-back').onclick = () => { $('start-modal').classList.add('hidden'); S.onExit?.(); };
   $('feed-tabs').onclick = (e) => { const tb = e.target.dataset.tab; if (!tb) return; S.feedTab = tb; S.feedCount = -1; for (const b of $('feed-tabs').children) b.classList.toggle('active', b.dataset.tab === tb); renderFeed(); };
   $('bottom-tabs').onclick = (e) => { const tb = e.target.dataset.tab; if (!tb) return; S.bottomTab = tb; for (const b of $('bottom-tabs').children) b.classList.toggle('active', b.dataset.tab === tb); renderBottom(); };
   $('platform-chips').onclick = (e) => { const p = e.target.dataset.p; if (!p) return; S.platform = p; S.feedCount = -1; renderChips(); renderFeed(); };
@@ -130,7 +136,58 @@ function applyLang() {
   buildSpeeds();
   renderChips();
   S.feedCount = -1; S.chartKey = '';
-  if (S.sim) { buildTicket(); render(true); if (S.sim.done) showReport(); }
+  if (S.sim) { buildTicket(); render(true); if (S.sim.done && !$('report-modal').classList.contains('hidden')) showReport(); }
+  for (const fn of S.langListeners) fn(S.lang, S.nums);
+}
+
+// ------------------------------------------------------------------ API used by the game shell (web/game.js)
+export function setLang(lang, nums) { if (lang) S.lang = lang; if (nums) S.nums = nums; applyLang(); }
+export function onLang(fn) { S.langListeners.push(fn); }
+export function getLang() { return { lang: S.lang, nums: S.nums }; }
+export function getCfg() { return S.cfg; }
+/** Show the quick single-day setup (the original sandbox). onExit: back to the main menu. */
+export function openQuick({ onExit }) {
+  S.mode = 'quick'; S.onDone = null; S.onExit = onExit;
+  document.body.classList.add('in-terminal');
+  $('start-modal').classList.remove('hidden');
+}
+/**
+ * Open the terminal on a prepared session (career mode). onDone(report) fires when the player
+ * leaves after the close; onExit() if they leave without a session.
+ */
+export function openSession(sim, { onDone, title, startPaused = false }) {
+  S.mode = 'career'; S.onDone = onDone; S.onExit = null;
+  document.body.classList.add('in-terminal');
+  attachSim(sim, { scenario: sim.scenario, seed: sim.seed }, title);
+  if (startPaused) { S.playing = false; $('btn-play').textContent = '▶'; }
+}
+function exitTerminal() {
+  const sim = S.sim;
+  if (S.mode === 'career' && sim && !sim.done) {
+    const msg = S.lang === 'ar' ? 'لو مشيت دلوقتي السوق هيكمل من غيرك لحد الإقفال — أوامرك المفتوحة هتفضل في السوق. تمشي؟' : 'If you leave now the market keeps trading until the close — your open orders stay live. Leave?';
+    if (!confirm(msg)) return;
+    S.playing = false;
+    let guard = 0;
+    const chunk = () => { for (let i = 0; i < 200 && !sim.done && guard++ < 6000; i++) sim.step(); if (!sim.done) setTimeout(chunk, 0); else render(true); };
+    chunk();
+    return;
+  }
+  if (S.mode === 'career' && sim?.done) { finishCareerSession(); return; }
+  S.playing = false;
+  S.sim = null;
+  document.body.classList.remove('in-terminal');
+  $('report-modal').classList.add('hidden');
+  S.onExit?.();
+}
+function finishCareerSession() {
+  const done = S.onDone;
+  S.onDone = null;
+  S.playing = false;
+  $('report-modal').classList.add('hidden');
+  document.body.classList.remove('in-terminal');
+  const sim = S.sim;
+  S.sim = null;
+  done?.(sim);
 }
 
 function startDay() {
@@ -141,7 +198,14 @@ function startDay() {
   S.setup = setup;
   const today = new Date().toISOString().slice(0, 10);
   const date = nextTradingDay(today, S.cfg, true);
-  S.sim = new MarketSim({ cfg: S.cfg, companies: COMPANIES, priorIndexLevels: PRIOR_INDEX_LEVELS, date, ...setup });
+  attachSim(new MarketSim({ cfg: S.cfg, companies: COMPANIES, priorIndexLevels: PRIOR_INDEX_LEVELS, date, ...setup }), setup);
+}
+
+function attachSim(sim, setup, title) {
+  S.setup = setup;
+  S.sim = sim;
+  const date = sim.date;
+  if (!sim.stocks.has(S.sel)) S.sel = sim.companies[0].symbol;
   S.tapes = {}; S.prevLast = {}; S.feedCount = -1; S.chartKey = '';
   for (const st of S.sim.stocks.values()) {
     S.tapes[st.c.symbol] = [];
@@ -154,7 +218,9 @@ function startDay() {
   $('btn-play').textContent = '❚❚';
   selectSymbol(S.sel, false);
   if (isMobile()) setView('stock');
-  toast(S.lang === 'ar' ? `📅 جلسة ${digits(date)} — ${SCENARIOS[setup.scenario].label_ar}` : `📅 Session ${date} — ${SCENARIOS[setup.scenario].label_en}`, 'ok');
+  buildTicket();
+  render(true);
+  toast(title || (S.lang === 'ar' ? `📅 جلسة ${digits(date)} — ${SCENARIOS[setup.scenario].label_ar}` : `📅 Session ${date} — ${SCENARIOS[setup.scenario].label_en}`), 'ok');
 }
 
 function onSimEvent(type, p) {
@@ -696,14 +762,16 @@ function showReport() {
       <div><h3>${L === 'ar' ? 'صفقاتك' : 'Your executions'}</h3>${fillsTbl}</div>
     </div>
     <div class="rep-actions">
-      <button class="btn gold" id="rep-replay">${t('replay')}</button>
-      <button class="btn" id="rep-new">${t('new_day')}</button>
-      <button class="btn ghost" id="rep-close">${t('close')}</button>
+      ${S.mode === 'career'
+        ? `<button class="btn gold" id="rep-home">${L === 'ar' ? '🌙 اقفل اليوم وروّح' : '🌙 End the day and go home'}</button><button class="btn ghost" id="rep-close">${L === 'ar' ? 'ارجع للشاشة' : 'Back to screen'}</button>`
+        : `<button class="btn gold" id="rep-replay">${t('replay')}</button><button class="btn" id="rep-new">${t('new_day')}</button><button class="btn ghost" id="rep-close">${t('close')}</button><button class="btn ghost" id="rep-menu">${L === 'ar' ? 'القائمة الرئيسية' : 'Main menu'}</button>`}
     </div>`;
   $('report-modal').classList.remove('hidden');
   $('rep-close').onclick = () => $('report-modal').classList.add('hidden');
+  if (S.mode === 'career') { $('rep-home').onclick = finishCareerSession; return; }
   $('rep-replay').onclick = () => { $('f-seed').value = S.setup.seed; startDay(); };
   $('rep-new').onclick = () => { $('report-modal').classList.add('hidden'); $('f-seed').value = 'day-' + Math.floor(Math.random() * 1e6); $('start-modal').classList.remove('hidden'); };
+  $('rep-menu').onclick = exitTerminal;
 }
 function dedupeFlags(flags) {
   const m = new Map();

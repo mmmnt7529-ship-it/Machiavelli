@@ -17,7 +17,9 @@ const TAGS = {
   panic: { cls: 'panic', nat: 'EG', kind: 'IND' },
   mm: { cls: 'mm', nat: 'EG', kind: 'INST' },
   foreign: { cls: 'foreign', nat: 'FR', kind: 'INST' },
+  guru: { cls: 'guru', nat: 'EG', kind: 'IND' },
 };
+export { TAGS };
 
 export function createStockState(c, book, cfg) {
   return {
@@ -41,8 +43,19 @@ export function publicTarget(s, mood) {
   return ref * s.shockPublic * tilt * (1 + 0.015 * mood);
 }
 
-function mk(owner, tag, side, price, qty, expireAt, type = 'LIMIT') {
-  return { id: `${owner}-${++AGENT_SEQ}`, owner, tag, side, type, price, qty, tif: 'DAY', expireAt, stp: false };
+// Each agent class is a population of client accounts (investor codes). Orders are spread over the
+// population deterministically so the surveillance/detective views can follow one account's trades.
+export const ACCOUNT_POOLS = { MM: 2, RETAIL: 900, VALUE: 45, FOREIGN: 28, ARAB: 22, FOLLOWER: 420, INSIDER: 3, PANIC: 260, SYNDICATE: 5, GURU: 1 };
+export function acctFor(owner, seq) {
+  const n = ACCOUNT_POOLS[owner] || 50;
+  const h = Math.imul((seq ^ 0x9e3779b9) >>> 0, 2654435761) >>> 0;
+  return `${owner}-${(h % n) + 1}`;
+}
+export function resetAgentSeq() { AGENT_SEQ = 0; }
+
+function mk(owner, tag, side, price, qty, expireAt, type = 'LIMIT', acct = null) {
+  const seq = ++AGENT_SEQ;
+  return { id: `${owner}-${seq}`, owner, acct: acct || acctFor(owner, seq), tag, side, type, price, qty, tif: 'DAY', expireAt, stp: false };
 }
 
 function clampBand(p, book) { return Math.min(book.band.upper, Math.max(book.band.lower, p)); }
@@ -186,12 +199,15 @@ export function continuousFlow(s, ctx) {
     for (let i = 0; i < n; i++) {
       const side = s.insider.dir > 0 ? 'BUY' : 'SELL';
       // Patient: mostly join the best price, occasionally take small offers. Don't chase too far.
-      const lim = s.insider.dir > 0 ? ref * s.shockTrue * 0.9 : ref * s.shockTrue * 1.1;
+      const ins = s.insider;
+      const lim = ins.dir > 0 ? ref * s.shockTrue * (ins.capMul ?? 0.9) : ref * s.shockTrue * (ins.floorMul ?? 1.1);
       let price = side === 'BUY' ? (rng.chance(0.4) ? (ask ?? last) : (bid ?? last)) : (rng.chance(0.4) ? (bid ?? last) : (ask ?? last));
       if (side === 'BUY' && price > lim) price = roundToTick(Math.round(lim), cfg, 'down');
       if (side === 'SELL' && price < lim) price = roundToTick(Math.round(lim), cfg, 'up');
       price = clampBand(price, b);
-      out.push(mk('INSIDER', TAGS.insider, side, price, qtyFor(rng.lognormal(30000, 0.5), price), exp(5, 20)));
+      const owner = ins.owner || 'INSIDER';
+      const acct = ins.accts ? rng.pick(ins.accts) : null;
+      out.push(mk(owner, ins.tag || TAGS.insider, side, price, qtyFor(rng.lognormal(ins.size || 30000, 0.5), price), exp(5, 20), 'LIMIT', acct));
     }
   }
 
@@ -207,7 +223,38 @@ export function continuousFlow(s, ctx) {
 
   // ---------------------------------------------------------------- pump & dump syndicate
   out.push(...syndicateFlow(s, ctx));
+  // ---------------------------------------------------------------- the "guru" scalper
+  out.push(...guruFlow(s, ctx));
 
+  return out;
+}
+
+/**
+ * Scalping (الخبير اللي بيلم قبل ما يرشح): one account quietly buys BEFORE the owner's own social
+ * post recommending the stock, then sells into the followers' buying. Pos is tracked by MarketSim.
+ */
+export function guruFlow(s, ctx) {
+  const g = s.guru;
+  if (!g) return [];
+  const { rng, cfg, now, dt } = ctx;
+  const b = s.book, out = [];
+  const bid = b.bestBid(), ask = b.bestAsk(), last = b.lastOrRef();
+  const exp = (lo, hi) => now + rng.int(lo, hi);
+  if (now >= g.buyFrom && now < g.buyUntil && g.pos < g.target) {
+    if (rng.chance(0.55 * dt * 4)) {
+      const price = clampBand(rng.chance(0.35) ? (ask ?? last) : (bid ?? last), b);
+      const q = Math.min(g.target - g.pos, qtyFor(rng.lognormal(g.lot, 0.35), price));
+      if (q > 0) out.push(mk('GURU', TAGS.guru, 'BUY', price, q, exp(2, 8), 'LIMIT', g.acct));
+    }
+  } else if (now >= g.sellFrom && now < g.sellUntil && g.pos > 0) {
+    let resting = 0;
+    for (const o of b.index.values()) if (o.owner === 'GURU' && o.side === 'SELL') resting += o.remaining;
+    if (rng.chance(0.7 * dt * 4) && g.pos - resting > 0) {
+      const price = clampBand(rng.chance(0.5) ? (bid ?? last) : (ask ?? last), b);
+      const q = Math.min(g.pos - resting, qtyFor(rng.lognormal(g.lot * 1.6, 0.35), price));
+      if (q > 0) out.push(mk('GURU', TAGS.guru, 'SELL', price, q, exp(1, 5), 'LIMIT', g.acct));
+    }
+  }
   return out;
 }
 

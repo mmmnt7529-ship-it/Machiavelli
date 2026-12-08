@@ -11,7 +11,8 @@ export function buildReport(sim) {
   const px = sim.prices();
   const fills = sim.playerFills;
   const equity = sim.closingEquity ?? acc.equity(px);
-  const startCash = acc.startCash;
+  // Multi-day careers measure each day from the equity the account opened the day with.
+  const startCash = sim.openingEquity ?? acc.startCash;
   const net = equity - startCash;
   const nx30 = sim.indices.NX30;
   const bench = nx30 ? nx30.value / sim.indexPrev.NX30 - 1 : 0;
@@ -35,6 +36,7 @@ export function buildReport(sim) {
       if (c.atUpper || c.dayChg >= 0.08) add('CHASED_LIMIT_UP', 'bad', { symbol: f.symbol, clock: f.clock, chg: c.dayChg });
       if (['distribute', 'done'].includes(c.syndicatePhase)) add('BOUGHT_DISTRIBUTION', 'bad', { symbol: f.symbol, clock: f.clock });
       if (st.some((s) => s.type === 'fake_rumor' && s.stages[0].t <= f.time)) add('BOUGHT_FAKE_RUMOR', 'bad', { symbol: f.symbol, clock: f.clock });
+      if (st.some((s) => s.type === 'scalping' && s.stages[1].t <= f.time && f.time <= s.stages[3].t + 30)) add('BOUGHT_GURU_DUMP', 'bad', { symbol: f.symbol, clock: f.clock });
       if (c.posBefore > 0 && f.price / 1000 < c.avgCostBefore * 0.97) add('AVERAGING_DOWN', 'warn', { symbol: f.symbol, clock: f.clock });
       const leak = st.find((s) => s.type === 'real_leak');
       if (leak && f.time < leak.stages.find((x) => x.key === 'suspension').t) add('READ_THE_TAPE', 'good', { symbol: f.symbol, clock: f.clock });
@@ -65,9 +67,8 @@ export function buildReport(sim) {
     if (a.key === 'FORCED_LIQUIDATION') add('FORCED_LIQUIDATION', 'bad', { clock: a.clock, symbol: a.symbol });
   }
   for (const rec of sim.playerOrders.values()) if (rec.missedDuringOutage) add('STOP_MISSED_OUTAGE', 'warn', { symbol: rec.symbol });
-  const heldWaha = acc.positions.get('WAHA')?.qty > 0;
-  if (heldWaha) add('HELD_THROUGH_SUSPENSION', 'info', { symbol: 'WAHA' });
-  const pumpSyms = sim.stories.filter((s) => s.type === 'pump_dump' || s.type === 'fake_rumor').map((s) => s.symbol);
+  for (const s of sim.stories) if (s.type === 'real_leak' && acc.positions.get(s.symbol)?.qty > 0) add('HELD_THROUGH_SUSPENSION', 'info', { symbol: s.symbol });
+  const pumpSyms = sim.stories.filter((s) => ['pump_dump', 'fake_rumor', 'scalping'].includes(s.type)).map((s) => s.symbol);
   if (!fills.some((f) => f.side === 'BUY' && pumpSyms.includes(f.symbol))) add('AVOIDED_TRAPS', 'good', {});
   if (!fills.length) add('NO_TRADES', 'info', {});
 
@@ -78,7 +79,7 @@ export function buildReport(sim) {
   discipline = clamp(discipline, 0, 100);
   let insight = 50;
   insight += Math.min(2, uniq('SOLD_INTO_HYPE')) * 15 + Math.min(1, uniq('READ_THE_TAPE')) * 20 + (flags.some((f) => f.key === 'AVOIDED_TRAPS') && fills.length ? 15 : 0) + Math.min(1, uniq('RODE_WITH_WHALES')) * 5;
-  insight -= Math.min(2, uniq('BOUGHT_DISTRIBUTION')) * 20 + Math.min(1, uniq('BOUGHT_FAKE_RUMOR')) * 20;
+  insight -= Math.min(2, uniq('BOUGHT_DISTRIBUTION')) * 20 + Math.min(1, uniq('BOUGHT_FAKE_RUMOR')) * 20 + Math.min(1, uniq('BOUGHT_GURU_DUMP')) * 15;
   insight = clamp(insight, 0, 100);
   const pnlScore = clamp(50 + (pnlPct - bench * 0.5) * 1000, 0, 100);
   const overall = Math.round(0.4 * pnlScore + 0.3 * discipline + 0.3 * insight);
@@ -112,6 +113,10 @@ export function buildReport(sim) {
       if (p?.qty) r.playerTheoreticalGain = p.qty * s.offerPrice - p.costBasis;
     }
     if (s.type === 'earnings') r.surprise = s.surprise;
+    if (s.type === 'scalping' && st?.guru) {
+      const g = st.guru;
+      r.guru = { boughtQty: g.pos + g.sold, avgBuy: g.cost / Math.max(1, g.pos + g.sold), avgSell: g.proceeds / Math.max(1, g.sold), profit: g.proceeds - g.cost + g.pos * (px[s.symbol] / 1000) };
+    }
     return r;
   });
 

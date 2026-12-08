@@ -7,7 +7,7 @@ import { toMilli, round2, tickFor } from './price.js';
 import { Account } from './account.js';
 import { buildIndices } from './indices.js';
 import { buildDayScript } from './scenario.js';
-import { createStockState, continuousFlow, auctionFlow, closingFlow } from './agents.js';
+import { createStockState, continuousFlow, auctionFlow, closingFlow, resetAgentSeq } from './agents.js';
 import { sessionTimes, nextTradingDay, addTradingDays } from './calendar.js';
 import { computeTradeFees } from './fees.js';
 import { POSTS, NEWS } from '../content/texts.js';
@@ -24,11 +24,19 @@ export const BROKER_REJECT = {
   UNKNOWN_SYMBOL: 'UNKNOWN_SYMBOL',
   MARKET_HALTED: 'MARKET_HALTED',
   SESSION_CLOSED: 'SESSION_CLOSED',
+  NO_ACCOUNT: 'NO_ACCOUNT',
+  NO_INVESTOR_CODE: 'NO_INVESTOR_CODE',
 };
 
 export class MarketSim {
-  constructor({ cfg, companies, priorIndexLevels = {}, seed = 'machiavelli', scenario = 'normal', brokerId = 'nile_sec', startCash = 250000, useMargin = false, date = '2026-12-13' }) {
+  /**
+   * Optional for multi-day play: `account` (an existing Account carried over from yesterday),
+   * `plan` (which stocks get which hidden stories), `tapeSymbols` (record the full trade tape of these
+   * symbols — the detective's evidence).
+   */
+  constructor({ cfg, companies, priorIndexLevels = {}, seed = 'machiavelli', scenario = 'normal', brokerId = 'nile_sec', startCash = 250000, useMargin = false, date = '2026-12-13', account = null, plan, tapeSymbols = [] }) {
     resetSequences();
+    resetAgentSeq();
     this.cfg = cfg;
     this.seed = seed;
     this.scenario = scenario;
@@ -38,13 +46,18 @@ export class MarketSim {
     this.nextDate = nextTradingDay(date, cfg);
     this.settleDate = addTradingDays(date, cfg.settlement.cycle_days, cfg);
     this.broker = cfg.brokers.find((b) => b.id === brokerId) || cfg.brokers[0];
-    this.account = new Account({ cfg, broker: this.broker, cash: startCash, useMargin });
+    this.account = account || new Account({ cfg, broker: this.broker, cash: startCash, useMargin });
+    if (account) { this.broker = account.broker; }
+    this.openingEquity = null;
+    this.tapes = Object.fromEntries(tapeSymbols.map((s) => [s, []]));
     this.companies = companies;
     this.stocks = new Map();
     for (const c of companies) {
       const regime = cfg.price_limits.regimes[c.regime || cfg.price_limits.default_regime];
       const book = new OrderBook(c.symbol, cfg, regime, toMilli(c.price));
       const st = createStockState(c, book, cfg);
+      if (c.carryShock) st.shockPublic = st.shockTrue = c.carryShock;
+      if (c.carryShockTrue) st.shockTrue = c.carryShockTrue;
       book.onTrade((t, buy, sell) => this._onTrade(st, t, buy, sell));
       this.stocks.set(c.symbol, st);
     }
@@ -52,7 +65,7 @@ export class MarketSim {
     this.indexPrev = Object.fromEntries(Object.entries(this.indices).map(([k, v]) => [k, v.value]));
     this.indexHistory = Object.fromEntries(Object.keys(this.indices).map((k) => [k, []]));
 
-    const script = buildDayScript({ rng: this.rng.fork('director'), scenario, companies, brokerId: this.broker.id });
+    const script = buildDayScript({ rng: this.rng.fork('director'), scenario, companies, brokerId: this.broker.id, plan });
     this.events = script.events;
     this.stories = script.stories;
     this.evPtr = 0;
@@ -131,6 +144,8 @@ export class MarketSim {
       st.classVol[k][side] += t.value;
       st.classVol[k][side + 'Qty'] += t.qty;
     }
+    if (this.tapes[t.symbol]) this.tapes[t.symbol].push({ ...t, buyTag: undefined, sellTag: undefined, buyCls: tagB.cls, sellCls: tagS.cls, buyNat: tagB.nat, sellNat: tagS.nat });
+    if (st.guru) { if (t.buyOwner === 'GURU' && t.sellOwner !== 'GURU') { st.guru.pos += t.qty; st.guru.cost += t.value; } else if (t.sellOwner === 'GURU' && t.buyOwner !== 'GURU') { st.guru.pos -= t.qty; st.guru.proceeds += t.value; st.guru.sold += t.qty; } }
     if (t.buyOwner === 'MM') st.mmInv += t.qty;
     if (t.sellOwner === 'MM') st.mmInv -= t.qty;
     const sy = st.syndicate;
@@ -181,6 +196,7 @@ export class MarketSim {
   placeOrder(spec) {
     const st = this.stocks.get(spec.symbol);
     const reject = (reason) => { const r = { ok: false, reason, spec }; this.playerOrderLog.push({ time: this.now, ...r }); this.emit('reject', r); return r; };
+    if (this.tradingLocked) return reject(this.tradingLocked);
     if (!st) return reject(BROKER_REJECT.UNKNOWN_SYMBOL);
     if (this.outage && this.now < this.outage.until) return reject(BROKER_REJECT.BROKER_OUTAGE);
     if (this.closedForDay || this.phase === 'CLOSED' || this.phase === 'PRE_DAY') return reject(BROKER_REJECT.SESSION_CLOSED);
@@ -318,7 +334,10 @@ export class MarketSim {
         if (e.phase === 'accumulate') { st.syndicate.start = this.now; st.syndicate.squeezeCap = 1 + this.rng.range(0.05, 0.08); }
         break;
       case 'insider':
-        st.insider = { dir: e.dir, strength: e.strength, until: e.until };
+        st.insider = { dir: e.dir, strength: e.strength, until: e.until, owner: e.owner, tag: e.tag, accts: e.accts, capMul: e.capMul, size: e.size };
+        break;
+      case 'guru':
+        st.guru = { buyFrom: e.buyFrom, buyUntil: e.buyUntil, sellFrom: e.sellFrom, sellUntil: e.sellUntil, lot: e.lot, target: e.target, acct: 'GURU-1', pos: 0, cost: 0, proceeds: 0, sold: 0 };
         break;
       case 'fv':
         if (e.truePct != null) st.shockTrue *= 1 + e.truePct;
@@ -645,6 +664,26 @@ export class MarketSim {
     const value = priceEgp * qty;
     return computeTradeFees({ side, value, broker: this.broker, cfg: this.cfg });
   }
+
+  /**
+   * Companies as they should open tomorrow: reference = today's close, and whatever value news is not
+   * yet in the price (e.g. a suspended stock's tender offer) carries over as a public shock.
+   */
+  nextDayCompanies() {
+    return this.companies.map((c) => {
+      const st = this.stocks.get(c.symbol);
+      const b = st.book;
+      const close = (b.closePrice ?? b.lastOrRef()) / 1000;
+      const targetPub = (b.ref / 1000) * st.shockPublic;
+      const targetTrue = (b.ref / 1000) * st.shockTrue;
+      const carry = Math.min(1.6, Math.max(0.7, 1 + (targetPub / close - 1) * 0.85));
+      const carryTrue = Math.min(1.6, Math.max(0.7, 1 + (targetTrue / close - 1) * 0.85));
+      const startTrue = c.carryShockTrue ?? c.carryShock ?? 1; // already embedded in c.fairValue yesterday
+      const fairValue = Math.round(c.fairValue * (st.shockTrue / startTrue) * 1000) / 1000;
+      return { ...c, price: close, prevClose: c.price, fairValue, carryShock: Math.abs(carry - 1) > 0.004 ? carry : null, carryShockTrue: Math.abs(carryTrue - 1) > 0.004 ? carryTrue : null };
+    });
+  }
+  indexLevels() { return Object.fromEntries(Object.entries(this.indices).map(([k, v]) => [k, v.value])); }
 
   runToEnd(maxSteps = 100000) { let n = 0; while (this.step() && n++ < maxSteps); return this; }
 }

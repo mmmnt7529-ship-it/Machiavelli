@@ -72,6 +72,8 @@ export const REJECT = {
   INVALID_TICK: { ar: 'السعر مش على وحدة تغير سعري صحيحة (Tick)', en: 'Price is not on a valid tick' },
   OUTSIDE_BAND: { ar: 'السعر برا الحدود السعرية لليوم', en: 'Price outside today\'s limit band' },
   SESSION_CLOSED: { ar: 'الجلسة مقفولة', en: 'Session closed' },
+  NO_ACCOUNT: { ar: 'معندكش حساب تداول لسه — روح شركة السمسرة وافتح حساب', en: 'No brokerage account yet — open one at the broker' },
+  NO_INVESTOR_CODE: { ar: 'كود المستثمر الموحد لسه مطلعش — بيوصل يوم التداول اللي بعد تقديم الورق', en: 'Your unified investor code is not issued yet — it arrives the next trading day' },
   STOCK_SUSPENDED: { ar: 'السهم موقوف عن التداول', en: 'Stock suspended' },
   CLOSING_PRICE_ONLY: { ar: 'في جلسة الإقفال الأوامر على سعر الإقفال بس', en: 'Closing session: close price only' },
   BROKER_OUTAGE: { ar: 'السيستم واقع عند شركة السمسرة 😤 حاول تاني بعد شوية', en: 'Broker system outage — try again shortly' },
@@ -108,6 +110,7 @@ export const FLAGS = {
   SOLD_INTO_HYPE: { ar: 'بعت للمتحمسين', en: 'Sold into the hype', lesson_ar: 'بعت وهما بيشتروا. ده بالظبط اللي الشلة بتعمله — بس انت عملته من غير ما تتلاعب.', lesson_en: 'You sold while they bought — exactly what the syndicate does, without manipulating anything.' },
   RODE_WITH_WHALES: { ar: 'دخلت قبل الهوجة', en: 'Entered before the hype', lesson_ar: 'دخلت في التجميع — بس الأهم إنك تخرج قبل الاستفسار والنفي.', lesson_en: 'You entered during accumulation — what matters is exiting before the inquiry and denial.' },
   AVOIDED_TRAPS: { ar: 'ما اتسحبتش في الفخ', en: 'Avoided the traps', lesson_ar: 'ولا اشتريت في السهم المتلاعب فيه ولا في الإشاعة. أحيانًا أحسن صفقة هي اللي ما عملتهاش.', lesson_en: 'You bought neither the manipulated stock nor the rumor. Sometimes the best trade is the one you didn\'t take.' },
+  BOUGHT_GURU_DUMP: { ar: 'اشتريت من "الخبير" وهو بيبيع', en: 'Bought from the "guru" while he was selling', lesson_ar: 'اللي بيرشح سهم على صفحة بمئات الآلاف ممكن يكون لامه قبلها بساعة وبيبيعه فيك. "أنا مش داخل" مش ضمان — دي جملة المصرّف المشهورة.', lesson_en: 'A page with 100k+ followers may have bought an hour before the post and is selling to you. "I\'m not in it" is the classic scalper line.' },
   HELD_THROUGH_SUSPENSION: { ar: 'فلوسك محبوسة في سهم موقوف', en: 'Capital frozen in a suspended stock', lesson_ar: 'الإيقاف ممكن يطول. هنا كان في صالحك (عرض شراء) — بس مش دايمًا.', lesson_en: 'Suspensions can last. Here it worked in your favor (tender offer) — not always.' },
   NO_TRADES: { ar: 'ما اتداولتش', en: 'No trades', lesson_ar: 'المراقبة أول درس. بص على التقرير وشوف كنت هتعمل إيه.', lesson_en: 'Watching is the first lesson. Read the reveal and decide what you would have done.' },
 };
@@ -126,6 +129,8 @@ export const STORY_TYPES = {
   fake_rumor: { ar: 'إشاعة مفبركة', en: 'Fabricated rumor' },
   earnings: { ar: 'نتائج أعمال', en: 'Earnings' },
   macro: { ar: 'حدث اقتصادي كلي', en: 'Macro event' },
+  scalping: { ar: 'تلاعب: سكالبينج من صفحة "خبير"', en: 'Manipulation: guru scalping' },
+  block_rebalance: { ar: 'شراء مؤسسي مشروع (مش تلاعب)', en: 'Legitimate institutional block buying' },
 };
 
 export const SURV = {
