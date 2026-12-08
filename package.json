@@ -1,0 +1,28 @@
+{
+  "name": "layl-w-sahar-video",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "analyze": "tsx scripts/analyze.ts",
+    "studio": "remotion studio",
+    "render:preview": "remotion render LaylVertical out/preview-drop-9x16.mp4 --frames=630-929 --codec=h264 --crf=18 --audio-bitrate=320k",
+    "render:9x16": "remotion render LaylVertical out/layl-w-sahar-9x16.mp4 --codec=h264 --crf=18 --audio-codec=aac --audio-bitrate=320k",
+    "render:16x9": "remotion render LaylHorizontal out/layl-w-sahar-16x9.mp4 --codec=h264 --crf=18 --audio-codec=aac --audio-bitrate=320k"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.549",
+    "@remotion/google-fonts": "^4.0.549",
+    "@remotion/layout-utils": "^4.0.549",
+    "@remotion/media-utils": "^4.0.549",
+    "@remotion/noise": "^4.0.549",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "^4.0.549"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

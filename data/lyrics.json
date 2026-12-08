@@ -1,0 +1,1280 @@
+[
+ {
+  "start": 1.71,
+  "end": 3.76,
+  "text": "ليل وسهر",
+  "section": "intro",
+  "hook": true,
+  "words": [
+   {
+    "text": "ليل",
+    "start": 1.71,
+    "end": 2.91
+   },
+   {
+    "text": "وسهر",
+    "start": 2.91,
+    "end": 3.76
+   }
+  ]
+ },
+ {
+  "start": 4.08,
+  "end": 6.08,
+  "text": "وأفكاري دايماً بتجري",
+  "section": "intro",
+  "hook": false,
+  "words": [
+   {
+    "text": "وأفكاري",
+    "start": 4.08,
+    "end": 4.83
+   },
+   {
+    "text": "دايماً",
+    "start": 4.83,
+    "end": 5.4
+   },
+   {
+    "text": "بتجري",
+    "start": 5.4,
+    "end": 6.08
+   }
+  ],
+  "note": "whisper: أفغاري دايماً بتجري"
+ },
+ {
+  "start": 6.09,
+  "end": 8.48,
+  "text": "بين تفكير وغدر",
+  "section": "intro",
+  "hook": false,
+  "words": [
+   {
+    "text": "بين",
+    "start": 6.09,
+    "end": 7.18
+   },
+   {
+    "text": "تفكير",
+    "start": 7.18,
+    "end": 7.76
+   },
+   {
+    "text": "وغدر",
+    "start": 7.76,
+    "end": 8.48
+   }
+  ]
+ },
+ {
+  "start": 8.45,
+  "end": 10.28,
+  "text": "وصحابي اللي حواليا",
+  "section": "intro",
+  "hook": false,
+  "words": [
+   {
+    "text": "وصحابي",
+    "start": 8.45,
+    "end": 8.96
+   },
+   {
+    "text": "اللي",
+    "start": 8.96,
+    "end": 9.47
+   },
+   {
+    "text": "حواليا",
+    "start": 9.47,
+    "end": 10.28
+   }
+  ],
+  "note": "whisper: وساحبي اللي في حالي"
+ },
+ {
+  "start": 10.22,
+  "end": 12.98,
+  "text": "وحبايبي اللي في قلبي",
+  "section": "intro",
+  "hook": false,
+  "words": [
+   {
+    "text": "وحبايبي",
+    "start": 10.22,
+    "end": 11.34
+   },
+   {
+    "text": "اللي",
+    "start": 11.34,
+    "end": 11.87
+   },
+   {
+    "text": "في",
+    "start": 11.87,
+    "end": 12.13
+   },
+   {
+    "text": "قلبي",
+    "start": 12.13,
+    "end": 12.98
+   }
+  ],
+  "note": "whisper: حياتي عمالي قلبي / احتي حبالي قلبي"
+ },
+ {
+  "start": 12.96,
+  "end": 15.02,
+  "text": "والنوم بيهرب مني",
+  "section": "intro",
+  "hook": false,
+  "words": [
+   {
+    "text": "والنوم",
+    "start": 12.96,
+    "end": 13.38
+   },
+   {
+    "text": "بيهرب",
+    "start": 13.38,
+    "end": 14.05
+   },
+   {
+    "text": "مني",
+    "start": 14.05,
+    "end": 15.02
+   }
+  ],
+  "note": "whisper: وإنهم بيهرب مني"
+ },
+ {
+  "start": 15.96,
+  "end": 17.9,
+  "text": "وأنا وحدي في زحمة الدنيا",
+  "section": "prebuild",
+  "hook": false,
+  "words": [
+   {
+    "text": "وأنا",
+    "start": 15.96,
+    "end": 16.29
+   },
+   {
+    "text": "وحدي",
+    "start": 16.29,
+    "end": 16.63
+   },
+   {
+    "text": "في",
+    "start": 16.63,
+    "end": 16.99
+   },
+   {
+    "text": "زحمة",
+    "start": 16.99,
+    "end": 17.27
+   },
+   {
+    "text": "الدنيا",
+    "start": 17.27,
+    "end": 17.9
+   }
+  ],
+  "note": "whisper: اللي وحدي في خبوة الدنيا"
+ },
+ {
+  "start": 17.83,
+  "end": 20.66,
+  "text": "الدنيا",
+  "section": "build",
+  "hook": false,
+  "words": [
+   {
+    "text": "الدنيا",
+    "start": 17.83,
+    "end": 20.66
+   }
+  ],
+  "stutter": "الدنيا",
+  "note": "BUILD stutter word"
+ },
+ {
+  "start": 20.777,
+  "end": 23.06,
+  "text": "الدنيا مش راح يمر بيها",
+  "section": "drop1",
+  "hook": false,
+  "words": [
+   {
+    "text": "الدنيا",
+    "start": 20.777,
+    "end": 21.37
+   },
+   {
+    "text": "مش",
+    "start": 21.37,
+    "end": 21.81
+   },
+   {
+    "text": "راح",
+    "start": 21.81,
+    "end": 21.96
+   },
+   {
+    "text": "يمر",
+    "start": 21.96,
+    "end": 22.25
+   },
+   {
+    "text": "بيها",
+    "start": 22.25,
+    "end": 23.06
+   }
+  ],
+  "note": "whisper as-is, unsure"
+ },
+ {
+  "start": 23.11,
+  "end": 24.18,
+  "text": "ليل وسهر",
+  "section": "drop1",
+  "hook": true,
+  "words": [
+   {
+    "text": "ليل",
+    "start": 23.11,
+    "end": 24.03
+   },
+   {
+    "text": "وسهر",
+    "start": 24.03,
+    "end": 24.18
+   }
+  ]
+ },
+ {
+  "start": 24.28,
+  "end": 25.08,
+  "text": "ليل وسهر",
+  "section": "drop1",
+  "hook": true,
+  "words": [
+   {
+    "text": "ليل",
+    "start": 24.28,
+    "end": 24.38
+   },
+   {
+    "text": "وسهر",
+    "start": 24.36,
+    "end": 25.08
+   }
+  ]
+ },
+ {
+  "start": 26.03,
+  "end": 28.0,
+  "text": "ليل وسهر",
+  "section": "drop1",
+  "hook": true,
+  "words": [
+   {
+    "text": "ليل",
+    "start": 26.03,
+    "end": 26.35
+   },
+   {
+    "text": "وسهر",
+    "start": 26.35,
+    "end": 28.0
+   }
+  ]
+ },
+ {
+  "start": 27.97,
+  "end": 31.38,
+  "text": "كانوا حواليا وسابوني أنا في سكة",
+  "section": "drop1",
+  "hook": false,
+  "words": [
+   {
+    "text": "كانوا",
+    "start": 27.97,
+    "end": 28.3
+   },
+   {
+    "text": "حواليا",
+    "start": 28.3,
+    "end": 29.06
+   },
+   {
+    "text": "وسابوني",
+    "start": 29.06,
+    "end": 30.45
+   },
+   {
+    "text": "أنا",
+    "start": 30.45,
+    "end": 30.64
+   },
+   {
+    "text": "في",
+    "start": 30.64,
+    "end": 31.04
+   },
+   {
+    "text": "سكة",
+    "start": 31.04,
+    "end": 31.38
+   }
+  ],
+  "note": "whisper: كانوا حوالي وصابوني انا اشي ستة / يعموني انا في ستة"
+ },
+ {
+  "start": 31.86,
+  "end": 33.64,
+  "text": "بيحكوا عليا ويخونوني",
+  "section": "drop1",
+  "hook": false,
+  "words": [
+   {
+    "text": "بيحكوا",
+    "start": 31.86,
+    "end": 32.33
+   },
+   {
+    "text": "عليا",
+    "start": 32.33,
+    "end": 32.96
+   },
+   {
+    "text": "ويخونوني",
+    "start": 32.96,
+    "end": 33.64
+   }
+  ],
+  "note": "whisper: يحكوا عليا ويقولني / بيحبوا علي اوثوني"
+ },
+ {
+  "start": 33.62,
+  "end": 35.74,
+  "text": "فاكرهم هما سنديني",
+  "section": "drop1",
+  "hook": false,
+  "words": [
+   {
+    "text": "فاكرهم",
+    "start": 33.62,
+    "end": 34.65
+   },
+   {
+    "text": "هما",
+    "start": 34.65,
+    "end": 35.18
+   },
+   {
+    "text": "سنديني",
+    "start": 35.18,
+    "end": 35.74
+   }
+  ],
+  "note": "whisper: تكفرهم هم سنبني / فكرهم هم سنديني"
+ },
+ {
+  "start": 35.62,
+  "end": 38.02,
+  "text": "واللي تاعبني ده أكتر",
+  "section": "drop1",
+  "hook": false,
+  "words": [
+   {
+    "text": "واللي",
+    "start": 35.62,
+    "end": 36.5
+   },
+   {
+    "text": "تاعبني",
+    "start": 36.5,
+    "end": 37.38
+   },
+   {
+    "text": "ده",
+    "start": 37.38,
+    "end": 37.53
+   },
+   {
+    "text": "أكتر",
+    "start": 37.53,
+    "end": 38.02
+   }
+  ]
+ },
+ {
+  "start": 37.95,
+  "end": 40.24,
+  "text": "أعرفهم في كل كلمة",
+  "section": "drop1",
+  "hook": false,
+  "words": [
+   {
+    "text": "أعرفهم",
+    "start": 37.95,
+    "end": 39.1
+   },
+   {
+    "text": "في",
+    "start": 39.1,
+    "end": 39.47
+   },
+   {
+    "text": "كل",
+    "start": 39.47,
+    "end": 39.6
+   },
+   {
+    "text": "كلمة",
+    "start": 39.6,
+    "end": 40.24
+   }
+  ]
+ },
+ {
+  "start": 40.17,
+  "end": 42.42,
+  "text": "في كل لحظة بتتعبني",
+  "section": "drop1",
+  "hook": false,
+  "words": [
+   {
+    "text": "في",
+    "start": 40.17,
+    "end": 40.92
+   },
+   {
+    "text": "كل",
+    "start": 40.92,
+    "end": 41.07
+   },
+   {
+    "text": "لحظة",
+    "start": 41.07,
+    "end": 41.73
+   },
+   {
+    "text": "بتتعبني",
+    "start": 41.73,
+    "end": 42.42
+   }
+  ]
+ },
+ {
+  "start": 42.42,
+  "end": 44.5,
+  "text": "فيها تعب وزهق",
+  "section": "drop1",
+  "hook": false,
+  "words": [
+   {
+    "text": "فيها",
+    "start": 42.42,
+    "end": 43.15
+   },
+   {
+    "text": "تعب",
+    "start": 43.15,
+    "end": 43.54
+   },
+   {
+    "text": "وزهق",
+    "start": 43.54,
+    "end": 44.5
+   }
+  ]
+ },
+ {
+  "start": 44.47,
+  "end": 46.74,
+  "text": "مافيش راحة والوقت",
+  "section": "drop1",
+  "hook": false,
+  "words": [
+   {
+    "text": "مافيش",
+    "start": 44.47,
+    "end": 45.61
+   },
+   {
+    "text": "راحة",
+    "start": 45.61,
+    "end": 45.86
+   },
+   {
+    "text": "والوقت",
+    "start": 45.86,
+    "end": 46.74
+   }
+  ],
+  "note": "whisper: ماذوش رحاق والوقت / ما تشرا حوالي الوقت"
+ },
+ {
+  "start": 47.08,
+  "end": 49.16,
+  "text": "ما بيرحمني بزهق",
+  "section": "drop1",
+  "hook": false,
+  "words": [
+   {
+    "text": "ما",
+    "start": 47.08,
+    "end": 47.27
+   },
+   {
+    "text": "بيرحمني",
+    "start": 47.27,
+    "end": 48.05
+   },
+   {
+    "text": "بزهق",
+    "start": 48.05,
+    "end": 49.16
+   }
+  ],
+  "note": "whisper: ما يممني تزهق"
+ },
+ {
+  "start": 49.34,
+  "end": 50.92,
+  "text": "هي دي سنة الدنيا دي",
+  "section": "drop1",
+  "hook": false,
+  "words": [
+   {
+    "text": "هي",
+    "start": 49.34,
+    "end": 49.44
+   },
+   {
+    "text": "دي",
+    "start": 49.42,
+    "end": 49.66
+   },
+   {
+    "text": "سنة",
+    "start": 49.66,
+    "end": 49.84
+   },
+   {
+    "text": "الدنيا",
+    "start": 49.84,
+    "end": 50.55
+   },
+   {
+    "text": "دي",
+    "start": 50.55,
+    "end": 50.92
+   }
+  ],
+  "note": "whisper: حزيز اللي الدنيا دي / زي سنة الدنيا دي"
+ },
+ {
+  "start": 51.92,
+  "end": 53.4,
+  "text": "مدتك معناها",
+  "section": "drop1",
+  "hook": false,
+  "words": [
+   {
+    "text": "مدتك",
+    "start": 51.92,
+    "end": 52.44
+   },
+   {
+    "text": "معناها",
+    "start": 52.44,
+    "end": 53.4
+   }
+  ],
+  "note": "UNCLEAR — whisper: مدتك معناها / ديست تسمعنا نانا"
+ },
+ {
+  "start": 53.45,
+  "end": 55.58,
+  "text": "وأنا بشوف ومبقولش",
+  "section": "drop1",
+  "hook": false,
+  "words": [
+   {
+    "text": "وأنا",
+    "start": 53.45,
+    "end": 54.29
+   },
+   {
+    "text": "بشوف",
+    "start": 54.29,
+    "end": 54.58
+   },
+   {
+    "text": "ومبقولش",
+    "start": 54.58,
+    "end": 55.58
+   }
+  ],
+  "note": "whisper: وانا بصرف ومبيش / وانا بخنوف وما بليش"
+ },
+ {
+  "start": 55.84,
+  "end": 57.54,
+  "text": "وصوتي مش بيتسمع",
+  "section": "break",
+  "hook": false,
+  "words": [
+   {
+    "text": "وصوتي",
+    "start": 55.84,
+    "end": 56.39
+   },
+   {
+    "text": "مش",
+    "start": 56.39,
+    "end": 56.63
+   },
+   {
+    "text": "بيتسمع",
+    "start": 56.63,
+    "end": 57.54
+   }
+  ],
+  "note": "whisper: لنسوتي مش يتسمع"
+ },
+ {
+  "start": 57.52,
+  "end": 59.48,
+  "text": "وصوتي مش بيتسمع",
+  "section": "break",
+  "hook": false,
+  "words": [
+   {
+    "text": "وصوتي",
+    "start": 57.52,
+    "end": 58.79
+   },
+   {
+    "text": "مش",
+    "start": 58.79,
+    "end": 59.0
+   },
+   {
+    "text": "بيتسمع",
+    "start": 59.0,
+    "end": 59.48
+   }
+  ]
+ },
+ {
+  "start": 59.96,
+  "end": 61.16,
+  "text": "وصوتي مش بيتسمع",
+  "section": "break",
+  "hook": false,
+  "words": [
+   {
+    "text": "وصوتي",
+    "start": 59.96,
+    "end": 60.27
+   },
+   {
+    "text": "مش",
+    "start": 60.27,
+    "end": 60.68
+   },
+   {
+    "text": "بيتسمع",
+    "start": 60.68,
+    "end": 61.16
+   }
+  ]
+ },
+ {
+  "start": 61.25,
+  "end": 64.1,
+  "text": "اللي خانوني وغدروا بيا أنا",
+  "section": "break",
+  "hook": false,
+  "words": [
+   {
+    "text": "اللي",
+    "start": 61.25,
+    "end": 61.55
+   },
+   {
+    "text": "خانوني",
+    "start": 61.55,
+    "end": 62.4
+   },
+   {
+    "text": "وغدروا",
+    "start": 62.4,
+    "end": 63.01
+   },
+   {
+    "text": "بيا",
+    "start": 63.01,
+    "end": 63.38
+   },
+   {
+    "text": "أنا",
+    "start": 63.38,
+    "end": 64.1
+   }
+  ],
+  "note": "whisper: اللي قاعدوني وقدروا بي اعناه / يجاوزوني وحضروا بي اعناه"
+ },
+ {
+  "start": 64.414,
+  "end": 66.3,
+  "text": "ناس أنا كنت فاكرهم",
+  "section": "drop2",
+  "hook": false,
+  "words": [
+   {
+    "text": "ناس",
+    "start": 64.414,
+    "end": 64.86
+   },
+   {
+    "text": "أنا",
+    "start": 64.86,
+    "end": 65.17
+   },
+   {
+    "text": "كنت",
+    "start": 65.17,
+    "end": 65.57
+   },
+   {
+    "text": "فاكرهم",
+    "start": 65.57,
+    "end": 66.3
+   }
+  ],
+  "note": "whisper: ناس انا كنت فاعلنو / في دنو"
+ },
+ {
+  "start": 66.23,
+  "end": 68.24,
+  "text": "مش عارف ليه أنا",
+  "section": "drop2",
+  "hook": false,
+  "words": [
+   {
+    "text": "مش",
+    "start": 66.23,
+    "end": 67.35
+   },
+   {
+    "text": "عارف",
+    "start": 67.35,
+    "end": 67.45
+   },
+   {
+    "text": "ليه",
+    "start": 67.43,
+    "end": 67.76
+   },
+   {
+    "text": "أنا",
+    "start": 67.76,
+    "end": 68.24
+   }
+  ],
+  "note": "whisper: اعرف ما ليه انا / اخف ما ليه انا"
+ },
+ {
+  "start": 69.04,
+  "end": 70.82,
+  "text": "واسمي بيحكي ده كان",
+  "section": "drop2",
+  "hook": false,
+  "words": [
+   {
+    "text": "واسمي",
+    "start": 69.04,
+    "end": 69.77
+   },
+   {
+    "text": "بيحكي",
+    "start": 69.77,
+    "end": 70.07
+   },
+   {
+    "text": "ده",
+    "start": 70.07,
+    "end": 70.33
+   },
+   {
+    "text": "كان",
+    "start": 70.33,
+    "end": 70.82
+   }
+  ],
+  "note": "UNCLEAR — whisper: واسطن بيحكي دكات / واسمي تحكي ده جان"
+ },
+ {
+  "start": 71.58,
+  "end": 73.02,
+  "text": "ونظرة في دهر أنا",
+  "section": "drop2",
+  "hook": false,
+  "words": [
+   {
+    "text": "ونظرة",
+    "start": 71.58,
+    "end": 71.97
+   },
+   {
+    "text": "في",
+    "start": 71.97,
+    "end": 72.32
+   },
+   {
+    "text": "دهر",
+    "start": 72.32,
+    "end": 72.62
+   },
+   {
+    "text": "أنا",
+    "start": 72.62,
+    "end": 73.02
+   }
+  ],
+  "note": "UNCLEAR — whisper: وانظر في دهر انا / ونرف دهر انا"
+ },
+ {
+  "start": 73.63,
+  "end": 74.98,
+  "text": "قولولي السبب ليه",
+  "section": "drop2",
+  "hook": false,
+  "words": [
+   {
+    "text": "قولولي",
+    "start": 73.63,
+    "end": 74.03
+   },
+   {
+    "text": "السبب",
+    "start": 74.03,
+    "end": 74.38
+   },
+   {
+    "text": "ليه",
+    "start": 74.38,
+    "end": 74.98
+   }
+  ],
+  "note": "whisper: قوليني السبب ليه / ومين السبب ليه"
+ },
+ {
+  "start": 75.55,
+  "end": 77.72,
+  "text": "الدنيا غريبة ليه",
+  "section": "drop2",
+  "hook": false,
+  "words": [
+   {
+    "text": "الدنيا",
+    "start": 75.55,
+    "end": 76.07
+   },
+   {
+    "text": "غريبة",
+    "start": 76.07,
+    "end": 76.78
+   },
+   {
+    "text": "ليه",
+    "start": 76.78,
+    "end": 77.72
+   }
+  ]
+ },
+ {
+  "start": 77.78,
+  "end": 79.82,
+  "text": "الوجع مش في جسمي",
+  "section": "drop2",
+  "hook": false,
+  "words": [
+   {
+    "text": "الوجع",
+    "start": 77.78,
+    "end": 78.53
+   },
+   {
+    "text": "مش",
+    "start": 78.53,
+    "end": 78.63
+   },
+   {
+    "text": "في",
+    "start": 78.61,
+    "end": 79.16
+   },
+   {
+    "text": "جسمي",
+    "start": 79.16,
+    "end": 79.82
+   }
+  ],
+  "note": "whisper: ايه اللي انا مش في اسمي / ليلت عناق مش في جسمي"
+ },
+ {
+  "start": 79.76,
+  "end": 81.54,
+  "text": "لا ده في روحي وعقلي",
+  "section": "drop2",
+  "hook": false,
+  "words": [
+   {
+    "text": "لا",
+    "start": 79.76,
+    "end": 80.1
+   },
+   {
+    "text": "ده",
+    "start": 80.1,
+    "end": 80.43
+   },
+   {
+    "text": "في",
+    "start": 80.43,
+    "end": 80.53
+   },
+   {
+    "text": "روحي",
+    "start": 80.51,
+    "end": 81.13
+   },
+   {
+    "text": "وعقلي",
+    "start": 81.13,
+    "end": 81.54
+   }
+  ],
+  "note": "whisper: لا ده في روحي وعلم"
+ },
+ {
+  "start": 81.68,
+  "end": 83.84,
+  "text": "والسهر بقى صديقي",
+  "section": "drop2",
+  "hook": false,
+  "words": [
+   {
+    "text": "والسهر",
+    "start": 81.68,
+    "end": 82.45
+   },
+   {
+    "text": "بقى",
+    "start": 82.45,
+    "end": 82.87
+   },
+   {
+    "text": "صديقي",
+    "start": 82.87,
+    "end": 83.84
+   }
+  ],
+  "note": "whisper: والسعادة صديقي / ومساها بقى صديقي"
+ },
+ {
+  "start": 83.73,
+  "end": 86.0,
+  "text": "ملازمني وقاعد جنبي",
+  "section": "drop2",
+  "hook": false,
+  "words": [
+   {
+    "text": "ملازمني",
+    "start": 83.73,
+    "end": 84.79
+   },
+   {
+    "text": "وقاعد",
+    "start": 84.79,
+    "end": 85.22
+   },
+   {
+    "text": "جنبي",
+    "start": 85.22,
+    "end": 86.0
+   }
+  ],
+  "note": "whisper: لازمني في تلوحي جنبي"
+ },
+ {
+  "start": 86.85,
+  "end": 88.14,
+  "text": "كل يوم وده غير",
+  "section": "drop2",
+  "hook": false,
+  "words": [
+   {
+    "text": "كل",
+    "start": 86.85,
+    "end": 86.95
+   },
+   {
+    "text": "يوم",
+    "start": 86.93,
+    "end": 87.29
+   },
+   {
+    "text": "وده",
+    "start": 87.29,
+    "end": 87.62
+   },
+   {
+    "text": "غير",
+    "start": 87.62,
+    "end": 88.14
+   }
+  ],
+  "note": "whisper: كل يوم وهذا غير / يقول لي يبوى هذا غير"
+ },
+ {
+  "start": 88.06,
+  "end": 90.32,
+  "text": "يا ريت أحسن إني أرتاح",
+  "section": "drop2",
+  "hook": false,
+  "words": [
+   {
+    "text": "يا",
+    "start": 88.06,
+    "end": 88.49
+   },
+   {
+    "text": "ريت",
+    "start": 88.49,
+    "end": 88.82
+   },
+   {
+    "text": "أحسن",
+    "start": 88.82,
+    "end": 89.17
+   },
+   {
+    "text": "إني",
+    "start": 89.17,
+    "end": 89.45
+   },
+   {
+    "text": "أرتاح",
+    "start": 89.45,
+    "end": 90.32
+   }
+  ],
+  "note": "whisper: يصبح حسن اني ارتاح / يوز احسن اني ارتاح"
+ },
+ {
+  "start": 90.28,
+  "end": 92.4,
+  "text": "بس الحياة",
+  "section": "drop2",
+  "hook": false,
+  "words": [
+   {
+    "text": "بس",
+    "start": 90.28,
+    "end": 90.95
+   },
+   {
+    "text": "الحياة",
+    "start": 90.95,
+    "end": 92.4
+   }
+  ],
+  "note": "UNCLEAR — whisper: بس الحياة اني / افشل الحياة"
+ },
+ {
+  "start": 92.5,
+  "end": 94.54,
+  "text": "الجرح مافيهوش سماح",
+  "section": "drop2",
+  "hook": false,
+  "words": [
+   {
+    "text": "الجرح",
+    "start": 92.5,
+    "end": 93.19
+   },
+   {
+    "text": "مافيهوش",
+    "start": 93.19,
+    "end": 93.97
+   },
+   {
+    "text": "سماح",
+    "start": 93.97,
+    "end": 94.54
+   }
+  ],
+  "note": "whisper: الجرح مفهوش سماح"
+ },
+ {
+  "start": 94.48,
+  "end": 97.26,
+  "text": "الجرح مافيهوش سماح",
+  "section": "drop2",
+  "hook": false,
+  "words": [
+   {
+    "text": "الجرح",
+    "start": 94.48,
+    "end": 95.31
+   },
+   {
+    "text": "مافيهوش",
+    "start": 95.31,
+    "end": 96.37
+   },
+   {
+    "text": "سماح",
+    "start": 96.37,
+    "end": 97.26
+   }
+  ]
+ },
+ {
+  "start": 98.58,
+  "end": 100.96,
+  "text": "وأفكاري دايماً بتجري",
+  "section": "drop2",
+  "hook": false,
+  "words": [
+   {
+    "text": "وأفكاري",
+    "start": 98.58,
+    "end": 99.57
+   },
+   {
+    "text": "دايماً",
+    "start": 99.57,
+    "end": 100.26
+   },
+   {
+    "text": "بتجري",
+    "start": 100.26,
+    "end": 100.96
+   }
+  ],
+  "note": "repeat of intro line"
+ },
+ {
+  "start": 101.53,
+  "end": 104.16,
+  "text": "بين تفكير وغدر",
+  "section": "drop2",
+  "hook": false,
+  "words": [
+   {
+    "text": "بين",
+    "start": 101.53,
+    "end": 102.3
+   },
+   {
+    "text": "تفكير",
+    "start": 102.3,
+    "end": 102.89
+   },
+   {
+    "text": "وغدر",
+    "start": 102.89,
+    "end": 104.16
+   }
+  ],
+  "note": "repeat of intro line"
+ },
+ {
+  "start": 104.08,
+  "end": 105.8,
+  "text": "وصحابي اللي حواليا",
+  "section": "drop2",
+  "hook": false,
+  "words": [
+   {
+    "text": "وصحابي",
+    "start": 104.08,
+    "end": 104.86
+   },
+   {
+    "text": "اللي",
+    "start": 104.86,
+    "end": 105.06
+   },
+   {
+    "text": "حواليا",
+    "start": 105.06,
+    "end": 105.8
+   }
+  ],
+  "note": "repeat of intro line"
+ },
+ {
+  "start": 105.75,
+  "end": 107.86,
+  "text": "وحبايبي اللي في قلبي",
+  "section": "drop2",
+  "hook": false,
+  "words": [
+   {
+    "text": "وحبايبي",
+    "start": 105.75,
+    "end": 106.47
+   },
+   {
+    "text": "اللي",
+    "start": 106.47,
+    "end": 106.82
+   },
+   {
+    "text": "في",
+    "start": 106.82,
+    "end": 107.26
+   },
+   {
+    "text": "قلبي",
+    "start": 107.26,
+    "end": 107.86
+   }
+  ],
+  "note": "repeat of intro line"
+ },
+ {
+  "start": 107.77,
+  "end": 109.9,
+  "text": "والنوم بيهرب مني",
+  "section": "drop2",
+  "hook": false,
+  "words": [
+   {
+    "text": "والنوم",
+    "start": 107.77,
+    "end": 108.5
+   },
+   {
+    "text": "بيهرب",
+    "start": 108.5,
+    "end": 109.02
+   },
+   {
+    "text": "مني",
+    "start": 109.02,
+    "end": 109.9
+   }
+  ],
+  "note": "repeat of intro line"
+ }
+]
