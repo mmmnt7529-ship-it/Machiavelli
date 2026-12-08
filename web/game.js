@@ -9,6 +9,9 @@ import * as Snd from './sound.js';
 import * as C from '../src/career/career.js';
 import * as S from '../src/career/story.js';
 import * as D from '../src/career/deep.js';
+import * as A from '../src/career/assets.js';
+import * as Gr from '../src/career/groups.js';
+import { GLOBAL_LABELS, chg as gchg } from '../src/career/world.js';
 import { MarketSim } from '../src/engine/market.js';
 import { COMPANIES, PRIOR_INDEX_LEVELS } from '../src/content/companies.js';
 import { buildReport } from '../src/engine/report.js';
@@ -440,7 +443,7 @@ function mapScreen(opts = {}) {
 function location(id) {
   sfx('door');
   if (id === 'studio' && !studioOpen(G.career)) { toastG(T('الاستوديو بيستضيف ناس ليها جمهور: محتاج ٢٬٠٠٠ متابع أو طريق النجم.', 'The studio hosts people with an audience: 2,000 followers or the star path.')); return; }
-  ({ broker: brokerScene, bank: bankScene, cafe: cafeScene, research: researchScene, regulator: regulatorScene, home: homeScene, exchange: exchangeScene, kiosk: kioskScene, studio: studioScene })[id]?.();
+  ({ broker: brokerScene, bank: bankScene, cafe: cafeScene, research: researchScene, regulator: regulatorScene, home: homeScene, exchange: exchangeScene, kiosk: kioskScene, studio: studioScene, souk: soukScene })[id]?.();
 }
 function toastG(text) {
   const t = document.createElement('div');
@@ -566,6 +569,11 @@ function eveningScreen({ report, before, traded }) {
   const r = C.rankOf(k.xp);
   const mind = evs.find((e) => e.type === 'mind')?.applied || {};
   const calls = evs.find((e) => e.type === 'calls')?.calls || [];
+  const aev = evs.filter((e) => e.type === 'asset');
+  const assetLine = (e) => e.subtype === 'liquidated' || e.type2 === 'liquidated' ? `💥 ${T('اتصفّت صفقتك على', 'Liquidated:')} ${esc(A.INSTR[e.sym]?.ar || e.sym)} (${digits(e.lev)}×) — ${T('خسارة', 'loss')} <b class="num down">${n(Math.abs(e.pnl), 2)}$</b>`
+    : e.type2 === 'margin_call' ? `⚠️ ${T('مارجن كول: مستوى الهامش في حساب الفوركس', 'Margin call: FX margin level')} <b class="num">${digits(Math.round(e.level * 100))}%</b> — ${T('زوّد فلوس أو اقفل صفقات قبل الإيقاف.', 'add funds or close before stop-out.')}`
+      : e.type2 === 'negative' ? `🧾 ${T('حساب الفوركس بالسالب', 'FX account negative')} <b class="num down">${n(e.usd, 2)}$</b> — ${T('البروكر ده مفيهوش حماية، وهيطالبك.', 'no protection; they will chase you.')}`
+        : e.type2 === 'bank_flag' ? `🏦 ${T('البنك جمّد تحويلاتك ٣ جلسات بسبب تحويلات الـ P2P الكتير وطلب "مصدر الأموال".', 'Bank froze transfers for 3 sessions over P2P activity.')}` : '';
   const momLine = !traded ? T('قعدت في البيت النهارده؟ ساعات أحسن قرار إنك ماتعملش حاجة.', 'Stayed home today? Sometimes doing nothing is the best trade.')
     : d > 0 ? T('شكلك مبسوط… بس افتكر: يوم حلو مش معناه إنك فهمت. اكتب عملت إيه صح.', 'You look happy… but one good day doesn\'t mean you understood. Write down what you did right.')
       : T('خسرت النهارده؟ مش مهم الخسارة، المهم تعرف ليه. اقرا التقرير تاني.', 'Lost today? What matters is knowing why. Read the report again.');
@@ -582,6 +590,7 @@ function eveningScreen({ report, before, traded }) {
         ${traded && (k.lastFills || []).length ? `<div class="ev-fills"><h4>🧾 ${T('صفقاتك النهارده', 'Your trades today')}</h4><table class="tbl2 small"><tr><th>${T('السهم', 'Stock')}</th><th></th><th>${T('الكمية', 'Qty')}</th><th>${T('السعر', 'Price')}</th><th>${T('الإقفال', 'Close')}</th><th>${T('محقق', 'Realized')}</th></tr>${k.lastFills.slice(0, 12).map((f) => `<tr><td><b>${f.symbol}</b></td><td class="${f.side === 'BUY' ? 'up' : 'down'}">${f.side === 'BUY' ? T('شراء', 'Buy') : T('بيع', 'Sell')}</td><td class="num">${n(f.qty)}</td><td class="num">${n(f.price, f.price < 1 ? 3 : 2)}</td><td class="num">${n(f.close, f.close < 1 ? 3 : 2)}</td><td class="num ${cls(f.realized)}">${f.side === 'SELL' ? n(f.realized, 2) : '—'}</td></tr>`).join('')}</table></div>` : ''}
         ${Object.keys(mind).length ? `<div class="ev-mind">🧠 ${T('دماغك اتغيرت النهارده', 'Your mind shifted today')}: ${Object.entries(mind).map(([t, v]) => `<span class="mchip ${v > 0 ? 'up' : 'down'}">${S.TRAITS[t].icon} ${esc(S.TRAITS[t][L()])} <b class="num">${v > 0 ? '+' : ''}${digits(v)}</b></span>`).join('')}</div>` : ''}
         ${calls.length ? `<div class="ev-calls"><h4>📣 ${T('توقعاتك على ساحة اتحاسبت', 'Your Saha calls were settled')}</h4>${calls.map((c) => `<div class="${c.right ? 'up' : 'down'}">${c.right ? '✅' : '❌'} <b>${c.symbol}</b> ${c.dir === 'up' ? '↗' : '↘'} <span class="num">${pct(c.ret)}</span> → <span class="num">${c.delta >= 0 ? '+' : ''}${n(c.delta)}</span> ${T('متابع', 'followers')}${c.style === 'paid' ? ` <span class="tag bad">${T('مدفوع', 'paid')}</span>` : ''}</div>`).join('')}<p class="muted small">${T('المتابعين دلوقتي', 'Followers now')}: <b class="num">${n(k.social.followers)}</b></p></div>` : ''}
+        ${aev.length ? `<div class="ev-calls"><h4>💰 ${T('برا البورصة', 'Off-exchange')}</h4>${aev.map((e) => `<div>${assetLine(e)}</div>`).join('')}</div>` : ''}
         ${newM.length ? `<div class="ev-missions">${newM.map((m) => `<div class="mission-done">🏅 ${esc(L() === 'ar' ? m.ar : m.en)} <b>+${digits(m.xp)} XP</b></div>`).join('')}</div>` : ''}
         ${newBadges.length ? `<div class="ev-missions">${newBadges.map((b) => `<div class="mission-done badge-new">${b.icon} ${T('شارة جديدة', 'New badge')}: <b>${esc(L() === 'ar' ? b.ar : b.en)}</b> <small>${esc(b.desc_ar)}</small> <b>+${digits(b.tier * 15)} XP</b></div>`).join('')}</div>` : ''}
         <div class="ev-rank">${T('الرتبة', 'Rank')}: <b>${esc(L() === 'ar' ? r.ar : r.en)}</b> · <span class="num">${digits(k.xp)} XP</span>${r.next ? ` · ${T('الجاية', 'next')} ${esc(L() === 'ar' ? r.next.ar : r.next.en)} ${T('عند', 'at')} ${digits(r.next.xp)}` : ''}</div>
@@ -1685,9 +1694,26 @@ function paperPanel(s) {
         <div class="np-op"><h4>✒️ ${T('رأي', 'Opinion')}: ${esc(P.opinion.title)}</h4><p>${esc(P.opinion.body)}</p><small>— ${esc(P.opinion.by)}</small></div>
         <div class="np-ad"><b>${esc(P.ad[0])}</b><small>${T('ملاحظة اللعبة', 'Game note')}: ${esc(P.ad[1])}</small></div></div>
     </div>
+    ${worldPage(k)}
     <details class="np-prices"><summary>📋 ${T('أسعار الإقفال — كل الأسهم', 'Closing prices — all stocks')} (${digits(P.table.length)})</summary><table class="np-tbl wide">${[...P.table].sort((a, b) => (a.s > b.s ? 1 : -1)).map(tr).join('')}</table></details>
     <div class="row"><button class="gbtn" id="np-close">${T('اطوي الجرنال', 'Fold the paper')}</button></div></div>`, { wide: true });
   panel.querySelector('#np-close').onclick = () => { s.closePanel(); kioskMenu(s); };
+}
+function worldPage(k) {
+  const g = k.world.global;
+  if (!g) return '';
+  const R = { us: ['🇺🇸', 'أمريكا', 'USA'], world: ['🌍', 'العالم والبترول', 'World & oil'], asia: ['🌏', 'آسيا وأوروبا', 'Asia & Europe'], gulf: ['🕌', 'الخليج', 'Gulf'], crypto: ['🪙', 'العملات المشفرة', 'Crypto'], egypt: ['🇪🇬', 'انعكاسات على مصر', 'Impact on Egypt'] };
+  const by = {};
+  for (const h of g.headlines || []) (by[h.region] = by[h.region] || []).push(h);
+  const row = (key) => `<tr><td>${esc(GLOBAL_LABELS[key].ar)}</td><td class="num">${key === 'us10y' ? pctPlain(g.px[key], 2) : n(g.px[key], GLOBAL_LABELS[key].d)}</td><td class="num ${cls(gchg(g, key))}">${pct(gchg(g, key), 2)}</td></tr>`;
+  const fedIn = g.fedNext, cpiIn = g.cpiNext;
+  return `<div class="np-rule"></div><h2 class="np-sec">🌐 ${T('الصفحة الدولية', 'World page')}</h2><div class="np-cols">
+    <div class="np-col">${['us', 'world'].map((r) => by[r] ? `<h4>${R[r][0]} ${T(R[r][1], R[r][2])}</h4>${by[r].map((h) => `<p class="${h.big ? 'np-big' : ''}">■ ${esc(h.ar)}</p>`).join('')}` : '').join('')}</div>
+    <div class="np-col">${['asia', 'gulf', 'crypto', 'egypt'].map((r) => by[r] ? `<h4>${R[r][0]} ${T(R[r][1], R[r][2])}</h4>${by[r].map((h) => `<p class="${h.big ? 'np-big' : ''}">■ ${esc(h.ar)}</p>`).join('')}` : '').join('')}</div>
+    <div class="np-col"><h4>📊 ${T('الأسواق العالمية', 'Global markets')}</h4><table class="np-tbl">${['spx', 'ndx', 'dow', 'dax', 'nikkei', 'hsi', 'tasi', 'adx', 'brent', 'xau', 'btc', 'eurusd', 'dxy', 'us10y'].map(row).join('')}</table>
+      <h4>🗓️ ${T('الأجندة', 'Agenda')}</h4><p>${T('الفيدرالي الأمريكي', 'Fed')}: ${pctPlain(g.fed, 2)} — ${T('الاجتماع بعد', 'meets in')} <b class="num">${digits(fedIn)}</b> ${T('جلسة', 'sessions')}</p><p>${T('التضخم الأمريكي', 'US CPI')}: ${pctPlain(g.usCPI, 1)} — ${T('الرقم الجاي بعد', 'next in')} <b class="num">${digits(cpiIn)}</b></p><p>${T('البطالة', 'Unemployment')}: ${pctPlain(g.unemp, 1)}</p>
+      <p class="muted small">${T('ليه ده يهمك؟ الأجانب بيبيعوا في الأسواق الناشئة لما وول ستريت تقع، والدهب بيتحرك مع الفايدة الأمريكية، والبترول بيأثر على شركات الأسمدة والبتروكيماويات.', 'Why it matters: foreigners sell EM when Wall St falls; gold follows US rates; oil drives fertilizer and petrochemical stocks.')}</p></div>
+  </div>`;
 }
 function magPanel(s) {
   const k = G.career;
@@ -1743,15 +1769,19 @@ function openPhone(tab = G.phoneTab || 'chats', thread = null) {
   if (tab === 'chats' && thread) body = chatView(k, thread);
   else if (tab === 'chats') body = chatList(k);
   else if (tab === 'saha') body = sahaView(k);
+  else if (tab === 'groups') body = groupsView(k);
+  else if (tab === 'money') body = moneyView(k);
   o.innerHTML = `<div class="phone"><div class="ph-notch"></div><div class="ph-status"><span class="num">${digits(clock)}</span><span>📶 🔋</span></div>
     <div class="ph-screen">${body}</div>
-    <div class="ph-tabs"><button class="${tab === 'chats' ? 'on' : ''}" data-pt="chats">💬 ${T('شات', 'Chats')}${k.phone.unread ? `<i>${digits(k.phone.unread)}</i>` : ''}</button><button class="${tab === 'saha' ? 'on' : ''}" data-pt="saha">🟠 ${T('ساحة', 'Saha')}</button><button data-pt="close">✕</button></div></div>`;
+    <div class="ph-tabs"><button class="${tab === 'chats' ? 'on' : ''}" data-pt="chats">💬 ${T('شات', 'Chats')}${k.phone.unread ? `<i>${digits(k.phone.unread)}</i>` : ''}</button><button class="${tab === 'saha' ? 'on' : ''}" data-pt="saha">🟠 ${T('ساحة', 'Saha')}</button><button class="${tab === 'groups' ? 'on' : ''}" data-pt="groups">👥 ${T('جروبات', 'Groups')}</button><button class="${tab === 'money' ? 'on' : ''}" data-pt="money">💰 ${T('محفظة', 'Wallet')}</button><button data-pt="close">✕</button></div></div>`;
   if (tab === 'chats' && thread) { const sc = o.querySelector('.chat-body'); if (sc) sc.scrollTop = sc.scrollHeight; }
   o.onclick = async (e) => {
     if (e.target === o) return closePhone();
     const pt = e.target.closest('[data-pt]')?.dataset.pt;
     if (pt === 'close') return closePhone();
     if (pt) return openPhone(pt);
+    if (tab === 'groups' && await groupsClick(e, k)) return openPhone('groups');
+    if (tab === 'money' && await moneyClick(e, k, o)) return openPhone('money');
     const th = e.target.closest('[data-th]')?.dataset.th;
     if (th) { S.markThreadRead(k, th); save(); hud(); return openPhone('chats', th); }
     if (e.target.closest('[data-back]')) return openPhone('chats');
@@ -1833,6 +1863,175 @@ function sahaView(k) {
   return `<div class="ph-head saha"><b>🟠 ${T('ساحة', 'Saha')}</b><small><span class="num">${n(so.followers)}</span> ${T('متابع', 'followers')}</small></div>
     <div class="saha-body">${compose}${posts || `<p class="muted center">${T('الساحة هادية…', 'Quiet today…')}</p>`}
     <p class="muted small center">${T('ساحة شبكة خيالية في اللعبة. البوستات اللي فيها 🚀 من غير إفصاح غالبًا فخ.', 'Saha is a fictional in-game network. Rocket posts without a disclosure are usually a trap.')}</p></div>`;
+}
+
+// ------------------------------------------------------------------ the gold souk
+const ASSET_ERR = { CASH: ['الرصيد مش مكفّي.', 'Not enough funds.'], QTY: ['الكمية مش صح.', 'Invalid quantity.'], FROZEN: ['البنك مجمّد التحويلات مؤقتًا — استنى كام جلسة.', 'Transfers frozen for a few sessions.'], LEV: ['الرافعة دي أكبر من المسموح.', 'Leverage above the limit.'], BROKER: ['افتح حساب عند بروكر الأول.', 'Open a broker account first.'], MIN: ['أقل إيداع ٢٠٠$ (١٠٠$ عند البروكر الأوفشور).', 'Below the minimum deposit.'], BLOCKED: ['الحساب متجمد "تحت المراجعة"… ومحدش بيرد.', 'Account frozen "under review".'], SCAM: ['السحب اتعلّق. الدعم بيطلب "رسوم تفعيل" عشان يفك الفلوس.', 'Withdrawal stuck — support wants an "activation fee".'], BONUS_LOTS: ['مش هينفع تسحب قبل ما تتاجر حجم لوتات معين بسبب البونص (مكتوب في الشروط الصغيرة).', 'Bonus terms: trade more lots before withdrawing.'], MARGIN: ['الفلوس محجوزة هامش لصفقات مفتوحة.', 'Funds are tied up as margin.'], HAS_ACCOUNT: ['عندك حساب فيه فلوس بالفعل.', 'You already have a funded account.'] };
+const assetErr = (r) => T(...(ASSET_ERR[r?.reason] || ['مينفعش دلوقتي.', 'Not possible now.']));
+async function soukScene() {
+  const k = G.career;
+  setScreen('souk', soukScene);
+  hud();
+  A.initAssets(k);
+  const s = scene('souk', 'goldsmith', { title: T('الصاغة — محل الحاج عطية', 'The gold souk — Hajj Attia') });
+  const first = !k.metSouk;
+  if (first) { k.metSouk = true; save(); await s.say('goldsmith', T(GX('أهلاً يا بني، نورت الصاغة! الدهب عمره ما بيخسر على المدى الطويل… بس اسمع مني: المشغولات فيها مصنعية، والسبيكة أوفر لو ناوي تحوّش. وماتشتريش وانت مستعجل.', 'أهلاً يا بنتي، نورتي الصاغة! الدهب عمره ما بيخسر على المدى الطويل… بس اسمعي مني: المشغولات فيها مصنعية، والسبيكة أوفر لو ناوية تحوّشي. وماتشتريش وانتي مستعجلة.'), 'Welcome to the souk! Jewellery carries a making fee; bars are cheaper if you are saving. Never buy in a hurry.'), 'happy'); }
+  else await s.say('goldsmith', T(['الأوقية بره ' + n(k.world.global.px.xau) + ' دولار النهارده، والدولار هنا ' + n(k.world.macro.usd, 2) + '. اعمل حسابك.', 'الدهب مخزن قيمة يا بني، مش ورقة يانصيب 😄', 'الناس كلها جاية تبيع لما الدولار نزل… وكلها جاية تشتري لما طلع. اعكس 😉'][k.dayIndex % 3], 'Gold today…'), 'happy');
+  soukMenu(s);
+}
+async function soukMenu(s) {
+  const c = await s.ask([{ label: T('🥇 اشتري / بيع دهب', '🥇 Buy / sell gold'), value: 'gold' }, { label: T('❓ ليه سعر الدهب بيتحرك؟', '❓ Why does gold move?'), value: 'why' }, { label: T('💵 والكريبتو والفوركس؟', '💵 What about crypto and forex?'), value: 'crypto' }, { label: T('🗺️ رجوع', '🗺️ Back'), value: 'back' }]);
+  if (c === 'back') return mapScreen();
+  if (c === 'why') { await s.say('goldsmith', T('سعر الجرام عندنا = سعر الأوقية بالدولار بره ÷ ٣١ جرام × سعر الدولار هنا، وعيار ٢١ يعني ٨٧٫٥٪ دهب. يعني لو الفيدرالي الأمريكي خفّض الفايدة الدهب بيطلع بره، ولو الجنيه ضعف الدهب بيطلع هنا. والفرق اللي بين البيع والشرا ده مكسبي أنا 😄', 'Gram price = ounce price ÷ 31.1 × local USD rate × purity…'), 'neutral'); return soukMenu(s); }
+  if (c === 'crypto') { await s.say('goldsmith', T('يا بني أنا راجل دهب. بس الواد زياد اللي بيبيع "يو إس دي تي" على الموبايل وكوتش الفوركس اللي لابس النضارة السودا… فلوسهم بتطير في يوم. افتح "المحفظة" في موبايلك لو عايز تجرب، بس اعرف إن الكريبتو من غير ترخيص من البنك المركزي عليه قيود قانونية في مصر، وإن الرافعة الكبيرة بتصفّي الحساب في دقيقة.', 'Open the Wallet app on your phone — but know the legal limits and that leverage liquidates.'), 'worried'); return soukMenu(s); }
+  goldPanel(s);
+}
+function goldPanel(s) {
+  const k = G.career, a = A.initAssets(k);
+  const row = (sym) => { const q = A.quote(k, sym), h = a.gold[sym] || { qty: 0, cost: 0 }; return `<tr><td><b>${esc(A.INSTR[sym].ar)}</b><br><small class="muted">${sym === 'GOLD21' ? T('مصنعية ~٦٪ + فرق بيع وشرا', 'making ~6% + spread') : T('مصنعية ~١٫٢٪', 'making ~1.2%')}</small></td><td class="num up">${n(q.ask)}</td><td class="num down">${n(q.bid)}</td><td class="num">${n(h.qty, 1)} ${T('جم', 'g')}<br><small class="${cls(h.qty * q.bid - h.cost)}">${h.qty ? pct(h.qty * q.bid / h.cost - 1) : ''}</small></td></tr>`; };
+  const g = k.world.global;
+  const panel = s.panel(`<div class="sheet gold-sheet"><h3>🥇 ${T('أسعار النهارده', 'Today\'s prices')} <small class="muted">${T('(سعر البيع ليك / سعر الشرا منك)', '(we sell / we buy)')}</small></h3>
+    <table class="np-tbl wide"><tr><th></th><th>${T('بنبيعلك', 'Ask')}</th><th>${T('بنشتري منك', 'Bid')}</th><th>${T('معاك', 'Held')}</th></tr>${row('GOLD21')}${row('GOLD24')}</table>
+    <p class="muted small">${T('الأوقية', 'Ounce')} <b class="num">${n(g.px.xau)}$</b> (<span class="${cls(gchg(g, 'xau'))}">${pct(gchg(g, 'xau'))}</span>) · ${T('الدولار', 'USD')} <b class="num">${n(k.world.macro.usd, 2)}</b> · ${T('الفيدرالي', 'Fed')} <b class="num">${pctPlain(g.fed, 2)}</b></p>
+    <div class="row"><select id="gd-sym"><option value="GOLD21">${T('عيار ٢١', '21k')}</option><option value="GOLD24">${T('سبيكة ٢٤', '24k bar')}</option></select>
+    <input id="gd-q" type="number" min="0.1" step="0.1" value="5" style="width:80px"/> ${T('جرام', 'g')}
+    <button class="gbtn gold small" id="gd-buy">${T('اشتري', 'Buy')}</button><button class="gbtn small" id="gd-sell">${T('بيع', 'Sell')}</button></div>
+    <p class="muted small">${T('محفظتك', 'Wallet')}: <b class="num">${egp(k.wallet)}</b> — ${T('الدهب بيتحسب في صافي ثروتك بسعر "بنشتري منك".', 'Gold counts in your net worth at the bid.')}</p>
+    <div class="row"><button class="gbtn ghost" id="gd-close">${T('رجوع', 'Back')}</button></div></div>`, { wide: true });
+  panel.onclick = async (e) => {
+    const id = e.target.id;
+    if (id === 'gd-close') { s.closePanel(); return soukMenu(s); }
+    if (id !== 'gd-buy' && id !== 'gd-sell') return;
+    const sym = panel.querySelector('#gd-sym').value, q = Number(panel.querySelector('#gd-q').value);
+    const r = id === 'gd-buy' ? A.buyGold(k, sym, q) : A.sellGold(k, sym, q);
+    if (!r.ok) { toastG(assetErr(r)); return; }
+    sfx('cash'); save(); hud();
+    if (id === 'gd-sell' && r.pnl < 0) toastG(T(`اتباع بخسارة ${n(-r.pnl)} ج — فرق البيع والشرا والمصنعية.`, `Sold at a loss of ${n(-r.pnl)} — spread and making fee.`));
+    goldPanel(s);
+  };
+}
+
+// ------------------------------------------------------------------ phone: groups (Facebook-like)
+function groupsView(k) {
+  Gr.initGroups(k);
+  const st = k.groups;
+  const open = G.grpOpen;
+  if (!open) {
+    return `<div class="ph-head fb"><b>👥 ${T('الجروبات', 'Groups')}</b><small>${T('مجتمعات البورصة', 'Market communities')}</small></div><div class="grp-list">${Object.entries(Gr.GROUPS).map(([id, g]) => {
+      const j = st.joined[id], p = st.pending[id];
+      return `<button class="grp-row" data-gopen="${id}"><span class="grp-ic" style="background:linear-gradient(135deg,${g.cover[0]},${g.cover[1]})">${g.icon}</span><div class="cr-mid"><b>${esc(g.ar)}${g.official ? ' <i class="g-off">✔ رسمي</i>' : ''}</b><span>${g.privacy === 'private' ? '🔒 ' + T('جروب خاص', 'Private group') : '🌐 ' + T('جروب عام', 'Public group')} · ${digits(Gr.groupMembersLabel(k, id))} ${T('عضو', 'members')}</span></div><div class="cr-end">${j ? '<small class="up">✓</small>' : p ? `<small class="muted">${T('مستني', 'pending')}</small>` : ''}</div></button>`;
+    }).join('')}</div><p class="muted small center">${T('كل الجروبات والأعضاء خياليين داخل اللعبة، ماعدا روح الجروب الرسمي 😉. أي رقم تليفون أو "قناة VIP" هنا للتوعية بس.', 'All groups and members are fictional. Phone numbers and "VIP channels" are for awareness only.')}</p>`;
+  }
+  const g = Gr.GROUPS[open], j = st.joined[open], p = st.pending[open];
+  const head = `<div class="ph-head fb"><button class="ph-back" data-gback="1">→</button><b>${esc(g.ar)}</b></div>
+    <div class="grp-cover" style="background:linear-gradient(135deg,${g.cover[0]},${g.cover[1]})"><span class="grp-big">${g.icon}</span><div><b>${esc(g.ar)}</b><small>${esc(g.tagline)}</small></div></div>
+    <div class="grp-meta">${g.privacy === 'private' ? '🔒 ' + T('جروب خاص', 'Private') : '🌐 ' + T('جروب عام', 'Public')} · <b class="num">${digits(Gr.groupMembersLabel(k, open))}</b> ${T('عضو', 'members')}
+      ${g.official && j ? `<span class="grp-btn on">⚙️ ${T('إدارة', 'Manage')}</span>` : j ? `<button class="grp-btn" data-gleave="${open}">${T('مغادرة', 'Leave')}</button>` : p ? `<span class="grp-btn">${T('طلب الانضمام قيد المراجعة', 'Request pending')}</span>` : `<button class="grp-btn join" data-gjoin="${open}">＋ ${T('انضمام للجروب', 'Join group')}</button>`}</div>
+    <p class="grp-about muted small">${esc(g.about)}</p>`;
+  if (!j && g.privacy === 'private') return head + `<p class="muted center">🔒 ${T('انضم عشان تشوف البوستات. الأعضاء بس يقدروا يشوفوا مين في الجروب واللي بينشروه.', 'Join to see the posts.')}</p>`;
+  const posts = Gr.feed(k, open).map((x) => groupPost(k, x)).join('');
+  return head + `<div class="saha-body">${posts}</div>`;
+}
+function groupPost(k, x) {
+  const st = k.groups;
+  const person = Gr.PEOPLE[x.by];
+  if (x.pendingNote) return `<div class="spost grp-pend">📝 <b class="num">${digits(x.pendingNote)}</b> ${T('منشور في انتظار موافقة المسؤولين', 'posts awaiting admin approval')}</div>`;
+  if (x.ad) return `<div class="spost grp-ad"><small class="muted">${T('إعلان مثبت', 'Pinned ad')}</small><p>${esc(x.text)}</p><small class="np-ad-note">⚠️ ${T('ملاحظة اللعبة: "أرباح مضمونة" = نصب. التوصيات المدفوعة من غير ترخيص من الهيئة مخالفة.', 'Game note: "guaranteed profits" is a scam.')}</small></div>`;
+  const name = person ? person.ar : x.anon ? `${T('عضو مجهول', 'Anonymous member')} · ${x.by}` : x.by;
+  const face = person ? (x.by === 'machiavelli' ? `<span class="mk-face">♟️</span>` : ava(npcOf(person.npc).av, 38, { crop: 'face' })) : x.anon ? '<span class="anon-face">👤</span>' : ava(NPC[['young', 'coworker', 'uncle', 'sister', 'waiter', 'dad'][x.by.length % 6]].av, 38, { crop: 'face' });
+  const liked = st.liked[x.id];
+  const shot = x.shot ? `<div class="pf-shot"><div class="pf-h">${T('محفظتي', 'My portfolio')} 📉</div><table><tr><td>${x.shot.sym}<br><small>${esc(x.shot.name)}</small></td><td class="num">${n(x.shot.qty)}</td><td class="num">${n(x.shot.avg, 3)}<br><small>${T('متوسط', 'avg')}</small></td><td class="num">${n(x.shot.price, 3)}</td></tr></table><div class="pf-pl down num">${n(x.shot.pl)} ${T('ج', 'EGP')} (${pct(x.shot.price / x.shot.avg - 1)})</div></div>` : '';
+  const poll = x.poll ? `<div class="g-poll">${x.poll.map(([t, v]) => { const tot = x.poll.reduce((s2, z) => s2 + z[1], 0); return `<div class="gp-row"><span style="width:${Math.round(v / tot * 100)}%"></span><b>${esc(t)}</b><i class="num">${digits(Math.round(v / tot * 100))}%</i></div>`; }).join('')}</div>` : '';
+  const mine = st.comments[x.id];
+  const replies = x.shot || x.hype ? (mine ? `<div class="cm me"><b>${esc(k.player.name)}</b> ${esc(Gr.REPLIES.find((r) => r.id === mine).ar)}</div>` : `<div class="cm-choices">${Gr.REPLIES.map((r) => `<button data-greply="${x.id}" data-r="${r.id}">${esc(r.ar)}</button>`).join('')}</div>`) : '';
+  return `<div class="spost ${x.hype ? 'hype' : ''} ${x.pinned ? 'pinned' : ''}"><div class="sp-h">${face}<div><b>${esc(name)}</b>${person?.badge ? ` <i class="g-badge">${esc(person.badge)}</i>` : ''}<small>${x.feeling ? `${T('حاسس بـ', 'feeling')} ${esc(x.feeling)} · ` : ''}${x.pinned ? '📌 ' : ''}<span class="num">${digits(k.date.slice(5))}</span></small></div>${x.symbol ? `<span class="sym-tag">$${x.symbol}</span>` : ''}</div>
+    <p>${esc(x.text).replace(/\n/g, '<br>')}</p>${shot}${poll}
+    ${x.lesson && k.groups.lessonDay !== k.dayIndex ? `<button class="gbtn small" data-glesson="1">📖 ${T('قريت الدرس (+معرفة)', 'I read it (+knowledge)')}</button>` : ''}
+    <div class="sp-act"><button data-glike="${x.id}" class="${liked ? 'on' : ''}">${liked ? '👍' : '👍🏻'} <span class="num">${n(x.likes + (liked ? 1 : 0))}</span></button><span class="muted">💬 <span class="num">${digits(x.comments.length)}</span></span></div>
+    <div class="sp-comments">${x.comments.map((c) => `<div class="cm"><b>${esc(c.who)}</b> ${esc(c.text)}</div>`).join('')}${replies}</div></div>`;
+}
+async function groupsClick(e, k) {
+  const t = e.target;
+  const go = t.closest('[data-gopen]')?.dataset.gopen; if (go) { G.grpOpen = go; sfx('click'); return true; }
+  if (t.closest('[data-gback]')) { G.grpOpen = null; return true; }
+  const jn = t.closest('[data-gjoin]')?.dataset.gjoin; if (jn) { const r = Gr.join(k, jn); if (r.pending) toastG(T('طلبك اتبعت — المشرف هيرد بكرة.', 'Request sent — the admin decides tomorrow.')); save(); sfx('notify'); return true; }
+  const lv = t.closest('[data-gleave]')?.dataset.gleave; if (lv) { if (await Term.askBox(T('تخرج من الجروب؟', 'Leave the group?'), { ok: T('مغادرة', 'Leave'), cancel: T('لا', 'No') })) { Gr.leave(k, lv); save(); } return true; }
+  const lk = t.closest('[data-glike]')?.dataset.glike; if (lk) { Gr.like(k, lk); save(); sfx('click'); return true; }
+  const rp = t.closest('[data-greply]'); if (rp) { const r = Gr.reply(k, rp.dataset.greply, rp.dataset.r); if (r.ok) { S.nudge(k, r.good ? { ethics: 1 } : { ethics: -1, greed: 1 }, 'groups'); toastG(r.good ? T('نصيحة محترمة 👏 الناس بتثق فيك أكتر.', 'Sound advice 👏') : T('نصيحة بتشجّع على المخاطرة… لو حد خسر هتبقى شريك.', 'Risky advice…')); } save(); sfx('msg'); return true; }
+  if (t.closest('[data-glesson]')) { if (Gr.readLesson(k)) { S.nudge(k, { knowledge: 2 }, 'lesson'); sfx('levelUp'); } save(); hud(); return true; }
+  return false;
+}
+
+// ------------------------------------------------------------------ phone: wallet (crypto P2P, spot, perps, forex)
+function moneyView(k) {
+  const a = A.initAssets(k), mt = G.moneyTab || 'crypto', u = k.world.macro.usd, g = k.world.global;
+  const tabs = `<div class="mn-tabs">${[['crypto', '🪙 ' + T('كريبتو', 'Crypto')], ['fx', '💱 ' + T('فوركس', 'Forex')], ['world', '🌍 ' + T('الأسواق', 'Markets')], ['log', '🧾 ' + T('السجل', 'Log')]].map(([id, l]) => `<button class="${mt === id ? 'on' : ''}" data-mt="${id}">${l}</button>`).join('')}</div>`;
+  let body = '';
+  const posRow = (p) => { const q = A.quote(k, p.sym); const ex = p.dir > 0 ? q.bid : q.ask; const pl = p.notional * (ex / p.entry - 1) * p.dir * (A.INSTR[p.sym].inverse ? p.entry / ex : 1); return `<div class="pos-row"><b>${p.dir > 0 ? '🟢 ' + T('شراء', 'Long') : '🔴 ' + T('بيع', 'Short')} ${esc(A.INSTR[p.sym].ar)}</b><small class="num">${n(p.notional)}$ · ${digits(p.lev)}× · ${T('دخول', 'entry')} ${n(p.entry, p.entry < 10 ? 4 : 1)} · ${T('تصفية', 'liq')} ${n(p.liq, p.liq < 10 ? 4 : 1)}</small><span class="num ${cls(pl)}">${n(pl, 2)}$</span><button class="gbtn small" data-close="${p.id}">${T('اقفل', 'Close')}</button></div>`; };
+  if (mt === 'crypto') {
+    const c = a.crypto;
+    const hv = Object.entries(c.hold).filter(([, h]) => h.qty > 0).map(([sym, h]) => { const q = A.quote(k, sym); return `<div class="pos-row"><b>${sym}</b><small class="num">${h.qty.toFixed(6)} · ${T('تكلفة', 'cost')} ${n(h.cost, 2)}$</small><span class="num ${cls(h.qty * q.bid - h.cost)}">${n(h.qty * q.bid, 2)}$</span></div>`; }).join('');
+    body = `<div class="mn-card warn">⚖️ ${T('تحذير: التعامل في العملات المشفرة من غير جهة مرخصة من البنك المركزي عليه قيود قانونية في مصر (قانون البنوك ١٩٤ لسنة ٢٠٢٠). اللعبة بتوريك المخاطر — مش بتنصحك بيها.', 'Warning: dealing in crypto through unlicensed venues is restricted in Egypt (Law 194/2020). The game shows the risks, not a recommendation.')}</div>
+      <div class="mn-card"><b>USDT</b> <span class="num big">${n(c.usdt, 2)}</span> ${c.frozenUntil != null && k.dayIndex < c.frozenUntil ? `<i class="down">🧊 ${T('مجمد', 'frozen')}</i>` : ''}
+        <div class="row"><input id="p2p-egp" type="number" value="5000" style="width:90px"/> ${T('ج', 'EGP')} <button class="gbtn small gold" data-act2="p2pbuy">${T('اشتري USDT من تاجر P2P', 'Buy USDT (P2P)')}</button></div>
+        <div class="row"><input id="p2p-u" type="number" value="50" style="width:90px"/> USDT <button class="gbtn small" data-act2="p2psell">${T('بيع USDT', 'Sell USDT')}</button></div>
+        <small class="muted">${T('سعر الدولار الرسمي', 'Official USD')} ${n(u, 2)} · ${T('التاجر بيبيعلك بـ', 'P2P ask')} ${n(u * (1 + A.P2P.buyPrem), 2)} · ${T('وبيشتري منك بـ', 'P2P bid')} ${n(u * (1 - A.P2P.sellDisc), 2)}</small></div>
+      <div class="mn-card"><b>${T('شراء/بيع فوري', 'Spot')}</b> — BTC <span class="num">${n(g.px.btc)}$</span> <span class="${cls(gchg(g, 'btc'))}">${pct(gchg(g, 'btc'))}</span> · ETH <span class="num">${n(g.px.eth)}$</span> <span class="${cls(gchg(g, 'eth'))}">${pct(gchg(g, 'eth'))}</span>
+        <div class="row"><select id="sp-sym"><option>BTC</option><option>ETH</option></select><input id="sp-amt" type="number" value="50" style="width:80px"/> USDT <button class="gbtn small gold" data-act2="spbuy">${T('اشتري', 'Buy')}</button><button class="gbtn small" data-act2="spsell">${T('بيع', 'Sell')}</button></div>${hv}</div>
+      <div class="mn-card"><b>⚡ ${T('عقد بيتكوين دائم (فيوتشر) — رافعة لحد ٥٠×', 'BTC perpetual — up to 50×')}</b>
+        <div class="row"><select id="pp-dir"><option value="1">${T('شراء (لونج)', 'Long')}</option><option value="-1">${T('بيع (شورت)', 'Short')}</option></select><input id="pp-not" type="number" value="500" style="width:80px"/>$ <select id="pp-lev">${[2, 5, 10, 20, 50].map((x) => `<option>${x}</option>`).join('')}</select>× <button class="gbtn small gold" data-act2="ppopen">${T('افتح', 'Open')}</button></div>
+        <small class="muted">${T('الهامش من رصيد الـ USDT. لو سعر اليوم لمس سعر التصفية في أي لحظة، الصفقة بتتقفل وبتخسر الهامش — حتى لو السعر رجع بعدها. فيه رسوم تمويل كل ليلة.', 'Margin comes from USDT. If the day\'s range touches your liquidation price, you lose the margin even if price recovers. Funding is charged nightly.')}</small>
+        ${(c.perps || []).map(posRow).join('')}</div>`;
+  } else if (mt === 'fx') {
+    const f = a.fx, b = A.BROKERS[f.broker];
+    if (!b) body = `<div class="mn-card">${T('اختار البروكر:', 'Choose a broker:')}</div>${Object.entries(A.BROKERS).map(([id, x]) => `<div class="mn-card ${id === 'bonus' ? 'shiny' : ''}"><b>${esc(x.ar)}</b><ul class="small"><li>${T('أقصى رافعة', 'Max leverage')} 1:${digits(x.maxLev)}</li><li>${T('السبريد', 'Spread')} ×${digits(x.spreadX)}</li><li>${x.bonus ? '🎁 ' + T('بونص ١٠٠٪ على الإيداع!', '100% deposit bonus!') : T('مفيش بونص', 'No bonus')}</li><li>${x.negProtect ? T('حماية من الرصيد السالب', 'Negative balance protection') : T('مفيش حماية من الرصيد السالب', 'No negative balance protection')}</li><li>${T('إيقاف الخسارة عند هامش', 'Stop-out at margin level')} ${digits(Math.round(x.stopOut * 100))}%</li></ul><button class="gbtn small ${id === 'bonus' ? 'gold' : ''}" data-broker="${id}">${T('افتح حساب', 'Open account')}</button></div>`).join('')}<p class="muted small">${T('الكوتش مازن بيقول البروكر التاني "أحسن بكتير" 🤔', 'Coach Mazen says the second one is "much better" 🤔')}</p>`;
+    else {
+      const eq = A.fxEquity(k), mu = A.fxMarginUsed(k);
+      body = `<div class="mn-card"><b>${esc(b.ar)}</b> ${f.blocked ? `<i class="down">🚫 ${T('الحساب مجمد', 'frozen')}</i>` : ''}<div class="mn-grid"><span>${T('الرصيد', 'Balance')}<b class="num">${n(f.cash, 2)}$</b></span><span>${T('بونص', 'Bonus')}<b class="num">${n(f.bonus, 2)}$</b></span><span>${T('الصافي', 'Equity')}<b class="num ${cls(eq - f.cash - f.bonus)}">${n(eq, 2)}$</b></span><span>${T('هامش مستخدم', 'Margin')}<b class="num">${n(mu, 2)}$</b></span><span>${T('مستوى الهامش', 'Margin level')}<b class="num ${mu && eq / mu < 1 ? 'down' : ''}">${mu ? digits(Math.round(eq / mu * 100)) + '%' : '—'}</b></span></div>
+        <div class="row"><input id="fx-dep" type="number" value="10000" style="width:90px"/> ${T('ج', 'EGP')} <button class="gbtn small" data-act2="fxdep">${T('إيداع بالكارت', 'Deposit')}</button></div>
+        <div class="row"><input id="fx-wd" type="number" value="100" style="width:90px"/>$ <button class="gbtn small" data-act2="fxwd">${T('اطلب سحب', 'Withdraw')}</button></div></div>
+      <div class="mn-card"><b>${T('صفقة جديدة', 'New trade')}</b><div class="row"><select id="fx-sym">${Object.entries(A.INSTR).filter(([, I]) => I.venue === 'fx').map(([sym, I]) => { const q = A.quote(k, sym); return `<option value="${sym}">${esc(I.ar)} — ${n(q.mid, q.mid < 10 ? 4 : 1)}</option>`; }).join('')}</select></div>
+        <div class="row"><select id="fx-dir"><option value="1">${T('شراء', 'Buy')}</option><option value="-1">${T('بيع', 'Sell')}</option></select><input id="fx-not" type="number" value="5000" style="width:80px"/>$ <select id="fx-lev">${[1, 10, 30, 100, 200, 500].filter((x) => x <= b.maxLev).map((x) => `<option>${x}</option>`).join('')}</select>× <button class="gbtn small gold" data-act2="fxopen">${T('افتح', 'Open')}</button></div>
+        <small class="muted">${T('القيمة = حجم الصفقة. الهامش = القيمة ÷ الرافعة. فيه "سواب" كل ليلة على الصفقات المفتوحة.', 'Notional ÷ leverage = margin. Overnight swap applies.')}</small>
+        ${f.positions.map(posRow).join('')}</div>`;
+    }
+  } else if (mt === 'world') {
+    const keys = Object.keys(GLOBAL_LABELS);
+    body = `<div class="mn-card"><table class="np-tbl wide">${keys.map((key) => `<tr><td>${esc(GLOBAL_LABELS[key].ar)}</td><td class="num">${key === 'us10y' ? pctPlain(g.px[key], 2) : n(g.px[key], GLOBAL_LABELS[key].d)}</td><td class="num ${cls(gchg(g, key))}">${pct(gchg(g, key), 2)}</td></tr>`).join('')}</table></div>
+      <div class="mn-card">${(g.headlines || []).filter((h) => !h.wrap).map((h) => `<p>■ ${esc(h.ar)}</p>`).join('') || `<p class="muted">${T('يوم هادي في العالم.', 'Quiet day worldwide.')}</p>`}</div>`;
+  } else {
+    body = `<div class="mn-card">${a.log.slice().reverse().map((x) => `<p class="${x.kind === 'bad' ? 'down' : ''}"><small class="num muted">${digits(x.date.slice(5))}</small> ${esc(x.ar)}</p>`).join('') || `<p class="muted">${T('مفيش عمليات لسه.', 'No activity yet.')}</p>`}<p class="muted small">${T('صافي الأرباح/الخسائر المحققة', 'Realized P&L')}: <b class="num ${cls(a.realized)}">${egp(a.realized)}</b> · ${T('مرات التصفية', 'Liquidations')}: <b class="num">${digits(a.liquidations)}</b></p></div>`;
+  }
+  return `<div class="ph-head money"><b>💰 ${T('محفظتي', 'My wallet')}</b><small>${T('الكاش', 'Cash')} <span class="num">${egp(k.wallet)}</span> · ${T('برا البورصة', 'Off-exchange')} <span class="num">${egp(A.assetsValue(k))}</span></small></div>${tabs}<div class="saha-body money-body">${body}</div>`;
+}
+async function moneyClick(e, k, o) {
+  const t = e.target, v = (id) => Number(o.querySelector('#' + id)?.value);
+  const mt = t.closest('[data-mt]')?.dataset.mt; if (mt) { G.moneyTab = mt; return true; }
+  const br = t.closest('[data-broker]')?.dataset.broker;
+  if (br) {
+    if (br === 'bonus' && !(await Term.askBox(T('البروكر ده مش مرخص في أي جهة رقابية معروفة، والبونص ليه شروط سحب. متأكد؟', 'This broker isn\'t regulated anywhere known and the bonus has withdrawal conditions. Sure?'), { ok: T('أيوه، البونص يستاهل', 'Yes'), cancel: T('لا', 'No'), danger: true }))) return true;
+    A.fxOpenAccount(k, br); save(); sfx('notify'); return true;
+  }
+  const cl = t.closest('[data-close]')?.dataset.close;
+  if (cl) { const r = A.closeLev(k, Number(cl)); if (r.ok) { sfx(r.pnl >= 0 ? 'cash' : 'click'); save(); hud(); } return true; }
+  const act = t.closest('[data-act2]')?.dataset.act2;
+  if (!act) return false;
+  let r;
+  if (act === 'p2pbuy') { r = A.p2p(k, 'buy', v('p2p-egp')); if (r.ok && r.flagged) toastG(T('🏦 تحويل كبير لشخص مجهول… البنك ممكن يسأل.', 'Large transfer to a stranger… the bank may ask.')); }
+  if (act === 'p2psell') r = A.p2p(k, 'sell', v('p2p-u'));
+  if (act === 'spbuy' || act === 'spsell') r = A.cryptoTrade(k, act === 'spbuy' ? 'buy' : 'sell', o.querySelector('#sp-sym').value, v('sp-amt'));
+  if (act === 'ppopen') {
+    const lev = v('pp-lev');
+    if (lev >= 20 && !(await Term.askBox(T(`رافعة ${lev}× يعني حركة ${(100 / lev).toFixed(1)}٪ عكسك تصفّي الصفقة. بيتكوين بيتحرك أكتر من كده في يوم عادي. تكمل؟`, `${lev}× means a ${(100 / lev).toFixed(1)}% move against you liquidates. Continue?`), { ok: T('كمّل', 'Go'), cancel: T('لا', 'No'), danger: true }))) return true;
+    r = A.openLev(k, 'BTCPERP', v('pp-dir'), v('pp-not'), lev);
+  }
+  if (act === 'fxdep') r = A.fxDeposit(k, v('fx-dep'));
+  if (act === 'fxwd') r = A.fxWithdraw(k, v('fx-wd'));
+  if (act === 'fxopen') r = A.openLev(k, o.querySelector('#fx-sym').value, v('fx-dir'), v('fx-not'), v('fx-lev'));
+  if (!r?.ok) { if (r?.reason === 'BONUS_LOTS') toastG(T(`شروط البونص: لازم تتاجر ${r.need} لوت قبل السحب (اتاجرت ${r.have}).`, `Bonus terms: trade ${r.need} lots first (${r.have} so far).`)); else toastG(assetErr(r)); if (r?.reason === 'SCAM') sfx('error'); }
+  else sfx('cash');
+  save(); hud();
+  return true;
 }
 
 // ------------------------------------------------------------------ fx helpers

@@ -18,6 +18,9 @@ export const NPC = {
   kiosk: { name_ar: 'عم رجب بتاع الجرايد', name_en: 'Ragab the newsagent', role_ar: 'كشك الجرايد قدام البورصة', role_en: 'Newsstand by the exchange', av: { gender: 'm', skin: 3, hair: 'bald', hairColor: 3, outfit: 5, beard: 'stubble', age: 'old', mood: 'happy' } },
   coworker: { name_ar: 'هاني — زميل الشغل', name_en: 'Hany — coworker', role_ar: 'شلة الشغل', role_en: 'Work crew', av: { gender: 'm', skin: 2, hair: 'buzz', hairColor: 1, outfit: 1, tie: false, style: 'casual', mood: 'happy' } },
   shadow: { name_ar: 'رقم مجهول', name_en: 'Unknown number', role_ar: '؟', role_en: '?', av: { gender: 'm', skin: 4, hair: 'short', hairColor: 0, outfit: 1, glasses: true, glassesColor: '#000', beard: 'stubble', mood: 'smug', tieColor: '#111' } },
+  goldsmith: { name_ar: 'الحاج عطية الصايغ', name_en: 'Hajj Attia the goldsmith', role_ar: 'محل دهب في الصاغة من أيام أبوه', role_en: 'Family gold shop in the souk', av: { gender: 'm', skin: 2, hair: 'bald', hairColor: 3, outfit: 5, beard: 'beard', glasses: true, age: 'old', accessory: 'beads', mood: 'happy' } },
+  cryptobro: { name_ar: 'زياد "كريبتو"', name_en: 'Ziad "Crypto"', role_ar: 'تاجر USDT على تطبيقات الـ P2P', role_en: 'P2P USDT trader', av: { gender: 'm', skin: 1, hair: 'curly', hairColor: 0, outfit: 2, style: 'casual', tie: false, accessory: 'phone', beard: 'stubble', mood: 'smug' } },
+  fxcoach: { name_ar: 'الكوتش مازن — "حرية مالية"', name_en: 'Coach Mazen — "financial freedom"', role_ar: 'بيبيع كورسات فوركس ووكيل بروكر أوفشور', role_en: 'Sells forex courses, introduces an offshore broker', av: { gender: 'm', skin: 2, hair: 'side', hairColor: 0, outfit: 1, glasses: true, glassesColor: '#000', accessory: 'phone', mood: 'smug', tieColor: '#c7a03a' } },
   host: { name_ar: 'ريم — مذيعة "بورصة تي في"', name_en: 'Reem — Boursa TV host', role_ar: 'برنامج "الجرس"', role_en: 'The show "The Bell"', av: { gender: 'f', skin: 1, hair: 'bob', hairColor: 0, outfit: 2, accessory: 'mic', mood: 'happy' } },
 };
 /** Phone contact key → npc (some numbers are people we never meet face to face). */
@@ -31,6 +34,7 @@ export const LOCATIONS = {
   research: { ar: 'مركز الأبحاث', en: 'Research House', icon: '📊', amb: 'office' },
   regulator: { ar: 'الهيئة (الرقابة)', en: 'Regulator', icon: '⚖️', amb: 'office' },
   kiosk: { ar: 'كشك الجرايد', en: 'Newsstand', icon: '📰', amb: 'street' },
+  souk: { ar: 'الصاغة والصرافة', en: 'Gold souk', icon: '🥇', amb: 'street' },
   studio: { ar: 'استوديو بورصة تي في', en: 'Boursa TV studio', icon: '📺', amb: 'studio' },
   home: { ar: 'البيت', en: 'Home', icon: '🏠', amb: 'none' },
 };

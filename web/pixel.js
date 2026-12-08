@@ -569,6 +569,28 @@ const SCENES = {
     // bottles fridge
     d.r(c + 70, 54, 24, 50, '#c8d8e8'); d.r(c + 72, 56, 20, 44, '#8ab0d0'); for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) d.r(c + 74 + j * 6, 58 + i * 10, 3, 8, ['#c8402a', '#2e8a4a', '#d4a937'][j]);
   },
+  souk(d, W, H, night) {
+    const c = W / 2;
+    // an old covered market: arches, brass lamps, glittering windows
+    d.vg(0, 0, W, 112, night ? ['#1a1020', '#3a2030'] : ['#6a3a22', '#9a5a32']);
+    for (let x = (c % 56) - 56; x < W; x += 56) { d.ell(x + 28, 22, 26, 18, night ? '#2a1828' : '#7a4426'); d.r(x + 2, 22, 52, 90, night ? '#2a1828' : '#7a4426'); d.r(x, 4, 4, 108, '#4a2414'); }
+    d.vg(0, 112, W, 48, ['#5a3a24', '#3a2414']);
+    for (let x = (c % 20) - 20; x < W; x += 20) d.r(x, 112, 10, 48, 'rgba(0,0,0,0.12)');
+    // the gold shop window
+    d.r(c - 92, 28, 184, 64, '#2a1a0a'); d.r(c - 88, 32, 176, 56, '#120c06');
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 9; i++) {
+      const x = c - 82 + i * 19, y = 38 + row * 17;
+      if ((i + row) % 3 === 0) { d.ell(x + 6, y + 6, 5, 5, '#d4a937'); d.ell(x + 6, y + 6, 3, 3, '#120c06'); }
+      else if ((i + row) % 3 === 1) { d.r(x + 1, y + 3, 12, 5, '#e8c35a'); d.r(x + 2, y + 4, 10, 1, '#fff2b0'); }
+      else { d.line(x, y + 2, x + 6, y + 10, '#d4a937'); d.line(x + 6, y + 10, x + 12, y + 2, '#d4a937'); d.ell(x + 6, y + 10, 2, 2, '#c8202a'); }
+    }
+    d.r(c - 96, 20, 192, 8, '#1f4a3a'); d.text('GOLD 21 · 24', c - 30, 22, '#d4a937');
+    // counter with scale
+    d.r(c - 100, 92, 200, 6, '#b08a4a'); d.vg(c - 98, 98, 196, 16, ['#6a4422', '#4a2c14']);
+    d.r(c + 52, 80, 2, 12, '#c8a040'); d.r(c + 40, 80, 26, 2, '#c8a040'); d.ell(c + 42, 86, 5, 2, '#d4a937'); d.ell(c + 64, 86, 5, 2, '#d4a937');
+    // lamps
+    for (const dx of [-120, 120]) { d.r(c + dx, 0, 1, 14, '#3a2a1a'); d.ell(c + dx, 18, 5, 5, '#d4a937'); d.ell(c + dx, 18, 3, 3, '#fff2b0'); }
+  },
   studio(d, W, H) {
     const c = W / 2;
     d.vg(0, 0, W, 112, ['#0a0e1e', '#16204a']);
@@ -668,6 +690,9 @@ function animate(loc, d, W, H, t, opts) {
   if (loc === 'kiosk') {
     for (let i = 0; i < 6; i++) { const x = ((i * 70 + t * 0.03 * (i % 2 ? 1 : -1)) % (W + 20) + W + 20) % (W + 20) - 10; d.ctx.drawImage(tiny(LOOKS[(i * 7) % 24], Math.floor(t / 160 + i)), Math.round(x), 108 + (i % 2) * 6); }
   }
+  if (loc === 'souk') {
+    for (let i = 0; i < 7; i++) if ((f + i * 5) % 9 === 0) { const x = c - 80 + ((i * 37) % 170), y = 38 + ((i * 23) % 48); d.px(x, y, '#ffffff'); d.px(x + 1, y, '#fff2b0'); d.px(x, y + 1, '#fff2b0'); }
+  }
   if (loc === 'studio') {
     d.r(c - 100, 10, 200, 70, '#05070c');
     ledScroll(c - 98, 70, 196, '#d4a937');
@@ -761,6 +786,7 @@ export const MAP_SPOTS = {
   home: { x: 40, y: 116, w: 44, h: 34 },
   cafe: { x: 140, y: 118, w: 50, h: 28 },
   studio: { x: 226, y: 116, w: 46, h: 32 },
+  souk: { x: 94, y: 118, w: 40, h: 30 },
 };
 function drawCityStatic(d, night) {
   const W = 320, H = 180;
@@ -820,6 +846,11 @@ function drawCityStatic(d, night) {
   d.r(140, 124, 50, 22, '#8a5a3a'); d.r(138, 118, 54, 6, '#1f6b4a'); for (let i = 0; i < 9; i++) d.r(138 + i * 6, 124, 3, 2, '#f2ead6');
   d.r(146, 128, 14, 10, night ? '#ffd27a' : '#f6e3b0'); d.r(170, 128, 14, 10, night ? '#ffd27a' : '#f6e3b0');
   d.r(148, 144, 8, 2, '#5a3b22'); d.r(174, 144, 8, 2, '#5a3b22');
+  // GOLD SOUK & exchange office
+  d.r(94, 124, 40, 24, '#6a3a22'); d.r(92, 119, 44, 5, '#1f4a3a'); for (let i = 0; i < 7; i++) d.r(93 + i * 6, 124, 3, 2, '#d4a937');
+  d.r(98, 128, 14, 12, night ? '#ffd27a' : '#2a1a0a'); d.ell(102, 133, 2, 2, '#d4a937'); d.ell(107, 135, 2, 2, '#d4a937');
+  d.r(116, 128, 14, 12, night ? '#ffd27a' : '#2a1a0a'); d.r(118, 132, 10, 3, '#e8c35a');
+  d.r(108, 142, 10, 6, '#3a2414');
   // TV STUDIO
   d.r(226, 122, 46, 26, '#2a2a4a'); d.r(226, 122, 46, 3, '#1a1a30'); d.r(232, 130, 34, 10, '#0a0e1e'); d.text('TV', 244, 132, GOLD);
   d.ell(262, 116, 6, 3, '#c8c8d0'); d.line(262, 116, 266, 121, '#888');

@@ -595,7 +595,7 @@ export function evening(career, cfg, { report = null, traded = false } = {}) {
   career.lastSessionDate = career.lastSessionDate || null;
   // the world moves
   advanceWorld(career);
-  if (career.assets) for (const e of settleAssets(career)) ev.push({ type: 'asset', ...e });
+  if (career.assets) for (const e of settleAssets(career)) ev.push({ ...e, type: 'asset', type2: e.type });
   career.world.indexHist.push({ day: career.dayIndex, ...career.market.indexLevels });
   if (career.world.indexHist.length > 400) career.world.indexHist.shift();
   // the mind learns from the day

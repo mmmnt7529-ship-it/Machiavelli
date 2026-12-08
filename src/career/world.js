@@ -114,12 +114,13 @@ export function advanceGlobal(career) {
     g.hl[k] = { o, c, h: Math.max(o, c) * (1 + span * rng.range(0.2, 0.7)), l: Math.min(o, c) * (1 - span * rng.range(0.2, 0.7)) };
   }
   // ---- the daily wrap (always there, so the paper's world page is never empty)
-  const pc = (k) => { const v = (g.px[k] / g.prev[k] - 1) * 100; return `${v >= 0 ? '+' : ''}${v.toFixed(1)}٪`; };
+  const iso = (x) => `\u2066${x}\u2069`;
+  const pc = (k) => { const v = (g.px[k] / g.prev[k] - 1) * 100; return iso(`${v >= 0 ? '+' : ''}${v.toFixed(1)}%`); };
   const sR = g.px.spx / g.prev.spx - 1;
-  head('us', `وول ستريت ${sR > 0.004 ? 'قفلت على ارتفاع' : sR < -0.004 ? 'قفلت على تراجع' : 'قفلت مستقرة'}: S&P 500 ${pc('spx')}، ناسداك ${pc('ndx')}، داو جونز ${pc('dow')}`, `Wall St: S&P ${pc('spx')}`, Math.sign(Math.round(sR * 250)), { wrap: true });
-  head('world', `برنت ${g.px.brent.toFixed(1)}$ (${pc('brent')}) — الأوقية ${Math.round(g.px.xau)}$ (${pc('xau')}) — مؤشر الدولار ${g.px.dxy.toFixed(1)}`, `Brent ${g.px.brent.toFixed(1)}, gold ${Math.round(g.px.xau)}`, 0, { wrap: true });
+  head('us', `وول ستريت ${sR > 0.004 ? 'قفلت على ارتفاع' : sR < -0.004 ? 'قفلت على تراجع' : 'قفلت مستقرة'}: ${iso('S&P 500')} ${pc('spx')}، ناسداك ${pc('ndx')}، داو جونز ${pc('dow')}`, `Wall St: S&P ${pc('spx')}`, Math.sign(Math.round(sR * 250)), { wrap: true });
+  head('world', `برنت ${iso(g.px.brent.toFixed(1) + '$')} (${pc('brent')}) — الأوقية ${iso(Math.round(g.px.xau) + '$')} (${pc('xau')}) — مؤشر الدولار ${iso(g.px.dxy.toFixed(1))}`, `Brent ${g.px.brent.toFixed(1)}, gold ${Math.round(g.px.xau)}`, 0, { wrap: true });
   head('asia', `آسيا وأوروبا: نيكاي ${pc('nikkei')}، هانج سينج ${pc('hsi')}، داكس ${pc('dax')}`, `Asia/Europe wrap`, 0, { wrap: true });
-  head('crypto', `بيتكوين ${Math.round(g.px.btc).toLocaleString('en-US')}$ (${pc('btc')})، إيثريوم ${Math.round(g.px.eth).toLocaleString('en-US')}$ (${pc('eth')})`, `BTC ${Math.round(g.px.btc)}`, 0, { wrap: true });
+  head('crypto', `بيتكوين ${iso(Math.round(g.px.btc).toLocaleString('en-US') + '$')} (${pc('btc')})، إيثريوم ${iso(Math.round(g.px.eth).toLocaleString('en-US') + '$')} (${pc('eth')})`, `BTC ${Math.round(g.px.btc)}`, 0, { wrap: true });
   head('gulf', `الخليج: تاسي ${pc('tasi')}، أبوظبي ${pc('adx')}`, 'Gulf wrap', 0, { wrap: true });
   // ---- feed the local market
   if (m) {
