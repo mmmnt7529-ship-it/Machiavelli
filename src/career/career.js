@@ -21,6 +21,7 @@ import { dividendNet } from '../engine/fees.js';
 import { buildReport } from '../engine/report.js';
 import { toMilli } from '../engine/price.js';
 import { ALL_COMPANIES, PRIOR_INDEX_LEVELS } from '../content/companies.js';
+import { ensureOHLC, recordOHLC, DIFFICULTY } from './deep.js';
 
 export const SAVE_KEY = 'machiavelli.career.v1';
 export const SAVINGS_RATE = 0.18;            // bank savings account, annual — verify_against_current_EGX_FRA_rules (illustrative)
@@ -64,8 +65,10 @@ export function rankOf(xp) {
 }
 
 // ------------------------------------------------------------------ creation
-export function newCareer({ cfg, name, gender = 'm', avatar = {}, background = 'employee', seed = null, startDate = null }) {
-  const bg = BACKGROUNDS[background] || BACKGROUNDS.employee;
+export function newCareer({ cfg, name, gender = 'm', avatar = {}, background = 'employee', seed = null, startDate = null, difficulty = 'normal' }) {
+  const bg0 = BACKGROUNDS[background] || BACKGROUNDS.employee;
+  const diff = DIFFICULTY[difficulty] ? difficulty : 'normal';
+  const bg = { ...bg0, wallet: Math.round(bg0.wallet * DIFFICULTY[diff].wallet) };
   const date = nextTradingDay(startDate || '2026-12-13', cfg, true);
   const companies = ALL_COMPANIES.map((c) => ({ ...c, fundamentals: { ...c.fundamentals } }));
   const career = {
@@ -85,8 +88,14 @@ export function newCareer({ cfg, name, gender = 'm', avatar = {}, background = '
     readToday: [],
     cases: { solved: 0, attempted: 0, history: [] },
     gossipSeen: null,
+    difficulty: diff,
+    readEver: {},
+    badges: {},
+    exams: {},
+    papersBought: 0,
   };
   scheduleCorporateActions(career, cfg);
+  ensureOHLC(career);
   return career;
 }
 
@@ -330,6 +339,7 @@ export function finishDay(career, cfg, sim) {
   m.companies.forEach((c) => { if (c.carryShock) { const k = 1 + (c.carryShock - 1) * 0.5; c.carryShock = Math.abs(k - 1) > 0.004 ? k : null; } });
   m.companies.forEach((c, i) => { if (prevFv[c.symbol]) c.fairValue = Math.round(prevFv[c.symbol] * Math.exp((lr[i] - common * 0.9) * 0.85 + fvr.normal(-0.0002, 0.004)) * 1000) / 1000; });
   m.indexLevels = sim.indexLevels();
+  recordOHLC(career, sim);
   for (const c of m.companies) (m.history[c.symbol] = m.history[c.symbol] || []).push(c.price);
   for (const s of sim.stories) if (s.type === 'real_leak') m.tendered.push(s.symbol);
   career.lastStories = sim.stories.map((s) => ({ id: s.id, type: s.type, symbol: s.symbol, title_ar: s.title_ar, truth: s.truth }));
@@ -398,6 +408,8 @@ export function completeMission(career, id) {
 
 export function markRead(career, symbol) {
   if (!career.readToday.includes(symbol)) career.readToday.push(symbol);
+  career.readEver = career.readEver || {};
+  career.readEver[symbol] = (career.readEver[symbol] || 0) + 1;
 }
 
 export function prices(career) {
@@ -427,5 +439,16 @@ function fmt(x, d = 0) { return Number(x).toLocaleString('en-US', { minimumFract
 function shuffle(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = rng.int(0, i); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 export function saveCareer(career, storage) { storage.setItem(SAVE_KEY, JSON.stringify(career)); }
-export function loadCareer(storage) { try { const s = storage.getItem(SAVE_KEY); return s ? JSON.parse(s) : null; } catch { return null; } }
+export function loadCareer(storage) {
+  try {
+    const s = storage.getItem(SAVE_KEY);
+    if (!s) return null;
+    const k = JSON.parse(s);
+    k.difficulty = k.difficulty || 'easy'; // saves from before difficulty levels keep the old, short chapters
+    k.readEver = k.readEver || Object.fromEntries((k.lastRead || []).map((x) => [x, 1]));
+    k.badges = k.badges || {}; k.exams = k.exams || {}; k.papersBought = k.papersBought || 0;
+    ensureOHLC(k);
+    return k;
+  } catch { return null; }
+}
 export { isTradingDay };
