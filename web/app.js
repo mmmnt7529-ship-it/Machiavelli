@@ -122,6 +122,8 @@ function bindStatic() {
   window.addEventListener('resize', () => { S.chartKey = ''; });
   $('mnav').onclick = (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) setView(v); };
   document.addEventListener('click', (e) => {
+    const fv = e.target.closest('[data-fav]')?.dataset.fav;
+    if (fv) { e.stopPropagation(); favs.has(fv) ? favs.delete(fv) : favs.add(fv); localStorage.setItem(FAV_KEY, JSON.stringify([...favs])); renderWatch(); return; }
     const sym = e.target.closest('[data-sym]')?.dataset.sym;
     if (sym && S.sim) selectSymbol(sym);
   });
@@ -320,10 +322,47 @@ function renderTop() {
 }
 
 // ------------------------------------------------------------------ watchlist
+const FAV_KEY = 'mb.favs';
+const favs = new Set((() => { try { return JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); } catch { return []; } })());
+const W = { tab: null, q: '', sector: '' };
+function watchBar() {
+  if ($('w-bar')) return;
+  const bar = document.createElement('div');
+  bar.id = 'w-bar'; bar.className = 'w-bar';
+  bar.innerHTML = `<input id="w-q" type="search" autocomplete="off"><select id="w-sec"></select><div id="w-tabs" class="w-tabs"></div>`;
+  $('watch').before(bar);
+  $('w-q').oninput = (e) => { W.q = e.target.value.trim().toLowerCase(); renderWatch(); };
+  $('w-sec').onchange = (e) => { W.sector = e.target.value; renderWatch(); };
+  $('w-tabs').onclick = (e) => { const b = e.target.closest('[data-wt]'); if (b) { W.tab = b.dataset.wt; renderWatch(); } };
+}
 function renderWatch() {
   const sim = S.sim;
+  watchBar();
+  const ar = S.lang === 'ar';
+  const all = [...sim.stocks.values()];
+  const big = all.length > 60;
+  if (!W.tab) W.tab = big ? 'active' : 'all';
+  const tabs = [['mine', ar ? '⭐ بتاعتي' : '⭐ Mine'], ['active', ar ? '🔥 الأنشط' : '🔥 Active'], ['up', ar ? '▲ رابحة' : '▲ Gainers'], ['down', ar ? '▼ خاسرة' : '▼ Losers'], ['all', ar ? 'الكل' : 'All']];
+  $('w-tabs').innerHTML = tabs.map(([k, l]) => `<button class="${W.tab === k ? 'on' : ''}" data-wt="${k}">${l}</button>`).join('');
+  $('w-q').placeholder = ar ? `🔎 ابحث في ${fmtN(all.length)} سهم (رمز، اسم، لون…)` : `🔎 Search ${all.length} stocks`;
+  const secs = [...new Set(all.map((st) => st.c.sector))];
+  if ($('w-sec').options.length !== secs.length + 1) $('w-sec').innerHTML = `<option value="">${ar ? 'كل القطاعات' : 'All sectors'}</option>` + secs.map((x) => `<option value="${x}">${esc(all.find((st) => st.c.sector === x).c.sector_ar || x)}</option>`).join('');
+  const held = new Set(sim.account ? [...sim.account.positions.values()].filter((p) => p.qty > 0).map((p) => p.symbol) : []);
+  const chg = (st) => { const b = st.book; return ((b.closePrice ?? b.lastOrRef()) - b.ref) / b.ref; };
+  let list = all.filter((st) => {
+    const c = st.c;
+    if (W.sector && c.sector !== W.sector) return false;
+    if (W.q) return (c.symbol + ' ' + c.name_ar + ' ' + c.name_en + ' ' + (c.nick_ar || '')).toLowerCase().includes(W.q);
+    if (W.tab === 'mine') return held.has(c.symbol) || favs.has(c.symbol) || c.symbol === S.sel;
+    return true;
+  });
+  if (W.tab === 'active') list.sort((a, b) => b.book.stats.value - a.book.stats.value || (b.c.liquidity || 0) - (a.c.liquidity || 0));
+  if (W.tab === 'up') list.sort((a, b) => chg(b) - chg(a));
+  if (W.tab === 'down') list.sort((a, b) => chg(a) - chg(b));
+  const total = list.length;
+  list = list.slice(0, 60);
   const rows = [`<tr><th>${t('symbol')}</th><th>${t('last')}</th><th>${t('chg')}</th><th>${t('value')}</th></tr>`];
-  for (const st of sim.stocks.values()) {
+  for (const st of list) {
     const b = st.book, c = st.c;
     const last = b.closePrice ?? b.lastOrRef();
     const ch = (last - b.ref) / b.ref;
@@ -339,11 +378,13 @@ function renderWatch() {
       b.phase === Phase.SUSPENDED ? `<span class="badge halt">${t('bphase_SUSPENDED')}</span>` : '',
     ].join('');
     rows.push(`<tr data-sym="${c.symbol}" class="${c.symbol === S.sel ? 'sel' : ''} ${flash}">
-      <td><span class="sym">${c.symbol}</span>${badges}<span class="nm">${esc(name(c))}</span></td>
+      <td><button class="fav ${favs.has(c.symbol) ? 'on' : ''}" data-fav="${c.symbol}">${favs.has(c.symbol) ? '★' : '☆'}</button>${c.color ? `<i class="cdot" style="background:${c.color}"></i>` : ''}<span class="sym">${c.symbol}</span>${held.has(c.symbol) ? '<span class="badge held">💼</span>' : ''}${badges}<span class="nm">${esc(name(c))}${c.nick_ar && ar ? ` · ${esc(c.nick_ar)}` : ''}</span></td>
       <td class="num">${fmtP(last)}</td>
       <td class="num"><span class="chgcell ${cls(ch)}">${fmtPct(ch)}</span></td>
       <td class="num muted">${fmtBig(b.stats.value)}</td></tr>`);
   }
+  if (total > list.length) rows.push(`<tr class="more"><td colspan="4" class="muted">${ar ? `+ ${fmtN(total - list.length)} سهم تاني — استخدم البحث أو القطاع` : `+ ${total - list.length} more — search or filter`}</td></tr>`);
+  if (!list.length) rows.push(`<tr><td colspan="4" class="muted">${ar ? 'مفيش أسهم هنا. دوس ☆ جنب أي سهم عشان يتضاف لـ "بتاعتي".' : 'Nothing here. Tap ☆ to add stocks to Mine.'}</td></tr>`);
   $('watch').innerHTML = rows.join('');
 }
 

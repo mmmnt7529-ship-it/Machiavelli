@@ -655,3 +655,8 @@ tr.link { cursor: pointer; } tr.link:hover td { background: rgba(201, 164, 92, .
 .mb-ask .ask-msg { font-size: 16px; line-height: 1.9; margin: 4px 0 18px; white-space: pre-line; }
 .mb-ask .ask-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .gbtn.danger { background: #7f1d1d; color: #fff; border-color: #ef4444; }
+.scr-tools { display: flex; gap: 8px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
+.scr-tools input, .scr-tools select { background: #0f1720; color: #fff; border: 1px solid #334155; border-radius: 8px; padding: 6px 10px; font: inherit; }
+.scr-tools input { flex: 1 1 240px; }
+.cdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-inline-end: 5px; vertical-align: middle; box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
+.pager { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; margin: 8px 0; }

@@ -5,7 +5,7 @@ import * as C from '../src/career/career.js';
 import * as S from '../src/career/story.js';
 import * as D from '../src/career/deep.js';
 
-const fresh = (difficulty = 'normal', seed = 'deep1') => C.newCareer({ cfg, name: 't', background: 'heir', seed, difficulty });
+const fresh = (difficulty = 'normal', seed = 'deep1', universe = 'core') => C.newCareer({ cfg, name: 't', background: 'heir', seed, difficulty, universe });
 
 test('indicators: SMA, EMA, RSI and Bollinger on known series', () => {
   assert.deepEqual(D.sma([1, 2, 3, 4, 5], 3), [null, null, 2, 3, 4]);
@@ -22,22 +22,37 @@ test('indicators: SMA, EMA, RSI and Bollinger on known series', () => {
   assert.ok(m.line.at(-1) > 0);
 });
 
+test('the full market has 256 unique, branded companies with consistent data', () => {
+  const k = fresh('normal', 'u1', 'full');
+  const cs = k.market.companies;
+  assert.equal(cs.length, 256);
+  assert.equal(new Set(cs.map((c) => c.symbol)).size, 256);
+  assert.equal(new Set(cs.map((c) => c.name_ar)).size, 256);
+  for (const c of cs) {
+    assert.match(c.symbol, /^[A-Z]{4}$/);
+    assert.ok(c.color && c.nick_ar, c.symbol);
+    assert.ok(c.price > 0 && c.shares > 0 && c.liquidity >= 1);
+    assert.ok(D.profile(c, cs).activity);
+  }
+});
+
 test('backfill is deterministic, ends at the price and keeps high ≥ open/close ≥ low', () => {
   const k = fresh();
   for (const c of k.market.companies) {
-    const bars = k.market.ohlc[c.symbol];
+    const bars = D.barsOf(k, c.symbol);
     assert.equal(bars.length, 160);
     assert.equal(bars.at(-1).c, c.price);
     for (const b of bars) { assert.ok(b.h >= Math.max(b.o, b.c) - 1e-9, `${c.symbol} high`); assert.ok(b.l <= Math.min(b.o, b.c) + 1e-9, `${c.symbol} low`); assert.ok(b.v > 0); }
   }
   const k2 = fresh();
-  assert.deepEqual(k2.market.ohlc.DCBK, k.market.ohlc.DCBK);
+  assert.deepEqual(D.barsOf(k2, 'DCBK'), D.barsOf(k, 'DCBK'));
 });
 
 test('a played session appends a real OHLC bar', () => {
   const k = fresh();
   C.skipDay(k, cfg);
-  const c = k.market.companies[0], bars = k.market.ohlc[c.symbol];
+  const c = k.market.companies[0], bars = D.barsOf(k, c.symbol);
+  assert.equal(k.market.ohlc[c.symbol].length, 1);
   assert.equal(bars.length, 161);
   assert.equal(bars.at(-1).c, c.price);
   assert.equal(bars.at(-1).t, bars.at(-2).t + 1);

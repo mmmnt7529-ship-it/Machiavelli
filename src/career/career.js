@@ -20,7 +20,8 @@ import { exDividendPrice } from '../engine/corporate-actions.js';
 import { dividendNet } from '../engine/fees.js';
 import { buildReport } from '../engine/report.js';
 import { toMilli } from '../engine/price.js';
-import { ALL_COMPANIES, PRIOR_INDEX_LEVELS } from '../content/companies.js';
+import { PRIOR_INDEX_LEVELS } from '../content/companies.js';
+import { UNIVERSE } from '../content/universe.js';
 import { ensureOHLC, recordOHLC, DIFFICULTY } from './deep.js';
 
 export const SAVE_KEY = 'machiavelli.career.v1';
@@ -65,12 +66,12 @@ export function rankOf(xp) {
 }
 
 // ------------------------------------------------------------------ creation
-export function newCareer({ cfg, name, gender = 'm', avatar = {}, background = 'employee', seed = null, startDate = null, difficulty = 'normal' }) {
+export function newCareer({ cfg, name, gender = 'm', avatar = {}, background = 'employee', seed = null, startDate = null, difficulty = 'normal', universe = 'full' }) {
   const bg0 = BACKGROUNDS[background] || BACKGROUNDS.employee;
   const diff = DIFFICULTY[difficulty] ? difficulty : 'normal';
   const bg = { ...bg0, wallet: Math.round(bg0.wallet * DIFFICULTY[diff].wallet) };
   const date = nextTradingDay(startDate || '2026-12-13', cfg, true);
-  const companies = ALL_COMPANIES.map((c) => ({ ...c, fundamentals: { ...c.fundamentals } }));
+  const companies = (universe === 'core' ? UNIVERSE.filter((c) => !c.gen) : UNIVERSE).map((c) => ({ ...c, fundamentals: { ...c.fundamentals } }));
   const career = {
     v: 1,
     seed: seed || 'career-' + Math.floor(Math.random() * 1e9),

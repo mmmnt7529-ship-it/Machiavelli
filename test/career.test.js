@@ -10,7 +10,7 @@ import { Account } from '../src/engine/account.js';
 const FORM = { fullName: 'سامي عادل فهمي', nationalId: '29001011234567', mobile: '01012345678', address: 'x', job: 'y', income: '1', source: 'z' };
 
 function openAccount(seed = 't1') {
-  const k = C.newCareer({ cfg, name: 'test', background: 'heir', seed });
+  const k = C.newCareer({ cfg, name: 'test', background: 'heir', seed, universe: 'core' });
   C.chooseBroker(k, 'nile_sec');
   return k;
 }

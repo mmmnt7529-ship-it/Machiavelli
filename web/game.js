@@ -917,26 +917,36 @@ function screenerPanel(s) {
   const cs = companiesNow();
   const rows = cs.map((c) => { const d = dossier(c); const r = ratios(c, d, c.price); const fl = dossierFlags(c, d, c.price); const t = D.technical(G.career, c.symbol); return { c, r, t, red: fl.filter((x) => x.level === 'red').length, green: fl.filter((x) => x.level === 'green').length }; });
   const preset = G.screenPreset;
-  const list = rows.filter((x) => preset === 'all' || SCREENS[preset].fn(x.c, x.r));
+  const q = (G.scrQ || '').toLowerCase();
+  const list0 = rows.filter((x) => (preset === 'all' || SCREENS[preset].fn(x.c, x.r)) && (!G.scrSec || x.c.sector === G.scrSec) && (!q || (x.c.symbol + ' ' + x.c.name_ar + ' ' + x.c.name_en + ' ' + (x.c.nick_ar || '')).toLowerCase().includes(q)));
+  const list = list0;
   const key = G.sortKey;
   const val = (x) => ({ symbol: x.c.symbol, price: x.c.price, pe: x.r.pe ?? 1e9, pb: x.r.pb, dy: -x.r.dy, nde: x.r.nde ?? -9, growth: -(x.r.growth ?? 0), red: -x.red, rsi: x.t.last.rsi, tscore: -x.t.score })[key];
   list.sort((a, b) => (val(a) > val(b) ? 1 : -1));
+  const PG = 40, pages = Math.max(1, Math.ceil(list.length / PG)), page = Math.min(G.scrPage || 0, pages - 1);
+  const shown = list.slice(page * PG, page * PG + PG);
+  const secs = [...new Set(cs.map((c) => c.sector))];
   const hist = G.career.market.history;
   const th = (k2, lbl, help) => `<th data-sort="${k2}" ${help ? `title="${esc(RATIO_HELP[help][L()])}"` : ''} class="${key === k2 ? 'on' : ''}">${lbl}${help ? ' ⓘ' : ''}</th>`;
   const panel = s.panel(`<div class="sheet screener">
     <div class="sheet-h"><h2>🔎 ${T('فلتر الأسهم', 'Stock screener')}</h2><div><button class="gbtn gold small" id="sc-exams">🎓 ${T('امتحانات الرخصة', 'Licence exams')} <span class="num">(${digits(D.examLevel(G.career))}/٥)</span></button><button class="gbtn ghost small" id="sc-x">✕</button></div></div>
     <div class="chips">${[['all', T('الكل', 'All')], ...Object.entries(SCREENS).map(([k2, v]) => [k2, L() === 'ar' ? v.ar : v.en])].map(([k2, l]) => `<button class="chip ${preset === k2 ? 'on' : ''}" data-preset="${k2}">${esc(l)}</button>`).join('')}</div>
+    <div class="scr-tools"><input id="scr-q" type="search" placeholder="${T(`🔎 ابحث في ${digits(cs.length)} شركة: رمز، اسم، أو لون (مثلًا: الأخضر)`, `🔎 Search ${cs.length} companies`)}" value="${esc(G.scrQ || '')}"><select id="scr-sec"><option value="">${T('كل القطاعات', 'All sectors')}</option>${secs.map((x) => `<option value="${x}" ${G.scrSec === x ? 'selected' : ''}>${esc(cs.find((c) => c.sector === x).sector_ar)}</option>`).join('')}</select><span class="muted small">${digits(list.length)} ${T('سهم', 'stocks')}</span></div>
     <div class="tbl-wrap"><table class="tbl2 hover">
       <tr>${th('symbol', T('السهم', 'Stock'))}${th('price', T('السعر', 'Price'))}<th>${T('٥ جلسات', '5d')}</th>${th('pe', 'P/E', 'pe')}${th('pb', 'P/B', 'pb')}${th('dy', T('عائد توزيع', 'Yield'), 'dy')}${th('nde', T('صافي دين/حقوق', 'ND/E'), 'nde')}${th('growth', T('نمو', 'Growth'), 'growth')}${th('rsi', 'RSI')}${th('tscore', T('فني', 'Tech'))}${th('red', T('ملاحظات', 'Notes'))}</tr>
-      ${list.map((x) => { const h = hist[x.c.symbol] || []; const ch5 = h.length > 1 ? x.c.price / h[Math.max(0, h.length - 6)] - 1 : 0; return `<tr data-sym="${x.c.symbol}"><td><b>${x.c.symbol}</b><div class="muted small">${esc(L() === 'ar' ? x.c.name_ar : x.c.name_en)}</div></td><td class="num">${n(x.c.price, x.c.price < 1 ? 3 : 2)}</td><td>${spark(h.slice(-15))}<span class="num small ${cls(ch5)}">${pct(ch5)}</span></td><td class="num">${x.r.pe ? n(x.r.pe, 1) : '—'}</td><td class="num">${n(x.r.pb, 2)}</td><td class="num">${pctPlain(x.r.dy)}</td><td class="num">${x.r.nde == null ? '—' : n(x.r.nde, 2)}</td><td class="num ${cls(x.r.growth)}">${pct(x.r.growth, 0)}</td><td class="num ${x.t.last.rsi >= 70 ? 'down' : x.t.last.rsi <= 30 ? 'up' : ''}">${n(x.t.last.rsi, 0)}</td><td class="num ${cls(x.t.score)}">${{ up: '↗', down: '↘', side: '↔' }[x.t.trend]} ${digits((x.t.score > 0 ? '+' : '') + x.t.score)}</td><td>${'🔴'.repeat(Math.min(3, x.red))}${'🟢'.repeat(Math.min(3, x.green))}</td></tr>`; }).join('')}
-    </table></div><p class="muted small">${T('اضغط على أي سهم تفتح ملفه الكامل. حط الماوس على ⓘ تعرف معنى المؤشر.', 'Click a stock for its full file. Hover ⓘ for definitions.')}</p></div>`, { wide: true });
+      ${shown.map((x) => { const h = hist[x.c.symbol] || []; const ch5 = h.length > 1 ? x.c.price / h[Math.max(0, h.length - 6)] - 1 : 0; return `<tr data-sym="${x.c.symbol}"><td>${x.c.color ? `<i class="cdot" style="background:${x.c.color}"></i>` : ''}<b>${x.c.symbol}</b><div class="muted small">${esc(L() === 'ar' ? x.c.name_ar : x.c.name_en)}${x.c.nick_ar && L() === 'ar' ? ` · <span style="color:${x.c.color}">${esc(x.c.nick_ar)}</span>` : ''}</div></td><td class="num">${n(x.c.price, x.c.price < 1 ? 3 : 2)}</td><td>${spark(h.slice(-15))}<span class="num small ${cls(ch5)}">${pct(ch5)}</span></td><td class="num">${x.r.pe ? n(x.r.pe, 1) : '—'}</td><td class="num">${n(x.r.pb, 2)}</td><td class="num">${pctPlain(x.r.dy)}</td><td class="num">${x.r.nde == null ? '—' : n(x.r.nde, 2)}</td><td class="num ${cls(x.r.growth)}">${pct(x.r.growth, 0)}</td><td class="num ${x.t.last.rsi >= 70 ? 'down' : x.t.last.rsi <= 30 ? 'up' : ''}">${n(x.t.last.rsi, 0)}</td><td class="num ${cls(x.t.score)}">${{ up: '↗', down: '↘', side: '↔' }[x.t.trend]} ${digits((x.t.score > 0 ? '+' : '') + x.t.score)}</td><td>${'🔴'.repeat(Math.min(3, x.red))}${'🟢'.repeat(Math.min(3, x.green))}</td></tr>`; }).join('')}
+    </table></div>${pages > 1 ? `<div class="pager">${Array.from({ length: pages }, (_, i) => `<button class="chip ${i === page ? 'on' : ''}" data-pg="${i}">${digits(i + 1)}</button>`).join('')}</div>` : ''}<p class="muted small">${T('اضغط على أي سهم تفتح ملفه الكامل. حط الماوس على ⓘ تعرف معنى المؤشر.', 'Click a stock for its full file. Hover ⓘ for definitions.')}</p></div>`, { wide: true });
   panel.onclick = (e) => {
     if (e.target.id === 'sc-x') return mapScreen();
     if (e.target.closest('#sc-exams')) return examsPanel(s);
-    const pr = e.target.closest('[data-preset]')?.dataset.preset; if (pr) { G.screenPreset = pr; return screenerPanel(s); }
+    const pg = e.target.closest('[data-pg]')?.dataset.pg; if (pg) { G.scrPage = Number(pg); return screenerPanel(s); }
+    const pr = e.target.closest('[data-preset]')?.dataset.preset; if (pr) { G.screenPreset = pr; G.scrPage = 0; return screenerPanel(s); }
     const so = e.target.closest('[data-sort]')?.dataset.sort; if (so) { G.sortKey = so; return screenerPanel(s); }
     const sym = e.target.closest('[data-sym]')?.dataset.sym; if (sym) { G.resTab = 'overview'; dossierPanel(s, sym); }
   };
+  panel.onchange = (e) => { if (e.target.id === 'scr-sec') { G.scrSec = e.target.value; G.scrPage = 0; screenerPanel(s); } };
+  const qi = $('scr-q');
+  qi.oninput = () => { clearTimeout(G.scrT); G.scrT = setTimeout(() => { G.scrQ = qi.value; G.scrPage = 0; screenerPanel(s); const q2 = $('scr-q'); q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); }, 250); };
 }
 
 function spark(arr) {
@@ -1368,7 +1378,7 @@ function newCase() {
   setTimeout(() => {
     const k = G.career;
     const opts = { cfg: G.cfg, seed: G.caseSeed || 'case-' + Math.floor(Math.random() * 1e9) };
-    if (G.fromCareer && k) { opts.companies = k.market.companies; opts.indexLevels = k.market.indexLevels; opts.date = k.date; }
+    if (G.fromCareer && k) { opts.companies = k.market.companies.filter((c) => !c.gen); /* the case replays the core market: fast */ opts.indexLevels = k.market.indexLevels; opts.date = k.date; }
     if (G.bigCase) opts.type = 'insider';
     G.caseFile = generateCase(opts);
     G.caseAns = { type: null, suspects: [], evidence: [], sanction: null };

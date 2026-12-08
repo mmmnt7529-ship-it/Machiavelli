@@ -56,19 +56,35 @@ export function backfill(c, seed, n = 160) {
 }
 const tick = (p) => (p < 1 ? r3(p) : r2(p));
 
-/** Make sure a career has OHLC history (older saves get it built from their closes). */
+/**
+ * Saves keep only the REAL sessions, compactly ([o,h,l,c,v] per bar, the last 200). The deep history
+ * before the career started is rebuilt deterministically from the seed whenever it is needed, so a
+ * 256-stock market still fits in browser storage. Older saves (object bars with backfill) are migrated.
+ */
 export function ensureOHLC(career) {
   const m = career.market;
-  if (m.ohlc && Object.keys(m.ohlc).length >= m.companies.length) return;
   m.ohlc = m.ohlc || {};
-  for (const c of m.companies) {
-    if (m.ohlc[c.symbol]) continue;
-    const hist = m.history?.[c.symbol] || [c.price];
-    // back-fill before the first known close, then replay the known closes
-    const pre = backfill({ ...c, price: hist[0] }, career.seed, 160);
-    const known = hist.slice(1).map((p, i) => ({ t: i, o: hist[i], h: Math.max(hist[i], p), l: Math.min(hist[i], p), c: p, v: Math.round(typicalValue(c) / p) }));
-    m.ohlc[c.symbol] = [...pre, ...known];
+  for (const [sym, arr] of Object.entries(m.ohlc)) {
+    if (arr.length && !Array.isArray(arr[0])) m.ohlc[sym] = arr.filter((b) => b.t >= 0).map((b) => [b.o, b.h, b.l, b.c, b.v]);
   }
+}
+
+const BAR_CACHE = new Map();
+/** Full bar series for a symbol: rebuilt backfill + the career's real sessions. */
+export function barsOf(career, sym) {
+  const m = career.market;
+  ensureOHLC(career);
+  const real = m.ohlc[sym] || [];
+  const key = `${career.seed}:${sym}:${career.dayIndex}:${real.length}`;
+  if (BAR_CACHE.has(key)) return BAR_CACHE.get(key);
+  const c = m.companies.find((x) => x.symbol === sym);
+  const hist = m.history?.[sym] || [c.price];
+  const startPx = real.length ? hist[Math.max(0, hist.length - 1 - real.length)] ?? hist[0] : hist.at(-1);
+  const pre = backfill({ ...c, price: startPx }, career.seed, 160);
+  const bars = [...pre, ...real.map((b, i) => ({ t: i, o: b[0], h: b[1], l: b[2], c: b[3], v: b[4] }))];
+  if (BAR_CACHE.size > 600) BAR_CACHE.clear();
+  BAR_CACHE.set(key, bars);
+  return bars;
 }
 
 /** After a real session: append the day's OHLCV from the order books (prices in milli-EGP). */
@@ -79,9 +95,8 @@ export function recordOHLC(career, sim) {
     const s = st.book.stats, sym = st.c.symbol;
     const close = (st.book.closePrice ?? s.last ?? st.book.ref) / 1000;
     const arr = (m.ohlc[sym] = m.ohlc[sym] || []);
-    const prevT = arr.length ? arr[arr.length - 1].t : -1;
-    arr.push({ t: prevT + 1, o: tick((s.open ?? s.last ?? st.book.ref) / 1000), h: tick((s.high ?? close * 1000) / 1000), l: tick((s.low ?? close * 1000) / 1000), c: tick(close), v: s.volume || 0 });
-    if (arr.length > 260) arr.splice(0, arr.length - 260);
+    arr.push([tick((s.open ?? s.last ?? st.book.ref) / 1000), tick((s.high ?? close * 1000) / 1000), tick((s.low ?? close * 1000) / 1000), tick(close), s.volume || 0]);
+    if (arr.length > 200) arr.splice(0, arr.length - 200);
   }
 }
 
@@ -142,8 +157,7 @@ export function levels(bars, price) {
 
 /** Everything the technical tab needs, plus a plain-language reading. */
 export function technical(career, sym) {
-  ensureOHLC(career);
-  const bars = career.market.ohlc[sym] || [];
+  const bars = barsOf(career, sym);
   const cl = bars.map((b) => b.c);
   const price = cl.at(-1);
   const s20 = sma(cl, 20), s50 = sma(cl, 50), s100 = sma(cl, 100);
@@ -433,7 +447,7 @@ export const BADGES = [
   B('ten_sessions', '🗓️', 'عشر جلسات', 'Ten sessions', 'اتداولت في ١٠ جلسات', 1, (k) => k.results.length >= 10),
   B('fifty_sessions', '🏛️', 'ابن السوق', 'Market regular', 'اتداولت في ٥٠ جلسة', 3, (k) => k.results.length >= 50),
   B('reader', '📚', 'قارئ القوائم', 'Statement reader', 'فتحت ملفات ٢٠ شركة مختلفة', 1, (k) => Object.keys(k.readEver || {}).length >= 20),
-  B('analyst_all', '🔬', 'عين على كل السوق', 'Saw the whole market', 'فتحت ملفات كل الشركات المقيدة', 3, (k) => Object.keys(k.readEver || {}).length >= k.market.companies.length),
+  B('analyst_all', '🔬', 'عين على كل السوق', 'Saw the whole market', 'فتحت ملفات ١٠٠ شركة مختلفة', 3, (k) => Object.keys(k.readEver || {}).length >= Math.min(100, k.market.companies.length)),
   B('green_streak', '🍀', 'تلات أيام خضرا', 'Three green days', '٣ جلسات متتالية بربح صافي', 2, (k) => k.results.slice(-3).length === 3 && k.results.slice(-3).every((r) => r.net > 0)),
   B('grade_s', '🌟', 'تقييم S', 'Grade S', 'خدت تقييم S في تقرير يوم', 2, (k) => k.results.some((r) => r.grade === 'S')),
   B('low_fees', '🧮', 'حاسب العمولة', 'Fee-aware', '١٠ جلسات ومصاريفك أقل من ٠٫٥٪ من ثروتك', 2, (k) => k.results.length >= 10 && k.results.reduce((s, r) => s + r.fees, 0) < k.startWealth * 0.005),

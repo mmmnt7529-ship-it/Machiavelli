@@ -7,7 +7,7 @@ import * as S from '../src/career/story.js';
 const FORM = { fullName: 'سامي عادل فهمي', nationalId: '29001011234567', mobile: '01012345678', address: 'x', job: 'y', income: '1', source: 'z' };
 
 function ready(seed) {
-  const k = C.newCareer({ cfg, name: 'test', background: 'heir', seed, difficulty: 'easy' });
+  const k = C.newCareer({ cfg, name: 'test', background: 'heir', seed, difficulty: 'easy', universe: 'core' });
   S.initStory(k);
   C.chooseBroker(k, 'nile_sec');
   C.submitForm(k, FORM); C.submitRisk(k, [2, 2, 1, 2, 1]); C.signContract(k);

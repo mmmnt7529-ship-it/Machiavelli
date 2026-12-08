@@ -295,3 +295,15 @@ html, body { overflow-x: hidden; }
   .rep-sec[style] { display: block !important; }
   .rep-sec table { display: block; overflow-x: auto; }
 }
+
+/* watchlist filters (256 stocks) */
+.w-bar { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; border-bottom: 1px solid var(--line, #232a36); }
+.w-bar input, .w-bar select { flex: 1 1 120px; min-width: 0; background: var(--panel-2, #151b24); color: inherit; border: 1px solid #2c3442; border-radius: 6px; padding: 5px 8px; font: inherit; font-size: 12px; }
+.w-tabs { display: flex; gap: 3px; flex-wrap: wrap; width: 100%; }
+.w-tabs button { flex: 1; background: none; border: 1px solid #2c3442; color: var(--muted); border-radius: 6px; padding: 3px 4px; font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; }
+.w-tabs button.on { color: #111; background: var(--gold, #c9a45c); border-color: var(--gold, #c9a45c); }
+.watch .cdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline: 2px 4px; vertical-align: middle; box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
+.watch .fav { background: none; border: none; color: #8b95a5; cursor: pointer; padding: 0 2px; font-size: 13px; }
+.watch .fav.on { color: #facc15; }
+.watch tr.more td { text-align: center; font-size: 11px; }
+.badge.held { background: none; padding: 0 2px; }
