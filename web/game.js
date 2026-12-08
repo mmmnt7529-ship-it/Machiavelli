@@ -1821,7 +1821,7 @@ function chatList(k) {
     const th = k.phone.threads[t] || []; const last = th.at(-1); if (!last) return '';
     const c = S.CONTACTS[t] || {}; const u = S.unreadIn(k, t);
     const pending = th.some((m) => m.choices && !m.chosen);
-    return `<button class="chat-row" data-th="${t}">${c.system ? `<span class="sys-ic">${t === 'bank' ? '🏦' : '💼'}</span>` : ava(npcOf(c.npc).av, 44, { crop: 'face', cls: 'ch-face' })}<div class="cr-mid"><b>${esc(contactName(t))}</b><span>${last.from === 'me' ? '✓✓ ' : ''}${esc((L() === 'ar' ? last.ar : last.en || last.ar).slice(0, 52))}</span></div><div class="cr-end"><small class="num">${digits(last.date.slice(5))}</small>${u ? `<i class="badge">${digits(u)}</i>` : pending ? '<i class="badge q">؟</i>' : ''}</div></button>`;
+    return `<button class="chat-row" data-th="${t}">${c.system ? `<span class="sys-ic">${t === 'bank' ? '🏦' : t === 'sms' ? '📩' : '💼'}</span>` : ava(npcOf(c.npc).av, 44, { crop: 'face', cls: 'ch-face' })}<div class="cr-mid"><b>${esc(contactName(t))}</b><span>${last.from === 'me' ? '✓✓ ' : ''}${esc((L() === 'ar' ? last.ar : last.en || last.ar).slice(0, 52))}</span></div><div class="cr-end"><small class="num">${digits(last.date.slice(5))}</small>${u ? `<i class="badge">${digits(u)}</i>` : pending ? '<i class="badge q">؟</i>' : ''}</div></button>`;
   }).join('') || `<p class="muted center">${T('مفيش رسايل لسه.', 'No messages yet.')}</p>`}</div>`;
 }
 function chatView(k, t) {

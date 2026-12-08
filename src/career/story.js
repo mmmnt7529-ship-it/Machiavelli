@@ -7,6 +7,7 @@
 import { RNG } from '../engine/rng.js';
 import { advanceGlobal, initGlobal } from './world.js';
 import { settleAssets } from './assets.js';
+import { EVENT_CONTACTS, drawEvent, choose as chooseEvent, dueEvents } from './events.js';
 import { wealth, dayPlan } from './career.js';
 import { dossier, ratios } from '../content/financials.js';
 
@@ -274,6 +275,7 @@ export const CONTACTS = {
   analyst: { ar: 'د. سلمى', en: 'Dr. Salma', npc: 'analyst' },
   broker: { ar: 'رسائل شركة السمسرة', en: 'Broker SMS', system: true, npc: 'clerk' },
   bank: { ar: 'بنك الدلتا', en: 'Delta Bank', system: true, npc: 'teller' },
+  ...EVENT_CONTACTS,
 };
 /** Add a message to a thread. msg: { ar, en, from?, choices?, kind? } */
 export function post(career, key, thread, msg) {
@@ -348,6 +350,7 @@ export function answer(career, cfg, thread, msgId, choiceId) {
       post(career, 'pursue_chief', 'chief', { ar: 'عرفت بالمكالمة. كمّل وأنا في ضهرك.', en: 'I heard about the call. Carry on — I\'ve got your back.' });
       break;
     default: {
+      if (choiceId.startsWith('ev:')) { chooseEvent(career, { post, nudge }, choiceId); ev.push({ type: 'event' }); break; }
       const eff = CHOICE_FX[choiceId];
       if (eff) { nudge(career, eff.fx, choiceId); if (eff.reply) reply(eff.reply[0], eff.reply[1]); if (eff.flag) f[eff.flag[0]] = eff.flag[1] === '$sym' ? msg.sym : eff.flag[1]; }
     }
@@ -394,6 +397,9 @@ export function morning(career, cfg) {
     nudge(career, { ethics: -5, nerve: -4 }, 'mm_fine');
     post(career, 'mm_fine', 'chief', { ar: `رصدنا أوامر غريبة في آخر ٥ دقايق على ${fl0.mmSym} وسعر إقفال مش طبيعي، وتتبعنا الاتفاق لحسابك. ده "تلاعب في سعر الإقفال". اتوقعت عليك غرامة ${fine.toLocaleString('en-US')} ج اتخصمت من حسابك البنكي، والملف اتحفظ بإنذار. المرة الجاية إحالة.`, en: `We traced unusual last-five-minute orders in ${fl0.mmSym} to a deal with you. That's marking the close. Fine: EGP ${fine.toLocaleString('en-US')}, with a warning. Next time it's a referral.` });
   }
+  // life outside the screen: delayed consequences, then maybe a new event from this career's deck
+  dueEvents(career, { post, nudge });
+  drawEvent(career, { post, nudge }, career.story.chapter || 1);
   const rng = new RNG(`${career.seed}:chat:${career.dayIndex}`);
   const { plan, scenario } = dayPlan(career);
   const s = career.story, f = s.flags;
