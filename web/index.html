@@ -8,7 +8,7 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
-<body>
+<body data-v="stock">
   <header class="topbar">
     <div class="brand">
       <span class="logo">♞</span>
@@ -93,6 +93,14 @@
       <div id="bottom-body" class="bottom-body"></div>
     </div>
   </footer>
+
+  <nav class="mnav" id="mnav">
+    <button data-v="watch"><b>📋</b><span data-i18n="watchlist">الشاشة</span></button>
+    <button data-v="stock" class="on"><b>📈</b><span data-i18n="chart">الرسم البياني</span></button>
+    <button data-v="trade"><b>⚡</b><span data-i18n="ticket">أمر جديد</span></button>
+    <button data-v="feed"><b>💬</b><span data-i18n="social">السوشيال</span></button>
+    <button data-v="account"><b>💼</b><span data-i18n="portfolio">المحفظة</span></button>
+  </nav>
 
   <div id="toasts" class="toasts"></div>
 

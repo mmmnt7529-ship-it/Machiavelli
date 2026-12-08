@@ -57,7 +57,13 @@ const name = (c) => (S.lang === 'ar' ? c.name_ar : c.name_en);
 
 // ------------------------------------------------------------------ boot
 async function boot() {
-  S.cfg = await (await fetch('../config/market-rules.json')).json();
+  // Resolve relative to this module, not the page, so it works wherever the page is hosted.
+  try {
+    S.cfg = await (await fetch(new URL('../config/market-rules.json', import.meta.url))).json();
+  } catch (e) {
+    document.body.insertAdjacentHTML('afterbegin', `<div class="banner">تعذر تحميل إعدادات السوق — حدّث الصفحة · Could not load market rules (${esc(e.message)})</div>`);
+    throw e;
+  }
   $('exchange-name').textContent = S.cfg.exchange.name_ar + ' · ' + S.cfg.exchange.name_en;
   buildStartModal();
   buildSpeeds();
@@ -108,6 +114,7 @@ function bindStatic() {
   $('bottom-tabs').onclick = (e) => { const tb = e.target.dataset.tab; if (!tb) return; S.bottomTab = tb; for (const b of $('bottom-tabs').children) b.classList.toggle('active', b.dataset.tab === tb); renderBottom(); };
   $('platform-chips').onclick = (e) => { const p = e.target.dataset.p; if (!p) return; S.platform = p; S.feedCount = -1; renderChips(); renderFeed(); };
   window.addEventListener('resize', () => { S.chartKey = ''; });
+  $('mnav').onclick = (e) => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) setView(v); };
   document.addEventListener('click', (e) => {
     const sym = e.target.closest('[data-sym]')?.dataset.sym;
     if (sym && S.sim) selectSymbol(sym);
@@ -145,7 +152,8 @@ function startDay() {
   $('report-modal').classList.add('hidden');
   S.playing = true;
   $('btn-play').textContent = '❚❚';
-  selectSymbol(S.sel);
+  selectSymbol(S.sel, false);
+  if (isMobile()) setView('stock');
   toast(S.lang === 'ar' ? `📅 جلسة ${digits(date)} — ${SCENARIOS[setup.scenario].label_ar}` : `📅 Session ${date} — ${SCENARIOS[setup.scenario].label_en}`, 'ok');
 }
 
@@ -273,7 +281,17 @@ function renderMarketStats() {
 }
 
 // ------------------------------------------------------------------ stock detail
-function selectSymbol(sym) {
+const isMobile = () => window.matchMedia('(max-width: 760px)').matches;
+function setView(v) {
+  document.body.dataset.v = v;
+  for (const b of $('mnav').children) b.classList.toggle('on', b.dataset.v === v);
+  S.chartKey = ''; S.feedCount = -1;
+  window.scrollTo(0, 0);
+  if (S.sim) render(true);
+}
+
+function selectSymbol(sym, fromUser = true) {
+  if (fromUser && isMobile() && document.body.dataset.v === 'watch') setView('stock');
   S.sel = sym;
   S.chartKey = '';
   const st = S.sim.stock(sym);
