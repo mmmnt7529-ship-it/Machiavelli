@@ -1,5 +1,6 @@
 // Synthesised sound: UI effects, character "voice" blips, the exchange bell, room ambience and a
-// small chiptune player in maqam Hijaz over a maqsum darbuka rhythm. No audio files are loaded.
+// small chiptune player in maqam Hijaz over a maqsum darbuka rhythm, and an original tarab-style
+// piece for the café (plucked oud and qanun in Bayati and Rast). No audio files are loaded.
 
 let ac = null, master = null, sfxBus = null, musicBus = null, ambBus = null;
 const store = typeof localStorage !== 'undefined' ? localStorage : { getItem: () => null, setItem: () => {} };
@@ -127,12 +128,93 @@ const TRACKS = {
     drum: 'slow', leadType: 'triangle',
   },
 };
+// ------------------------------------------------------------------ "tarab" for the café
+// An ORIGINAL composition in the classical Egyptian style (not a recording or melody of any real
+// song): a free oud taqsim in maqam Bayati, then the ensemble (qanun lead, oud bass, riq/darbuka in
+// maqsum), a modulation to Rast through the shared half-flat E, and the return. Quarter tones are
+// fractional MIDI numbers (63.5 = E half-flat). Instruments are plucked strings (Karplus–Strong).
+const ksCache = new Map();
+function ksBuffer(f, bright) {
+  const a = ctx(); const key = `${Math.round(f * 4)}:${bright}`;
+  if (ksCache.has(key)) return ksCache.get(key);
+  const sr = a.sampleRate, len = Math.floor(sr * (bright ? 1.8 : 1.5)), N = Math.max(2, Math.round(sr / f));
+  const buf = a.createBuffer(1, len, sr), y = buf.getChannelData(0);
+  const decay = bright ? 0.9985 : 0.9965;
+  for (let i = 0; i < N; i++) y[i] = Math.random() * 2 - 1;
+  for (let i = N; i < len; i++) y[i] = decay * 0.5 * (y[i - N] + y[i - N - 1 < 0 ? 0 : i - N - 1]);
+  let pk = 0; for (let i = 0; i < len; i++) pk = Math.max(pk, Math.abs(y[i])); for (let i = 0; i < len; i++) y[i] /= pk || 1;
+  ksCache.set(key, buf);
+  return buf;
+}
+function pluck({ m, at, vol = 0.12, inst = 'oud', dur = 1 }) {
+  const a = ctx(); if (!a || muted) return;
+  const f = N(m), t = a.currentTime + at;
+  const src = a.createBufferSource(); src.buffer = ksBuffer(f, inst === 'qanun');
+  const fl = a.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = inst === 'qanun' ? 5200 : 1900; fl.Q.value = 0.7;
+  const g = a.createGain(); g.gain.setValueAtTime(vol, t); g.gain.setTargetAtTime(0.0001, t + Math.max(0.15, dur), 0.25);
+  src.connect(fl); fl.connect(g); g.connect(musicBus);
+  src.start(t); src.stop(t + Math.max(0.3, dur) + 1.2);
+}
+function buildTarab() {
+  const ev = []; let t = 0;
+  const seq = (notes, inst, { vol = 0.13, tremolo = false, bass = null } = {}) => {
+    for (const [m, d] of notes) {
+      if (m) {
+        if (tremolo && d >= 1) for (let k = 0; k < d / 0.125; k++) ev.push({ t: t + k * 0.125, m, inst, vol: vol * (k ? 0.45 : 1), dur: 0.2 });
+        else ev.push({ t, m, inst, vol, dur: d });
+      }
+      t += d;
+    }
+  };
+  const bar = (notes, tonic) => { const t0 = t; seq(notes, 'qanun', { vol: 0.1, tremolo: true }); const t1 = t; t = t0; seq(notes.map(([m, d]) => [m ? m - 12 : 0, d]), 'oud', { vol: 0.07 }); t = t1; ev.push({ t: t0, m: tonic, inst: 'oud', vol: 0.13, dur: 1.5 }, { t: t0 + 2, m: tonic + 7, inst: 'oud', vol: 0.1, dur: 1.5 }); for (let b = 0; b < 4; b++) ev.push({ t: t0 + b, drum: ['D', 'T', 'T', 'D'][b] }, ...(b % 2 ? [{ t: t0 + b + 0.5, drum: 'T' }] : [])); };
+  // 1) taqsim — free, oud alone over a soft drone
+  const tq0 = t;
+  seq([[62, 1.5], [63.5, 0.5], [65, 1], [63.5, 0.5], [62, 2], [0, 0.5], [65, 0.5], [67, 0.5], [69, 1.5], [67, 0.5], [65, 0.5], [63.5, 0.5], [65, 1], [63.5, 0.5], [62, 2.5], [0, 1],
+    [69, 0.5], [70, 0.5], [72, 1], [70, 0.5], [69, 0.5], [67, 1.5], [65, 0.5], [67, 0.5], [69, 2], [0, 0.5], [74, 0.75], [72, 0.25], [70, 0.5], [69, 0.5], [67, 0.25], [65, 0.25], [63.5, 0.5], [62, 0.5], [60, 0.5], [62, 3], [0, 1]], 'oud', { vol: 0.16 });
+  ev.push({ t: tq0, drone: 50, dur: t - tq0 });
+  // 2) ensemble in Bayati
+  const A = [[[62, 0.5], [62, 0.5], [63.5, 0.5], [65, 0.5], [67, 1], [65, 0.5], [63.5, 0.5]], [[65, 0.5], [67, 0.5], [69, 1], [67, 0.5], [65, 0.5], [63.5, 1]], [[69, 0.5], [70, 0.5], [72, 0.5], [70, 0.5], [69, 0.5], [67, 0.5], [65, 0.5], [67, 0.5]], [[65, 0.5], [63.5, 0.5], [62, 2], [0, 1]]];
+  const A2 = [A[0], A[1], [[74, 0.5], [72, 0.5], [70, 0.5], [69, 0.5], [67, 1], [69, 1]], [[67, 0.5], [65, 0.5], [63.5, 0.5], [65, 0.5], [62, 2]]];
+  for (const b of [...A, ...A2]) bar(b, 50);
+  // 3) modulation to Rast (C), through the shared E half-flat
+  const R = [[[60, 0.5], [62, 0.5], [63.5, 0.5], [65, 0.5], [67, 1], [69, 0.5], [70.5, 0.5]], [[72, 1], [70.5, 0.5], [69, 0.5], [67, 1], [65, 0.5], [63.5, 0.5]], [[65, 0.5], [67, 0.5], [69, 0.5], [67, 0.5], [65, 0.5], [63.5, 0.5], [62, 0.5], [60, 0.5]], [[62, 0.5], [63.5, 0.5], [62, 2], [0, 1]]];
+  for (const [i, b] of R.entries()) bar(b, i === 3 ? 50 : 48);
+  // 4) the return (qafla) to Bayati
+  for (const b of A) bar(b, 50);
+  return { events: ev.sort((x, y) => x.t - y.t), beats: t + 2 };
+}
+let tarabCache = null;
+function playTarab(bpm = 70) {
+  const a = ctx();
+  const tr = tarabCache || (tarabCache = buildTarab());
+  const spb = 60 / bpm;
+  let idx = 0, loop0 = a.currentTime + 0.2;
+  const drones = [];
+  const timer = setInterval(() => {
+    if (!musicOn || muted) { loop0 = a.currentTime + 0.2 - (tr.events[idx]?.t || 0) * spb; return; }
+    const horizon = a.currentTime + 0.3;
+    for (;;) {
+      if (idx >= tr.events.length) { idx = 0; loop0 += tr.beats * spb; }
+      const e = tr.events[idx], at = loop0 + e.t * spb;
+      if (at > horizon) break;
+      const rel = Math.max(0, at - a.currentTime);
+      if (e.m) pluck({ m: e.m, at: rel, vol: e.vol, inst: e.inst, dur: e.dur * spb });
+      else if (e.drum === 'D') tone({ f: 95, type: 'sine', dur: 0.2, vol: 0.14, slide: -45, at: rel, bus: musicBus });
+      else if (e.drum === 'T') noise({ dur: 0.04, vol: 0.05, type: 'highpass', freq: 3200, at: rel, bus: musicBus });
+      else if (e.drone) { const o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.value = N(e.drone); g.gain.setValueAtTime(0, a.currentTime + rel); g.gain.linearRampToValueAtTime(0.035, a.currentTime + rel + 2); g.gain.linearRampToValueAtTime(0, a.currentTime + rel + e.dur * spb); o.connect(g); g.connect(musicBus); o.start(a.currentTime + rel); o.stop(a.currentTime + rel + e.dur * spb + 0.1); drones.push(o); }
+      idx++;
+    }
+  }, 80);
+  return { name: 'tarab', stop() { clearInterval(timer); for (const o of drones) { try { o.stop(); } catch { /* already stopped */ } } } };
+}
+
 const DRUMS = { maqsum: ['D', 'T', 0, 'T', 'D', 0, 'T', 0], slow: ['D', 0, 0, 'T', 0, 0, 'D', 0] };
 let player = null;
 export function music(name) {
   const a = ctx(); if (!a) return;
   if (player?.name === name) return;
   if (player) { player.stop(); player = null; }
+  if (name === 'tarab') { player = playTarab(); return; }
   const tr = TRACKS[name];
   if (!tr) return;
   const step = 60 / tr.bpm / 2;

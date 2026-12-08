@@ -382,6 +382,16 @@ export function morning(career, cfg) {
     if (!m.read) unread++;
   }
   career.phone.unread = unread;
+  // the close you paid a market maker to paint gets noticed
+  const fl0 = career.story.flags;
+  if (fl0.mmFine && career.dayIndex >= fl0.mmFine) {
+    const fine = Math.round(Math.min(career.wallet, Math.max(15000, career.startWealth * 0.08)));
+    career.wallet -= fine;
+    delete fl0.mmFine;
+    fl0.mmFined = fine;
+    nudge(career, { ethics: -5, nerve: -4 }, 'mm_fine');
+    post(career, 'mm_fine', 'chief', { ar: `رصدنا أوامر غريبة في آخر ٥ دقايق على ${fl0.mmSym} وسعر إقفال مش طبيعي، وتتبعنا الاتفاق لحسابك. ده "تلاعب في سعر الإقفال". اتوقعت عليك غرامة ${fine.toLocaleString('en-US')} ج اتخصمت من حسابك البنكي، والملف اتحفظ بإنذار. المرة الجاية إحالة.`, en: `We traced unusual last-five-minute orders in ${fl0.mmSym} to a deal with you. That's marking the close. Fine: EGP ${fine.toLocaleString('en-US')}, with a warning. Next time it's a referral.` });
+  }
   const rng = new RNG(`${career.seed}:chat:${career.dayIndex}`);
   const { plan, scenario } = dayPlan(career);
   const s = career.story, f = s.flags;
@@ -827,3 +837,40 @@ export function unlockEnding(storage, id, name) {
   return g;
 }
 export function endingsGallery(storage) { try { return JSON.parse(storage.getItem(ENDINGS_KEY) || '{}'); } catch { return {}; } }
+
+// ------------------------------------------------------------------ calling a company (research house)
+/** Investor relations call. On the day a real takeover leaks, a careless IR officer may slip. */
+export function irCall(career, sym) {
+  initStory(career);
+  const f = career.story.flags;
+  const key = `${career.dayIndex}:${sym}`;
+  f.irCalls = f.irCalls || {};
+  if (f.irCalls[key]) return { slip: f.irCalls[key] === 'slip', again: true };
+  const { plan } = dayPlan(career);
+  const slip = plan.leak === sym && new RNG(`${career.seed}:ir:${key}`).chance(0.65);
+  f.irCalls[key] = slip ? 'slip' : 'clean';
+  if (slip) f.insiderTip = sym; // trading on it today is insider trading (see evening)
+  return { slip, again: false };
+}
+/** What the player does with an IR slip: 'report' clears it with credit, 'ignore' keeps hands clean. */
+export function tipDecision(career, sym, choice) {
+  const f = career.story.flags;
+  if (choice === 'report') { delete f.insiderTip; nudge(career, { ethics: 6, knowledge: 2 }, 'tip_report'); career.xp += 30; post(career, 'tip_thanks', 'chief', { ar: `وصلنا بلاغك عن ${sym}. السهم هيتراقب النهارده، والشركة هيتطلب منها إفصاح فوري. شكرًا — ده بالظبط اللي بيحمي صغار المستثمرين.`, en: `Got your report on ${sym}. We'll watch it today and ask for an immediate disclosure. Thank you.` }); }
+  else if (choice === 'ignore') nudge(career, { discipline: 2 }, 'tip_ignore');
+  else nudge(career, { greed: 3 }, 'tip_keep');
+}
+/** Market-maker call. Some sessions, an illiquid stock's market maker offers to "help" your close. */
+export function mmCall(career, sym, holds) {
+  initStory(career);
+  const f = career.story.flags;
+  if (f.mmOffer || !holds || career.story.chapter < 2) return { offer: false };
+  const offer = new RNG(`${career.seed}:mm:${career.dayIndex}:${sym}`).chance(0.45);
+  return { offer, fee: 3000 };
+}
+export function mmDecision(career, sym, choice) {
+  const f = career.story.flags;
+  f.mmOffer = choice; f.mmSym = sym;
+  if (choice === 'accept') { career.wallet = Math.max(0, career.wallet - 3000); nudge(career, { ethics: -15, greed: 6 }, 'mm_accept'); f.mmFine = career.dayIndex + 2; }
+  if (choice === 'refuse') nudge(career, { discipline: 3, ethics: 3 }, 'mm_refuse');
+  if (choice === 'report') { nudge(career, { ethics: 8, knowledge: 2 }, 'mm_report'); career.xp += 40; post(career, 'mm_thanks', 'chief', { ar: `بلاغك عن عرض صانع السوق على ${sym} مهم جدًا. صانع السوق ليه امتيازات مقابل التزامات — مش عشان يرسم أسعار. اتفتح تحقيق.`, en: `Your report about the market maker in ${sym} matters. An investigation is open.` }); }
+}

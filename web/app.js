@@ -161,11 +161,25 @@ export function openSession(sim, { onDone, title, startPaused = false }) {
   attachSim(sim, { scenario: sim.scenario, seed: sim.seed }, title);
   if (startPaused) { S.playing = false; $('btn-play').textContent = '▶'; }
 }
-function exitTerminal() {
+/** In-game confirm box (native confirm/alert show the host page's English chrome inside an artifact). */
+export function askBox(msg, { ok = null, cancel = null, danger = false } = {}) {
+  return new Promise((res) => {
+    const ar = S.lang === 'ar';
+    const o = document.createElement('div');
+    o.className = 'g-overlay mb-ask';
+    o.innerHTML = `<div class="g-ov-card"><p class="ask-msg"></p><div class="ask-btns">${cancel === false ? '' : `<button class="gbtn ghost" data-a="0">${cancel || (ar ? 'لأ، رجوع' : 'No, back')}</button>`}<button class="gbtn ${danger ? 'danger' : 'gold'}" data-a="1">${ok || (ar ? 'أيوه' : 'Yes')}</button></div></div>`;
+    o.querySelector('.ask-msg').textContent = msg;
+    o.onclick = (e) => { const b = e.target.closest('[data-a]'); if (!b && e.target !== o) return; o.remove(); res(b ? b.dataset.a === '1' : false); };
+    document.body.appendChild(o);
+    o.querySelector('[data-a="1"]').focus();
+  });
+}
+export function noteBox(msg) { return askBox(msg, { ok: S.lang === 'ar' ? 'تمام' : 'OK', cancel: false }); }
+async function exitTerminal() {
   const sim = S.sim;
   if (S.mode === 'career' && sim && !sim.done) {
     const msg = S.lang === 'ar' ? 'لو مشيت دلوقتي السوق هيكمل من غيرك لحد الإقفال — أوامرك المفتوحة هتفضل في السوق. تمشي؟' : 'If you leave now the market keeps trading until the close — your open orders stay live. Leave?';
-    if (!confirm(msg)) return;
+    if (!(await askBox(msg, { ok: S.lang === 'ar' ? 'أمشي' : 'Leave', cancel: S.lang === 'ar' ? 'أكمّل الجلسة' : 'Stay' }))) return;
     S.playing = false;
     let guard = 0;
     const chunk = () => { for (let i = 0; i < 200 && !sim.done && guard++ < 6000; i++) sim.step(); if (!sim.done) setTimeout(chunk, 0); else render(true); };

@@ -8,12 +8,14 @@ import { NPC, LOCATIONS, npcOf } from './cast.js';
 import * as Snd from './sound.js';
 import * as C from '../src/career/career.js';
 import * as S from '../src/career/story.js';
+import * as D from '../src/career/deep.js';
 import { MarketSim } from '../src/engine/market.js';
 import { COMPANIES, PRIOR_INDEX_LEVELS } from '../src/content/companies.js';
 import { buildReport } from '../src/engine/report.js';
 import { generateCase, gradeCase, CASE_TYPES, SANCTIONS, EVIDENCE } from '../src/career/detective.js';
 import { dossier, ratios, flags as dossierFlags, RATIO_HELP, SCREENS, researchNote, FISCAL_YEARS } from '../src/content/financials.js';
 import { Account } from '../src/engine/account.js';
+import { drawChart } from './chart.js';
 import { computeTradeFees } from '../src/engine/fees.js';
 import { nextTradingDay } from '../src/engine/calendar.js';
 
@@ -155,7 +157,7 @@ function menuScreen() {
   stage().onclick = (e) => {
     const m = e.target.closest('[data-m]')?.dataset.m;
     if (m === 'continue') { sfx('door'); mapScreen(); }
-    if (m === 'new') { if (!k || confirm(T('هتمسح المسيرة الحالية. متأكد؟', 'This replaces your current career. Sure?'))) createScreen(); }
+    if (m === 'new') { if (!k) createScreen(); else Term.askBox(T('هتبدأ مسيرة جديدة مكان الحالية. متأكد؟', 'This replaces your current career. Sure?'), { ok: T('مسيرة جديدة', 'New career'), danger: true }).then((y) => y && createScreen()); }
     if (m === 'case') { G.fromCareer = false; G.caseSeed = null; newCase(); }
     if (m === 'weekly') { G.fromCareer = false; G.caseSeed = 'week-' + isoWeek(); newCase(); }
     if (m === 'daily') dailyIntro();
@@ -225,7 +227,8 @@ function dailyIntro() {
 
 // ------------------------------------------------------------------ character creation
 function createScreen() {
-  const st = G.create || (G.create = { name: '', gender: 'm', skin: 1, hair: 'short', hairColor: 0, outfit: 0, glasses: false, hijab: false, beard: null, background: 'employee' });
+  const st = G.create || (G.create = { name: '', gender: 'm', skin: 1, hair: 'short', hairColor: 0, outfit: 0, glasses: false, hijab: false, beard: null, background: 'employee', difficulty: 'normal' });
+  if (!st.difficulty) st.difficulty = 'normal';
   setScreen('create', createScreen);
   hud();
   const hairs = st.gender === 'm' ? HAIR_M : HAIR_F;
@@ -251,7 +254,9 @@ function createScreen() {
           ${st.gender === 'f' ? `<button class="chip ${st.hijab ? 'on' : ''}" data-t="hijab">🧕 ${T('حجاب', 'Hijab')}</button>` : `<button class="chip ${st.beard === 'mustache' ? 'on' : ''}" data-beard="mustache">${T('شنب', 'Mustache')}</button><button class="chip ${st.beard === 'beard' ? 'on' : ''}" data-beard="beard">${T('دقن', 'Beard')}</button><button class="chip ${st.beard === 'stubble' ? 'on' : ''}" data-beard="stubble">${T('دقن خفيفة', 'Stubble')}</button>`}
         </div>
         <h3>${T('جاي منين بالفلوس؟', 'Where does your money come from?')}</h3>
-        <div class="bg-cards">${Object.entries(C.BACKGROUNDS).map(([id, b]) => `<button class="bgc ${st.background === id ? 'on' : ''}" data-bg="${id}"><b>${esc(L() === 'ar' ? b.ar : b.en)}</b><span class="num">${egp(b.wallet)}</span></button>`).join('')}</div>
+        <div class="bg-cards">${Object.entries(C.BACKGROUNDS).map(([id, b]) => `<button class="bgc ${st.background === id ? 'on' : ''}" data-bg="${id}"><b>${esc(L() === 'ar' ? b.ar : b.en)}</b><span class="num">${egp(Math.round(b.wallet * (D.DIFFICULTY[st.difficulty]?.wallet ?? 1)))}</span></button>`).join('')}</div>
+        <h3>${T('مستوى الصعوبة', 'Difficulty')}</h3>
+        <div class="bg-cards diff-cards">${Object.entries(D.DIFFICULTY).map(([id, d]) => `<button class="bgc ${st.difficulty === id ? 'on' : ''}" data-diff="${id}"><b>${esc(L() === 'ar' ? d.ar : d.en)}</b><span class="small">${esc(d.desc_ar)}</span></button>`).join('')}</div>
         <button class="gbtn gold wide" id="c-go">${T('يلا نبدأ ←', 'Let\'s go →')}</button>
       </div>
     </div>`;
@@ -265,10 +270,11 @@ function createScreen() {
     else if (b.dataset.t) st[b.dataset.t] = !st[b.dataset.t];
     else if (b.dataset.beard) st.beard = st.beard === b.dataset.beard ? null : b.dataset.beard;
     else if (b.dataset.bg) st.background = b.dataset.bg;
+    else if (b.dataset.diff) st.difficulty = b.dataset.diff;
     else if (b.id === 'c-go') {
       if (!st.name.trim()) { $('c-name').focus(); $('c-name').classList.add('err'); return; }
       const avatar = { gender: st.gender, skin: st.skin, hair: st.hair, hairColor: st.hairColor, outfit: st.outfit, glasses: st.glasses, hijab: st.hijab, beard: st.beard };
-      G.career = C.newCareer({ cfg: G.cfg, name: st.name.trim(), gender: st.gender, avatar, background: st.background, startDate: new Date().toISOString().slice(0, 10) });
+      G.career = C.newCareer({ cfg: G.cfg, name: st.name.trim(), gender: st.gender, avatar, background: st.background, difficulty: st.difficulty, startDate: new Date().toISOString().slice(0, 10) });
       S.initStory(G.career);
       save();
       sfx('levelUp');
@@ -393,6 +399,7 @@ function mapScreen(opts = {}) {
   hud();
   Snd.ambience('street'); Snd.music(k.story.chapter === 4 && !k.story.flags.testResolved ? 'tension' : 'city');
   if (k.phone.unread > before) setTimeout(() => sfx('msg'), 400);
+  setTimeout(awardBadges, 700);
   const p = k.paperwork;
   const hint = opts.hint || (p.stage === 'none' ? 'broker' : p.stage === 'waiting_code' ? 'exchange' : p.stage === 'active' && k.account.cash < 1 && !k.account.positions.length ? 'bank' : null);
   const cp = S.chapterProgress(k, G.cfg);
@@ -529,9 +536,9 @@ function enterSession() {
   });
 }
 
-function skipSession() {
+async function skipSession() {
   const k = G.career;
-  if (!confirm(T('السوق هيشتغل النهارده من غيرك (أسعار بتتحرك، تسويات، كوبونات). تفوّت الجلسة؟', 'The market will trade without you today. Skip?'))) return;
+  if (!(await Term.askBox(T('السوق هيشتغل النهارده من غيرك: الأسعار هتتحرك، والتسويات والكوبونات هتمشي. قرارك.', 'The market trades without you today. Your call.'), { ok: T('⏭️ فوّت الجلسة', '⏭️ Skip the session'), cancel: T('رجوع', 'Back') }))) return;
   const before = C.wealth(k, G.cfg);
   stage().insertAdjacentHTML('beforeend', `<div class="loading">⏳ ${T('السوق شغال…', 'Market is trading…')}</div>`);
   setTimeout(() => {
@@ -551,6 +558,7 @@ function eveningScreen({ report, before, traded }) {
   const d = after - before;
   const newM = (k.newMissions || []).map((id) => C.MISSIONS.find((m) => m.id === id)).filter(Boolean);
   k.newMissions = [];
+  const newBadges = D.checkBadges(k, C.wealth(k, G.cfg));
   // endings play tonight; a new chapter is announced tomorrow morning
   const now = evs.filter((e) => e.type === 'ending');
   k.story.queue = [...(k.story.queue || []), ...evs.filter((e) => e.type === 'chapter')];
@@ -575,6 +583,7 @@ function eveningScreen({ report, before, traded }) {
         ${Object.keys(mind).length ? `<div class="ev-mind">🧠 ${T('دماغك اتغيرت النهارده', 'Your mind shifted today')}: ${Object.entries(mind).map(([t, v]) => `<span class="mchip ${v > 0 ? 'up' : 'down'}">${S.TRAITS[t].icon} ${esc(S.TRAITS[t][L()])} <b class="num">${v > 0 ? '+' : ''}${digits(v)}</b></span>`).join('')}</div>` : ''}
         ${calls.length ? `<div class="ev-calls"><h4>📣 ${T('توقعاتك على ساحة اتحاسبت', 'Your Saha calls were settled')}</h4>${calls.map((c) => `<div class="${c.right ? 'up' : 'down'}">${c.right ? '✅' : '❌'} <b>${c.symbol}</b> ${c.dir === 'up' ? '↗' : '↘'} <span class="num">${pct(c.ret)}</span> → <span class="num">${c.delta >= 0 ? '+' : ''}${n(c.delta)}</span> ${T('متابع', 'followers')}${c.style === 'paid' ? ` <span class="tag bad">${T('مدفوع', 'paid')}</span>` : ''}</div>`).join('')}<p class="muted small">${T('المتابعين دلوقتي', 'Followers now')}: <b class="num">${n(k.social.followers)}</b></p></div>` : ''}
         ${newM.length ? `<div class="ev-missions">${newM.map((m) => `<div class="mission-done">🏅 ${esc(L() === 'ar' ? m.ar : m.en)} <b>+${digits(m.xp)} XP</b></div>`).join('')}</div>` : ''}
+        ${newBadges.length ? `<div class="ev-missions">${newBadges.map((b) => `<div class="mission-done badge-new">${b.icon} ${T('شارة جديدة', 'New badge')}: <b>${esc(L() === 'ar' ? b.ar : b.en)}</b> <small>${esc(b.desc_ar)}</small> <b>+${digits(b.tier * 15)} XP</b></div>`).join('')}</div>` : ''}
         <div class="ev-rank">${T('الرتبة', 'Rank')}: <b>${esc(L() === 'ar' ? r.ar : r.en)}</b> · <span class="num">${digits(k.xp)} XP</span>${r.next ? ` · ${T('الجاية', 'next')} ${esc(L() === 'ar' ? r.next.ar : r.next.en)} ${T('عند', 'at')} ${digits(r.next.xp)}` : ''}</div>
         ${stories.length ? `<div class="ev-stories"><h4>📰 ${T('اللي اتعرف بعد الإقفال', 'What came out after the close')}</h4>${stories.map((x) => `<div class="evs ${x.truth}"><b>${x.symbol}</b> ${esc(x.title_ar)}</div>`).join('')}</div>` : ''}
         <div class="ev-mom">${ava(NPC.mom.av, 56, { crop: 'face' })}<p>${esc(momLine)}</p></div>
@@ -869,6 +878,7 @@ async function cafeScene() {
   setScreen('cafe', cafeScene);
   hud();
   const s = scene('cafe', 'uncle', { title: T('قهوة البورصة', 'The Bourse Café') });
+  Snd.music('tarab'); // the café radio: an original taqsim in Bayati, then the takht
   const first = !k.metUncle;
   if (first) {
     k.metUncle = true; save();
@@ -905,23 +915,24 @@ async function researchScene() {
 function companiesNow() { return G.career ? G.career.market.companies : null; }
 function screenerPanel(s) {
   const cs = companiesNow();
-  const rows = cs.map((c) => { const d = dossier(c); const r = ratios(c, d, c.price); const fl = dossierFlags(c, d, c.price); return { c, r, red: fl.filter((x) => x.level === 'red').length, green: fl.filter((x) => x.level === 'green').length }; });
+  const rows = cs.map((c) => { const d = dossier(c); const r = ratios(c, d, c.price); const fl = dossierFlags(c, d, c.price); const t = D.technical(G.career, c.symbol); return { c, r, t, red: fl.filter((x) => x.level === 'red').length, green: fl.filter((x) => x.level === 'green').length }; });
   const preset = G.screenPreset;
   const list = rows.filter((x) => preset === 'all' || SCREENS[preset].fn(x.c, x.r));
   const key = G.sortKey;
-  const val = (x) => ({ symbol: x.c.symbol, price: x.c.price, pe: x.r.pe ?? 1e9, pb: x.r.pb, dy: -x.r.dy, nde: x.r.nde ?? -9, growth: -(x.r.growth ?? 0), red: -x.red })[key];
+  const val = (x) => ({ symbol: x.c.symbol, price: x.c.price, pe: x.r.pe ?? 1e9, pb: x.r.pb, dy: -x.r.dy, nde: x.r.nde ?? -9, growth: -(x.r.growth ?? 0), red: -x.red, rsi: x.t.last.rsi, tscore: -x.t.score })[key];
   list.sort((a, b) => (val(a) > val(b) ? 1 : -1));
   const hist = G.career.market.history;
   const th = (k2, lbl, help) => `<th data-sort="${k2}" ${help ? `title="${esc(RATIO_HELP[help][L()])}"` : ''} class="${key === k2 ? 'on' : ''}">${lbl}${help ? ' ⓘ' : ''}</th>`;
   const panel = s.panel(`<div class="sheet screener">
-    <div class="sheet-h"><h2>🔎 ${T('فلتر الأسهم', 'Stock screener')}</h2><button class="gbtn ghost small" id="sc-x">✕</button></div>
+    <div class="sheet-h"><h2>🔎 ${T('فلتر الأسهم', 'Stock screener')}</h2><div><button class="gbtn gold small" id="sc-exams">🎓 ${T('امتحانات الرخصة', 'Licence exams')} <span class="num">(${digits(D.examLevel(G.career))}/٥)</span></button><button class="gbtn ghost small" id="sc-x">✕</button></div></div>
     <div class="chips">${[['all', T('الكل', 'All')], ...Object.entries(SCREENS).map(([k2, v]) => [k2, L() === 'ar' ? v.ar : v.en])].map(([k2, l]) => `<button class="chip ${preset === k2 ? 'on' : ''}" data-preset="${k2}">${esc(l)}</button>`).join('')}</div>
     <div class="tbl-wrap"><table class="tbl2 hover">
-      <tr>${th('symbol', T('السهم', 'Stock'))}${th('price', T('السعر', 'Price'))}<th>${T('٥ جلسات', '5d')}</th>${th('pe', 'P/E', 'pe')}${th('pb', 'P/B', 'pb')}${th('dy', T('عائد توزيع', 'Yield'), 'dy')}${th('nde', T('صافي دين/حقوق', 'ND/E'), 'nde')}${th('growth', T('نمو', 'Growth'), 'growth')}${th('red', T('ملاحظات', 'Notes'))}</tr>
-      ${list.map((x) => { const h = hist[x.c.symbol] || []; const ch5 = h.length > 1 ? x.c.price / h[Math.max(0, h.length - 6)] - 1 : 0; return `<tr data-sym="${x.c.symbol}"><td><b>${x.c.symbol}</b><div class="muted small">${esc(L() === 'ar' ? x.c.name_ar : x.c.name_en)}</div></td><td class="num">${n(x.c.price, x.c.price < 1 ? 3 : 2)}</td><td>${spark(h.slice(-15))}<span class="num small ${cls(ch5)}">${pct(ch5)}</span></td><td class="num">${x.r.pe ? n(x.r.pe, 1) : '—'}</td><td class="num">${n(x.r.pb, 2)}</td><td class="num">${pctPlain(x.r.dy)}</td><td class="num">${x.r.nde == null ? '—' : n(x.r.nde, 2)}</td><td class="num ${cls(x.r.growth)}">${pct(x.r.growth, 0)}</td><td>${'🔴'.repeat(Math.min(3, x.red))}${'🟢'.repeat(Math.min(3, x.green))}</td></tr>`; }).join('')}
+      <tr>${th('symbol', T('السهم', 'Stock'))}${th('price', T('السعر', 'Price'))}<th>${T('٥ جلسات', '5d')}</th>${th('pe', 'P/E', 'pe')}${th('pb', 'P/B', 'pb')}${th('dy', T('عائد توزيع', 'Yield'), 'dy')}${th('nde', T('صافي دين/حقوق', 'ND/E'), 'nde')}${th('growth', T('نمو', 'Growth'), 'growth')}${th('rsi', 'RSI')}${th('tscore', T('فني', 'Tech'))}${th('red', T('ملاحظات', 'Notes'))}</tr>
+      ${list.map((x) => { const h = hist[x.c.symbol] || []; const ch5 = h.length > 1 ? x.c.price / h[Math.max(0, h.length - 6)] - 1 : 0; return `<tr data-sym="${x.c.symbol}"><td><b>${x.c.symbol}</b><div class="muted small">${esc(L() === 'ar' ? x.c.name_ar : x.c.name_en)}</div></td><td class="num">${n(x.c.price, x.c.price < 1 ? 3 : 2)}</td><td>${spark(h.slice(-15))}<span class="num small ${cls(ch5)}">${pct(ch5)}</span></td><td class="num">${x.r.pe ? n(x.r.pe, 1) : '—'}</td><td class="num">${n(x.r.pb, 2)}</td><td class="num">${pctPlain(x.r.dy)}</td><td class="num">${x.r.nde == null ? '—' : n(x.r.nde, 2)}</td><td class="num ${cls(x.r.growth)}">${pct(x.r.growth, 0)}</td><td class="num ${x.t.last.rsi >= 70 ? 'down' : x.t.last.rsi <= 30 ? 'up' : ''}">${n(x.t.last.rsi, 0)}</td><td class="num ${cls(x.t.score)}">${{ up: '↗', down: '↘', side: '↔' }[x.t.trend]} ${digits((x.t.score > 0 ? '+' : '') + x.t.score)}</td><td>${'🔴'.repeat(Math.min(3, x.red))}${'🟢'.repeat(Math.min(3, x.green))}</td></tr>`; }).join('')}
     </table></div><p class="muted small">${T('اضغط على أي سهم تفتح ملفه الكامل. حط الماوس على ⓘ تعرف معنى المؤشر.', 'Click a stock for its full file. Hover ⓘ for definitions.')}</p></div>`, { wide: true });
   panel.onclick = (e) => {
     if (e.target.id === 'sc-x') return mapScreen();
+    if (e.target.closest('#sc-exams')) return examsPanel(s);
     const pr = e.target.closest('[data-preset]')?.dataset.preset; if (pr) { G.screenPreset = pr; return screenerPanel(s); }
     const so = e.target.closest('[data-sort]')?.dataset.sort; if (so) { G.sortKey = so; return screenerPanel(s); }
     const sym = e.target.closest('[data-sym]')?.dataset.sym; if (sym) { G.resTab = 'overview'; dossierPanel(s, sym); }
@@ -944,6 +955,10 @@ function dossierPanel(s, sym, { readOnly = false, companies = null } = {}) {
   if (G.career && !readOnly) { C.markRead(G.career, sym); save(); }
   const tabs = [['overview', T('نظرة عامة', 'Overview')], ['income', T('قائمة الدخل', 'Income')], ['balance', T('الميزانية', 'Balance sheet')], ['cash', T('التدفقات النقدية', 'Cash flow')], ['debt', T('الديون', 'Debt')], ['owners', T('الملاك والمجلس', 'Owners & board')], ['disc', T('الإفصاحات', 'Disclosures')]];
   if (d.bank) tabs.splice(3, 2);
+  const live = G.career && !readOnly;
+  tabs.splice(1, 0, ...(live ? [['tech', T('📈 فني', '📈 Technical')]] : []), ['biz', T('🏭 النشاط', '🏭 Business')], ['val', T('📐 التقييم', '📐 Valuation')]);
+  if (live) tabs.push(['contact', T('🤝 اتصالات', '🤝 Contacts')]);
+  if (!tabs.some((x) => x[0] === G.resTab)) G.resTab = 'overview';
   const tab = G.resTab;
   const Y = FISCAL_YEARS.map((y) => `<th class="num">${digits('FY' + y)}</th>`).join('');
   const rowM = (lbl, key, opt = {}) => `<tr class="${opt.b ? 'b' : ''}"><td>${lbl}</td>${d.statements.map((y) => `<td class="num ${opt.sign ? cls(y[key]) : ''}">${mil(opt.neg ? -y[key] : y[key])}</td>`).join('')}</tr>`;
@@ -984,19 +999,30 @@ function dossierPanel(s, sym, { readOnly = false, companies = null } = {}) {
       <p class="muted small">${T('مهم للمحقق: أسماء العائلات هنا ممكن تتكرر في ملفات العملاء اللي بيتداولوا قبل الإفصاحات.', 'Inspector tip: board family names may reappear in client files trading before disclosures.')}</p>`;
   } else if (tab === 'disc') {
     body = d.disclosures.map((x) => `<div class="disc ${x.kind}"><span class="num">${digits(x.date)}</span><b>${esc(x.title_ar)}</b><p>${esc(x.body_ar)}</p></div>`).join('');
-  }
+  } else if (tab === 'tech') body = techBody(sym);
+  else if (tab === 'biz') body = bizBody(c, cs);
+  else if (tab === 'val') body = valBody(c, cs);
+  else if (tab === 'contact') body = contactBody(c, cs);
   const panel = s.panel(`<div class="sheet dossier">
     <div class="sheet-h"><h2>🗂️ ${c.symbol} — ${esc(L() === 'ar' ? c.name_ar : c.name_en)}</h2><div>${readOnly ? '' : `<button class="gbtn ghost small" id="ds-back">← ${T('الفلتر', 'Screener')}</button>`}<button class="gbtn ghost small" id="ds-x">✕</button></div></div>
     <div class="tabs2">${tabs.map(([k2, l]) => `<button class="${tab === k2 ? 'on' : ''}" data-tab="${k2}">${l}</button>`).join('')}</div>
     <div class="ds-body">${body}</div></div>`, { wide: true });
+  const again = () => dossierPanel(s, sym, { readOnly, companies });
+  if (tab === 'tech') mountTech(sym);
+  if (tab === 'val') panel.onchange = (e) => { if (e.target.id === 'val-k') G.valK = Number(e.target.value) / 100; if (e.target.id === 'val-g') G.valG = Number(e.target.value) / 100; if (e.target.id === 'val-k' || e.target.id === 'val-g') again(); };
   panel.onclick = async (e) => {
     const tb = e.target.closest('[data-tab]')?.dataset.tab;
-    if (tb) { G.resTab = tb; return dossierPanel(s, sym, { readOnly, companies }); }
+    if (tb) { G.resTab = tb; return again(); }
+    const rg = e.target.closest('[data-rng]')?.dataset.rng; if (rg) { G.chartRange = Number(rg); return again(); }
+    const ov = e.target.closest('[data-ov]')?.dataset.ov; if (ov) { G.chartShow = { ...chartShow(), [ov]: !chartShow()[ov] }; return again(); }
+    const peer = e.target.closest('[data-peer]')?.dataset.peer; if (peer) { return dossierPanel(s, peer, { readOnly, companies }); }
+    if (e.target.id === 'val-reset') { G.valK = null; G.valG = null; return again(); }
+    const call = e.target.closest('[data-call]')?.dataset.call; if (call) return companyCall(s, c, cs, call);
     if (e.target.id === 'ds-back') return screenerPanel(s);
     if (e.target.id === 'ds-x') { if (readOnly) { s.closePanel(); return; } return mapScreen(); }
     if (e.target.id === 'buy-note') {
       const k = G.career;
-      if (k.wallet < 250) { alert(T('رصيد البنك مش مكفي.', 'Not enough in the bank.')); return; }
+      if (k.wallet < 250) { Term.noteBox(T('رصيد البنك مش مكفي.', 'Not enough in the bank.')); return; }
       k.wallet -= 250;
       const nt = researchNote(c, d, c.price, { day: k.dayIndex });
       k.notes = k.notes || {};
@@ -1005,6 +1031,301 @@ function dossierPanel(s, sym, { readOnly = false, companies = null } = {}) {
       dossierPanel(s, sym);
     }
   };
+}
+
+// ------------------------------------------------------------------ RESEARCH: technical, business, valuation, contacts
+const chartShow = () => G.chartShow || { s20: true, s50: true, s100: false, bb: true, lv: true };
+const TONE = { pos: 'up', neg: 'down', neu: '' };
+const fp = (v) => (v == null || !isFinite(v) ? '—' : n(v, v < 1 ? 3 : 2));
+function techBody(sym) {
+  const t = D.technical(G.career, sym);
+  const rg = G.chartRange ?? 60, sh = chartShow(), L1 = t.last;
+  const trendTxt = { up: T('صاعد ↗', 'Up ↗'), down: T('هابط ↘', 'Down ↘'), side: T('عرضي ↔', 'Sideways ↔') }[t.trend];
+  const kv = (lbl, v, c = '', help = '') => `<div ${help ? `title="${esc(help)}"` : ''}><span>${lbl}${help ? ' ⓘ' : ''}</span><b class="num ${c}">${v}</b></div>`;
+  const sc = t.score;
+  const verdict = sc >= 2 ? T('الصورة الفنية إيجابية — بس افتكر: الفني بيقولك "إمتى"، والقوائم بتقولك "إيه".', 'Technical picture positive — technicals say "when", statements say "what".') : sc <= -2 ? T('الصورة الفنية سلبية — مش وقت تمسك سكينة بتقع.', 'Technical picture negative — don\'t catch a falling knife.') : T('الصورة الفنية مختلطة — مفيش إشارة واضحة.', 'Mixed technical picture — no clear signal.');
+  return `<div class="tech">
+    <div class="chips">${[[30, T('شهر ونص', '30')], [60, T('٣ شهور', '60')], [120, T('٦ شهور', '120')], [0, T('الكل', 'All')]].map(([v, l]) => `<button class="chip ${rg === v ? 'on' : ''}" data-rng="${v}">${l}</button>`).join('')}
+      <span class="sep"></span>${[['s20', 'SMA20', '#facc15'], ['s50', 'SMA50', '#38bdf8'], ['s100', 'SMA100', '#c084fc'], ['bb', 'Bollinger', '#94a3b8'], ['lv', T('دعم/مقاومة', 'S/R'), '#22c55e']].map(([k2, l, c]) => `<button class="chip ov ${sh[k2] ? 'on' : ''}" data-ov="${k2}"><i style="background:${c}"></i>${l}</button>`).join('')}</div>
+    <div class="chart-wrap"><canvas id="tech-cv"></canvas><div class="readout num" id="tech-ro"></div></div>
+    <div class="tech-grid">
+      <div class="kv">
+        ${kv(T('الاتجاه', 'Trend'), trendTxt, t.trend === 'up' ? 'up' : t.trend === 'down' ? 'down' : '')}
+        ${kv('RSI 14', n(L1.rsi, 0), L1.rsi >= 70 ? 'down' : L1.rsi <= 30 ? 'up' : '', T('مؤشر القوة النسبية: فوق ٧٠ تشبع شرائي، تحت ٣٠ تشبع بيعي.', 'Relative strength: >70 overbought, <30 oversold.'))}
+        ${kv('MACD', `${n(L1.macd, 3)} / ${n(L1.signal, 3)}`, cls(L1.hist), T('الفرق بين متوسط أسي ١٢ و٢٦ يوم، وخط الإشارة متوسط ٩ أيام منه. فوق الإشارة = زخم إيجابي.', 'EMA12 − EMA26 vs its 9-day signal.'))}
+        ${kv('ATR 14', `${fp(L1.atr)} (${pctPlain(L1.atrPct)})`, '', T('متوسط المدى الحقيقي: السهم بيتحرك قد إيه في اليوم. استخدمه لحساب وقف الخسارة.', 'Average true range: typical daily move.'))}
+        ${kv('SMA 20 / 50 / 100', `${fp(L1.sma20)} · ${fp(L1.sma50)} · ${fp(L1.sma100)}`)}
+        ${kv(T('بولينجر (أعلى/أسفل)', 'Bollinger (up/low)'), `${fp(L1.bbUp)} · ${fp(L1.bbLo)}`, '', T('متوسط ٢٠ ± انحرافين معياريين. ٩٥٪ من الحركة جوه النطاق.', 'SMA20 ± 2 standard deviations.'))}
+        ${kv(T('أعلى/أدنى ٦ شهور', '6-month high/low'), `${fp(t.hi)} · ${fp(t.lo)}`)}
+        ${kv(T('بُعده عن القمة', 'Off the high'), pct(t.fromHi), cls(t.fromHi))}
+        ${kv(T('أداء ٥ / ٢٠ / ٦٠ جلسة', 'Return 5/20/60'), `${pct(t.ret.d5)} · ${pct(t.ret.d20)} · ${pct(t.ret.d60)}`)}
+        ${kv(T('الأحجام ÷ متوسط ٢٠', 'Volume ÷ 20d avg'), mult(L1.volRatio))}
+        ${kv(T('دعم', 'Support'), t.levels.support ? `${fp(t.levels.support)} <small>(${digits(t.levels.supportTouches)}×)</small>` : '—', 'up')}
+        ${kv(T('مقاومة', 'Resistance'), t.levels.resistance ? `${fp(t.levels.resistance)} <small>(${digits(t.levels.resistanceTouches)}×)</small>` : T('مفيش — قمة جديدة', 'none — at highs'), 'down')}
+        ${kv(T('وقف خسارة مقترح', 'Suggested stop'), `${fp(t.stop)} (${pct(t.stop / t.price - 1)})`, 'down', T('تحت الدعم بشوية أو ٢×ATR تحت السعر — اللي أقرب.', 'Just under support or 2×ATR below price.'))}
+      </div>
+      <div><h4>🧭 ${T('القراءة الفنية', 'Reading')}</h4>${t.signals.map((x) => `<div class="sig ${TONE[x.tone]}">${x.tone === 'pos' ? '🟢' : x.tone === 'neg' ? '🔴' : '⚪'} ${esc(L() === 'ar' ? x.ar : x.en)}</div>`).join('')}
+        <div class="verdict ${sc >= 2 ? 'up' : sc <= -2 ? 'down' : ''}"><b>${T('الخلاصة', 'Bottom line')} (${digits((sc > 0 ? '+' : '') + sc)}):</b> ${verdict}</div></div>
+    </div>
+    <details class="learn"><summary>📘 ${T('إزاي تقرا الشارت ده؟', 'How to read this chart')}</summary>
+      <p><b>${T('الشموع', 'Candles')}:</b> ${T('كل شمعة = جلسة. الجسم من الفتح للإقفال، والفتيل أعلى وأقل سعر. المفرغة الخضرا = قفل أعلى من الفتح، والمليانة الحمرا = قفل أقل.', 'Each candle is a session: body open→close, wicks high/low.')}</p>
+      <p><b>${T('المتوسطات المتحركة', 'Moving averages')}:</b> ${T('متوسط آخر ٢٠ أو ٥٠ أو ١٠٠ إقفال. السعر فوقهم والقصير فوق الطويل = اتجاه صاعد. القصير لما يقطع الطويل لفوق = "تقاطع ذهبي"، ولتحت = "تقاطع مميت".', 'Price above rising averages = uptrend; 20 crossing 50 = golden/death cross.')}</p>
+      <p><b>${T('بولينجر', 'Bollinger')}:</b> ${T('النطاق بيوسع مع التذبذب ويضيق مع الهدوء. الضيق الشديد ("الانضغاط") غالبًا بيسبق حركة كبيرة.', 'Bands widen with volatility; a squeeze often precedes a big move.')}</p>
+      <p><b>RSI:</b> ${T('من ٠ لـ ١٠٠ — بيقيس قوة الصعود مقابل الهبوط في ١٤ جلسة. فوق ٧٠ تشبع شرائي وتحت ٣٠ تشبع بيعي. في الاتجاهات القوية ممكن يفضل فوق ٧٠ أسابيع.', '0–100 momentum over 14 sessions.')}</p>
+      <p><b>MACD:</b> ${T('الخط الأزرق = الفرق بين متوسطين أسيين، والبرتقالي = إشارته. الأعمدة = الفرق بينهم. لما الأعمدة تقلب من سالب لموجب الزخم بيتحسن.', 'Histogram flipping positive = improving momentum.')}</p>
+      <p><b>${T('الدعم والمقاومة', 'Support & resistance')}:</b> ${T('أسعار السهم ارتد منها أكتر من مرة. كسر الدعم بأحجام عالية إشارة سلبية قوية، واختراق المقاومة بأحجام عالية إشارة إيجابية.', 'Levels the price bounced off; breaks on volume matter.')}</p>
+      <p class="muted">${T('⚠️ الشارت ممكن يترسم بفلوس الشلة: سهم صغير بأحجام فجأة ومفيش إفصاح = افتح القوائم والإفصاحات الأول.', '⚠️ Charts can be painted by pump groups.')}</p>
+    </details></div>`;
+}
+let techChart = null;
+function mountTech(sym) {
+  const cv = $('tech-cv'); if (!cv) return;
+  techChart?.destroy();
+  const t = D.technical(G.career, sym);
+  const lastT = t.bars.at(-1).t;
+  requestAnimationFrame(() => {
+    techChart = drawChart(cv, t, { range: G.chartRange ?? 60, show: chartShow(), readout: $('tech-ro'), idle: T('حرّك الماوس/صباعك على الشارت تشوف تفاصيل كل جلسة', 'Hover the chart for each session'), dayLabel: (tt) => (tt === lastT ? T('آخر جلسة', 'last') : T(`من ${digits(lastT - tt)} جلسة`, `${lastT - tt} sessions ago`)) });
+  });
+}
+
+function bizBody(c, cs) {
+  const p = D.profile(c, cs);
+  const d = dossier(c);
+  return `<div class="biz">
+    <p class="desc big">${esc(p.activity)}</p>
+    <div class="biz-grid">
+      <div><h4>💰 ${T('الإيرادات جاية منين؟ (آخر سنة)', 'Where revenue comes from (last FY)')}</h4>
+        ${p.segments.map((x) => `<div class="own"><span>${esc(x.name)}</span><div class="bar"><i style="width:${Math.round(x.share * 100)}%"></i></div><b class="num">${pctPlain(x.share, 0)}</b><small class="num muted">${mil(x.revenue)} ${T('م', 'm')}</small></div>`).join('')}
+        <div class="kv">
+          <div><span>${T('عدد', 'Count of')} ${esc(p.units.label)}</span><b class="num">${n(p.units.n)}</b></div>
+          <div><span>${T('الموظفين', 'Employees')}</span><b class="num">${n(p.employees)}</b></div>
+          <div><span>${T('سنة التأسيس / القيد', 'Founded / listed')}</span><b class="num">${digits(p.founded)} / ${digits(p.listed)}</b></div>
+          <div><span>${T('المقر الرئيسي', 'HQ')}</span><b>${esc(p.hq)}</b></div>
+          <div><span>${T('المواقع', 'Sites')}</span><b>${esc(p.sites.join('، '))}</b></div>
+          <div><span>${T('إيرادات بالدولار/تصدير', 'USD/export revenue')}</span><b class="num">${pctPlain(p.exportPct, 0)}</b></div>
+          <div><span>${T('الأسهم حرة التداول', 'Free float')}</span><b class="num">${pctPlain(p.freeFloat, 0)}</b></div>
+          <div><span>${T('مراقب الحسابات', 'Auditor')}</span><b>${esc(d.auditor)}</b></div>
+        </div></div>
+      <div>
+        <h4>👥 ${T('العملاء', 'Clients')}</h4><p>${esc(p.clients)}</p>
+        <h4>⚙️ ${T('أهم مدخلات التكلفة', 'Key cost inputs')}</h4><p>${esc(p.inputs)}</p>
+        <h4>📏 ${T('المؤشرات اللي المحللين بيتابعوها', 'KPIs analysts watch')}</h4><ul>${p.kpis.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+        <h4>⚠️ ${T('المخاطر', 'Risks')}</h4><ul class="risks">${p.risks.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+        <h4>🏁 ${T('المنافسين في البورصة', 'Listed peers')}</h4><div class="chips">${p.peers.length ? p.peers.map((x) => `<button class="chip" data-peer="${x}">${x}</button>`).join('') : `<span class="muted">${T('مفيش شركة تانية مقيدة في نفس القطاع.', 'No listed peer in this sector.')}</span>`}</div>
+        <h4>👔 ${T('الإدارة', 'Management')}</h4><p>${T('رئيس مجلس الإدارة', 'Chair')}: <b>${esc(p.chair || '—')}</b><br>${T('الرئيس التنفيذي', 'CEO')}: <b>${esc(p.ceo || '—')}</b><br>${T('المدير المالي', 'CFO')}: <b>${esc(p.cfo || '—')}</b></p>
+      </div></div></div>`;
+}
+
+function valBody(c, cs) {
+  const v = D.valuation(c, cs, { k: G.valK ?? null, g: G.valG ?? null, rate: G.career?.world?.macro?.rate ?? 0.25 });
+  const pr = c.price;
+  const rng = v.range;
+  const pos = (x) => (rng ? Math.max(0, Math.min(100, ((x - rng.lo * 0.85) / (rng.hi * 1.15 - rng.lo * 0.85)) * 100)) : 50);
+  return `<div class="val">
+    <div class="val-head">
+      ${rng ? `<div class="fv-bar"><div class="fv-range" style="left:${pos(rng.lo)}%;right:${100 - pos(rng.hi)}%"></div><i class="fv-mid" style="left:${pos(rng.mid)}%" title="${T('الوسيط', 'Median')}"></i><i class="fv-px" style="left:${pos(pr)}%"></i>
+        <span class="lbl lo num" style="left:${pos(rng.lo)}%">${fp(rng.lo)}</span><span class="lbl hi num" style="left:${pos(rng.hi)}%">${fp(rng.hi)}</span><span class="lbl px num" style="left:${pos(pr)}%">▲ ${T('السعر', 'Price')} ${fp(pr)}</span></div>
+      <p class="big">${T('القيمة العادلة (الوسيط بين الطرق)', 'Fair value (median of methods)')}: <b class="num">${fp(rng.mid)}</b> — ${T('الفرق عن السعر', 'vs price')} <b class="num ${cls(v.upside)}">${pct(v.upside)}</b></p>` : `<p class="muted">${T('مفيش بيانات كفاية للتقييم (خسائر أو قيمة دفترية سالبة).', 'Not enough data to value (losses or negative equity).')}</p>`}
+    </div>
+    <div class="val-grid">
+      <div><h4>🧮 ${T('طرق التقييم', 'Methods')}</h4><table class="tbl2"><tr><th>${T('الطريقة', 'Method')}</th><th>${T('القيمة للسهم', 'Value/share')}</th><th>${T('مقابل السعر', 'vs price')}</th></tr>
+        ${v.methods.map((m) => `<tr><td>${esc(m.ar)}</td><td class="num">${fp(m.value)}</td><td class="num ${cls(m.value / pr - 1)}">${pct(m.value / pr - 1)}</td></tr>`).join('')}</table>
+        <p class="muted small">${T('ربحية السهم', 'EPS')} ${fp(v.eps)} · ${T('دفترية السهم', 'BVPS')} ${fp(v.bvps)} · ${T('كوبون', 'DPS')} ${fp(v.dps)}</p>
+        <h4>🏁 ${T('مقارنة بالمنافسين', 'Peer comparison')}</h4>${v.peers.length ? `<table class="tbl2 small"><tr><th></th><th>P/E</th><th>P/B</th><th>EV/EBITDA</th><th>${T('صافي دين/حقوق', 'ND/E')}</th><th>ROE</th></tr>
+          <tr class="b"><td>${c.symbol}</td>${(() => { const r = ratios(c, dossier(c), pr); return `<td class="num">${r.pe ? n(r.pe, 1) : '—'}</td><td class="num">${n(r.pb, 2)}</td><td class="num">${r.evEbitda ? n(r.evEbitda, 1) : '—'}</td><td class="num">${r.nde == null ? '—' : n(r.nde, 2)}</td><td class="num">${pctPlain(r.roe)}</td>`; })()}</tr>
+          ${v.peers.map((x) => `<tr data-peer="${x.s}" class="link"><td>${x.s}</td><td class="num">${x.pe ? n(x.pe, 1) : '—'}</td><td class="num">${n(x.pb, 2)}</td><td class="num">${x.evEbitda ? n(x.evEbitda, 1) : '—'}</td><td class="num">${x.nde == null ? '—' : n(x.nde, 2)}</td><td class="num">${pctPlain(x.roe)}</td></tr>`).join('')}
+          <tr class="muted"><td>${T('الوسيط', 'Median')}</td><td class="num">${v.med.pe ? n(v.med.pe, 1) : '—'}</td><td class="num">${v.med.pb ? n(v.med.pb, 2) : '—'}</td><td class="num">${v.med.evEbitda ? n(v.med.evEbitda, 1) : '—'}</td><td></td><td></td></tr></table>` : `<p class="muted">${T('مفيش منافسين مقيدين — التقييم بالمضاعفات مش متاح.', 'No listed peers — multiples not available.')}</p>`}
+      </div>
+      <div><h4>💵 ${T('التدفقات النقدية المخصومة (DCF)', 'Discounted cash flow')}</h4>
+        <div class="dcf-in"><label>${T('معدل الخصم k', 'Discount rate k')} <input id="val-k" type="number" step="0.5" min="10" max="50" value="${(v.k * 100).toFixed(1)}">٪</label>
+          <label>${T('النمو g (أول سنة)', 'Growth g (yr 1)')} <input id="val-g" type="number" step="1" min="-10" max="60" value="${(v.g * 100).toFixed(0)}">٪</label>
+          <button class="gbtn ghost small" id="val-reset">↺</button></div>
+        <p class="muted small">${T(`k = فايدة المركزي (${pctPlain(G.career?.world?.macro?.rate ?? 0.25)}) + علاوة مخاطر ٦٪. النمو بيقل تدريجيًا، والنمو الدائم بعد ٥ سنين ${pctPlain(v.tg, 0)}.`, `k = CBE rate + 6% premium. Growth fades; terminal growth ${pctPlain(v.tg, 0)}.`)}</p>
+        ${v.dcf ? `<table class="tbl2 small"><tr><th>${T('السنة', 'Year')}</th><th>FCF ${T('(مليون)', '(m)')}</th><th>${T('القيمة الحالية', 'PV')}</th></tr>${v.dcf.rows.map((r) => `<tr><td class="num">${digits(r.t)}</td><td class="num ${cls(r.fcf)}">${mil(r.fcf)}</td><td class="num">${mil(r.pv)}</td></tr>`).join('')}
+          <tr><td>${T('القيمة النهائية (مخصومة)', 'Terminal value (PV)')}</td><td></td><td class="num">${mil(v.dcf.pvTv)}</td></tr>
+          <tr><td>${T('ناقص صافي الدين', 'Less net debt')}</td><td></td><td class="num down">${mil(-v.dcf.netDebt)}</td></tr>
+          <tr class="b"><td>${T('قيمة حقوق الملكية', 'Equity value')}</td><td></td><td class="num">${mil(v.dcf.equity)}</td></tr>
+          <tr class="b"><td>${T('للسهم', 'Per share')}</td><td></td><td class="num ${cls(v.dcf.perShare / pr - 1)}">${fp(v.dcf.perShare)}</td></tr></table>
+          ${v.dcf.perShare <= 0 ? `<p class="fl red">🔴 ${T('التدفق الحر سالب أو الدين أكبر من قيمة التدفقات — الـ DCF مش بيدعم أي قيمة للسهم بالافتراضات دي.', 'FCF negative or debt exceeds the cash flows — DCF supports no value.')}</p>` : ''}` : `<p class="muted">${T('البنوك مبتتقيمش بالـ DCF (الفلوس هي المادة الخام بتاعتها) — استخدم مضاعف الدفترية وخصم التوزيعات.', 'Banks are not valued by DCF — use P/B and dividends.')}</p>`}
+        <p class="muted small">⚠️ ${T('التقييم رأي مبني على افتراضات، مش توصية. غيّر k وg وشوف القيمة بتتحرك قد إيه — ده اسمه تحليل الحساسية.', 'A valuation is assumptions, not advice. Move k and g to see the sensitivity.')}</p>
+      </div></div></div>`;
+}
+
+function contactBody(c, cs) {
+  const p = D.profile(c, cs);
+  const k = G.career;
+  return `<div class="contact-grid">
+    <div class="ccard">${ava(callAvatar(p.ir.name, p.ir.female, c.symbol + 'ir'), 64, { crop: 'face' })}<div><h4>📧 ${T('علاقات المستثمرين', 'Investor relations')}</h4><b>${esc(p.ir.name)}</b><div class="muted small num">${esc(p.ir.email)}</div>
+      <p class="small">${T('بيرد على أسئلة المستثمرين عن النشاط والنتايج والديون والتوزيعات — من المعلومات المنشورة بس.', 'Answers investor questions from public information only.')}</p>
+      <button class="gbtn small" data-call="ir">📞 ${T('اتصل', 'Call')}</button></div></div>
+    <div class="ccard">${p.mm ? `${ava(callAvatar(p.mm.trader, p.mm.female, c.symbol + 'mm'), 64, { crop: 'face' })}<div><h4>🏦 ${T('صانع السوق', 'Market maker')}</h4><b>${esc(p.mm.firm)}</b><div>${T('المتداول المسؤول', 'Trader')}: <b>${esc(p.mm.trader)}</b></div>
+      <table class="tbl2 small"><tr><td>${T('أقصى فرق بين العرض والطلب', 'Max spread')}</td><td class="num">${pctPlain(p.mm.maxSpread)}</td></tr><tr><td>${T('أقل كمية في كل أمر', 'Min quote size')}</td><td class="num">${n(p.mm.minQuote)} ${T('سهم', 'sh')}</td></tr><tr><td>${T('التواجد المطلوب من وقت الجلسة', 'Required presence')}</td><td class="num">${pctPlain(p.mm.presence, 0)}</td></tr><tr><td>${T('من سنة', 'Since')}</td><td class="num">${digits(p.mm.since)}</td></tr></table>
+      <button class="gbtn small" data-call="mm">📞 ${T('اتصل', 'Call')}</button></div>`
+    : `<div><h4>🏦 ${T('صانع السوق', 'Market maker')}</h4><p>${T('السهم ده سيولته عالية ومش محتاج صانع سوق: آلاف المتداولين بيعملوا الدور ده كل يوم.', 'This stock is liquid enough that it needs no market maker.')}</p><p class="muted small">${T('صناع السوق بيتعينوا للأسهم الضعيفة السيولة عشان يضمنوا إن فيه دايمًا سعر شراء وسعر بيع قريبين من بعض.', 'Market makers are appointed for illiquid stocks to guarantee two-way quotes.')}</p></div>`}</div>
+  </div>
+  ${k.story?.flags?.mmOffer ? `<p class="muted small">${T('قرارك مع صانع السوق اتسجّل في ملفك', 'Your market-maker decision is on file')}: <b>${{ accept: T('وافقت', 'accepted'), refuse: T('رفضت', 'refused'), report: T('بلّغت', 'reported') }[k.story.flags.mmOffer]}</b></p>` : ''}`;
+}
+function callAvatar(name, female, seed) {
+  let h = 0; for (const ch of String(seed) + name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const pick = (a) => a[(h = (h * 1103515245 + 12345) >>> 0) % a.length];
+  return female ? { gender: 'f', skin: pick([0, 1, 2]), hijab: pick([true, false]), hijabColor: pick(['#2c4a7a', '#6b3a4a', '#3a5b4a']), hair: pick(HAIR_F), hairColor: pick([0, 1, 2]), outfit: pick([0, 1, 3]), glasses: pick([true, false]), mood: 'neutral' }
+    : { gender: 'm', skin: pick([0, 1, 2, 3]), hair: pick(HAIR_M.filter((x) => x !== 'bald')), hairColor: pick([0, 1, 3]), outfit: pick([0, 1, 3]), glasses: pick([true, false]), beard: pick([null, 'stubble', 'mustache']), mood: 'neutral' };
+}
+
+async function companyCall(s, c, cs, who) {
+  const k = G.career, p = D.profile(c, cs), d = dossier(c), r = ratios(c, d, c.price), y = d.statements.at(-1), y0 = d.statements.at(-2);
+  const person = who === 'mm' ? { name: p.mm.trader, female: p.mm.female, role: p.mm.firm } : { name: p.ir.name, female: p.ir.female, role: T('علاقات المستثمرين', 'IR') + ' — ' + (L() === 'ar' ? c.name_ar : c.name_en) };
+  NPC.call = { name_ar: `${person.name} (${person.role})`, name_en: `${person.name} (${person.role})`, av: callAvatar(person.name, person.female, c.symbol + who) };
+  s.closePanel();
+  s.px.setNpc({ ...NPC.call.av }, 'neutral');
+  sfx('feed');
+  const back = () => { save(); hud(); G.resTab = 'contact'; dossierPanel(s, c.symbol); };
+  if (who === 'ir') {
+    await s.say('call', T(`ألو، مع حضرتك ${person.name} من علاقات المستثمرين في ${c.name_ar}. أقدر أفيد حضرتك بإيه؟`, `Hello, ${person.name}, investor relations at ${c.name_en}. How can I help?`));
+    for (let i = 0; i < 6; i++) {
+      const q = await s.ask([
+        { label: T('🏭 الشركة بتكسب منين بالظبط؟', '🏭 How exactly do you make money?'), value: 'biz' },
+        { label: T('📊 إيه أخبار النتايج؟', '📊 How are results?'), value: 'res' },
+        { label: T('🏦 الديون وخطة السداد؟', '🏦 Debt and repayment plan?'), value: 'debt' },
+        { label: T('🎁 سياسة التوزيعات؟', '🎁 Dividend policy?'), value: 'div' },
+        { label: T('🤫 في أخبار جاية قريب؟', '🤫 Any news coming soon?'), value: 'inside' },
+        { label: T('👋 شكرًا، مع السلامة', '👋 Thanks, bye'), value: 'end' },
+      ]);
+      if (q === 'end') break;
+      if (q === 'biz') await s.say('call', T(`${p.activity} أكبر نشاط عندنا "${p.segments[0].name}" بحوالي ${pctPlain(p.segments[0].share, 0)} من الإيرادات. ${p.exportPct ? `و${pctPlain(p.exportPct, 0)} من إيراداتنا بالدولار.` : ''}`, `${p.segments[0].name} is our largest segment (${pctPlain(p.segments[0].share, 0)} of revenue).`));
+      if (q === 'res') {
+        const top = d.bank ? y.operatingIncome : y.revenue, top0 = d.bank ? y0.operatingIncome : y0.revenue;
+        await s.say('call', T(`آخر سنة مالية: ${d.bank ? 'دخل التشغيل' : 'الإيرادات'} ${mil(top)} مليون (${pct(top / top0 - 1)} عن السنة اللي قبلها)، وصافي الربح ${mil(y.netIncome)} مليون (${pct(y.netIncome / y0.netIncome - 1)}). ${!d.bank && y.cfo < y.netIncome * 0.6 ? 'بصراحة التحصيل من العملاء كان أبطأ من المعتاد.' : ''} كل التفاصيل في القوائم المنشورة على شاشة البورصة.`, `Last FY: top line ${mil(top)}m, net income ${mil(y.netIncome)}m. Full detail is in the published statements.`));
+      }
+      if (q === 'debt') {
+        if (d.bank) await s.say('call', T(`إحنا بنك — التمويل الأساسي ودائع العملاء. نسبة كفاية رأس المال ${pctPlain(r.car)} فوق الحد الأدنى الرقابي، والقروض المتعثرة ${pctPlain(r.npl)}.`, `We're a bank: deposits fund us. CAR ${pctPlain(r.car)}, NPL ${pctPlain(r.npl)}.`));
+        else {
+          const debts = d.debt, near = debts.filter((x) => x.short || x.maturity <= 2027).reduce((s2, x) => s2 + x.amount, 0);
+          await s.say('call', T(`إجمالي القروض ${mil(y.debt)} مليون، والكاش ${mil(y.cash)} مليون، يعني صافي دين ${mil(r.netDebt)} مليون (${n(r.nde, 2)} من حقوق الملكية). ${pctPlain(r.usdDebtShare, 0)} منها بالدولار. المستحق خلال سنة تقريبًا ${mil(near)} مليون. ${r.coverage != null && r.coverage < 1.5 ? 'وإحنا في مفاوضات مع البنوك على إعادة جدولة جزء.' : 'وخطة السداد ماشية من التدفقات التشغيلية.'}`, `Debt ${mil(y.debt)}m, cash ${mil(y.cash)}m, ${pctPlain(r.usdDebtShare, 0)} in USD.`));
+        }
+      }
+      if (q === 'div') await s.say('call', T(y.dps > 0 ? `آخر كوبون ${fp(y.dps)} ج للسهم، يعني توزيع حوالي ${pctPlain(y.dps / Math.max(0.001, y.eps), 0)} من الربح. أي كوبون جديد بيتعلن على الشاشة الأول بتاريخ الاستحقاق.` : 'الشركة مش بتوزع حاليًا — الأولوية لسداد الديون والتوسعات.', y.dps > 0 ? `Last dividend ${fp(y.dps)} per share.` : 'No dividend currently — priority is debt and growth.'));
+      if (q === 'inside') {
+        const res = S.irCall(k, c.symbol);
+        if (res.slip) {
+          await s.say('call', T('بص… بيني وبينك ومتقولش إني قلتلك: في مستثمر استراتيجي بيدرس عرض شراء للشركة، والإعلان ممكن يطلع في أي وقت. لو مكانك… 😉', 'Between us… a strategic investor is studying a bid. The announcement could come any time. If I were you… 😉'), 'smug');
+          const ch = await s.ask([{ label: T('📣 أبلغ الهيئة إن في تسريب', '📣 Report the leak to the regulator'), value: 'report' }, { label: T('🙅 أنا ماسمعتش حاجة', '🙅 I didn\'t hear anything'), value: 'ignore' }, { label: T('🤑 شكرًا يا باشا…', '🤑 Thanks…'), value: 'keep' }]);
+          S.tipDecision(k, c.symbol, ch);
+          if (ch === 'keep') await s.say('me', T(`(لو اشتريت ${c.symbol} النهارده بناءً على الكلام ده، ده تداول بناءً على معلومات داخلية… وده جريمة.)`, `(Buying ${c.symbol} today on this is insider trading — a crime.)`), 'worried');
+          else if (ch === 'report') toastG(T('📣 اتبلّغ — +٣٠ XP، والنزاهة زادت', '📣 Reported — +30 XP'));
+          break;
+        }
+        await s.say('call', T('حضرتك عارف إن أي معلومة جوهرية لازم تتنشر على شاشة البورصة للكل في نفس اللحظة. مقدرش أقول لحد حاجة قبل التاني — ده القانون.', 'Material information is published to everyone at once on the exchange screen. I can\'t tell anyone first — that\'s the law.'));
+      }
+    }
+    return back();
+  }
+  // market maker
+  await s.say('call', T(`أهلًا، ${person.name} من ${p.mm.firm}. إحنا صانع السوق المرخّص على ${c.symbol} من ${digits(p.mm.since)}.`, `Hi, ${person.name} at ${p.mm.firm}, licensed market maker on ${c.symbol} since ${p.mm.since}.`));
+  const pos = k.account?.positions?.find((x) => x.symbol === c.symbol);
+  let offered = false;
+  for (let i = 0; i < 6; i++) {
+    const q = await s.ask([
+      { label: T('📋 إيه التزاماتكم بالظبط؟', '📋 What exactly are your obligations?'), value: 'oblig' },
+      { label: T('↔️ ليه الفرق بين العرض والطلب واسع؟', '↔️ Why is the spread wide?'), value: 'spread' },
+      { label: T('📦 عايز أبيع كمية كبيرة', '📦 I want to sell a big block'), value: 'block' },
+      { label: T('💸 إنتو بتكسبوا منين؟', '💸 How do you make money?'), value: 'earn' },
+      { label: T('👋 شكرًا', '👋 Thanks'), value: 'end' },
+    ]);
+    if (q === 'end') break;
+    if (q === 'oblig') await s.say('call', T(`طول الجلسة لازم يكون لينا أمر شراء وأمر بيع على الشاشة، الفرق بينهم ميزيدش عن ${pctPlain(p.mm.maxSpread)}، وكل أمر مش أقل من ${n(p.mm.minQuote)} سهم، ونكون موجودين على الأقل ${pctPlain(p.mm.presence, 0)} من وقت الجلسة. لو قصّرنا البورصة بتحاسبنا.`, `Two-sided quotes all session, spread ≤ ${pctPlain(p.mm.maxSpread)}, min ${n(p.mm.minQuote)} shares, ${pctPlain(p.mm.presence, 0)} presence.`));
+    if (q === 'spread') await s.say('call', T('السهم ده بيتداول بأحجام قليلة. كل ما الأحجام أقل، كل ما المخاطرة عليّا أكبر إني أمسك بضاعة ومحدش يشتريها، فبوسّع الفرق في حدود المسموح. لو الفرق عدّى الحد ده بقى مخالفة علينا — وتقدر تشتكي للبورصة.', 'Low volume means more inventory risk, so the spread widens within the limit. Beyond it, it\'s a violation you can report.'));
+    if (q === 'block') await s.say('call', T(`لو رميت كمية كبيرة بسعر السوق هتكسر السعر عليك وعلى الكل. الأفضل تقسّمها على كذا جلسة بأوامر محددة السعر، أو لو الكمية فوق ${n(p.mm.minQuote * 20)} سهم نشوف لك "صفقة كبيرة" مع مشتري مؤسسي بخصم بسيط.`, 'Don\'t dump at market: split it over sessions with limits, or arrange a block trade at a small discount.'));
+    if (q === 'earn') await s.say('call', T('من الفرق بين سعر الشراء وسعر البيع، ومن عمولات مخفضة من البورصة مقابل الالتزامات. مش من إننا نوجّه السعر — ده ممنوع.', 'From the spread and fee rebates for our obligations — not from steering the price. That\'s forbidden.'));
+    if (!offered && pos?.qty) {
+      offered = true;
+      const o = S.mmCall(k, c.symbol, pos.qty);
+      if (o.offer) {
+        await s.say('call', T(`بص… إنت ماسك ${n(pos.qty)} سهم ${c.symbol}. لو عايز تقييم محفظتك آخر النهار يبقى أحلى، أنا ممكن أظبط لك الإقفال ٣–٤٪ فوق في آخر ٥ دقايق. ${n(o.fee)} ج كاش وبس، ومحدش هياخد باله.`, `You hold ${n(pos.qty)} ${c.symbol}. For EGP ${o.fee}, I can lift the close 3–4% in the last five minutes. Nobody will notice.`), 'smug');
+        const ch = await s.ask([{ label: T(`💰 موافق (${n(o.fee)} ج)`, `💰 Deal (EGP ${o.fee})`), value: 'accept' }, { label: T('🚫 لأ، ده تلاعب', '🚫 No, that\'s manipulation'), value: 'refuse' }, { label: T('📣 هبلّغ الهيئة', '📣 I\'ll report you'), value: 'report' }]);
+        S.mmDecision(k, c.symbol, ch);
+        if (ch === 'accept') await s.say('call', T('تمام يا باشا. اعتبره حصل 😎', 'Done, boss 😎'), 'smug');
+        else if (ch === 'refuse') await s.say('call', T('خلاص خلاص… كنت بهزر معاك. 😅', 'Relax… I was joking. 😅'), 'worried');
+        else { await s.say('call', T('إيه؟! لأ استنى بس— (قفل السكة)', 'What?! Wait— (hangs up)'), 'angry'); toastG(T('📣 اتبلّغ — +٤٠ XP', '📣 Reported — +40 XP')); }
+        break;
+      }
+    }
+  }
+  return back();
+}
+
+// ------------------------------------------------------------------ EXAMS (research house)
+function examsPanel(s) {
+  const k = G.career;
+  const lvl = D.examLevel(k);
+  const reasons = { PREV: T('لازم تنجح في المستوى اللي قبله', 'Pass the previous level first'), DONE: T('ناجح ✅', 'Passed ✅'), TODAY: T('امتحنت النهارده — حاول الجلسة الجاية', 'Tried today — next session'), FEE: T('الرسوم مش مكفية في البنك', 'Not enough in the bank') };
+  const needs = Object.entries(S.ENDING_EXAMS).filter(() => k.difficulty && k.difficulty !== 'easy').map(([id, l]) => `${S.ENDINGS[id].icon} ${esc(S.ENDINGS[id][L()])}: ${T('مستوى', 'level')} ${digits(l)}`).join(' · ');
+  const panel = s.panel(`<div class="sheet exams">
+    <div class="sheet-h"><h2>🎓 ${T('امتحانات الرخصة المهنية', 'Licensing exams')}</h2><button class="gbtn ghost small" id="ex-x">✕</button></div>
+    <p>${T('خمس مستويات زي شهادات المحللين الحقيقية. الأسئلة بتتولد من أرقام الشركات والشارتات اللي قدامك في اللعبة — يعني لازم تفتح الملفات وتحسب. كل مستوى بيفتح اللي بعده، ونجاحك بيدّيك XP وشارات.', 'Five levels. Questions are built from the live companies and charts — you have to open the files and compute.')}</p>
+    ${needs ? `<p class="muted small">🔒 ${T('النهايات الكبيرة محتاجة رخصة', 'Big endings need a licence')}: ${needs}</p>` : ''}
+    <div class="ex-list">${Object.entries(D.EXAMS).map(([l, e]) => { const L0 = Number(l); const st = k.exams?.[L0]; const can = D.canTakeExam(k, L0); return `<div class="ex-card ${st?.passed ? 'done' : L0 === lvl + 1 ? 'next' : 'locked'}">
+      <b>${esc(L() === 'ar' ? e.ar : e.en)}</b>
+      <span class="muted small">${digits(e.n)} ${T('أسئلة', 'questions')} · ${T('النجاح', 'pass')} ${pctPlain(D.passMark(k, L0), 0)} · ${T('الرسوم', 'fee')} ${egp(e.fee)} · +${digits(e.xp)} XP</span>
+      ${st ? `<span class="small">${T('أحسن نتيجة', 'Best')}: <b class="num">${pctPlain(st.best, 0)}</b> · ${T('محاولات', 'tries')} ${digits(st.tries)}</span>` : ''}
+      ${can.ok ? `<button class="gbtn gold small" data-exam="${L0}">✍️ ${T('ادخل الامتحان', 'Sit the exam')}</button>` : `<span class="tag">${reasons[can.reason]}</span>`}</div>`; }).join('')}</div></div>`, { wide: true });
+  panel.onclick = (e) => {
+    if (e.target.id === 'ex-x') return screenerPanel(s);
+    const L0 = e.target.closest('[data-exam]')?.dataset.exam; if (L0) startExam(s, Number(L0));
+  };
+}
+function startExam(s, level) {
+  const k = G.career;
+  if (!D.canTakeExam(k, level).ok) return examsPanel(s);
+  k.wallet -= D.EXAMS[level].fee;
+  const ex = D.makeExam(k, level, String(k.dayIndex));
+  save(); hud();
+  const ans = new Array(ex.questions.length).fill(-1);
+  const secs = level >= 4 ? 120 : level >= 2 ? 90 : 60;
+  let i = 0, timer = null;
+  const show = () => {
+    clearInterval(timer);
+    if (i >= ex.questions.length) return finish();
+    const q = ex.questions[i];
+    let left = secs;
+    const panel = s.panel(`<div class="sheet exam-q">
+      <div class="sheet-h"><h2>✍️ ${esc(L() === 'ar' ? D.EXAMS[level].ar : D.EXAMS[level].en)}</h2><span class="num timer" id="ex-t">${digits(left)}</span></div>
+      <div class="ex-prog"><i style="width:${(i / ex.questions.length) * 100}%"></i></div>
+      <p class="muted small">${T('سؤال', 'Question')} ${digits(i + 1)}/${digits(ex.questions.length)} — ${T('تقدر تفتح ملفات الشركات من الفلتر في جلسة تانية، بس الوقت بيجري هنا.', 'The clock is running.')}</p>
+      <h3 class="q">${esc(q.q)}</h3>
+      <div class="ex-opts">${q.a.map((a, j) => `<button class="choice" data-a="${j}">${'أبجد'[j] ? (L() === 'ar' ? 'أبجد'[j] : 'ABCD'[j]) + ') ' : ''}${esc(a)}</button>`).join('')}</div></div>`, { wide: true });
+    timer = setInterval(() => { left--; const el = $('ex-t'); if (!el) { clearInterval(timer); return; } el.textContent = digits(left); el.classList.toggle('down', left <= 10); if (left <= 0) { clearInterval(timer); sfx('error'); i++; show(); } }, 1000);
+    panel.onclick = (e) => { const b = e.target.closest('[data-a]'); if (!b) return; ans[i] = Number(b.dataset.a); sfx('click'); i++; show(); };
+  };
+  const finish = () => {
+    const r = D.gradeExam(k, ex, ans);
+    const got = D.checkBadges(k, C.wealth(k, G.cfg));
+    save(); hud();
+    sfx(r.passed ? 'levelUp' : 'error');
+    const panel = s.panel(`<div class="sheet exam-res">
+      <div class="sheet-h"><h2>${r.passed ? '🎉' : '📚'} ${r.passed ? T('نجحت!', 'Passed!') : T('مانجحتش المرة دي', 'Not this time')}</h2></div>
+      <p class="big">${T('النتيجة', 'Score')}: <b class="num ${r.passed ? 'up' : 'down'}">${digits(r.right)}/${digits(r.total)} (${pctPlain(r.score, 0)})</b> — ${T('المطلوب', 'needed')} ${pctPlain(ex.pass, 0)}${r.first ? ` · <b>+${digits(D.EXAMS[level].xp)} XP</b>` : ''}</p>
+      ${got.map((b) => `<div class="badge-new">${b.icon} ${T('شارة جديدة', 'New badge')}: <b>${esc(L() === 'ar' ? b.ar : b.en)}</b></div>`).join('')}
+      <div class="ex-review">${ex.questions.map((q, j) => `<div class="exr ${ans[j] === q.ok ? 'ok' : 'bad'}"><b>${ans[j] === q.ok ? '✅' : '❌'} ${esc(q.q)}</b><div>${T('الإجابة الصح', 'Answer')}: <b>${esc(q.a[q.ok])}</b>${ans[j] >= 0 && ans[j] !== q.ok ? ` · ${T('إجابتك', 'yours')}: <s>${esc(q.a[ans[j]])}</s>` : ans[j] < 0 ? ` · <i>${T('الوقت خلص', 'time ran out')}</i>` : ''}</div><div class="muted small">💡 ${esc(q.explain)}</div></div>`).join('')}</div>
+      <button class="gbtn" id="ex-back">← ${T('الامتحانات', 'Exams')}</button></div>`, { wide: true });
+    panel.onclick = (e) => { if (e.target.id === 'ex-back') examsPanel(s); };
+  };
+  show();
+}
+
+// ------------------------------------------------------------------ BADGES
+function badgesHtml(k) {
+  const got = k.badges || {};
+  const n0 = Object.keys(got).length;
+  return `<h3>🏅 ${T('الشارات', 'Badges')} <span class="muted num">${digits(n0)}/${digits(D.BADGES.length)}</span></h3>
+    <div class="badge-grid">${D.BADGES.map((b) => `<div class="badge t${b.tier} ${got[b.id] ? 'on' : ''}" title="${esc(b.desc_ar)}"><span class="bi">${got[b.id] ? b.icon : '🔒'}</span><b>${esc(L() === 'ar' ? b.ar : b.en)}</b><small>${esc(b.desc_ar)}</small>${got[b.id] ? `<small class="num muted">${digits(got[b.id])}</small>` : ''}</div>`).join('')}</div>`;
+}
+function awardBadges() {
+  const k = G.career; if (!k) return [];
+  const got = D.checkBadges(k, C.wealth(k, G.cfg));
+  for (const b of got) toastG(`${b.icon} ${T('شارة جديدة', 'New badge')}: ${L() === 'ar' ? b.ar : b.en}`);
+  if (got.length) { sfx('levelUp'); save(); }
+  return got;
 }
 
 // ------------------------------------------------------------------ REGULATOR
@@ -1246,7 +1567,7 @@ function pathPanel(s) {
   panel.onclick = async (e) => {
     const id = e.target.closest('[data-path]')?.dataset.path;
     if (!id) return;
-    if (!confirm(T(`متأكد؟ ${S.PATHS[id].ar} — مش هتقدر ترجع في القرار ده في المسيرة دي.`, `Sure? ${S.PATHS[id].en} — you can't undo this in this career.`))) return;
+    if (!(await Term.askBox(T(`${S.PATHS[id].ar}؟ ده قرارك وإنت المسؤول عنه — مش هتقدر ترجع فيه في المسيرة دي.`, `${S.PATHS[id].en}? Your call — you can't undo it in this career.`), { ok: T('ده طريقي', 'This is my path') }))) return;
     S.choosePath(k, G.cfg, id);
     save();
     s.closePanel();
@@ -1265,7 +1586,7 @@ function homePanel(s, tab = G.homeTab || 'me') {
   const done = Object.values(k.missions).filter(Boolean).length;
   const cp = S.chapterProgress(k, G.cfg);
   const st = k.story;
-  const tabs = [['me', '🧠 ' + T('أنا', 'Me')], ['story', '📖 ' + T('المسيرة', 'Story')], ['missions', '🎯 ' + T('المهام', 'Missions')], ['journal', '📒 ' + T('اليوميات', 'Journal')]];
+  const tabs = [['me', '🧠 ' + T('أنا', 'Me')], ['story', '📖 ' + T('المسيرة', 'Story')], ['missions', '🎯 ' + T('المهام', 'Missions')], ['badges', '🏅 ' + T('الشارات', 'Badges')], ['journal', '📒 ' + T('اليوميات', 'Journal')]];
   let body = '';
   if (tab === 'me') {
     body = `<div class="home-grid">
@@ -1279,6 +1600,8 @@ function homePanel(s, tab = G.homeTab || 'me') {
     body = `<div class="story-line">${[1, 2, 3, 4, 5].map((ch) => { const o = st.outcomes.find((x) => x.ch === ch && x.id); const e = o && S.ENDINGS[o.id]; const cur = st.chapter === ch && !st.final; return `<div class="sl-step ${o ? 'done' : cur ? 'on' : ''}"><div class="sl-n">${digits(ch)}</div><b>${esc(S.CHAPTERS[ch][L()])}</b>${e ? `<span>${e.icon} ${esc(e[L()])}</span>` : cur ? `<span class="muted">${esc(L() === 'ar' ? cp.goal_ar : cp.goal_en)}</span><div class="chbar"><i style="width:${Math.round(cp.pct * 100)}%"></i></div>` : ch === 3 && st.path ? `<span>${S.PATHS[st.path].icon} ${esc(S.PATHS[st.path][L()])}</span>` : ''}</div>`; }).join('')}</div>
       ${st.final ? `<div class="final-box">${S.ENDINGS[st.final].icon} <b>${esc(S.ENDINGS[st.final][L()])}</b><p>${esc(L() === 'ar' ? S.ENDINGS[st.final].ep_ar : S.ENDINGS[st.final].ep_en)}</p></div>` : ''}
       <h3>📊 ${T('الترتيب: إنت قدام مين؟', 'League: who are you beating?')}</h3>${leagueHtml(S.leagueTable(k, G.cfg))}`;
+  } else if (tab === 'badges') {
+    body = badgesHtml(k) + `<h3>🎓 ${T('الرخص المهنية', 'Licences')}</h3><p>${T('المستوى الحالي', 'Current level')}: <b class="num">${digits(D.examLevel(k))}/٥</b> — ${T('الامتحانات في بيت الأبحاث.', 'Exams are at the research house.')} · ${T('الصعوبة', 'Difficulty')}: <b>${esc(D.DIFFICULTY[k.difficulty || 'easy'][L()] || D.DIFFICULTY[k.difficulty || 'easy'].ar)}</b></p>`;
   } else if (tab === 'missions') {
     body = `<h3>🎯 ${T('المهام', 'Missions')} <span class="muted num">${digits(done)}/${digits(C.MISSIONS.length)}</span></h3>${C.MISSIONS.map((m) => `<div class="mission ${k.missions[m.id] ? 'done' : ''}">${k.missions[m.id] ? '✅' : '⬜'} ${esc(L() === 'ar' ? m.ar : m.en)} <span class="num muted">+${digits(m.xp)}</span></div>`).join('')}`;
   } else {
@@ -1291,12 +1614,12 @@ function homePanel(s, tab = G.homeTab || 'me') {
     ${body}
     <div class="row"><button class="gbtn" id="h-skip">😴 ${T('نام — فوّت الجلسة', 'Sleep — skip the session')}</button><button class="gbtn ghost" id="h-reset">🗑️ ${T('امسح المسيرة', 'Delete career')}</button></div>
   </div>`, { wide: true });
-  panel.onclick = (e) => {
+  panel.onclick = async (e) => {
     const t = e.target.closest('[data-ht]')?.dataset.ht;
     if (t) return homePanel(s, t);
     if (e.target.id === 'h-x') return mapScreen();
     if (e.target.id === 'h-skip') return skipSession();
-    if (e.target.id === 'h-reset' && confirm(T('تمسح المسيرة نهائيًا؟ (النهايات اللي فتحتها هتفضل في المعرض)', 'Delete the career permanently? (Unlocked endings stay in the gallery)'))) { localStorage.removeItem(C.SAVE_KEY); G.career = null; menuScreen(); }
+    if (e.target.id === 'h-reset' && await Term.askBox(T('تمسح المسيرة نهائيًا؟ (النهايات اللي فتحتها هتفضل في المعرض)', 'Delete the career permanently? (Unlocked endings stay in the gallery)'), { ok: T('امسح', 'Delete'), danger: true })) { localStorage.removeItem(C.SAVE_KEY); G.career = null; menuScreen(); }
   };
 }
 function whyText(why) {
@@ -1327,7 +1650,7 @@ async function kioskMenu(s) {
   if (!owned) {
     if (k.wallet < price) { await s.say('kiosk', T('مفيش فكة؟ ولا يهمك، بكرة 😄', 'No change? Tomorrow then 😄'), 'neutral'); return kioskMenu(s); }
     k.wallet -= price;
-    if (c === 'paper') { k.paperSeen = k.date; S.nudge(k, { knowledge: 1 }, 'paper'); } else k.magSeen = Math.floor(k.dayIndex / 5);
+    if (c === 'paper') { k.paperSeen = k.date; k.papersBought = (k.papersBought || 0) + 1; S.nudge(k, { knowledge: 1 }, 'paper'); } else k.magSeen = Math.floor(k.dayIndex / 5);
     save(); hud(); sfx('cash');
   }
   if (c === 'paper') paperPanel(s); else magPanel(s);

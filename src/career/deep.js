@@ -237,6 +237,10 @@ export function profile(c, companies = []) {
   const sites = Array.from({ length: Math.min(4, Math.max(1, Math.round(units / Math.max(1, s.unitN[1] / 4)))) }, () => rng.pick(PLACES)).filter((x, i, a) => a.indexOf(x) === i);
   const peers = companies.filter((x) => x.sector === c.sector && x.symbol !== c.symbol).map((x) => x.symbol);
   const liquid = (c.liquidity || 3) >= 7;
+  const founded = 1958 + rng.int(0, 52);
+  const listed = Math.max(founded + 3, 1996 + rng.int(0, 26));
+  const people = [...d.board, ...d.mgmt];
+  const irP = d.mgmt.find((m) => /علاقات المستثمرين/.test(m.role_ar));
   const mmFemale = rng.chance(0.3), irFemale = rng.chance(0.5);
   const mm = liquid ? null : {
     firm: rng.pick(MM_FIRMS), trader: peopleRng(rng, mmFemale), female: mmFemale,
@@ -248,15 +252,16 @@ export function profile(c, companies = []) {
     segments: segs.map(([n, w]) => ({ name: n, share: w / tot, revenue: (y.revenue || y.operatingIncome || 0) * (w / tot) })),
     units: { n: units, label: s.units }, sites,
     employees: rng.int(s.emp[0], s.emp[1]),
-    founded: 1960 + rng.int(0, 55), listed: 1996 + rng.int(0, 26),
+    founded, listed,
     hq: rng.pick(['القاهرة', 'الجيزة', 'الإسكندرية', 'القاهرة الجديدة', 'الشيخ زايد']),
     exportPct: c.fundamentals.revenueUsdPct ?? 0,
     clients: s.clients, inputs: s.inputs, kpis: s.kpi, risks: s.risks,
     peers,
-    ceo: d.mgmt.find((m) => /التنفيذي|العضو المنتدب/.test(m.role_ar))?.full || d.mgmt[0]?.full,
-    cfo: d.mgmt.find((m) => /المالي/.test(m.role_ar))?.full,
+    ceo: people.find((m) => /التنفيذي|العضو المنتدب/.test(m.role_ar))?.full,
+    cfo: people.find((m) => /المالي/.test(m.role_ar))?.full,
+    chair: people.find((m) => /رئيس مجلس/.test(m.role_ar))?.full,
     mm, liquid,
-    ir: { name: peopleRng(rng, irFemale), female: irFemale, email: `ir@${c.symbol.toLowerCase()}.example` },
+    ir: { name: irP ? `${irP.first} ${irP.family}` : peopleRng(rng, irFemale), female: irP ? FIRST_F.includes(irP.first) : irFemale, email: `ir@${c.symbol.toLowerCase()}.example` },
     freeFloat: c.freeFloat,
   };
 }
@@ -277,7 +282,7 @@ export function valuation(c, companies, { k = null, g = null, tg = 0.06, rate = 
   if (mEv && y.ebitda > 0) out.methods.push({ id: 'ev', ar: 'EV/EBITDA القطاع (ناقص صافي الدين)', value: (mEv * y.ebitda - (r.netDebt || 0)) / sh });
   if (eps > 0 && bvps > 0) out.methods.push({ id: 'graham', ar: 'رقم جراهام √(٢٢٫٥ × ربح × دفترية)', value: Math.sqrt(22.5 * eps * bvps) });
   const ke = k ?? rate + 0.06; // cost of equity ≈ risk-free (CBE) + equity risk premium
-  const gr = g ?? clamp(r.growth ?? 0.15, 0.03, 0.35);
+  const gr = g ?? clamp(r.growth ?? 0.12, 0.03, 0.22);
   out.k = ke; out.g = gr; out.tg = tg;
   if (y.dps > 0 && ke > tg) out.methods.push({ id: 'ddm', ar: `خصم التوزيعات (جوردن): كوبون × (١+g) ÷ (k − g) بنمو طويل ${Math.round(tg * 100)}٪`, value: (y.dps * (1 + tg)) / (ke - tg) });
   if (y.fcf != null && !d.bank) {

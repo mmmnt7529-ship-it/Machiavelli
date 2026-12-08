@@ -25,10 +25,18 @@ npm start            # → http://localhost:8080/web/   (Node ≥ 20, no depende
 The terminal: you play one full trading day with 15 stocks, a live order book with auctions, price bands, halts and circuit breakers, an Egyptian-dialect social feed and disclosures, four brokers with different fees and outages, margin, and an after-action report that grades you and reveals the day's hidden script.
 
 ```bash
-npm test                         # 69 unit + integration tests (career, story chapters and endings, press, dossiers, inspector cases, fees, P&L, corporate actions, matching, auctions, halts, CB, indices…)
+npm test                         # 78 unit + integration tests (career, deep analysis and exams, story chapters and endings, press, dossiers, inspector cases, fees, P&L, corporate actions, matching, auctions, halts, CB, indices…)
 npm run sim -- demo black_day    # headless day summary (scenarios: normal | black_day | euphoria)
 npm run calibrate -- 30          # stylized-facts calibration report → stdout (see docs/CALIBRATION.md)
 ```
+
+## A full career, not a quarter-hour
+
+- **Difficulty** (Easy / Normal / Hard / Legend) scales the starting money, every chapter's length and goal, the exam pass marks and the bankruptcy line. On Normal and up the big endings (fund manager, head of surveillance, the respected TV analyst) also require a licence level.
+- **Research house:** every one of the 40 companies has a candlestick chart with indicators and a plain-language reading, a business profile (segments, plants, clients, inputs, KPIs, risks, peers, management), a valuation tab with an adjustable DCF, and contacts. Call investor relations (who may leak on the day of a takeover; trading on it is insider trading), or the market maker on illiquid stocks (spread and quote obligations; some offer to mark the close, which gets you fined).
+- **Five licensing exams**, generated from the companies and charts in front of you, plus 27 badges.
+- **Music:** the café plays an original tarab-style instrumental (oud taqsim in Bayati, then the ensemble and a modulation to Rast), synthesised in the browser. It is not a recording or melody of any real song.
+- All confirmations are in-game dialogs: no browser pop-ups.
 
 ## What's inside
 
@@ -37,8 +45,8 @@ npm run calibrate -- 30          # stylized-facts calibration report → stdout 
 | `config/market-rules.json` | **Every** regulatory parameter: sessions (incl. Ramadan), bands and halt regimes, circuit breakers, ticks, order types, settlement, T+0, margin, short selling, fees, switchable tax regimes, corporate-action rules, index methodology, brokers, surveillance, holidays. All flagged `verify_against_current_EGX_FRA_rules` |
 | `src/engine/` | Matching engine, fees and taxes, account and margin, corporate actions, indices, calendar, agents, the Director (stories and rumor lifecycles), day loop, after-action report |
 | `src/content/` | Fictional companies, personas, Egyptian-dialect posts, MSA news templates, bilingual UI strings |
-| `src/career/` | Career state (paperwork, money transfers, multi-day loop, dividends, missions, saves), the story (`story.js`: traits, chapters, endings, phone, social network, macro world, newspaper, magazine, TV quiz) and the inspector case generator and grader |
-| `web/` | RTL Arabic-first game shell (`game.js`), pixel-art engine (`pixel.js`), cast and places (`cast.js`), synthesized audio (`sound.js`) and the trading terminal (`app.js`), with English and numeral toggles |
+| `src/career/` | Career state (paperwork, money transfers, multi-day loop, dividends, missions, saves), the story (`story.js`: traits, chapters, endings, phone, social network, macro world, newspaper, magazine, TV quiz) the deep layer (`deep.js`: OHLCV history, SMA/EMA/RSI/MACD/Bollinger/ATR, support and resistance, company business profiles with market makers and investor relations, peer, Graham, DDM and DCF valuation, five licensing exams generated from live data, difficulty levels, badges) and the inspector case generator and grader |
+| `web/` | RTL Arabic-first game shell (`game.js`), pixel-art engine (`pixel.js`), candlestick chart (`chart.js`), cast and places (`cast.js`), synthesized audio (`sound.js`) and the trading terminal (`app.js`), with English and numeral toggles |
 | `test/` | `node:test` suite |
 | `docs/` | GDD, architecture, market-engine spec, content bible, UI/UX, progression, test plan, calibration report |
 
