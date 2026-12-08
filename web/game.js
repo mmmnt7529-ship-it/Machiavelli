@@ -206,12 +206,14 @@ function dailyIntro() {
       onDone: (done) => {
         const r = buildReport(done);
         const sc = r.scores.overall;
-        const rec = setBest('daily:' + d, sc);
+        const tradedAny = done.playerFills.length > 0;
+        const rec = tradedAny && setBest('daily:' + d, sc);
         setScreen('daily', dailyIntro); hud(); Snd.ambience('none');
         sfx(rec ? 'levelUp' : 'paper');
         stage().innerHTML = `<div class="daily paper sheet"><h2>📅 ${T('نتيجة التحدي', 'Challenge result')}</h2>
           <div class="kv"><div><span>${T('التقييم', 'Score')}</span><b class="num">${digits(sc)}/١٠٠ (${r.scores.grade})</b></div><div><span>${T('صافي الربح', 'Net P&L')}</span><b class="num ${cls(r.summary.net)}">${egp(r.summary.net, 2)}</b></div><div><span>${T('الانضباط', 'Discipline')}</span><b class="num">${digits(r.scores.discipline)}</b></div><div><span>${T('الفهم', 'Insight')}</span><b class="num">${digits(r.scores.insight)}</b></div></div>
           ${rec ? `<p class="up">🏅 ${T('رقم قياسي جديد ليك النهارده!', 'New personal best today!')}</p>` : ''}
+          ${!tradedAny ? `<p class="warn-line">${T('ماتداولتش خالص — النتيجة مش بتتحسب في التحدي. التحدي إنك تتداول صح، مش إنك تهرب.', 'No trades — the score doesn\'t count. The challenge is to trade well, not to hide.')}</p>` : ''}
           <p class="muted">${T('ارجع بكرة: تحدي جديد كل يوم.', 'Come back tomorrow: a new challenge every day.')}</p>
           <div class="row"><button class="gbtn gold" id="dl-again">↻ ${T('حاول تاني', 'Try again')}</button><button class="gbtn ghost" id="dl-back">☰ ${T('القائمة', 'Menu')}</button></div></div>`;
         $('dl-back').onclick = () => menuScreen();
@@ -569,6 +571,7 @@ function eveningScreen({ report, before, traded }) {
           <div><span>${T('الثروة', 'Wealth')}</span><b class="num">${egp(after)}</b></div>
           ${traded ? `<div><span>${T('تقييم اليوم', 'Day grade')}</span><b class="grade-s">${report.scores.grade}</b></div><div><span>${T('مصاريف دفعتها', 'Fees paid')}</span><b class="num down">${egp(report.summary.fees, 2)}</b></div>` : ''}
         </div>
+        ${traded && (k.lastFills || []).length ? `<div class="ev-fills"><h4>🧾 ${T('صفقاتك النهارده', 'Your trades today')}</h4><table class="tbl2 small"><tr><th>${T('السهم', 'Stock')}</th><th></th><th>${T('الكمية', 'Qty')}</th><th>${T('السعر', 'Price')}</th><th>${T('الإقفال', 'Close')}</th><th>${T('محقق', 'Realized')}</th></tr>${k.lastFills.slice(0, 12).map((f) => `<tr><td><b>${f.symbol}</b></td><td class="${f.side === 'BUY' ? 'up' : 'down'}">${f.side === 'BUY' ? T('شراء', 'Buy') : T('بيع', 'Sell')}</td><td class="num">${n(f.qty)}</td><td class="num">${n(f.price, f.price < 1 ? 3 : 2)}</td><td class="num">${n(f.close, f.close < 1 ? 3 : 2)}</td><td class="num ${cls(f.realized)}">${f.side === 'SELL' ? n(f.realized, 2) : '—'}</td></tr>`).join('')}</table></div>` : ''}
         ${Object.keys(mind).length ? `<div class="ev-mind">🧠 ${T('دماغك اتغيرت النهارده', 'Your mind shifted today')}: ${Object.entries(mind).map(([t, v]) => `<span class="mchip ${v > 0 ? 'up' : 'down'}">${S.TRAITS[t].icon} ${esc(S.TRAITS[t][L()])} <b class="num">${v > 0 ? '+' : ''}${digits(v)}</b></span>`).join('')}</div>` : ''}
         ${calls.length ? `<div class="ev-calls"><h4>📣 ${T('توقعاتك على ساحة اتحاسبت', 'Your Saha calls were settled')}</h4>${calls.map((c) => `<div class="${c.right ? 'up' : 'down'}">${c.right ? '✅' : '❌'} <b>${c.symbol}</b> ${c.dir === 'up' ? '↗' : '↘'} <span class="num">${pct(c.ret)}</span> → <span class="num">${c.delta >= 0 ? '+' : ''}${n(c.delta)}</span> ${T('متابع', 'followers')}${c.style === 'paid' ? ` <span class="tag bad">${T('مدفوع', 'paid')}</span>` : ''}</div>`).join('')}<p class="muted small">${T('المتابعين دلوقتي', 'Followers now')}: <b class="num">${n(k.social.followers)}</b></p></div>` : ''}
         ${newM.length ? `<div class="ev-missions">${newM.map((m) => `<div class="mission-done">🏅 ${esc(L() === 'ar' ? m.ar : m.en)} <b>+${digits(m.xp)} XP</b></div>`).join('')}</div>` : ''}
@@ -1102,7 +1105,7 @@ function caseScreen() {
     body = caseResultHtml();
   }
   stage().innerHTML = `<div class="board">
-    <div class="board-head"><div><span class="case-no">${T('قضية رقم', 'Case')} ${digits(String(f.id).slice(-5))}</span><h2>🕵️ ${T('تنبيه على', 'Alert on')} ${a.symbol} — ${esc(L() === 'ar' ? a.name_ar : a.name_en)}</h2></div><div>${G.fromCareer ? `<button class="gbtn ghost small" id="cs-back">🗺️ ${T('المدينة', 'City')}</button>` : `<button class="gbtn ghost small" id="cs-menu">☰ ${T('القائمة', 'Menu')}</button>`}</div></div>
+    <div class="board-head"><div><span class="case-no">${!G.fromCareer && G.caseSeed ? `🗂️ ${T('قضية الأسبوع', 'Case of the week')} ${digits(isoWeek())}` : `${T('قضية رقم', 'Case')} ${digits(String(f.id).slice(-5))}`}</span><h2>🕵️ ${T('تنبيه على', 'Alert on')} ${a.symbol} — ${esc(L() === 'ar' ? a.name_ar : a.name_en)}</h2></div><div>${G.fromCareer ? `<button class="gbtn ghost small" id="cs-back">🗺️ ${T('المدينة', 'City')}</button>` : `<button class="gbtn ghost small" id="cs-menu">☰ ${T('القائمة', 'Menu')}</button>`}</div></div>
     ${G.caseResult ? '' : `<div class="tabs2 board-tabs">${tabs.map(([k2, l]) => `<button class="${tab === k2 ? 'on' : ''}" data-ct="${k2}">${l}</button>`).join('')}</div>`}
     <div class="board-body">${body}</div></div>`;
   if (tab === 'chart') drawCaseChart($('case-cv'), f);

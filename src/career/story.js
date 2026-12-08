@@ -270,9 +270,9 @@ export function unreadIn(career, thread) { return (career.phone.threads[thread] 
 export function answer(career, cfg, thread, msgId, choiceId) {
   const th = career.phone.threads[thread] || [];
   const msg = th.find((m) => m.id === msgId);
-  if (!msg || msg.chosen) return [];
+  const ch = msg?.choices?.find((c) => c.id === choiceId);
+  if (!msg || msg.chosen || !ch) return [];
   msg.chosen = choiceId;
-  const ch = msg.choices.find((c) => c.id === choiceId);
   th.push({ id: msgId + ':me', from: 'me', ar: ch.ar, en: ch.en, kind: 'text', date: career.date, read: true });
   const s = career.story, f = s.flags;
   const reply = (ar, en, from = thread) => post(career, 'reply', thread, { ar, en, from });
@@ -349,6 +349,13 @@ export function morning(career, cfg) {
   const ev = [];
   if (career.phone.chatDay === career.date) return ev;
   career.phone.chatDay = career.date;
+  // messages older than 3 sessions stop counting as unread (a phone isn't a to-do list)
+  let unread = 0;
+  for (const th of Object.values(career.phone.threads)) for (const m of th) {
+    if (!m.read && career.dayIndex - Number(String(m.id).split(':')[0]) > 3 && !(m.choices && !m.chosen)) m.read = true;
+    if (!m.read) unread++;
+  }
+  career.phone.unread = unread;
   const rng = new RNG(`${career.seed}:chat:${career.dayIndex}`);
   const { plan, scenario } = dayPlan(career);
   const s = career.story, f = s.flags;
