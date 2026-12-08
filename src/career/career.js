@@ -23,6 +23,7 @@ import { toMilli } from '../engine/price.js';
 import { PRIOR_INDEX_LEVELS } from '../content/companies.js';
 import { UNIVERSE } from '../content/universe.js';
 import { ensureOHLC, recordOHLC, DIFFICULTY } from './deep.js';
+import { assetsValue } from './assets.js';
 
 export const SAVE_KEY = 'machiavelli.career.v1';
 export const SAVINGS_RATE = 0.18;            // bank savings account, annual — verify_against_current_EGX_FRA_rules (illustrative)
@@ -422,6 +423,7 @@ export function wealth(career, cfg) {
   for (const d of career.deposits) if (!d.credited) w += d.amount;
   for (const x of career.pendingWithdrawals || []) if (!x.done) w += x.amount;
   if (career.account) w += Account.fromJSON(career.account, cfg).equity(prices(career));
+  w += assetsValue(career);
   return round2(w);
 }
 

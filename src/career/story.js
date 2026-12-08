@@ -5,6 +5,8 @@
 // happened in the simulated market). Pure logic — no DOM — so it runs in Node tests.
 
 import { RNG } from '../engine/rng.js';
+import { advanceGlobal, initGlobal } from './world.js';
+import { settleAssets } from './assets.js';
 import { wealth, dayPlan } from './career.js';
 import { dossier, ratios } from '../content/financials.js';
 
@@ -558,7 +560,6 @@ export function advanceWorld(career) {
   const w = career.world, m = w.macro;
   const rng = new RNG(`${career.seed}:world:${career.dayIndex}`);
   m.usd = Math.round(m.usd * (1 + rng.normal(0.0003, 0.0022)) * 100) / 100;
-  m.gold = Math.round(m.gold * (1 + rng.normal(0.0006, 0.009)));
   m.nextCPI -= 1;
   if (m.nextCPI <= 0) { m.nextCPI = 5; m.prevInflation = m.inflation; m.inflation = clamp(Math.round((m.inflation + rng.normal(-0.002, 0.006)) * 1000) / 1000, 0.04, 0.4); }
   m.nextCBE -= 1;
@@ -578,6 +579,8 @@ export function advanceWorld(career) {
     if (dec === 'cut' && rng.chance(0.5)) w.forced[career.dayIndex + 1] = w.forced[career.dayIndex + 1] || 'euphoria';
     career.journal.push({ date: career.date, kind: 'macro', ar: `البنك المركزي ${dec === 'hike' ? 'رفع' : dec === 'cut' ? 'خفّض' : 'ثبّت'} الفايدة ${bp ? `${Math.abs(bp * 100).toFixed(2)}٪ ` : ''}إلى ${(m.rate * 100).toFixed(2)}٪.`, en: `Central bank ${dec}: ${(m.rate * 100).toFixed(2)}%.` });
   }
+  initGlobal(career);
+  advanceGlobal(career);
 }
 
 // ------------------------------------------------------------------ evening: the story reacts to the day
@@ -592,6 +595,7 @@ export function evening(career, cfg, { report = null, traded = false } = {}) {
   career.lastSessionDate = career.lastSessionDate || null;
   // the world moves
   advanceWorld(career);
+  if (career.assets) for (const e of settleAssets(career)) ev.push({ type: 'asset', ...e });
   career.world.indexHist.push({ day: career.dayIndex, ...career.market.indexLevels });
   if (career.world.indexHist.length > 400) career.world.indexHist.shift();
   // the mind learns from the day
