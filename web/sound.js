@@ -136,6 +136,22 @@ const TRACKS = {
     bass: [38, 0, 45, 0, 41, 0, 45, 0, 43, 0, 46, 0, 45, 0, 40, 0],
     drum: 'malfuf', leadType: 'triangle',
   },
+  // old-cinema overture (original): bright waltz-like theme in Nahawand
+  film: {
+    bpm: 104,
+    lead: [67, 0, 70, 74, 72, 70, 69, 0, 67, 69, 70, 0, 72, 70, 69, 67, 66, 0, 69, 72, 70, 69, 67, 66, 67, 0, 0, 0, 62, 0, 0, 0,
+      74, 0, 75, 74, 72, 0, 70, 72, 74, 72, 70, 69, 70, 0, 67, 0, 69, 70, 72, 70, 69, 67, 66, 69, 67, 0, 0, 0, 55, 0, 0, 0],
+    bass: [43, 0, 50, 0, 46, 0, 50, 0, 38, 0, 45, 0, 43, 0, 50, 0],
+    drum: 'malfuf', leadType: 'triangle',
+  },
+  // comic monologue (original): bouncy, playful
+  monolog: {
+    bpm: 132,
+    lead: [72, 0, 72, 74, 76, 0, 72, 0, 77, 76, 74, 72, 74, 0, 0, 0, 72, 0, 72, 74, 76, 0, 79, 0, 77, 0, 76, 74, 72, 0, 0, 0,
+      79, 77, 76, 0, 77, 76, 74, 0, 76, 74, 72, 0, 71, 72, 74, 0, 72, 0, 76, 0, 74, 0, 71, 0, 72, 0, 0, 0, 60, 0, 0, 0],
+    bass: [48, 0, 55, 0, 48, 0, 55, 0, 53, 0, 60, 0, 55, 0, 43, 0],
+    drum: 'maqsum', leadType: 'square',
+  },
   tension: {
     bpm: 96,
     lead: [62, 0, 63, 0, 62, 0, 0, 0, 66, 0, 63, 0, 62, 0, 0, 0, 69, 0, 70, 0, 69, 0, 66, 0, 63, 0, 62, 0, 0, 0, 0, 0],
@@ -251,3 +267,12 @@ export function music(name) {
   player = { name, stop() { clearInterval(timer); } };
 }
 export function stopMusic() { if (player) { player.stop(); player = null; } }
+
+// pause all audio when the app goes to the background (phone lock, home button, another tab)
+if (typeof document !== 'undefined') {
+  const sleep = () => { try { if (ac && ac.state === 'running') ac.suspend(); } catch { /* ignore */ } };
+  const wake = () => { try { if (ac && ac.state === 'suspended' && document.visibilityState === 'visible') ac.resume(); } catch { /* ignore */ } };
+  document.addEventListener('visibilitychange', () => (document.hidden ? sleep() : wake()));
+  window.addEventListener('mb-pause', sleep);
+  window.addEventListener('pagehide', sleep);
+}

@@ -471,6 +471,16 @@ const SCENES = {
     for (let i = 0; i < 6; i++) { const x = c - 54 + i * 20; d.r(x, 12, 4, 12, i % 2 ? '#2e8a6a' : '#c8402a'); d.r(x - 1, 22, 6, 2, '#d4a937'); d.r(x + 1, 6, 2, 6, '#888'); }
     // mirror
     d.r(c + 70, 46, 50, 36, '#8a6a2a'); d.vg(c + 72, 48, 46, 32, ['#c8d8e0', '#9ab0bc']); d.line(c + 76, 76, c + 94, 52, '#e8f0f4');
+    // two black-and-white posters of the café's (fictional) old comedies
+    for (const [px0, w, h, face] of [[c - 98, 24, 34, 0], [c + 40, 26, 34, 1]]) {
+      d.r(px0 - 1, 43, w + 2, h + 2, '#1a1410'); d.vg(px0, 44, w, h, ['#d8d4cc', '#7a7670']);
+      const fx = px0 + w / 2;
+      d.ell(fx, 56, 6, 7, '#efece6'); d.r(fx - 6, 48, 12, 4, face ? '#2a2a2a' : '#4a4a4a');
+      if (!face) { d.r(fx - 4, 45, 8, 4, '#3a3a3a'); d.r(fx - 1, 44, 2, 1, '#111'); }
+      d.px(fx - 2, 55, '#111'); d.px(fx + 2, 55, '#111'); d.r(fx - 3, 59, 6, 1, '#222'); d.r(fx - 2, 60, 4, 1, '#444');
+      d.r(fx - 8, 63, 16, 6, '#3a3a3a');
+      d.r(px0 + 2, 71, w - 4, 2, '#111'); d.r(px0 + 4, 74, w - 8, 1, '#333');
+    }
     // TV
     d.r(c - 36, 46, 72, 40, '#18181e'); d.r(c - 33, 49, 66, 32, '#0a1410');
     // floor

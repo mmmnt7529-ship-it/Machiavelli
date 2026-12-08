@@ -20,6 +20,7 @@ import { dossier, ratios, flags as dossierFlags, RATIO_HELP, SCREENS, researchNo
 import { Account } from '../src/engine/account.js';
 import { drawChart } from './chart.js';
 import * as Dom from './domino.js';
+import * as Cine from './cinema.js';
 import { DOWNLOAD_URL, COMMUNITY_URL } from './links.js';
 import { computeTradeFees } from '../src/engine/fees.js';
 import { nextTradingDay } from '../src/engine/calendar.js';
@@ -50,6 +51,7 @@ Term.ready.then((cfg) => {
   G.career = C.loadCareer(localStorage);
   if (G.career) { S.initStory(G.career); save(); }
   Term.onLang(() => { if (!document.body.classList.contains('in-terminal')) rerender(); });
+  initBackNav();
   // sound: browsers allow audio only after a gesture; every button clicks
   const unlock = () => { Snd.unlock(); window.removeEventListener('pointerdown', unlock); };
   window.addEventListener('pointerdown', unlock);
@@ -63,8 +65,62 @@ function show() { $('game').classList.remove('hidden'); }
 function stage() { return $('g-stage'); }
 function rerender() { (G.rerender || menuScreen)(); }
 function setScreen(name, fn) {
-  G.screen = name; G.rerender = fn; G.token++; show();
+  G.screen = name; G.rerender = fn; G.token++; G.busy = null; show();
   const st = stage(); st.onclick = st.onchange = st.oninput = st.onkeydown = null; st.scrollTop = 0;
+}
+
+
+// ------------------------------------------------------------------ one "back" for everything
+// The Android back button (the APK calls window.mbBack()), the browser back button, Esc and the ✕ on
+// every panel all go one step back: dialog → phone → panel → location → city → menu.
+const BACK_TEXT = /^(🗺️\s*)?(رجوع|ارجع|اطوي|كفاية|Back|Fold|Enough)/;
+function panelBackButton(pa) {
+  const btns = [...pa.querySelectorAll('button')].filter((b) => !b.disabled && b.offsetParent !== null && !b.classList.contains('panel-x'));
+  return btns.find((b) => /(^|-)(close|back|x|done|cancel)$/i.test(b.id)) || btns.find((b) => BACK_TEXT.test(b.textContent.trim()));
+}
+/** May the player leave what they are doing? (a domino game in progress costs the stake) */
+async function leaveOk() {
+  if (!G.busy) return true;
+  const ok = await Term.askBox(G.busy.msg, { ok: T('أيوه، اخرج', 'Leave'), cancel: T('أكمّل', 'Stay'), danger: true });
+  if (ok) { G.busy.onLeave?.(); G.busy = null; }
+  return ok;
+}
+async function goBack() {
+  const ask = document.querySelector('.mb-ask');
+  if (ask) { (ask.querySelector('[data-a="0"]') || ask.querySelector('[data-a="1"]'))?.click(); return true; }
+  const ov = document.querySelector('.g-overlay');
+  if (ov) { const b = ov.querySelector('[data-x="1"], [data-x]') || ov.querySelector('button'); if (b) b.click(); else ov.remove(); return true; }
+  if (document.getElementById('phone-ov')) {
+    if (G.phoneTab === 'groups' && G.grpOpen) { G.grpOpen = null; openPhone('groups'); return true; }
+    if (G.phoneTab === 'chats' && document.querySelector('#phone-ov [data-back]')) { openPhone('chats'); return true; }
+    closePhone(); return true;
+  }
+  if (document.body.classList.contains('in-terminal')) { document.getElementById('btn-exit')?.click(); return true; }
+  const pa = document.querySelector('#sc-panel.on');
+  if (pa) {
+    if (!(await leaveOk())) return true;
+    const b = panelBackButton(pa);
+    if (b) b.click(); else { $('sc-back')?.click(); }
+    return true;
+  }
+  if (G.screen === 'menu') return false;
+  if (!(await leaveOk())) return true;
+  if (G.screen === 'map' || !G.career) { menuScreen(); return true; }
+  sfx('door'); mapScreen(); return true;
+}
+function initBackNav() {
+  window.mbBack = () => { const quick = G.screen !== 'menu' || document.querySelector('.mb-ask, .g-overlay, #phone-ov'); goBack(); return !!quick; };
+  try {
+    history.replaceState({ mb: 0 }, '');
+    history.pushState({ mb: 1 }, '');
+    window.addEventListener('popstate', async () => {
+      const handled = await goBack();
+      if (handled || G.screen !== 'menu') history.pushState({ mb: 1 }, '');
+    });
+  } catch { /* sandboxed frames may refuse history */ }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); goBack(); } });
+  // a ✕ on every panel, wherever it was opened
+  document.addEventListener('click', (e) => { if (e.target.closest('.panel-x')) { e.preventDefault(); e.stopPropagation(); goBack(); } }, true);
 }
 
 // ------------------------------------------------------------------ HUD
@@ -96,8 +152,9 @@ function hud() {
         <button class="gbtn ghost small" data-act="map">🗺️<span class="hide-s"> ${T('المدينة', 'City')}</span></button>
         ${soundBtns()}<button class="gbtn ghost small" data-act="menu">☰</button>${langBtn}</div>`;
   }
-  $('g-hud').onclick = (e) => {
+  $('g-hud').onclick = async (e) => {
     const a = e.target.closest('[data-act]')?.dataset.act;
+    if (['menu', 'map', 'home', 'lang'].includes(a) && !(await leaveOk())) return;
     if (a === 'lang') Term.setLang(L() === 'ar' ? 'en' : 'ar');
     if (a === 'nums') Term.setLang(null, Term.getLang().nums === 'ar' ? 'en' : 'ar');
     if (a === 'menu') menuScreen();
@@ -310,7 +367,7 @@ function scene(loc, npcKey, { title, night = false } = {}) {
     </div>`;
   const px = mountScene($('sc-root'), loc, { npc: npc ? { ...npc.av } : null, me: me(), night, quotes: tapeQuotes(), rtl: L() === 'ar' });
   Snd.ambience(lc?.amb || 'none');
-  $('sc-back').onclick = () => { sfx('door'); mapScreen(); };
+  $('sc-back').onclick = async () => { if (!(await leaveOk())) return; sfx('door'); mapScreen(); };
   const alive = () => tok === G.token;
   const setMood = (who, mood) => px.setMood(who === 'me' ? 'me' : 'npc', mood);
   const say = (who, text, mood) => new Promise((resolve) => {
@@ -357,7 +414,7 @@ function scene(loc, npcKey, { title, night = false } = {}) {
     $('sc-ch').onclick = (e) => { const b = e.target.closest('[data-i]'); if (!b) return; e.stopPropagation(); $('sc-ch').innerHTML = ''; resolve(options[Number(b.dataset.i)].value); };
   });
   const hideDlg = () => { $('sc-dlg')?.classList.add('hidden'); px.setTalking(false); };
-  const panel = (html, { wide = false } = {}) => { const p = $('sc-panel'); p.oninput = p.onclick = p.onchange = null; p.className = 'panel-area on' + (wide ? ' wide' : ''); p.innerHTML = html; hideDlg(); sfx('paper'); return p; };
+  const panel = (html, { wide = false } = {}) => { const p = $('sc-panel'); p.oninput = p.onclick = p.onchange = null; p.className = 'panel-area on' + (wide ? ' wide' : ''); p.innerHTML = `<button class="panel-x" aria-label="close" title="${T('رجوع', 'Back')}">✕</button>` + html; hideDlg(); sfx('paper'); return p; };
   const closePanel = () => { const p = $('sc-panel'); p.className = 'panel-area'; p.innerHTML = ''; };
   return { say, ask, panel, closePanel, alive, setMood, hideDlg, px };
 }
@@ -910,19 +967,76 @@ async function cafeScene() {
 }
 async function cafeMenu(s) {
   const k = G.career;
-  const c = await s.ask([{ label: T('🁫 دور دومينو مع عمو فتحي', '🁫 Domino with Uncle Fathi'), value: 'domino' }, { label: T('📻 غيّر محطة الراديو', '📻 Change the radio'), value: 'radio' }, { label: T('📊 أروح أتأكد في مركز الأبحاث', '📊 Verify at the research house'), value: 'research' }, { label: T('🗺️ أقوم', '🗺️ Leave'), value: 'back' }]);
+  const c = await s.ask([{ label: T('🁫 دور دومينو مع عمو فتحي', '🁫 Domino with Uncle Fathi'), value: 'domino' }, { label: T('🎬 سينما زمان على تلفزيون القهوة', '🎬 Old films on the café TV'), value: 'cinema' }, { label: T('📻 غيّر محطة الراديو', '📻 Change the radio'), value: 'radio' }, { label: T('📊 أروح أتأكد في مركز الأبحاث', '📊 Verify at the research house'), value: 'research' }, { label: T('🗺️ أقوم', '🗺️ Leave'), value: 'back' }]);
   if (c === 'research') return researchScene();
   if (c === 'back') return mapScreen();
+  if (c === 'cinema') return cinemaList(s);
   if (c === 'radio') {
-    const r = await s.ask([{ label: T('🎻 طرب (تقاسيم وتخت)', '🎻 Tarab (taqsim & takht)'), value: 'tarab' }, { label: T('🥁 شعبي', '🥁 Shaabi'), value: 'shaabi' }, { label: T('📼 زمن الفن الجميل', '📼 Golden oldies'), value: 'oldies' }, { label: T('🔇 اقفل الراديو', '🔇 Off'), value: 'off' }]);
+    const r = await s.ask([{ label: T('🎻 طرب (تقاسيم وتخت)', '🎻 Tarab (taqsim & takht)'), value: 'tarab' }, { label: T('🥁 شعبي', '🥁 Shaabi'), value: 'shaabi' }, { label: T('📼 زمن الفن الجميل', '📼 Golden oldies'), value: 'oldies' }, { label: T('🎭 مونولوج فكاهي', '🎭 Comic monologue'), value: 'monolog' }, { label: T('🎞️ موسيقى أفلام زمان', '🎞️ Old film music'), value: 'film' }, { label: T('🔇 اقفل الراديو', '🔇 Off'), value: 'off' }]);
     G.radio = r === 'off' ? null : r;
     if (r === 'off') Snd.stopMusic(); else Snd.music(r);
-    await s.say('waiter', T({ tarab: 'الست بتاعتنا… قصدي التقاسيم بتاعتنا 😄 كل الألحان دي من تأليف القهوة.', shaabi: 'شغّلنا شعبي! 🥁 القهوة صحيت.', oldies: 'زمن الفن الجميل 📼 عمو فتحي هيعيط دلوقتي.', off: 'خلاص، هدوء.' }[r], 'Radio changed.'), 'happy');
+    await s.say('waiter', T({ tarab: 'الست بتاعتنا… قصدي التقاسيم بتاعتنا 😄 كل الألحان دي من تأليف القهوة.', shaabi: 'شغّلنا شعبي! 🥁 القهوة صحيت.', oldies: 'زمن الفن الجميل 📼 عمو فتحي هيعيط دلوقتي.', monolog: 'مونولوج من تأليف واحد من زباين القهوة 😂 اسمع الكلام:', film: 'موسيقى أفلام الأبيض والأسود 🎞️ كأنك في سينما مترو الصيفي.', off: 'خلاص، هدوء.' }[r], 'Radio changed.'), 'happy');
+    if (r === 'monolog') return monologPanel(s);
     return cafeMenu(s);
   }
   const stake = await s.ask([{ label: T('🍵 على كوباية شاي (ببلاش)', '🍵 For a cup of tea'), value: 0 }, { label: T('💵 على ١٠٠ جنيه', '💵 For EGP 100'), value: 100 }, { label: T('💰 على ٥٠٠ جنيه', '💰 For EGP 500'), value: 500 }]);
   if (stake && k.wallet < stake) { await s.say('uncle', T('معاكش؟ نلعب على شاي يا سيدي 😄', 'Short? Tea it is 😄'), 'smug'); }
   dominoPanel(s, k.wallet >= stake ? stake : 0);
+}
+// ---------------------------------------------------------------- café cinema (original fictional films)
+const grayAva = (av, size) => `<span class="bw">${ava(av, size, { crop: 'face' })}</span>`;
+function monologPanel(s) {
+  const m = Cine.MONOLOG, ar = L() === 'ar';
+  const panel = s.panel(`<div class="sheet cine-sheet"><div class="cine-screen"><div class="cine-card"><div class="cine-orn">✦ ✦ ✦</div><h3>${esc(ar ? m.title_ar : m.title_en)}</h3>
+    ${(ar ? m.lines_ar : m.lines_en).map((l, i) => `<p class="cine-line" style="animation-delay:${i * 1.6}s">${esc(l)}</p>`).join('')}
+    <div class="cine-orn">✦ ✦ ✦</div></div><i class="cine-grain"></i></div>
+    <p class="muted small">${T('كلمات ولحن أصليين من تأليف اللعبة.', 'Original words and tune written for the game.')}</p>
+    <div class="row"><button class="gbtn gold" id="mo-back">${T('رجوع للقهوة', 'Back to the café')}</button></div></div>`, { wide: true });
+  panel.onclick = (ev) => { if (ev.target.closest('#mo-back')) { s.closePanel(); cafeMenu(s); } };
+}
+function cinemaList(s) {
+  const k = G.career; k.films = k.films || [];
+  const ar = L() === 'ar';
+  const html = `<div class="sheet cine-sheet"><h3>🎬 ${T('سينما زمان — تلفزيون القهوة', 'Old films — the café TV')}</h3>
+    <p class="muted small">${T('أفلام أبيض وأسود من إنتاج', 'Black-and-white films from')} ${esc(Cine.STUDIO[L()])} — ${T('كل الأفلام والنجوم دول من خيال اللعبة.', 'every film and star here is fictional.')}</p>
+    <div class="cine-grid">${Cine.FILMS.map((f) => { const st = Cine.STARS[f.star], co = Cine.STARS[f.co]; return `<button class="cine-poster" data-film="${f.id}">
+      <div class="cine-p-top">${esc(Cine.STUDIO[L()])} · <span class="num">${digits(f.year)}</span></div>
+      <div class="cine-p-faces">${grayAva(st.av, 54)}${grayAva(co.av, 42)}</div>
+      <div class="cine-p-title">${esc(ar ? f.ar : f.en)}</div>
+      <div class="cine-p-stars">${esc(ar ? st.ar : st.en)} · ${esc(ar ? co.ar : co.en)}</div>
+      <div class="cine-p-tag">${esc(ar ? f.tag_ar : f.tag_en)}</div>
+      ${k.films.includes(f.id) ? `<div class="cine-seen">✓ ${T('اتفرجت', 'Watched')}</div>` : ''}</button>`; }).join('')}</div>
+    <div class="row"><button class="gbtn ghost" id="cn-back">${T('رجوع للقهوة', 'Back to the café')}</button></div></div>`;
+  const panel = s.panel(html, { wide: true });
+  panel.onclick = (ev) => {
+    if (ev.target.closest('#cn-back')) { s.closePanel(); Snd.music(G.radio || 'tarab'); return cafeMenu(s); }
+    const id = ev.target.closest('[data-film]')?.dataset.film;
+    if (id) filmPanel(s, Cine.FILM_BY_ID[id]);
+  };
+}
+function filmPanel(s, f, i = -1) {
+  const k = G.career, ar = L() === 'ar';
+  if (i === -1) Snd.music('film');
+  const st = Cine.STARS[f.star], co = Cine.STARS[f.co];
+  let body;
+  if (i === -1) body = `<div class="cine-card ct-title"><div class="cine-orn">${esc(Cine.STUDIO[L()])} ${T('تقدم', 'presents')}</div><h2>${esc(ar ? f.ar : f.en)}</h2><div class="cine-p-faces">${grayAva(st.av, 72)}${grayAva(co.av, 56)}</div><p>${T('بطولة', 'Starring')} ${esc(ar ? st.ar : st.en)} — ${esc(ar ? st.tag_ar : st.tag_en)}<br>${T('مع', 'with')} ${esc(ar ? co.ar : co.en)}</p></div>`;
+  else if (i < f.scenes.length) {
+    const [who, la, le] = f.scenes[i];
+    body = who ? `<div class="cine-card ct-scene"><div class="cine-face">${grayAva(Cine.STARS[who].av, 84)}</div><div class="cine-who">${esc(ar ? Cine.STARS[who].ar : Cine.STARS[who].en)}</div><p class="cine-say">«${esc(ar ? la : le)}»</p></div>`
+      : `<div class="cine-card ct-inter"><div class="cine-orn">✦ ✦ ✦</div><p>${esc(ar ? la : le)}</p><div class="cine-orn">✦ ✦ ✦</div></div>`;
+  } else {
+    if (!k.films.includes(f.id)) { k.films.push(f.id); save(); }
+    body = `<div class="cine-card ct-inter"><h2>${T('النهاية', 'THE END')}</h2><p class="cine-moral">💡 ${esc(ar ? f.moral_ar : f.moral_en)}</p></div>`;
+  }
+  const last = i >= f.scenes.length;
+  const html = `<div class="sheet cine-sheet"><div class="cine-screen">${body}<i class="cine-grain"></i></div>
+    <div class="row center"><span class="muted small num">${digits(Math.max(0, Math.min(i + 1, f.scenes.length)))} / ${digits(f.scenes.length)}</span></div>
+    <div class="row">${last ? `<button class="gbtn gold" id="fm-back">${T('أفلام تانية', 'More films')}</button>` : `<button class="gbtn gold" id="fm-next">${i === -1 ? T('▶ ابدأ الفيلم', '▶ Start') : T('▶ اللي بعده', '▶ Next')}</button><button class="gbtn ghost" id="fm-back">${T('اقفل الفيلم', 'Stop')}</button>`}</div></div>`;
+  const panel = s.panel(html, { wide: true });
+  panel.onclick = (ev) => {
+    if (ev.target.closest('#fm-next')) { sfx('click'); return filmPanel(s, f, i + 1); }
+    if (ev.target.closest('#fm-back')) return cinemaList(s);
+  };
 }
 function dominoPanel(s, stake, g = Dom.newDomino()) {
   const k = G.career;
@@ -930,18 +1044,20 @@ function dominoPanel(s, stake, g = Dom.newDomino()) {
   const render = (msg = '') => {
     const e = Dom.ends(g);
     const over = g.over;
+    G.busy = over ? null : { msg: stake ? T(`الدور لسه مخلصش. لو خرجت هتخسر الرهان (${egp(stake)}). تخرج؟`, `The game isn't over. Leaving forfeits ${egp(stake)}. Leave?`) : T('الدور لسه مخلصش. تسيب الدومينو؟', 'The game isn\'t over. Leave?'), onLeave: () => { if (stake) { k.wallet -= stake; save(); hud(); } } };
     const html = `<div class="sheet dom-sheet"><h3>🁫 ${T('دومينو', 'Domino')} — ${stake ? `${T('على', 'for')} ${egp(stake)}` : T('على شاي', 'for tea')}</h3>
       <div class="dom-ai">${ava(NPC.uncle.av, 34, { crop: 'face' })} ${T('عمو فتحي', 'Uncle Fathi')}: <b class="num">${digits(g.ai.length)}</b> ${T('حتة', 'tiles')} · ${T('الضمّة', 'boneyard')} <b class="num">${digits(g.bone.length)}</b></div>
       <div class="dom-line" dir="ltr">${g.line.map((t) => tile(t, 'disabled', 'small')).join('')}</div>
       <p class="muted small">${e ? `${T('الأطراف', 'Ends')}: <b class="num">${e[0]}</b> ${T('و', 'and')} <b class="num">${e[1]}</b>` : ''} ${esc(msg)}</p>
       ${over ? `<div class="dom-over ${over.winner === 'me' ? 'up' : over.winner === 'ai' ? 'down' : ''}">${over.winner === 'me' ? T('🎉 كسبت!', '🎉 You win!') : over.winner === 'ai' ? T('😤 عمو فتحي كسب', 'Uncle Fathi wins') : T('تعادل', 'Draw')}${over.why === 'blocked' ? ` (${T('اتقفلت — النقط', 'blocked — pips')}: ${digits(over.me)} / ${digits(over.ai)})` : ''}</div><div class="row"><button class="gbtn gold" id="dm-again">${T('دور كمان', 'Again')}</button><button class="gbtn ghost" id="dm-close">${T('كفاية', 'Enough')}</button></div>`
         : `<div class="dom-hand" dir="ltr">${g.me.map((t, i) => tile(t, `data-t="${i}" ${Dom.fits(g, t).length ? '' : 'disabled'}`, Dom.fits(g, t).length ? 'ok' : '')).join('')}</div>
-      <div class="row">${!Dom.canPlay(g, 'me') ? (g.bone.length ? `<button class="gbtn" id="dm-draw">${T('اسحب من الضمّة', 'Draw')}</button>` : `<button class="gbtn" id="dm-pass">${T('باص', 'Pass')}</button>`) : ''}<button class="gbtn ghost small" id="dm-quit">${T('انسحب', 'Quit')}</button></div>`}</div>`;
+      <div class="row center">${!Dom.canPlay(g, 'me') ? (g.bone.length ? `<button class="gbtn gold" id="dm-draw">${T('اسحب من الضمّة', 'Draw')}</button>` : `<button class="gbtn gold" id="dm-pass">${T('باص', 'Pass')}</button>`) : ''}</div><div class="dom-foot"><button class="gbtn ghost small" id="dm-quit">🏳️ ${T('انسحب', 'Quit')}</button></div>`}</div>`;
     const panel = s.panel(html, { wide: true });
     panel.onclick = async (ev) => {
       const id = ev.target.closest('button')?.id;
       const ti = ev.target.closest('[data-t]')?.dataset.t;
-      if (id === 'dm-close' || id === 'dm-quit') { if (id === 'dm-quit' && stake) { k.wallet -= stake; save(); hud(); } s.closePanel(); return cafeMenu(s); }
+      if (id === 'dm-quit') { if (!(await leaveOk())) return; s.closePanel(); return cafeMenu(s); }
+      if (id === 'dm-close') { G.busy = null; s.closePanel(); return cafeMenu(s); }
       if (id === 'dm-again') { if (stake && k.wallet < stake) stake = 0; return dominoPanel(s, stake); }
       if (id === 'dm-draw') { const n2 = Dom.draw(g, 'me'); sfx('click'); return render(T(`سحبت ${n2}`, `Drew ${n2}`)); }
       if (id === 'dm-pass') { Dom.pass(g, 'me'); return aiTurn(); }
