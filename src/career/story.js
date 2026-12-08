@@ -96,22 +96,46 @@ export const CHAPTERS = {
   4: { ar: 'الاختبار الكبير', en: 'The Big Test', goal_ar: 'لحظة هتكشف إنت مين', goal_en: 'A moment that shows who you are' },
   5: { ar: 'الخاتمة', en: 'The Finale', goal_ar: 'الهدف الأخير لطريقك', goal_en: 'Your path\'s final goal' },
 };
-const PATH_GOALS = {
-  3: { investor: { k: 'wealth', x: 1.12, ar: 'كبّر ثروتك ١٢٪ من بداية المرحلة', en: 'Grow wealth 12% from chapter start' }, star: { k: 'followers', x: 2000, ar: 'وصل لـ ٢٬٠٠٠ متابع على ساحة', en: 'Reach 2,000 followers on Saha' }, inspector: { k: 'cases', x: 3, ar: 'حل ٣ قضايا صح', en: 'Solve 3 cases correctly' } },
-  5: { investor: { k: 'wealth', x: 1.5, ar: 'وصل ثروتك لـ ١٫٥ ضعف اللي بدأت بيه', en: 'Reach 1.5× your starting wealth', base: 'start' }, star: { k: 'followers', x: 10000, ar: 'وصل لـ ١٠٬٠٠٠ متابع', en: 'Reach 10,000 followers' }, inspector: { k: 'cases', x: 8, ar: 'حل ٨ قضايا صح', en: 'Solve 8 cases correctly' } },
+// Chapter rules per difficulty. 'easy' keeps the original short career (about an hour);
+// 'normal' and up are a full career: more sessions, higher goals, and the big endings need licences.
+const RULES = {
+  easy: { ch1: 3, len: { 1: 10, 2: 5, 3: 14, 4: 4, 5: 14 }, g3: { investor: 1.12, star: 2000, inspector: 3 }, g5: { investor: 1.5, star: 10000, inspector: 8 } },
+  normal: { ch1: 6, len: { 1: 14, 2: 8, 3: 22, 4: 4, 5: 30 }, g3: { investor: 1.15, star: 3000, inspector: 4 }, g5: { investor: 1.6, star: 15000, inspector: 10 } },
+  hard: { ch1: 7, len: { 1: 16, 2: 10, 3: 26, 4: 4, 5: 36 }, g3: { investor: 1.2, star: 4000, inspector: 5 }, g5: { investor: 1.8, star: 20000, inspector: 12 } },
+  legend: { ch1: 8, len: { 1: 18, 2: 12, 3: 30, 4: 4, 5: 40 }, g3: { investor: 1.25, star: 5000, inspector: 6 }, g5: { investor: 2, star: 30000, inspector: 14 } },
 };
-const CHAPTER_LEN = { 1: 10, 2: 5, 3: 14, 4: 4, 5: 14 }; // sessions before the chapter resolves anyway
+/** Licence level each big ending needs (normal difficulty and up). */
+export const ENDING_EXAMS = { end_fund: 4, end_chief: 3, end_tv: 3 };
+export function rules(career) { return RULES[career.difficulty] || RULES.easy; }
+const arN = (n) => Number(n).toLocaleString('ar-EG');
+function pathGoal(career, ch, path) {
+  const R = rules(career), x = (ch === 3 ? R.g3 : R.g5)[path];
+  if (x == null) return null;
+  if (path === 'investor') {
+    const pct = Math.round((x - 1) * 100);
+    return ch === 3
+      ? { k: 'wealth', x, ar: `كبّر ثروتك ${arN(pct)}٪ من بداية المرحلة`, en: `Grow wealth ${pct}% from chapter start` }
+      : { k: 'wealth', x, base: 'start', ar: `وصل ثروتك لـ ${arN(x)} ضعف اللي بدأت بيه`, en: `Reach ${x}× your starting wealth` };
+  }
+  if (path === 'star') return { k: 'followers', x, ar: `وصل لـ ${arN(x)} متابع على ساحة`, en: `Reach ${x.toLocaleString('en-US')} followers on Saha` };
+  return { k: 'cases', x, ar: `حل ${arN(x)} قضايا صح`, en: `Solve ${x} cases correctly` };
+}
+const chapterLen = (career, ch) => rules(career).len[ch] || 0;
+/** Exam level the career has passed (kept here to avoid importing deep.js into the story). */
+function licence(career) { const e = career.exams || {}; let l = 0; for (let i = 1; i <= 5; i++) if (e[i]?.passed) l = i; else break; return l; }
+/** Does an ending need a licence the player doesn't have? */
+export function examGate(career, id) { const need = ENDING_EXAMS[id]; return career.difficulty && career.difficulty !== 'easy' && need && licence(career) < need ? need : 0; }
 
 /** Progress of the current chapter for the HUD. */
 export function chapterProgress(career, cfg) {
   const s = career.story, ch = s.chapter;
   const elapsed = career.dayIndex - s.chapterStart.day;
-  const base = { ch, title: CHAPTERS[ch] || { ar: 'لعب حر', en: 'Free play' }, elapsed, max: CHAPTER_LEN[ch] || 0 };
+  const base = { ch, title: CHAPTERS[ch] || { ar: 'لعب حر', en: 'Free play' }, elapsed, max: chapterLen(career, ch) };
   if (s.final) return { ...base, done: true, pct: 1, goal_ar: 'المسيرة خلصت — تقدر تكمّل لعب حر', goal_en: 'Story complete — free play' };
-  if (ch === 1) { const n = career.results.length; return { ...base, pct: Math.min(1, n / 3), goal_ar: `${CHAPTERS[1].goal_ar} (${n}/٣)`, goal_en: `${CHAPTERS[1].goal_en} (${n}/3)` }; }
-  if (ch === 2) return { ...base, pct: s.flags.vipAnswered ? Math.min(1, elapsed / 5) : 0, goal_ar: s.flags.vipAnswered ? `${CHAPTERS[2].goal_ar} (${Math.min(elapsed, 5)}/٥)` : 'افتح الموبايل: رسالة من الكابتن سمير', goal_en: s.flags.vipAnswered ? `5 sessions (${Math.min(elapsed, 5)}/5)` : 'Open your phone: a message from Captain Samir' };
+  if (ch === 1) { const n = career.results.length, N = rules(career).ch1; return { ...base, pct: Math.min(1, n / N), goal_ar: `اتداول في ${arN(N)} جلسات (${arN(n)}/${arN(N)})`, goal_en: `Trade in ${N} sessions (${n}/${N})` }; }
+  if (ch === 2) { const N = chapterLen(career, 2); return { ...base, pct: s.flags.vipAnswered ? Math.min(1, elapsed / N) : 0, goal_ar: s.flags.vipAnswered ? `${CHAPTERS[2].goal_ar} (${arN(Math.min(elapsed, N))}/${arN(N)})` : 'افتح الموبايل: رسالة من الكابتن سمير', goal_en: s.flags.vipAnswered ? `${N} sessions (${Math.min(elapsed, N)}/${N})` : 'Open your phone: a message from Captain Samir' }; }
   if ((ch === 3 || ch === 5) && s.path) {
-    const g = PATH_GOALS[ch][s.path];
+    const g = pathGoal(career, ch, s.path);
     const cur = g.k === 'wealth' ? wealth(career, cfg) / (g.base === 'start' ? career.startWealth : s.chapterStart.wealth) : g.k === 'followers' ? career.social.followers : career.cases.solved - (s.chapterStart.cases || 0);
     return { ...base, pct: clamp(g.k === 'wealth' ? (cur - 1) / (g.x - 1) : cur / g.x, 0, 1), goal_ar: g.ar, goal_en: g.en };
   }
@@ -151,7 +175,7 @@ function startChapter(career, cfg, ch) {
     }
   }
   if (ch === 5) {
-    const g = PATH_GOALS[5][s.path];
+    const g = pathGoal(career, 5, s.path);
     if (g) post(career, 'ch5', s.path === 'inspector' ? 'chief' : s.path === 'star' ? 'karim' : 'mom', { ar: `المرحلة الأخيرة: ${g.ar}.`, en: `Final chapter: ${g.en}.` });
   }
   return ev;
@@ -191,23 +215,25 @@ function resolveChapter(career, cfg) {
 function finalEnding(career, cfg) {
   const s = career.story, m = career.mind, f = s.flags;
   const w = wealth(career, cfg) / career.startWealth;
+  const G = rules(career).g5;
+  const gate = (id, fallback) => (examGate(career, id) ? fallback : id);
   if (s.path === 'investor') {
-    if (w >= 1.5 && m.ethics < 40) return 'end_whale';
-    if (w >= 1.5 && m.discipline >= 55) return 'end_fund';
-    if (w >= 1.15) return 'end_free';
+    if (w >= G.investor && m.ethics < 40) return 'end_whale';
+    if (w >= G.investor && m.discipline >= 55) return gate('end_fund', 'end_free');
+    if (w >= 1 + (G.investor - 1) * 0.3) return 'end_free';
     return 'end_cert';
   }
   if (s.path === 'star') {
     if (f.offer === 'take' || m.ethics < 30) return 'end_jail';
-    if (career.social.followers >= 10000 && m.ethics >= 50) return 'end_tv';
-    if (career.social.followers >= 5000) return 'end_influencer';
+    if (career.social.followers >= G.star && m.ethics >= 50) return gate('end_tv', 'end_influencer');
+    if (career.social.followers >= G.star / 2) return 'end_influencer';
     return 'end_nobody';
   }
   if (s.path === 'inspector') {
     if (f.buried) return 'end_buried';
     const acc = career.cases.attempted ? career.cases.solved / career.cases.attempted : 0;
     if ((f.wrongful || 0) >= 3 || acc < 0.5) return 'end_archive';
-    if (career.cases.solved >= 8 && acc >= 0.7) return 'end_chief';
+    if (career.cases.solved >= G.inspector && acc >= 0.7) return gate('end_chief', 'end_inspector');
     return 'end_inspector';
   }
   return 'end_cert';
@@ -605,7 +631,7 @@ export function evening(career, cfg, { report = null, traded = false } = {}) {
   // chapter checks
   if (!s.final) {
     const w = wealth(career, cfg);
-    if (career.paperwork.stage === 'active' && w < career.startWealth * 0.3) {
+    if (career.paperwork.stage === 'active' && w < career.startWealth * ({ easy: 0.25, normal: 0.3, hard: 0.4, legend: 0.5 }[career.difficulty] ?? 0.3)) {
       s.outcomes.push({ ch: s.chapter, id: 'end_broke', day: career.dayIndex, date: career.date });
       s.final = 'end_broke';
       ev.push({ type: 'ending', id: 'end_broke' });
@@ -613,11 +639,20 @@ export function evening(career, cfg, { report = null, traded = false } = {}) {
     }
     const elapsed = career.dayIndex - s.chapterStart.day;
     let done = false;
-    if (s.chapter === 1) done = (career.results.length >= 3 && career.paperwork.stage === 'active') || elapsed >= CHAPTER_LEN[1];
-    if (s.chapter === 2) done = f.vipAnswered && elapsed >= 5;
-    if (s.chapter === 3 && s.path) { const p = chapterProgress(career, cfg); done = p.pct >= 1 || elapsed >= CHAPTER_LEN[3]; }
+    if (s.chapter === 1) done = (career.results.length >= rules(career).ch1 && career.paperwork.stage === 'active') || elapsed >= chapterLen(career, 1);
+    if (s.chapter === 2) done = f.vipAnswered && elapsed >= chapterLen(career, 2);
+    if (s.chapter === 3 && s.path) { const p = chapterProgress(career, cfg); done = p.pct >= 1 || elapsed >= chapterLen(career, 3); }
     if (s.chapter === 4) done = f.testResolved && elapsed >= 2;
-    if (s.chapter === 5) { const p = chapterProgress(career, cfg); done = p.pct >= 1 || elapsed >= CHAPTER_LEN[5]; }
+    if (s.chapter === 5) {
+      const p = chapterProgress(career, cfg);
+      const big = { investor: 'end_fund', star: 'end_tv', inspector: 'end_chief' }[s.path];
+      const need = examGate(career, big);
+      if (p.pct >= 1 && need && !f.examNag) {
+        f.examNag = true;
+        post(career, 'exam_need', s.path === 'inspector' ? 'chief' : 'analyst', { ar: `وصلت للهدف 👏 بس عشان ${ENDINGS[big].ar} لازم رخصة المستوى ${arN(need)} على الأقل. الامتحانات في بيت الأبحاث — عندك لحد آخر المرحلة.`, en: `Goal reached 👏 but ${ENDINGS[big].en} needs at least licence level ${need}. Exams are at the research house — you have until the chapter ends.` });
+      }
+      done = (p.pct >= 1 && !need) || elapsed >= chapterLen(career, 5);
+    }
     if (s.chapter === 3 && done) { s.outcomes.push({ ch: 3, id: null, path: s.path, day: career.dayIndex }); ev.push(...startChapter(career, cfg, 4)); }
     else if (done) ev.push(...resolveChapter(career, cfg));
   }
