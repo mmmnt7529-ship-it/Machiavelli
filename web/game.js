@@ -19,6 +19,7 @@ import { generateCase, gradeCase, CASE_TYPES, SANCTIONS, EVIDENCE } from '../src
 import { dossier, ratios, flags as dossierFlags, RATIO_HELP, SCREENS, researchNote, FISCAL_YEARS } from '../src/content/financials.js';
 import { Account } from '../src/engine/account.js';
 import { drawChart } from './chart.js';
+import * as Dom from './domino.js';
 import { computeTradeFees } from '../src/engine/fees.js';
 import { nextTradingDay } from '../src/engine/calendar.js';
 
@@ -887,7 +888,7 @@ async function cafeScene() {
   setScreen('cafe', cafeScene);
   hud();
   const s = scene('cafe', 'uncle', { title: T('قهوة البورصة', 'The Bourse Café') });
-  Snd.music('tarab'); // the café radio: an original taqsim in Bayati, then the takht
+  Snd.music(G.radio || 'tarab'); // the café radio: original pieces only (taqsim/takht, shaabi, oldies)
   const first = !k.metUncle;
   if (first) {
     k.metUncle = true; save();
@@ -903,9 +904,70 @@ async function cafeScene() {
   const w = WISDOM[(k.dayIndex * 3 + 1) % WISDOM.length];
   await s.say('uncle', T('🫖 حكمة النهارده: ', '🫖 Today\'s wisdom: ') + (L() === 'ar' ? w[0] : w[1]), 'smug');
   await s.say('me', T('(كلام القهوة مش دليل. اللي يتأكد منه يا إفصاح رسمي، يا أرقام في القوائم، يا تحركات في الشاشة.)', '(Café talk isn\'t evidence. Verify with disclosures, statements, or the tape.)'), 'neutral');
-  const c = await s.ask([{ label: T('🗺️ أقوم', '🗺️ Leave'), value: 'back' }, { label: T('📊 أروح أتأكد في مركز الأبحاث', '📊 Verify at the research house'), value: 'research' }]);
+  cafeMenu(s);
+}
+async function cafeMenu(s) {
+  const k = G.career;
+  const c = await s.ask([{ label: T('🁫 دور دومينو مع عمو فتحي', '🁫 Domino with Uncle Fathi'), value: 'domino' }, { label: T('📻 غيّر محطة الراديو', '📻 Change the radio'), value: 'radio' }, { label: T('📊 أروح أتأكد في مركز الأبحاث', '📊 Verify at the research house'), value: 'research' }, { label: T('🗺️ أقوم', '🗺️ Leave'), value: 'back' }]);
   if (c === 'research') return researchScene();
-  mapScreen();
+  if (c === 'back') return mapScreen();
+  if (c === 'radio') {
+    const r = await s.ask([{ label: T('🎻 طرب (تقاسيم وتخت)', '🎻 Tarab (taqsim & takht)'), value: 'tarab' }, { label: T('🥁 شعبي', '🥁 Shaabi'), value: 'shaabi' }, { label: T('📼 زمن الفن الجميل', '📼 Golden oldies'), value: 'oldies' }, { label: T('🔇 اقفل الراديو', '🔇 Off'), value: 'off' }]);
+    G.radio = r === 'off' ? null : r;
+    if (r === 'off') Snd.stopMusic(); else Snd.music(r);
+    await s.say('waiter', T({ tarab: 'الست بتاعتنا… قصدي التقاسيم بتاعتنا 😄 كل الألحان دي من تأليف القهوة.', shaabi: 'شغّلنا شعبي! 🥁 القهوة صحيت.', oldies: 'زمن الفن الجميل 📼 عمو فتحي هيعيط دلوقتي.', off: 'خلاص، هدوء.' }[r], 'Radio changed.'), 'happy');
+    return cafeMenu(s);
+  }
+  const stake = await s.ask([{ label: T('🍵 على كوباية شاي (ببلاش)', '🍵 For a cup of tea'), value: 0 }, { label: T('💵 على ١٠٠ جنيه', '💵 For EGP 100'), value: 100 }, { label: T('💰 على ٥٠٠ جنيه', '💰 For EGP 500'), value: 500 }]);
+  if (stake && k.wallet < stake) { await s.say('uncle', T('معاكش؟ نلعب على شاي يا سيدي 😄', 'Short? Tea it is 😄'), 'smug'); }
+  dominoPanel(s, k.wallet >= stake ? stake : 0);
+}
+function dominoPanel(s, stake, g = Dom.newDomino()) {
+  const k = G.career;
+  const tile = (t, attrs = '', cls = '') => `<button class="dom ${cls}" ${attrs}><span>${'•'.repeat(t[0]) || '&nbsp;'}</span><i></i><span>${'•'.repeat(t[1]) || '&nbsp;'}</span><small class="num">${t[0]}|${t[1]}</small></button>`;
+  const render = (msg = '') => {
+    const e = Dom.ends(g);
+    const over = g.over;
+    const html = `<div class="sheet dom-sheet"><h3>🁫 ${T('دومينو', 'Domino')} — ${stake ? `${T('على', 'for')} ${egp(stake)}` : T('على شاي', 'for tea')}</h3>
+      <div class="dom-ai">${ava(NPC.uncle.av, 34, { crop: 'face' })} ${T('عمو فتحي', 'Uncle Fathi')}: <b class="num">${digits(g.ai.length)}</b> ${T('حتة', 'tiles')} · ${T('الضمّة', 'boneyard')} <b class="num">${digits(g.bone.length)}</b></div>
+      <div class="dom-line" dir="ltr">${g.line.map((t) => tile(t, 'disabled', 'small')).join('')}</div>
+      <p class="muted small">${e ? `${T('الأطراف', 'Ends')}: <b class="num">${e[0]}</b> ${T('و', 'and')} <b class="num">${e[1]}</b>` : ''} ${esc(msg)}</p>
+      ${over ? `<div class="dom-over ${over.winner === 'me' ? 'up' : over.winner === 'ai' ? 'down' : ''}">${over.winner === 'me' ? T('🎉 كسبت!', '🎉 You win!') : over.winner === 'ai' ? T('😤 عمو فتحي كسب', 'Uncle Fathi wins') : T('تعادل', 'Draw')}${over.why === 'blocked' ? ` (${T('اتقفلت — النقط', 'blocked — pips')}: ${digits(over.me)} / ${digits(over.ai)})` : ''}</div><div class="row"><button class="gbtn gold" id="dm-again">${T('دور كمان', 'Again')}</button><button class="gbtn ghost" id="dm-close">${T('كفاية', 'Enough')}</button></div>`
+        : `<div class="dom-hand" dir="ltr">${g.me.map((t, i) => tile(t, `data-t="${i}" ${Dom.fits(g, t).length ? '' : 'disabled'}`, Dom.fits(g, t).length ? 'ok' : '')).join('')}</div>
+      <div class="row">${!Dom.canPlay(g, 'me') ? (g.bone.length ? `<button class="gbtn" id="dm-draw">${T('اسحب من الضمّة', 'Draw')}</button>` : `<button class="gbtn" id="dm-pass">${T('باص', 'Pass')}</button>`) : ''}<button class="gbtn ghost small" id="dm-quit">${T('انسحب', 'Quit')}</button></div>`}</div>`;
+    const panel = s.panel(html, { wide: true });
+    panel.onclick = async (ev) => {
+      const id = ev.target.closest('button')?.id;
+      const ti = ev.target.closest('[data-t]')?.dataset.t;
+      if (id === 'dm-close' || id === 'dm-quit') { if (id === 'dm-quit' && stake) { k.wallet -= stake; save(); hud(); } s.closePanel(); return cafeMenu(s); }
+      if (id === 'dm-again') { if (stake && k.wallet < stake) stake = 0; return dominoPanel(s, stake); }
+      if (id === 'dm-draw') { const n2 = Dom.draw(g, 'me'); sfx('click'); return render(T(`سحبت ${n2}`, `Drew ${n2}`)); }
+      if (id === 'dm-pass') { Dom.pass(g, 'me'); return aiTurn(); }
+      if (ti != null) {
+        const t = g.me[Number(ti)], sides = Dom.fits(g, t);
+        let side = sides[0];
+        if (sides.length === 2 && sides[0] !== sides[1] && Dom.ends(g)[0] !== Dom.ends(g)[1]) side = (await Term.askBox(T('تحطها فين؟', 'Which end?'), { ok: T(`ناحية ${Dom.ends(g)[1]}`, `On ${Dom.ends(g)[1]}`), cancel: T(`ناحية ${Dom.ends(g)[0]}`, `On ${Dom.ends(g)[0]}`) })) ? 'R' : 'L';
+        Dom.play(g, 'me', t, side); sfx('click');
+        return aiTurn();
+      }
+    };
+  };
+  const finish = () => {
+    if (!g.over) return;
+    if (g.over.winner === 'me') { k.wallet += stake; S.nudge(k, { nerve: 1 }, 'domino'); sfx('cash'); }
+    if (g.over.winner === 'ai') k.wallet -= stake;
+    k.domino = k.domino || { w: 0, l: 0 }; if (g.over.winner === 'me') k.domino.w++; else if (g.over.winner === 'ai') k.domino.l++;
+    save(); hud();
+  };
+  const aiTurn = async () => {
+    finish(); if (g.over) return render();
+    render(T('عمو فتحي بيفكر…', 'Uncle is thinking…'));
+    await wait(600);
+    Dom.aiMove(g);
+    finish();
+    render(g.over ? '' : T('دورك', 'Your turn'));
+  };
+  if (g.turn === 'ai') aiTurn(); else render(T('دورك', 'Your turn'));
 }
 
 // ------------------------------------------------------------------ RESEARCH HOUSE

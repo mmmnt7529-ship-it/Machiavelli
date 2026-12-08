@@ -717,3 +717,16 @@ tr.link { cursor: pointer; } tr.link:hover td { background: rgba(201, 164, 92, .
 .np-sec { text-align: center; font-family: serif; margin: 6px 0; }
 .np-big { font-weight: 800; }
 .np-sec { color: #1a1410; }
+/* ---- café domino ---- */
+.dom-sheet { text-align: center; }
+.dom-ai { display: flex; gap: 8px; align-items: center; justify-content: center; margin-bottom: 6px; }
+.dom-line, .dom-hand { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; padding: 8px; background: #1f5a3a; border-radius: 10px; min-height: 64px; }
+.dom-hand { background: #3a2a1a; margin: 8px 0; }
+.dom { display: inline-flex; flex-direction: column; align-items: center; width: 40px; background: #f8f4ea; color: #111; border: 2px solid #222; border-radius: 6px; padding: 2px; cursor: pointer; font-size: 11px; line-height: 1; position: relative; }
+.dom span { min-height: 18px; letter-spacing: -1px; word-break: break-all; font-weight: 900; }
+.dom i { width: 80%; height: 2px; background: #333; margin: 2px 0; }
+.dom small { font-size: 9px; color: #666; }
+.dom.small { width: 32px; font-size: 9px; cursor: default; }
+.dom.ok { border-color: #d4a937; box-shadow: 0 0 0 2px #d4a93766; }
+.dom:disabled:not(.small) { opacity: .45; cursor: not-allowed; }
+.dom-over { font-size: 18px; font-weight: 800; margin: 8px 0; }

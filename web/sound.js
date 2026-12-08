@@ -121,6 +121,21 @@ const TRACKS = {
     bass: [38, 0, 38, 0, 45, 0, 43, 0, 38, 0, 38, 0, 36, 0, 45, 0],
     drum: 'maqsum', leadType: 'square',
   },
+  // café radio: original pieces in Egyptian street styles (no real songs)
+  shaabi: {
+    bpm: 128,
+    lead: [69, 70, 73, 74, 73, 70, 69, 0, 69, 70, 73, 0, 74, 76, 74, 73, 70, 69, 67, 69, 70, 0, 69, 0, 67, 66, 67, 69, 70, 69, 67, 0,
+      74, 0, 74, 73, 74, 76, 77, 76, 74, 73, 70, 69, 70, 73, 74, 0, 73, 70, 69, 67, 66, 67, 69, 70, 69, 0, 0, 0, 62, 0, 0, 0],
+    bass: [38, 0, 50, 0, 38, 38, 50, 0, 43, 0, 55, 0, 45, 0, 57, 0],
+    drum: 'saidi', leadType: 'sawtooth',
+  },
+  oldies: {
+    bpm: 76,
+    lead: [62, 0, 64, 65, 67, 0, 69, 0, 70, 69, 67, 65, 64, 0, 62, 0, 65, 0, 67, 69, 70, 72, 70, 69, 67, 0, 65, 64, 62, 0, 0, 0,
+      69, 70, 72, 0, 74, 72, 70, 69, 70, 0, 69, 67, 65, 0, 64, 0, 62, 64, 65, 67, 65, 64, 62, 60, 62, 0, 0, 0, 0, 0, 0, 0],
+    bass: [38, 0, 45, 0, 41, 0, 45, 0, 43, 0, 46, 0, 45, 0, 40, 0],
+    drum: 'malfuf', leadType: 'triangle',
+  },
   tension: {
     bpm: 96,
     lead: [62, 0, 63, 0, 62, 0, 0, 0, 66, 0, 63, 0, 62, 0, 0, 0, 69, 0, 70, 0, 69, 0, 66, 0, 63, 0, 62, 0, 0, 0, 0, 0],
@@ -208,7 +223,7 @@ function playTarab(bpm = 70) {
   return { name: 'tarab', stop() { clearInterval(timer); for (const o of drones) { try { o.stop(); } catch { /* already stopped */ } } } };
 }
 
-const DRUMS = { maqsum: ['D', 'T', 0, 'T', 'D', 0, 'T', 0], slow: ['D', 0, 0, 'T', 0, 0, 'D', 0] };
+const DRUMS = { maqsum: ['D', 'T', 0, 'T', 'D', 0, 'T', 0], slow: ['D', 0, 0, 'T', 0, 0, 'D', 0], saidi: ['D', 'T', 0, 'D', 'D', 0, 'T', 0], malfuf: ['D', 0, 0, 'T', 0, 0, 'T', 0] };
 let player = null;
 export function music(name) {
   const a = ctx(); if (!a) return;
@@ -224,7 +239,7 @@ export function music(name) {
     while (nextT < a.currentTime + 0.25) {
       const at = nextT - a.currentTime;
       const l = tr.lead[i % tr.lead.length];
-      if (l) tone({ f: N(l), type: tr.leadType, dur: step * 0.9, vol: 0.06, at, bus: musicBus, release: step * 1.6 });
+      if (l) tone({ f: N(l), type: tr.leadType, dur: step * 0.9, vol: tr.leadType === 'sawtooth' ? 0.035 : 0.06, at, bus: musicBus, release: step * 1.6 });
       const b = tr.bass[i % tr.bass.length];
       if (b) tone({ f: N(b), type: 'triangle', dur: step * 1.8, vol: 0.1, at, bus: musicBus });
       const dr = DRUMS[tr.drum][i % 8];
