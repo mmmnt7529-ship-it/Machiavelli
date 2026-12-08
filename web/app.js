@@ -62,7 +62,7 @@ export const ready = new Promise((r) => { readyResolve = r; });
 async function boot() {
   // Resolve relative to this module, not the page, so it works wherever the page is hosted.
   try {
-    S.cfg = await (await fetch(new URL('../config/market-rules.json', import.meta.url))).json();
+    S.cfg = globalThis.__MB_CFG__ || await (await fetch(new URL('../config/market-rules.json', import.meta.url))).json();
   } catch (e) {
     document.body.insertAdjacentHTML('afterbegin', `<div class="banner">تعذر تحميل إعدادات السوق — حدّث الصفحة · Could not load market rules (${esc(e.message)})</div>`);
     throw e;

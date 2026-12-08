@@ -27,6 +27,7 @@ The terminal: you play one full trading day with 15 stocks, a live order book wi
 ```bash
 npm test                         # 91 unit + integration tests (world markets, gold/crypto/forex and liquidation, event deck, groups, career, deep analysis and exams, story chapters and endings, press, dossiers, inspector cases, fees, P&L, corporate actions, matching, auctions, halts, CB, indices…)
 npm run sim -- demo black_day    # headless day summary (scenarios: normal | black_day | euphoria)
+npm run build:offline            # dist/machiavelli-bourse.html (one file, runs offline) + dist/MachiavelliBourse.zip
 npm run calibrate -- 30          # stylized-facts calibration report → stdout (see docs/CALIBRATION.md)
 ```
 

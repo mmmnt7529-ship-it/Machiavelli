@@ -730,3 +730,4 @@ tr.link { cursor: pointer; } tr.link:hover td { background: rgba(201, 164, 92, .
 .dom.ok { border-color: #d4a937; box-shadow: 0 0 0 2px #d4a93766; }
 .dom:disabled:not(.small) { opacity: .45; cursor: not-allowed; }
 .dom-over { font-size: 18px; font-weight: 800; margin: 8px 0; }
+a.mbtn { text-decoration: none; color: inherit; }

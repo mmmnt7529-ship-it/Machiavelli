@@ -20,6 +20,7 @@ import { dossier, ratios, flags as dossierFlags, RATIO_HELP, SCREENS, researchNo
 import { Account } from '../src/engine/account.js';
 import { drawChart } from './chart.js';
 import * as Dom from './domino.js';
+import { DOWNLOAD_URL, COMMUNITY_URL } from './links.js';
 import { computeTradeFees } from '../src/engine/fees.js';
 import { nextTradingDay } from '../src/engine/calendar.js';
 
@@ -153,6 +154,7 @@ function menuScreen() {
             <button class="mbtn small" data-m="quick"><b>⚡ ${T('يوم تداول حر', 'Free trading day')}</b><small>${T('الشاشة على طول', 'Straight to the screen')}</small></button>
           </div>
           <button class="mbtn small" data-m="gallery"><b>🏆 ${T('معرض النهايات', 'Endings gallery')}</b><small><span class="num">${digits(got)}/${digits(nEnd)}</span> ${T('نهاية اتفتحت', 'endings unlocked')}</small></button>
+          ${DOWNLOAD_URL || COMMUNITY_URL ? `<div class="mbtn-row">${DOWNLOAD_URL ? `<a class="mbtn small" href="${esc(DOWNLOAD_URL)}" target="_blank" rel="noopener"><b>📥 ${T('حمّل اللعبة', 'Download the game')}</b><small>${T('تشتغل من غير نت على الكمبيوتر والموبايل', 'Runs offline on desktop and mobile')}</small></a>` : ''}${COMMUNITY_URL ? `<a class="mbtn small" href="${esc(COMMUNITY_URL)}" target="_blank" rel="noopener"><b>👥 ${T('جروب اللعبة', 'Game community')}</b><small>${T('البورصة المصرية مع ميكافيلي البورصة', 'The official group')}</small></a>` : ''}</div>` : ''}
         </div>
         <p class="disclaimer">${T('لعبة تعليمية. كل الشركات والأشخاص والسماسرة والبنوك والصفحات والجرايد خيالية. الأرقام التنظيمية للتوضيح ولازم تتراجع على القواعد الحالية. مش نصيحة استثمار.', 'Educational game. All companies, people, brokers, banks, pages and newspapers are fictional. Regulatory numbers are illustrative and must be verified. Not investment advice.')}</p>
       </div>
