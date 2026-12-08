@@ -1,0 +1,321 @@
+{
+  "_meta": {
+    "name": "Machiavelli Bourse — Market Rules Config",
+    "version": "0.1.0",
+    "verify_against_current_EGX_FRA_rules": true,
+    "notice_en": "Every regulatory number below is an ILLUSTRATIVE DEFAULT for a fictional exchange modeled on EGX. EGX/FRA rules, fee schedules and Egyptian tax law change frequently. Verify each value against current official sources before using this config for training purposes. Nothing here is hard-coded in the engine; edit freely.",
+    "notice_ar": "كل الأرقام التنظيمية هنا قيم افتراضية توضيحية لبورصة خيالية مبنية على نموذج البورصة المصرية. القواعد والرسوم والضرائب بتتغير باستمرار — راجعها على المصادر الرسمية قبل الاعتماد عليها.",
+    "money_decimals": 2,
+    "price_internal_unit": "milli-EGP (1/1000 EGP) integers to avoid floating-point drift in matching"
+  },
+
+  "exchange": {
+    "verify_against_current_EGX_FRA_rules": true,
+    "name_ar": "بورصة النيل",
+    "name_en": "Nile Exchange (NX)",
+    "modeled_on": "EGX",
+    "timezone": "Africa/Cairo",
+    "currency": "EGP",
+    "currency_symbol_ar": "ج.م",
+    "trading_days": ["SUN", "MON", "TUE", "WED", "THU"],
+    "lot_size": 1,
+    "odd_lots": { "enabled": false }
+  },
+
+  "sessions": {
+    "verify_against_current_EGX_FRA_rules": true,
+    "regular": {
+      "pre_open_start": "09:30",
+      "open_uncross": "10:00",
+      "continuous_end": "14:30",
+      "closing_session_end": "14:45"
+    },
+    "ramadan": {
+      "pre_open_start": "09:30",
+      "open_uncross": "10:00",
+      "continuous_end": "13:30",
+      "closing_session_end": "13:45",
+      "volume_multiplier": 0.65
+    },
+    "opening_auction": {
+      "algorithm": "max_volume_then_min_imbalance_then_closest_to_reference",
+      "allow_market_orders": true
+    },
+    "closing_price": {
+      "method": "vwap_last_n_minutes",
+      "_methods_available": ["vwap_last_n_minutes", "last_trade", "full_day_vwap"],
+      "vwap_minutes": 30,
+      "min_volume_for_vwap": 1,
+      "fallback": "last_trade_then_reference"
+    },
+    "closing_session": {
+      "type": "trade_at_close_price",
+      "description_en": "After continuous trading ends, orders may be entered only at the determined closing price and matched FIFO at that price."
+    },
+    "intraday_volume_profile": {
+      "_comment": "Multiplier on agent order arrival by minute-of-session fraction (U-shape).",
+      "open_boost": 2.2,
+      "midday_floor": 0.7,
+      "close_boost": 1.8
+    }
+  },
+
+  "price_limits": {
+    "verify_against_current_EGX_FRA_rules": true,
+    "_comment": "Bands are % of the day's reference price (prior close, adjusted for corporate actions). A regime may have a halt trigger: price is capped at the trigger band; touching it halts the stock, after which the band widens to hard_limit_pct.",
+    "default_regime": "standard",
+    "regimes": {
+      "standard": {
+        "label_ar": "حدود سعرية عادية",
+        "halt_trigger_pct": 0.10,
+        "halt_minutes": 30,
+        "hard_limit_pct": 0.20,
+        "max_halts_per_day": 1
+      },
+      "small_cap_strict": {
+        "label_ar": "حدود ضيقة (أسهم صغيرة)",
+        "halt_trigger_pct": null,
+        "halt_minutes": 0,
+        "hard_limit_pct": 0.10,
+        "max_halts_per_day": 0
+      },
+      "no_limit_day": {
+        "label_ar": "بدون حدود سعرية (أول يوم بعد إجراء جوهري / طرح)",
+        "halt_trigger_pct": null,
+        "halt_minutes": 0,
+        "hard_limit_pct": 5.0,
+        "max_halts_per_day": 0
+      }
+    }
+  },
+
+  "circuit_breakers": {
+    "verify_against_current_EGX_FRA_rules": true,
+    "market_wide": {
+      "reference_index": "NX100EW",
+      "levels": [
+        { "drop_pct": 0.05, "action": "halt", "halt_minutes": 30, "label_ar": "إيقاف التداول ٣٠ دقيقة" },
+        { "drop_pct": 0.10, "action": "close_for_day", "label_ar": "إيقاف التداول باقي الجلسة" }
+      ],
+      "no_new_halt_within_minutes_of_close": 15
+    }
+  },
+
+  "tick_sizes": {
+    "verify_against_current_EGX_FRA_rules": true,
+    "_comment": "Ordered price bands (EGP). tick applies when price < below.",
+    "bands": [
+      { "below": 1.0, "tick": 0.001 },
+      { "below": 25.0, "tick": 0.01 },
+      { "below": 100.0, "tick": 0.01 },
+      { "below": 1000000.0, "tick": 0.05 }
+    ]
+  },
+
+  "order_types": {
+    "verify_against_current_EGX_FRA_rules": true,
+    "limit": { "enabled": true, "tif": ["DAY", "GTD", "GTC"] },
+    "market": { "enabled": true, "remainder": "cancel", "_comment": "Market orders walk the book within the price band; unfilled remainder is cancelled." },
+    "at_open": { "enabled": true },
+    "at_close": { "enabled": true },
+    "stop": {
+      "enabled": true,
+      "native_on_exchange": false,
+      "broker_side": true,
+      "_comment": "Broker-side conditional orders: the broker's server watches last price and sends a market/limit order. They can fail during broker outages and do not protect against gaps."
+    },
+    "amend": { "lose_priority_on_price_change": true, "lose_priority_on_qty_increase": true },
+    "self_trade_prevention": { "enabled_for_player": true, "mode": "cancel_resting" },
+    "gtc_max_days": 90
+  },
+
+  "settlement": {
+    "verify_against_current_EGX_FRA_rules": true,
+    "cycle_days": 1,
+    "_comment": "T+1 default (historically T+2). Sale proceeds are tradable immediately but withdrawable only after settlement.",
+    "sale_proceeds_tradable_immediately": true,
+    "bought_shares_sellable_same_day_only_if_t0_eligible": true
+  },
+
+  "same_day_trading": {
+    "verify_against_current_EGX_FRA_rules": true,
+    "label_ar": "التداول في نفس الجلسة (T+0)",
+    "eligible_list_source": "exchange_published_list",
+    "_comment": "Eligibility is a per-company flag in content; the exchange republishes it periodically."
+  },
+
+  "margin": {
+    "verify_against_current_EGX_FRA_rules": true,
+    "enabled": true,
+    "eligible_list_source": "regulator_published_list",
+    "initial_margin_ratio": 0.50,
+    "maintenance_ratio": 0.35,
+    "liquidation_ratio": 0.25,
+    "annual_interest_rate": 0.27,
+    "day_count": 365,
+    "liquidation_order_type": "market",
+    "_comment": "Ratios are equity / market value of margined positions. Broker policies may be stricter."
+  },
+
+  "short_selling": {
+    "verify_against_current_EGX_FRA_rules": true,
+    "enabled": false,
+    "borrow_fee_annual": 0.08,
+    "recall_probability_per_day": 0.02
+  },
+
+  "fees": {
+    "verify_against_current_EGX_FRA_rules": true,
+    "_comment": "Rates are fractions of traded value per side unless noted. Each line is rounded to the piaster. Broker commission comes from the broker profile.",
+    "exchange_fee":   { "rate": 0.000275, "min": 0, "max": null, "label_ar": "رسوم البورصة", "label_en": "Exchange fee" },
+    "regulator_fee":  { "rate": 0.0001,   "min": 0, "max": null, "label_ar": "رسوم الرقابة المالية", "label_en": "Regulator (FRA) fee" },
+    "clearing_fee":   { "rate": 0.0001,   "min": 0, "max": null, "label_ar": "رسوم المقاصة والحفظ المركزي", "label_en": "Clearing & depository fee" },
+    "investor_protection_fund": { "rate": 0.00005, "min": 0, "max": null, "label_ar": "صندوق حماية المستثمر", "label_en": "Investor protection fund" },
+    "custody": { "annual_rate_of_portfolio": 0.0, "min_quarterly": 0, "label_ar": "مصاريف حفظ" },
+    "bank_transfer": {
+      "instant": { "fee": 0, "delay_minutes": 1, "label_ar": "تحويل لحظي" },
+      "bank":    { "fee": 0, "delay_trading_days": 1, "label_ar": "تحويل بنكي" }
+    }
+  },
+
+  "taxes": {
+    "verify_against_current_EGX_FRA_rules": true,
+    "_comment": "Egypt has changed stock-trading taxation several times (stamp duty, capital-gains tax, freezes, replacements). Implemented as switchable regimes. The active default is illustrative only.",
+    "active_regime": "stamp_duty",
+    "residency": "resident",
+    "regimes": {
+      "none": {
+        "label_ar": "بدون ضريبة على التداول",
+        "stamp_duty": null,
+        "capital_gains": null
+      },
+      "stamp_duty": {
+        "label_ar": "ضريبة دمغة على قيمة التعامل",
+        "stamp_duty": { "rate_resident": 0.00125, "rate_non_resident": 0.00125, "sides": ["BUY", "SELL"] },
+        "capital_gains": null
+      },
+      "capital_gains_annual": {
+        "label_ar": "ضريبة أرباح رأسمالية سنوية على صافي الأرباح المحققة",
+        "stamp_duty": null,
+        "capital_gains": { "rate": 0.10, "basis": "net_realized_annual", "loss_carry_forward_years": 3, "annual_exemption": 0 }
+      },
+      "hybrid": {
+        "label_ar": "دمغة + أرباح رأسمالية",
+        "stamp_duty": { "rate_resident": 0.0005, "rate_non_resident": 0.0005, "sides": ["SELL"] },
+        "capital_gains": { "rate": 0.10, "basis": "net_realized_annual", "loss_carry_forward_years": 3, "annual_exemption": 0 }
+      }
+    },
+    "dividend_withholding": { "rate_resident": 0.10, "rate_non_resident": 0.10, "label_ar": "ضريبة توزيعات" },
+    "bonus_shares_taxable": false
+  },
+
+  "corporate_actions": {
+    "verify_against_current_EGX_FRA_rules": true,
+    "dividend_payment_delay_trading_days": 10,
+    "bonus_credit_delay_trading_days": 5,
+    "bonus_fraction_handling": "cash_in_lieu_at_ex_price",
+    "rights_trading_enabled": false,
+    "tender_offer_suspension_on_announcement": true,
+    "first_day_after_major_action_regime": "no_limit_day"
+  },
+
+  "indices": {
+    "verify_against_current_EGX_FRA_rules": true,
+    "rebalance_months": [1, 7],
+    "definitions": {
+      "NX30":      { "label_ar": "مؤشر النيل الرئيسي", "method": "ff_cap_weighted", "base": 10000, "members_tag": "NX30", "cap": null },
+      "NX30C":     { "label_ar": "مؤشر النيل الرئيسي (محدد الأوزان)", "method": "ff_cap_weighted", "base": 10000, "members_tag": "NX30", "cap": 0.15 },
+      "NX70EW":    { "label_ar": "مؤشر الشركات المتوسطة متساوي الأوزان", "method": "equal_weight", "base": 3000, "members_tag": "NX70" },
+      "NX100EW":   { "label_ar": "المؤشر الأوسع متساوي الأوزان", "method": "equal_weight", "base": 4000, "members_tag": ["NX30", "NX70"] },
+      "NX33SH":    { "label_ar": "مؤشر الشريعة", "method": "ff_cap_weighted", "base": 2500, "members_tag": "SHARIAH", "cap": 0.20 },
+      "NXSME":     { "label_ar": "مؤشر الشركات الصغيرة", "method": "equal_weight", "base": 1000, "members_tag": "SME" }
+    }
+  },
+
+  "brokers": [
+    {
+      "id": "nile_sec",
+      "name_ar": "النيل للأوراق المالية",
+      "name_en": "Nile Securities",
+      "commission_rate": 0.0015,
+      "commission_min": 3.0,
+      "app_quality": 0.82,
+      "outage_probability_per_day": 0.04,
+      "stop_orders": true,
+      "margin": true,
+      "personality_ar": "خدمة عملاء محترمة بس الأبلكيشن بيهنج يوم الزحمة"
+    },
+    {
+      "id": "barq",
+      "name_ar": "برق تريد",
+      "name_en": "Barq Trade",
+      "commission_rate": 0.0010,
+      "commission_min": 2.0,
+      "app_quality": 0.93,
+      "outage_probability_per_day": 0.08,
+      "stop_orders": false,
+      "margin": false,
+      "personality_ar": "أبلكيشن شيك وعمولة قليلة، بس مفيش مارجن ولا وقف خسارة، والسيرفر بيقع يوم الأخبار"
+    },
+    {
+      "id": "pyramid_pro",
+      "name_ar": "بيراميد برو تريد",
+      "name_en": "Pyramid Pro Trade",
+      "commission_rate": 0.0020,
+      "commission_min": 5.0,
+      "app_quality": 0.70,
+      "outage_probability_per_day": 0.02,
+      "stop_orders": true,
+      "margin": true,
+      "personality_ar": "سمسار قديم، تليفون الديلر أسرع من الأبلكيشن"
+    },
+    {
+      "id": "horus_prime",
+      "name_ar": "حورس برايم",
+      "name_en": "Horus Prime",
+      "commission_rate": 0.0012,
+      "commission_min": 10.0,
+      "app_quality": 0.90,
+      "outage_probability_per_day": 0.01,
+      "stop_orders": true,
+      "margin": true,
+      "personality_ar": "للعملاء الكبار — حد أدنى للعمولة عالي بيأكل الصفقات الصغيرة"
+    }
+  ],
+
+  "surveillance": {
+    "verify_against_current_EGX_FRA_rules": true,
+    "max_share_of_stock_daily_volume": 0.25,
+    "layering_cancel_window_minutes": 3,
+    "layering_min_cancelled_orders": 5,
+    "order_to_trade_ratio_alert": 15,
+    "marking_close_window_minutes": 10,
+    "fines": { "warning": 0, "minor": 25000, "major": 250000 }
+  },
+
+  "calendar": {
+    "verify_against_current_EGX_FRA_rules": true,
+    "_comment": "Fixed-date holidays every year plus explicit dates for lunar holidays (approximate — announced officially each year).",
+    "fixed_holidays": [
+      { "md": "01-07", "label_ar": "عيد الميلاد المجيد" },
+      { "md": "01-25", "label_ar": "عيد الشرطة وثورة يناير" },
+      { "md": "04-25", "label_ar": "عيد تحرير سيناء" },
+      { "md": "05-01", "label_ar": "عيد العمال" },
+      { "md": "06-30", "label_ar": "ذكرى ٣٠ يونيو" },
+      { "md": "07-23", "label_ar": "عيد ثورة يوليو" },
+      { "md": "10-06", "label_ar": "عيد القوات المسلحة" }
+    ],
+    "dated_holidays": [
+      { "from": "2026-03-19", "to": "2026-03-23", "label_ar": "عيد الفطر (تقريبي)" },
+      { "from": "2026-05-26", "to": "2026-05-30", "label_ar": "عيد الأضحى (تقريبي)" },
+      { "from": "2026-06-16", "to": "2026-06-16", "label_ar": "رأس السنة الهجرية (تقريبي)" },
+      { "from": "2026-08-25", "to": "2026-08-25", "label_ar": "المولد النبوي (تقريبي)" },
+      { "from": "2027-03-09", "to": "2027-03-13", "label_ar": "عيد الفطر (تقريبي)" },
+      { "from": "2027-05-16", "to": "2027-05-20", "label_ar": "عيد الأضحى (تقريبي)" }
+    ],
+    "ramadan_periods": [
+      { "from": "2026-02-18", "to": "2026-03-18" },
+      { "from": "2027-02-08", "to": "2027-03-08" }
+    ]
+  }
+}

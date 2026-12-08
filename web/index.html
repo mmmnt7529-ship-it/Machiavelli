@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ميكافيلي البورصة — Machiavelli Bourse</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">♞</span>
+      <div>
+        <div class="brand-name" data-i18n="app_title">ميكافيلي البورصة</div>
+        <div class="brand-sub" id="exchange-name"></div>
+      </div>
+    </div>
+    <div class="clock-block">
+      <div class="clock num" id="clock">--:--:--</div>
+      <div class="phase" id="phase"></div>
+    </div>
+    <div class="indices" id="indices"></div>
+    <div class="controls">
+      <button class="btn icon" id="btn-play" title="play/pause">▶</button>
+      <div class="speeds" id="speeds"></div>
+      <button class="btn ghost" id="btn-close-day" data-i18n="skip_close">اقفل اليوم</button>
+      <button class="btn ghost" id="btn-nums"></button>
+      <button class="btn ghost" id="btn-lang" data-i18n="lang">English</button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner hidden"></div>
+
+  <main class="layout">
+    <!-- Watchlist + market stats -->
+    <section class="col col-watch">
+      <div class="panel grow">
+        <div class="panel-h" data-i18n="watchlist">الشاشة</div>
+        <table class="tbl watch" id="watch"></table>
+      </div>
+      <div class="panel">
+        <div class="panel-h"><span data-i18n="breadth">اتساع السوق</span> <span class="muted num" id="turnover"></span></div>
+        <div id="breadth" class="breadth"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-h" data-i18n="flows">تعاملات المستثمرين</div>
+        <div id="flows" class="flows"></div>
+      </div>
+    </section>
+
+    <!-- Stock detail -->
+    <section class="col col-main">
+      <div class="panel stock-head" id="stock-head"></div>
+      <div class="panel chart-panel">
+        <canvas id="chart"></canvas>
+      </div>
+      <div class="row-2">
+        <div class="panel">
+          <div class="panel-h" data-i18n="orderbook">الطلبات والعروض</div>
+          <div id="book" class="book"></div>
+          <div id="book-note" class="book-note"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-h" data-i18n="tape">الصفقات المنفذة</div>
+          <div id="tape" class="tape"></div>
+        </div>
+        <div class="panel ticket" id="ticket"></div>
+      </div>
+    </section>
+
+    <!-- Social & news -->
+    <section class="col col-feed">
+      <div class="panel grow">
+        <div class="tabs" id="feed-tabs">
+          <button class="tab active" data-tab="social" data-i18n="social">السوشيال</button>
+          <button class="tab" data-tab="news" data-i18n="news">الأخبار والإفصاحات</button>
+        </div>
+        <div class="chips" id="platform-chips"></div>
+        <div id="feed" class="feed"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bottom">
+    <div class="balances" id="balances"></div>
+    <div class="bottom-tabs">
+      <div class="tabs" id="bottom-tabs">
+        <button class="tab active" data-tab="portfolio" data-i18n="portfolio">المحفظة</button>
+        <button class="tab" data-tab="orders" data-i18n="open_orders">الأوامر</button>
+      </div>
+      <div id="bottom-body" class="bottom-body"></div>
+    </div>
+  </footer>
+
+  <div id="toasts" class="toasts"></div>
+
+  <!-- Start modal -->
+  <div class="modal" id="start-modal">
+    <div class="modal-card start">
+      <div style="display:flex;justify-content:flex-end;gap:6px"><button class="btn ghost small" id="btn-lang-start" data-i18n="lang">English</button></div>
+      <div class="start-hero">
+        <div class="logo big">♞</div>
+        <h1 data-i18n="app_title">ميكافيلي البورصة</h1>
+        <p class="muted" data-i18n="app_sub"></p>
+      </div>
+      <div class="form-grid">
+        <label><span data-i18n="scenario"></span><select id="f-scenario"></select></label>
+        <label><span data-i18n="broker"></span><select id="f-broker"></select></label>
+        <label><span data-i18n="capital"></span><input id="f-cash" type="number" value="250000" min="1000" step="1000" /></label>
+        <label><span data-i18n="seed"></span><input id="f-seed" type="text" /></label>
+        <label class="check"><input id="f-margin" type="checkbox" /> <span data-i18n="margin_on"></span></label>
+      </div>
+      <div class="broker-note muted" id="broker-note"></div>
+      <button class="btn gold wide" id="btn-start" data-i18n="start_day">افتح الشاشة</button>
+      <p class="disclaimer" data-i18n="disclaimer"></p>
+    </div>
+  </div>
+
+  <!-- Report modal -->
+  <div class="modal hidden" id="report-modal">
+    <div class="modal-card report" id="report"></div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
