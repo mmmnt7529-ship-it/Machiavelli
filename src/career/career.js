@@ -205,7 +205,15 @@ export function dayPlan(career) {
   const mid = (c) => c.tags.includes('NX70');
   const big = (c) => c.tags.includes('NX30');
   const r = rng.next();
-  const scenario = r < 0.08 ? 'black_day' : r < 0.16 ? 'euphoria' : 'normal';
+  // regime mean reversion: after a strong run, profit-taking days get likelier (and vice versa)
+  const ih = career.world?.indexHist || [];
+  const m10 = ih.length > 10 ? ih.at(-1).NX30 / ih.at(-11).NX30 - 1 : 0;
+  const pBlack = 0.05 + Math.min(0.3, Math.max(0, m10 * 1.6));
+  const pEuph = 0.05 + Math.min(0.3, Math.max(0, -m10 * 1.6));
+  let scenario = r < pBlack ? 'black_day' : r < pBlack + pEuph ? 'euphoria' : 'normal';
+  // the story and the economy can force the day's mood (a crash chapter, a central-bank surprise)
+  const forced = career.world?.forced?.[career.dayIndex];
+  if (forced) scenario = forced;
   const plan = {
     pump: rng.chance(0.55) ? pick(small) : null,
     fake: rng.chance(0.45) ? pick((c) => small(c) || mid(c)) : null,
@@ -303,9 +311,24 @@ export function prepareMorning(career, cfg) {
 export function finishDay(career, cfg, sim) {
   const report = buildReport(sim);
   const traded = sim.playerFills.length > 0;
+  // what the story layer needs to know about the day
+  const closeOf = (sym) => sim.stock(sym)?.book.closePrice ?? null;
+  career.lastFills = sim.playerFills.map((f) => ({ symbol: f.symbol, side: f.side, qty: f.qty, price: f.price / 1000, realized: f.realized, close: (closeOf(f.symbol) ?? f.price) / 1000 }));
+  career.lastRead = [...career.readToday];
+  career.lastSessionDate = career.date;
+  career.market.lastStats = Object.fromEntries([...sim.stocks.values()].map((st) => [st.c.symbol, { value: st.book.stats.value || 0, trades: st.book.stats.trades || 0 }]));
   if (career.account) career.account = sim.account.toJSON();
   const m = career.market;
+  const prevFv = Object.fromEntries(m.companies.map((c) => [c.symbol, c.fairValue]));
   m.companies = sim.nextDayCompanies().map(stripRuntime);
+  // Fair values: keep company-specific news (earnings, takeovers) but strip most of the day's
+  // market-wide drift, so a long career doesn't inflate every valuation; crashes and euphoria
+  // then mean-revert over the following sessions, as they tend to.
+  const lr = m.companies.map((c) => Math.log(c.fairValue / (prevFv[c.symbol] || c.fairValue)));
+  const common = [...lr].sort((a, b) => a - b)[Math.floor(lr.length / 2)] || 0;
+  const fvr = new RNG(`${career.seed}:fv:${career.dayIndex}`);
+  m.companies.forEach((c) => { if (c.carryShock) { const k = 1 + (c.carryShock - 1) * 0.5; c.carryShock = Math.abs(k - 1) > 0.004 ? k : null; } });
+  m.companies.forEach((c, i) => { if (prevFv[c.symbol]) c.fairValue = Math.round(prevFv[c.symbol] * Math.exp((lr[i] - common * 0.9) * 0.85 + fvr.normal(-0.0002, 0.004)) * 1000) / 1000; });
   m.indexLevels = sim.indexLevels();
   for (const c of m.companies) (m.history[c.symbol] = m.history[c.symbol] || []).push(c.price);
   for (const s of sim.stories) if (s.type === 'real_leak') m.tendered.push(s.symbol);

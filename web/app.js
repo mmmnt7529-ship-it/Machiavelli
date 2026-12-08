@@ -223,7 +223,11 @@ function attachSim(sim, setup, title) {
   toast(title || (S.lang === 'ar' ? `📅 جلسة ${digits(date)} — ${SCENARIOS[setup.scenario].label_ar}` : `📅 Session ${date} — ${SCENARIOS[setup.scenario].label_en}`), 'ok');
 }
 
+const sfxEvent = (k) => window.dispatchEvent(new CustomEvent('mb-sfx', { detail: k }));
 function onSimEvent(type, p) {
+  if (type === 'fill') sfxEvent(p.side === 'BUY' ? 'buy' : 'sell');
+  else if (type === 'reject') sfxEvent('error');
+  else if (type === 'post' || type === 'news') sfxEvent('feed');
   if (type === 'fill') {
     const c = S.sim.stock(p.symbol).c;
     toast(`${p.side === 'BUY' ? '🟢 ' + t('buy') : '🔴 ' + t('sell')} ${fmtN(p.qty)} ${c.symbol} @ ${fmtP(p.price)} — ${t('est_fees')}: ${fmtN(p.fees.total, 2)}`, 'ok');
@@ -281,6 +285,7 @@ function render(force = false) {
 function renderTop() {
   const sim = S.sim;
   $('clock').textContent = digits(sim.clock());
+  if (S.lastPhase !== sim.phase) { if ((S.lastPhase && sim.phase === 'CONTINUOUS') || sim.phase === 'CLOSED') sfxEvent('bell'); S.lastPhase = sim.phase; }
   const ph = $('phase');
   ph.textContent = t('phase_' + sim.phase) + (sim.times.ramadan ? (S.lang === 'ar' ? ' · رمضان' : ' · Ramadan') : '');
   ph.classList.toggle('halt', sim.phase === 'MARKET_HALT');

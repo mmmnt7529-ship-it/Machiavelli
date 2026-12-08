@@ -39,6 +39,9 @@ const SECTOR = {
   tech: { gm: 0.5, margin: 0.06, da: 0.08, capex: 0.1, rec: 40, inv: 0, pay: 60, growth: [0.3, 0.55] },
   insurance: { gm: 0.3, margin: 0.16, da: 0.01, capex: 0.01, rec: 60, inv: 0, pay: 30, growth: [0.15, 0.35] },
   education: { gm: 0.52, margin: 0.3, da: 0.07, capex: 0.12, rec: 20, inv: 0, pay: 30, growth: [0.18, 0.35] },
+  tourism: { gm: 0.45, margin: 0.2, da: 0.09, capex: 0.08, rec: 30, inv: 10, pay: 45, growth: [0.1, 0.6] },
+  energy: { gm: 0.33, margin: 0.15, da: 0.1, capex: 0.12, rec: 70, inv: 30, pay: 60, growth: [0.0, 0.5] },
+  retail: { gm: 0.24, margin: 0.06, da: 0.03, capex: 0.04, rec: 8, inv: 60, pay: 70, growth: [0.2, 0.4] },
 };
 
 export const LENDERS = ['بنك الدلتا التجاري', 'بنك آمون الإسلامي', 'مصرف المنارة', 'بنك النخيل', 'بنك الصعيد الوطني', 'مصرف الواحات الدولي'];

@@ -3,8 +3,14 @@
 // investigation board. The trading terminal (app.js) is one screen inside this world.
 
 import * as Term from './app.js';
-import { avatarSVG, NPC, cityMapSVG, sceneBG, LOCATIONS, SKINS, HAIR_COLORS, OUTFITS, HAIR_M, HAIR_F, idCardSVG } from './art.js';
+import { pxAvatar, mountScene, mountMap, mountTitle, logoSVG, idCardHTML, SKINS, HAIR_COLORS, OUTFITS, HAIR_M, HAIR_F } from './pixel.js';
+import { NPC, LOCATIONS, npcOf } from './cast.js';
+import * as Snd from './sound.js';
 import * as C from '../src/career/career.js';
+import * as S from '../src/career/story.js';
+import { MarketSim } from '../src/engine/market.js';
+import { COMPANIES, PRIOR_INDEX_LEVELS } from '../src/content/companies.js';
+import { buildReport } from '../src/engine/report.js';
 import { generateCase, gradeCase, CASE_TYPES, SANCTIONS, EVIDENCE } from '../src/career/detective.js';
 import { dossier, ratios, flags as dossierFlags, RATIO_HELP, SCREENS, researchNote, FISCAL_YEARS } from '../src/content/financials.js';
 import { Account } from '../src/engine/account.js';
@@ -27,12 +33,21 @@ function mil(x) { if (x == null || !isFinite(x)) return '—'; return n(x / 1e6,
 function egp(x, d = 0) { return `${n(x, d)} ${T('ج', 'EGP')}`; }
 const cls = (x) => (x > 0 ? 'up' : x < 0 ? 'down' : '');
 const mult = (x, d = 1) => (x == null || !isFinite(x) ? '—' : digits(x.toFixed(d)) + '×');
+/** Pixel portrait (img). crop 'face' for small avatars. */
+const ava = (av, size, opts = {}) => pxAvatar(av, size, opts);
+const sfx = (k, ...a) => { try { Snd.sfx[k]?.(...a); } catch { /* audio is optional */ } };
 
 // ------------------------------------------------------------------ boot
 Term.ready.then((cfg) => {
   G.cfg = cfg;
   G.career = C.loadCareer(localStorage);
+  if (G.career) { S.initStory(G.career); save(); }
   Term.onLang(() => { if (!document.body.classList.contains('in-terminal')) rerender(); });
+  // sound: browsers allow audio only after a gesture; every button clicks
+  const unlock = () => { Snd.unlock(); window.removeEventListener('pointerdown', unlock); };
+  window.addEventListener('pointerdown', unlock);
+  document.addEventListener('click', (e) => { if (e.target.closest('button, .map-spot, [data-act], [data-loc]')) sfx('click'); }, true);
+  window.addEventListener('mb-sfx', (e) => sfx(e.detail));
   menuScreen();
 });
 
@@ -46,23 +61,33 @@ function setScreen(name, fn) {
 }
 
 // ------------------------------------------------------------------ HUD
+function soundBtns() {
+  return `<button class="gbtn ghost small icon" data-act="mute" title="${T('الصوت', 'Sound')}">${Snd.isMuted() ? '🔇' : '🔊'}</button><button class="gbtn ghost small icon ${Snd.isMusicOn() ? '' : 'off'}" data-act="music" title="${T('الموسيقى', 'Music')}">🎵</button>`;
+}
 function hud() {
   const k = G.career;
-  const langBtn = `<button class="gbtn ghost small" data-act="lang">${L() === 'ar' ? 'English' : 'عربي'}</button><button class="gbtn ghost small" data-act="nums">${Term.getLang().nums === 'ar' ? '0123' : '٠١٢٣'}</button>`;
-  if (!k || G.screen === 'menu' || G.screen === 'create' || G.screen === 'case-solo') {
-    $('g-hud').innerHTML = `<div class="hud-brand"><span class="logo">♞</span> ${T('ميكافيلي البورصة', 'Machiavelli Bourse')}</div><div class="hud-r">${G.screen !== 'menu' ? `<button class="gbtn ghost small" data-act="menu">☰ ${T('القائمة', 'Menu')}</button>` : ''}${langBtn}</div>`;
+  const langBtn = `<button class="gbtn ghost small" data-act="lang">${L() === 'ar' ? 'EN' : 'ع'}</button><button class="gbtn ghost small" data-act="nums">${Term.getLang().nums === 'ar' ? '123' : '١٢٣'}</button>`;
+  const brand = `<div class="hud-brand" data-act="menu">${logoSVG({ size: 30, fg: '#f4efe4', cls: 'hud-logo' })}<span>${T('ميكافيلي البورصة', 'Machiavelli Bourse')}</span></div>`;
+  if (!k || ['menu', 'create', 'case-solo', 'gallery', 'daily'].includes(G.screen)) {
+    $('g-hud').innerHTML = `${brand}<div class="hud-r">${soundBtns()}${G.screen !== 'menu' ? `<button class="gbtn ghost small" data-act="menu">☰ ${T('القائمة', 'Menu')}</button>` : ''}${langBtn}</div>`;
   } else {
     const r = C.rankOf(k.xp);
     const prog = r.next ? (k.xp - r.xp) / (r.next.xp - r.xp) : 1;
     const w = C.wealth(k, G.cfg);
+    const cp = S.chapterProgress(k, G.cfg);
+    const unread = k.phone?.unread || 0;
     $('g-hud').innerHTML = `
-      <div class="hud-me" data-act="home">${avatarSVG(k.player.avatar, 44)}<div><div class="hud-name">${esc(k.player.name)}</div><div class="hud-rank">${esc(L() === 'ar' ? r.ar : r.en)} <span class="xpbar"><i style="width:${Math.round(prog * 100)}%"></i></span></div></div></div>
+      <div class="hud-me" data-act="home">${ava(k.player.avatar, 46, { crop: 'face', cls: 'hud-face' })}<div><div class="hud-name">${esc(k.player.name)}</div><div class="hud-rank">${esc(L() === 'ar' ? r.ar : r.en)} <span class="xpbar"><i style="width:${Math.round(prog * 100)}%"></i></span></div></div></div>
+      <button class="hud-chapter" data-act="chapter" title="${esc(L() === 'ar' ? cp.goal_ar : cp.goal_en)}"><small>${cp.done ? '★' : T('المرحلة', 'Ch.') + ' ' + digits(cp.ch)}</small><b>${esc(L() === 'ar' ? cp.title.ar : cp.title.en)}</b><span class="chbar"><i style="width:${Math.round((cp.pct || 0) * 100)}%"></i></span></button>
       <div class="hud-stats">
         <div><span>${T('الثروة', 'Wealth')}</span><b class="num ${cls(w - k.startWealth)}">${egp(w)}</b></div>
-        <div><span>${T('البنك', 'Bank')}</span><b class="num">${egp(k.wallet)}</b></div>
-        <div><span>${T('الجلسة الجاية', 'Next session')}</span><b class="num">${digits(k.date)} · ${weekday(k.date)}</b></div>
+        <div class="hide-s"><span>${T('البنك', 'Bank')}</span><b class="num">${egp(k.wallet)}</b></div>
+        <div class="hide-s"><span>${T('الجلسة', 'Session')}</span><b class="num">${digits(k.date.slice(5))} · ${weekday(k.date)}</b></div>
       </div>
-      <div class="hud-r"><button class="gbtn ghost small" data-act="map">🗺️ ${T('المدينة', 'City')}</button><button class="gbtn ghost small" data-act="menu">☰</button>${langBtn}</div>`;
+      <div class="hud-r">
+        <button class="gbtn small phone-btn ${unread ? 'ring' : ''}" data-act="phone">📱${unread ? `<i class="badge">${digits(Math.min(99, unread))}</i>` : ''}</button>
+        <button class="gbtn ghost small" data-act="map">🗺️<span class="hide-s"> ${T('المدينة', 'City')}</span></button>
+        ${soundBtns()}<button class="gbtn ghost small" data-act="menu">☰</button>${langBtn}</div>`;
   }
   $('g-hud').onclick = (e) => {
     const a = e.target.closest('[data-act]')?.dataset.act;
@@ -71,6 +96,10 @@ function hud() {
     if (a === 'menu') menuScreen();
     if (a === 'map') mapScreen();
     if (a === 'home') location('home');
+    if (a === 'phone') openPhone();
+    if (a === 'chapter') chapterCard(G.career.story.chapter, { info: true });
+    if (a === 'mute') { Snd.setMuted(!Snd.isMuted()); hud(); }
+    if (a === 'music') { Snd.setMusic(!Snd.isMusicOn()); hud(); }
   };
 }
 function weekday(d) {
@@ -79,32 +108,116 @@ function weekday(d) {
 }
 
 // ------------------------------------------------------------------ title screen
+const today = () => new Date().toISOString().slice(0, 10);
+function isoWeek(d = new Date()) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day);
+  const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  return `${t.getUTCFullYear()}-W${String(Math.ceil(((t - y0) / 864e5 + 1) / 7)).padStart(2, '0')}`;
+}
+const BEST_KEY = 'machiavelli.best.v1';
+function bests() { try { return JSON.parse(localStorage.getItem(BEST_KEY) || '{}'); } catch { return {}; } }
+function setBest(key, score) { const b = bests(); if (!(b[key] >= score)) { b[key] = score; localStorage.setItem(BEST_KEY, JSON.stringify(b)); return true; } return false; }
+
 function menuScreen() {
   setScreen('menu', menuScreen);
   hud();
+  Snd.ambience('none'); Snd.music('title');
   const k = G.career;
+  const gal = S.endingsGallery(localStorage);
+  const nEnd = Object.keys(S.ENDINGS).length, got = Object.keys(gal).length;
+  const b = bests();
+  const dKey = 'daily:' + today(), wKey = 'week:' + isoWeek();
   stage().innerHTML = `
     <div class="title-screen">
-      <div class="title-bg">${cityMapSVG({ lang: L(), night: true })}</div>
+      <div class="title-bg" id="title-bg"></div>
       <div class="title-card">
-        <div class="title-logo">♞</div>
+        <div class="title-logo">${logoSVG({ size: 112, fg: '#f4efe4', cls: 'logo-main' })}</div>
         <h1>${T('ميكافيلي البورصة', 'Machiavelli Bourse')}</h1>
         <p class="tagline">${T('السوق مش أرقام… السوق ناس. اتعلم تقرأهم قبل ما يقروك.', 'The market isn\'t numbers… it\'s people. Learn to read them before they read you.')}</p>
         <div class="menu-btns">
-          ${k ? `<button class="mbtn gold" data-m="continue"><b>▶ ${T('كمّل المسيرة', 'Continue career')}</b><small>${esc(k.player.name)} · ${digits(k.date)} · ${egp(C.wealth(k, G.cfg))}</small></button>` : ''}
-          <button class="mbtn ${k ? '' : 'gold'}" data-m="new"><b>✦ ${T('مسيرة جديدة', 'New career')}</b><small>${T('شخصيتك، فلوسك، ورقك، ومشوارك من الصفر', 'Your character, your money, your paperwork — from zero')}</small></button>
-          <button class="mbtn" data-m="case"><b>🕵️ ${T('المحقق — قضية في الهيئة', 'The Inspector — a case')}</b><small>${T('اشتغل مفتش رقابة واكشف التلاعب حساب بحساب', 'Work surveillance and expose manipulation account by account')}</small></button>
-          <button class="mbtn" data-m="quick"><b>⚡ ${T('يوم تداول سريع', 'Quick trading day')}</b><small>${T('الشاشة على طول من غير مسيرة', 'Straight to the screen')}</small></button>
+          ${k ? `<button class="mbtn gold" data-m="continue"><b>▶ ${T('كمّل المسيرة', 'Continue career')}</b><small>${esc(k.player.name)} · ${T('المرحلة', 'Chapter')} ${digits(k.story?.chapter || 1)}${k.story?.path ? ' · ' + esc(S.PATHS[k.story.path][L()]) : ''} · ${egp(C.wealth(k, G.cfg))}</small></button>` : ''}
+          <button class="mbtn ${k ? '' : 'gold'}" data-m="new"><b>✦ ${T('مسيرة جديدة', 'New career')}</b><small>${T('٥ مراحل · ٣ طرق (مستثمر · نجم · محقق) · أكتر من ٣٠ نهاية حسب دماغك', '5 chapters · 3 paths (investor · star · inspector) · 30+ endings shaped by your mind')}</small></button>
+          <div class="mbtn-row">
+            <button class="mbtn small" data-m="daily"><b>📅 ${T('تحدي النهارده', 'Daily challenge')}</b><small>${T('نفس السوق لكل اللاعبين النهارده', 'Same market for everyone today')}${b[dKey] != null ? ` · ${T('أحسن', 'best')} <span class="num">${digits(b[dKey])}</span>` : ''}</small></button>
+            <button class="mbtn small" data-m="weekly"><b>🗂️ ${T('قضية الأسبوع', 'Case of the week')}</b><small>${digits(isoWeek())}${b[wKey] != null ? ` · ${T('أحسن', 'best')} <span class="num">${digits(b[wKey])}</span>` : ''}</small></button>
+          </div>
+          <div class="mbtn-row">
+            <button class="mbtn small" data-m="case"><b>🕵️ ${T('قضية عشوائية', 'Random case')}</b><small>${T('اكشف التلاعب حساب بحساب', 'Expose manipulation account by account')}</small></button>
+            <button class="mbtn small" data-m="quick"><b>⚡ ${T('يوم تداول حر', 'Free trading day')}</b><small>${T('الشاشة على طول', 'Straight to the screen')}</small></button>
+          </div>
+          <button class="mbtn small" data-m="gallery"><b>🏆 ${T('معرض النهايات', 'Endings gallery')}</b><small><span class="num">${digits(got)}/${digits(nEnd)}</span> ${T('نهاية اتفتحت', 'endings unlocked')}</small></button>
         </div>
-        <p class="disclaimer">${T('لعبة تعليمية. كل الشركات والأشخاص والسماسرة والبنوك والصفحات خيالية. الأرقام التنظيمية للتوضيح ولازم تتراجع على القواعد الحالية. مش نصيحة استثمار.', 'Educational game. All companies, people, brokers, banks and pages are fictional. Regulatory numbers are illustrative and must be verified. Not investment advice.')}</p>
+        <p class="disclaimer">${T('لعبة تعليمية. كل الشركات والأشخاص والسماسرة والبنوك والصفحات والجرايد خيالية. الأرقام التنظيمية للتوضيح ولازم تتراجع على القواعد الحالية. مش نصيحة استثمار.', 'Educational game. All companies, people, brokers, banks, pages and newspapers are fictional. Regulatory numbers are illustrative and must be verified. Not investment advice.')}</p>
       </div>
     </div>`;
+  mountTitle($('title-bg'), { quotes: tapeQuotes() });
   stage().onclick = (e) => {
     const m = e.target.closest('[data-m]')?.dataset.m;
-    if (m === 'continue') mapScreen();
+    if (m === 'continue') { sfx('door'); mapScreen(); }
     if (m === 'new') { if (!k || confirm(T('هتمسح المسيرة الحالية. متأكد؟', 'This replaces your current career. Sure?'))) createScreen(); }
-    if (m === 'case') { G.fromCareer = false; newCase(); }
-    if (m === 'quick') { $('game').classList.add('hidden'); Term.openQuick({ onExit: () => menuScreen() }); }
+    if (m === 'case') { G.fromCareer = false; G.caseSeed = null; newCase(); }
+    if (m === 'weekly') { G.fromCareer = false; G.caseSeed = 'week-' + isoWeek(); newCase(); }
+    if (m === 'daily') dailyIntro();
+    if (m === 'gallery') galleryScreen();
+    if (m === 'quick') { Snd.stopMusic(); $('game').classList.add('hidden'); Term.openQuick({ onExit: () => menuScreen() }); }
+  };
+}
+function tapeQuotes() {
+  const k = G.career;
+  if (!k) return [];
+  return k.market.companies.slice(0, 14).map((c) => { const h = k.market.history[c.symbol] || []; const p = h.at(-2) || c.price; return { s: c.symbol, p: c.price < 1 ? c.price.toFixed(3) : c.price.toFixed(2), ch: (c.price / p - 1) * 100 }; });
+}
+
+// ------------------------------------------------------------------ endings gallery
+function galleryScreen() {
+  setScreen('gallery', galleryScreen);
+  hud();
+  const gal = S.endingsGallery(localStorage);
+  const groups = [[1, T('المرحلة ١ — الجرس الأول', 'Ch.1 — The First Bell')], [2, T('المرحلة ٢ — جروب الـVIP', 'Ch.2 — The VIP Group')], [4, T('المرحلة ٤ — الاختبار الكبير', 'Ch.4 — The Big Test')], [5, T('الخاتمة', 'Finale')], [0, T('نهاية مبكرة', 'Early end')]];
+  stage().innerHTML = `<div class="gallery"><h2>🏆 ${T('معرض النهايات', 'Endings gallery')}</h2><p class="muted">${T('كل نهاية بتتفتح حسب قراراتك وتداولك وأخلاقك. النهايات بتتحفظ حتى لو بدأت مسيرة جديدة.', 'Every ending depends on your choices, trading and ethics. Unlocked endings persist across careers.')}</p>
+    ${groups.map(([ch, title]) => `<h3>${title}</h3><div class="end-grid">${Object.entries(S.ENDINGS).filter(([, e]) => e.ch === ch).map(([id, e]) => { const got = gal[id]; return `<div class="end-card ${got ? 'got' : 'locked'} ${e.path ? 'p-' + e.path : ''}"><div class="end-ic">${got ? e.icon : '❔'}</div><b>${got ? esc(e[L()]) : '???'}</b>${e.path ? `<span class="tag">${S.PATHS[e.path].icon} ${esc(S.PATHS[e.path][L()])}</span>` : ''}<p>${got ? esc(L() === 'ar' ? e.ep_ar : e.ep_en) : T('لسه متفتحتش…', 'Not unlocked yet…')}</p>${got ? `<small class="num muted">${digits(got.at)}</small>` : ''}</div>`; }).join('')}</div>`).join('')}
+    <button class="gbtn" id="gal-back">☰ ${T('القائمة', 'Menu')}</button></div>`;
+  $('gal-back').onclick = () => menuScreen();
+}
+
+// ------------------------------------------------------------------ the daily challenge
+const DAILY_SCEN = ['normal', 'normal', 'black_day', 'euphoria', 'normal'];
+function dailyIntro() {
+  setScreen('daily', dailyIntro);
+  hud();
+  const d = today();
+  const seed = 'daily-' + d;
+  let h = 0; for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const scen = DAILY_SCEN[h % DAILY_SCEN.length];
+  const best = bests()['daily:' + d];
+  stage().innerHTML = `<div class="daily paper sheet"><h2>📅 ${T('تحدي النهارده', 'Today\'s challenge')} — <span class="num">${digits(d)}</span></h2>
+    <p>${T('كل اللاعبين بيلعبوا نفس السوق النهارده: نفس الأسهم ونفس الشلل ونفس الإشاعات. معاك ١٠٠٬٠٠٠ ج في حساب جاهز. النتيجة = تقييم اليوم من ١٠٠ (ربح + انضباط + فهم).', 'Everyone plays the same market today: same stocks, crews and rumors. You get EGP 100,000. Score = the day\'s grade out of 100 (profit + discipline + insight).')}</p>
+    <p class="muted">${T('نوع اليوم مخفي لحد ما تدخل… بس اقرا الأخبار كويس.', 'The day type is hidden until you enter… read the news carefully.')}</p>
+    ${best != null ? `<p>${T('أحسن نتيجة ليك النهارده', 'Your best today')}: <b class="num">${digits(best)}</b>/١٠٠</p>` : ''}
+    <div class="row"><button class="gbtn gold" id="dl-go">🔔 ${T('ادخل الجلسة', 'Enter the session')}</button><button class="gbtn ghost" id="dl-back">☰ ${T('القائمة', 'Menu')}</button></div></div>`;
+  $('dl-back').onclick = () => menuScreen();
+  $('dl-go').onclick = () => {
+    const sim = new MarketSim({ cfg: G.cfg, companies: COMPANIES, priorIndexLevels: PRIOR_INDEX_LEVELS, date: d, scenario: scen, brokerId: G.cfg.brokers[0].id, startCash: 100000, seed, useMargin: false });
+    Snd.stopMusic(); Snd.ambience('floor');
+    $('game').classList.add('hidden');
+    Term.openSession(sim, {
+      title: T(`📅 تحدي ${digits(d)}`, `📅 Challenge ${d}`),
+      onDone: (done) => {
+        const r = buildReport(done);
+        const sc = r.scores.overall;
+        const rec = setBest('daily:' + d, sc);
+        setScreen('daily', dailyIntro); hud(); Snd.ambience('none');
+        sfx(rec ? 'levelUp' : 'paper');
+        stage().innerHTML = `<div class="daily paper sheet"><h2>📅 ${T('نتيجة التحدي', 'Challenge result')}</h2>
+          <div class="kv"><div><span>${T('التقييم', 'Score')}</span><b class="num">${digits(sc)}/١٠٠ (${r.scores.grade})</b></div><div><span>${T('صافي الربح', 'Net P&L')}</span><b class="num ${cls(r.summary.net)}">${egp(r.summary.net, 2)}</b></div><div><span>${T('الانضباط', 'Discipline')}</span><b class="num">${digits(r.scores.discipline)}</b></div><div><span>${T('الفهم', 'Insight')}</span><b class="num">${digits(r.scores.insight)}</b></div></div>
+          ${rec ? `<p class="up">🏅 ${T('رقم قياسي جديد ليك النهارده!', 'New personal best today!')}</p>` : ''}
+          <p class="muted">${T('ارجع بكرة: تحدي جديد كل يوم.', 'Come back tomorrow: a new challenge every day.')}</p>
+          <div class="row"><button class="gbtn gold" id="dl-again">↻ ${T('حاول تاني', 'Try again')}</button><button class="gbtn ghost" id="dl-back">☰ ${T('القائمة', 'Menu')}</button></div></div>`;
+        $('dl-back').onclick = () => menuScreen();
+        $('dl-again').onclick = () => dailyIntro();
+      },
+    });
   };
 }
 
@@ -120,7 +233,7 @@ function createScreen() {
   stage().innerHTML = `
     <div class="create">
       <div class="create-preview">
-        <div class="spot">${avatarSVG(av, 220, 'big')}</div>
+        <div class="spot">${ava(av, 220, { cls: 'big' })}</div>
         <div class="nameplate">${esc(st.name || T('اسمك', 'Your name'))}</div>
       </div>
       <div class="create-form paper">
@@ -154,7 +267,9 @@ function createScreen() {
       if (!st.name.trim()) { $('c-name').focus(); $('c-name').classList.add('err'); return; }
       const avatar = { gender: st.gender, skin: st.skin, hair: st.hair, hairColor: st.hairColor, outfit: st.outfit, glasses: st.glasses, hijab: st.hijab, beard: st.beard };
       G.career = C.newCareer({ cfg: G.cfg, name: st.name.trim(), gender: st.gender, avatar, background: st.background, startDate: new Date().toISOString().slice(0, 10) });
+      S.initStory(G.career);
       save();
+      sfx('levelUp');
       introScene();
       return;
     } else return;
@@ -165,28 +280,25 @@ function hairName(h) { return { short: T('قصير', 'Short'), side: T('جنب',
 
 // ------------------------------------------------------------------ scenes & dialogue
 function me(mood = 'neutral') { return { ...G.career.player.avatar, mood }; }
+/** Voice pitch per character, so every NPC "sounds" different. */
+const PITCH = { me: 330, uncle: 170, clerk: 420, dealer: 240, teller: 260, analyst: 380, chief: 160, waiter: 210, young: 300, mom: 400, dad: 180, sister: 460, captain: 220, guru: 250, nour: 390, kiosk: 190, coworker: 280, shadow: 140, host: 440 };
 /** Render a location scene with an NPC; returns helpers bound to this scene. */
 function scene(loc, npcKey, { title, night = false } = {}) {
   const tok = G.token;
   const npc = NPC[npcKey];
+  const lc = LOCATIONS[loc];
   stage().innerHTML = `
-    <div class="scene loc-${loc}">
-      ${sceneBG(loc, night)}
-      <div class="scene-title">${LOCATIONS[loc]?.icon || ''} ${esc(title || (LOCATIONS[loc] ? LOCATIONS[loc][L() === 'ar' ? 'ar' : 'en'] : ''))}</div>
+    <div class="scene loc-${loc} ${night ? 'night' : ''}" id="sc-root">
+      <div class="scene-title">${lc?.icon || ''} ${esc(title || (lc ? lc[L()] : ''))}</div>
       <button class="gbtn ghost small scene-back" id="sc-back">🗺️ ${T('رجوع للمدينة', 'Back to city')}</button>
-      <div class="actors">
-        <div class="actor npc" id="sc-npc">${npc ? avatarSVG(npc.av, 190) : ''}</div>
-        <div class="actor me" id="sc-me">${avatarSVG(me(), 170)}</div>
-      </div>
       <div class="panel-area" id="sc-panel"></div>
       <div class="dlg hidden" id="sc-dlg"><div class="who" id="sc-who"></div><div class="txt" id="sc-txt"></div><div class="choices" id="sc-ch"></div><div class="next" id="sc-next">▼</div></div>
     </div>`;
-  $('sc-back').onclick = () => mapScreen();
+  const px = mountScene($('sc-root'), loc, { npc: npc ? { ...npc.av } : null, me: me(), night, quotes: tapeQuotes(), rtl: L() === 'ar' });
+  Snd.ambience(lc?.amb || 'none');
+  $('sc-back').onclick = () => { sfx('door'); mapScreen(); };
   const alive = () => tok === G.token;
-  const setMood = (who, mood) => {
-    if (who === 'me') $('sc-me').innerHTML = avatarSVG(me(mood), 170);
-    else if (npc) $('sc-npc').innerHTML = avatarSVG({ ...npc.av, mood }, 190);
-  };
+  const setMood = (who, mood) => px.setMood(who === 'me' ? 'me' : 'npc', mood);
   const say = (who, text, mood) => new Promise((resolve) => {
     if (!alive()) return;
     const pa = $('sc-panel'); if (pa) { pa.className = 'panel-area'; pa.innerHTML = ''; }
@@ -194,25 +306,28 @@ function scene(loc, npcKey, { title, night = false } = {}) {
     box.classList.remove('hidden');
     $('sc-ch').innerHTML = '';
     const speaker = who === 'me' ? G.career.player.name : (NPC[who] ? NPC[who][L() === 'ar' ? 'name_ar' : 'name_en'] : who);
-    $('sc-who').textContent = speaker;
+    $('sc-who').innerHTML = `${who !== 'me' && NPC[who] ? ava(NPC[who].av, 34, { crop: 'face', cls: 'who-face' }) : who === 'me' ? ava(me(), 34, { crop: 'face', cls: 'who-face' }) : ''}<span>${esc(speaker)}</span>`;
     box.classList.toggle('mine', who === 'me');
-    $('sc-npc').classList.toggle('talking', who !== 'me');
-    $('sc-me').classList.toggle('talking', who === 'me');
+    if (who !== 'me' && NPC[who] && who !== npcKey) px.setNpc({ ...NPC[who].av }, mood);
+    px.setSpeaker(who === 'me' ? 'me' : 'npc');
     if (mood) setMood(who === 'me' ? 'me' : 'npc', mood);
-    if (who !== 'me' && NPC[who] && who !== npcKey) $('sc-npc').innerHTML = avatarSVG({ ...NPC[who].av, mood: mood || NPC[who].av.mood }, 190);
+    px.setTalking(true);
     const el = $('sc-txt');
     let i = 0;
     const full = text;
     el.textContent = '';
     $('sc-next').classList.add('hidden');
+    const pitch = PITCH[who] || 300;
+    const done = () => { px.setTalking(false); $('sc-next').classList.remove('hidden'); };
     let timer = setInterval(() => {
       if (!alive()) { clearInterval(timer); return; }
       i += 2;
       el.textContent = full.slice(0, i);
-      if (i >= full.length) { clearInterval(timer); timer = null; $('sc-next').classList.remove('hidden'); }
-    }, 16);
+      if (i % 6 === 0 && full[i] !== ' ') sfx('blip', pitch);
+      if (i >= full.length) { clearInterval(timer); timer = null; done(); }
+    }, 18);
     box.onclick = () => {
-      if (timer) { clearInterval(timer); timer = null; el.textContent = full; $('sc-next').classList.remove('hidden'); return; }
+      if (timer) { clearInterval(timer); timer = null; el.textContent = full; done(); return; }
       box.onclick = null;
       resolve();
     };
@@ -222,14 +337,15 @@ function scene(loc, npcKey, { title, night = false } = {}) {
     const box = $('sc-dlg');
     box.classList.remove('hidden');
     $('sc-next').classList.add('hidden');
+    px.setSpeaker('me'); px.setTalking(false);
     box.onclick = null;
     $('sc-ch').innerHTML = options.map((o, i) => `<button class="choice" data-i="${i}">${esc(o.label)}</button>`).join('');
     $('sc-ch').onclick = (e) => { const b = e.target.closest('[data-i]'); if (!b) return; e.stopPropagation(); $('sc-ch').innerHTML = ''; resolve(options[Number(b.dataset.i)].value); };
   });
-  const hideDlg = () => { $('sc-dlg')?.classList.add('hidden'); };
-  const panel = (html, { wide = false } = {}) => { const p = $('sc-panel'); p.oninput = p.onclick = p.onchange = null; p.className = 'panel-area on' + (wide ? ' wide' : ''); p.innerHTML = html; hideDlg(); return p; };
+  const hideDlg = () => { $('sc-dlg')?.classList.add('hidden'); px.setTalking(false); };
+  const panel = (html, { wide = false } = {}) => { const p = $('sc-panel'); p.oninput = p.onclick = p.onchange = null; p.className = 'panel-area on' + (wide ? ' wide' : ''); p.innerHTML = html; hideDlg(); sfx('paper'); return p; };
   const closePanel = () => { const p = $('sc-panel'); p.className = 'panel-area'; p.innerHTML = ''; };
-  return { say, ask, panel, closePanel, alive, setMood, hideDlg };
+  return { say, ask, panel, closePanel, alive, setMood, hideDlg, px };
 }
 
 // ------------------------------------------------------------------ intro
@@ -256,45 +372,125 @@ function badges() {
   if (p.stage !== 'active' && p.stage !== 'waiting_code') b.broker = 1;
   if (p.stage === 'active' && k.account && k.account.cash < 1 && !k.deposits.some((d) => !d.credited)) b.bank = 1;
   if (k.gossipSeen !== k.date) b.cafe = 1;
-  if ((k.newMissions || []).length) b.home = 1;
+  if (k.paperSeen !== k.date) b.kiosk = 1;
+  if ((k.newMissions || []).length || (k.story.chapter === 3 && !k.story.path)) b.home = 1;
+  if (k.story.path === 'inspector' && k.story.flags.bigCase && !k.story.flags.bigCaseDone) b.regulator = 1;
+  if (k.story.path === 'star' && k.story.flags.tvDay !== k.dayIndex && k.social.followers >= 1000) b.studio = 1;
   return b;
 }
+function studioOpen(k) { return k.story.path === 'star' || k.social.followers >= 2000; }
 function mapScreen(opts = {}) {
   if (!G.career) return menuScreen();
   setScreen('map', () => mapScreen(opts));
-  hud();
   const k = G.career;
+  S.initStory(k);
   C.prepareMorning(k, G.cfg);
+  const before = k.phone.unread;
+  S.morning(k, G.cfg);
   save();
+  hud();
+  Snd.ambience('street'); Snd.music(k.story.chapter === 4 && !k.story.flags.testResolved ? 'tension' : 'city');
+  if (k.phone.unread > before) setTimeout(() => sfx('msg'), 400);
   const p = k.paperwork;
   const hint = opts.hint || (p.stage === 'none' ? 'broker' : p.stage === 'waiting_code' ? 'exchange' : p.stage === 'active' && k.account.cash < 1 && !k.account.positions.length ? 'bank' : null);
+  const cp = S.chapterProgress(k, G.cfg);
   const hintText = {
     broker: T('👈 ابدأ بشركة السمسرة: افتح حساب تداول.', '👉 Start at the brokerage: open an account.'),
     bank: T('👈 الحساب اتفعل — روح البنك وحوّل فلوس لحساب السمسرة.', '👉 Account active — go to the bank and fund it.'),
-    exchange: T('الكود بيطلع يوم التداول الجاي. تقدر تروح البورصة تتفرج، أو تقعد في القهوة تسمع الكلام، أو تقرأ القوائم في مركز الأبحاث.', 'Your code arrives next session. Watch the market, listen at the café, or read statements at the research house.'),
-  }[hint];
-  const news = k.journal.slice(-4).reverse();
+    exchange: T('الكود بيطلع يوم التداول الجاي. اتفرج على البورصة، اسمع القهوة، اشتري الجرنال، أو اقرا القوائم في مركز الأبحاث.', 'Your code arrives next session. Watch the market, listen at the café, buy the paper, or read statements.'),
+  }[hint] || `🎯 ${esc(L() === 'ar' ? cp.goal_ar : cp.goal_en)}`;
+  const news = k.journal.slice(-5).reverse();
+  const bd = badges();
+  const mac = k.world.macro;
+  const night = false;
   stage().innerHTML = `
     <div class="city-wrap">
-      <div class="city-map">${cityMapSVG({ lang: L(), badges: badges() })}</div>
-      ${hintText ? `<div class="hint">${hintText}</div>` : ''}
-      <div class="loc-list">${Object.entries(LOCATIONS).map(([id, l]) => `<button class="locbtn ${badges()[id] ? 'flag' : ''}" data-loc="${id}">${l.icon}<span>${L() === 'ar' ? l.ar : l.en}</span></button>`).join('')}</div>
+      <div class="city-map" id="city-map"></div>
+      <div class="hint">${hintText}</div>
+      <div class="macro-strip"><span>🏦 ${T('فايدة المركزي', 'CBE rate')} <b class="num">${pctPlain(mac.rate, 2)}</b></span><span>📈 ${T('التضخم', 'Inflation')} <b class="num">${pctPlain(mac.inflation, 1)}</b></span><span>💵 ${T('الدولار', 'USD')} <b class="num">${n(mac.usd, 2)}</b></span><span>🥇 ${T('جرام ٢١', 'Gold 21k')} <b class="num">${n(mac.gold)}</b></span><span>🗓️ ${T('اجتماع المركزي بعد', 'CBE meets in')} <b class="num">${digits(mac.nextCBE)}</b> ${T('جلسات', 'sessions')}</span></div>
+      <div class="loc-list">${Object.entries(LOCATIONS).map(([id, l]) => `<button class="locbtn ${bd[id] ? 'flag' : ''} ${id === 'studio' && !studioOpen(k) ? 'locked' : ''}" data-loc="${id}">${l.icon}<span>${l[L()]}</span></button>`).join('')}</div>
       <div class="day-bar">
-        <button class="gbtn gold" data-loc="exchange">🏛️ ${T('روح البورصة — جلسة', 'Go to the exchange — session')} ${digits(k.date)}</button>
+        <button class="gbtn gold" data-loc="exchange">🔔 ${T('روح البورصة — جلسة', 'Go to the exchange — session')} <span class="num">${digits(k.date)}</span></button>
         <button class="gbtn ghost" id="btn-skip">😴 ${T('فوّت الجلسة دي', 'Skip this session')}</button>
       </div>
       <div class="ticker-news">${news.map((j) => `<span>📌 ${esc(L() === 'ar' ? j.ar : j.en)}</span>`).join('')}</div>
     </div>`;
+  const labels = Object.fromEntries(Object.entries(LOCATIONS).map(([id, l]) => [id, l[L()]]));
+  mountMap($('city-map'), { night, labels, badges: bd, locked: { studio: !studioOpen(k) }, quotes: tapeQuotes(), onPick: (id) => location(id) });
   stage().onclick = (e) => {
+    if (e.target.closest('.map-spot')) return;
     const l = e.target.closest('[data-loc]')?.dataset.loc;
     if (l) return location(l);
     if (e.target.id === 'btn-skip') skipSession();
   };
-  stage().onkeydown = (e) => { if (e.key === 'Enter') { const l = e.target.closest('[data-loc]')?.dataset.loc; if (l) location(l); } };
+  // a chapter that began (or ended) overnight is announced once
+  const q = k.story.queue || [];
+  if (q.length) { k.story.queue = []; save(); showEvents(q); }
 }
 
 function location(id) {
-  ({ broker: brokerScene, bank: bankScene, cafe: cafeScene, research: researchScene, regulator: regulatorScene, home: homeScene, exchange: exchangeScene })[id]?.();
+  sfx('door');
+  if (id === 'studio' && !studioOpen(G.career)) { toastG(T('الاستوديو بيستضيف ناس ليها جمهور: محتاج ٢٬٠٠٠ متابع أو طريق النجم.', 'The studio hosts people with an audience: 2,000 followers or the star path.')); return; }
+  ({ broker: brokerScene, bank: bankScene, cafe: cafeScene, research: researchScene, regulator: regulatorScene, home: homeScene, exchange: exchangeScene, kiosk: kioskScene, studio: studioScene })[id]?.();
+}
+function toastG(text) {
+  const t = document.createElement('div');
+  t.className = 'g-toast';
+  t.textContent = text;
+  document.body.appendChild(t);
+  setTimeout(() => t.classList.add('out'), 2600);
+  setTimeout(() => t.remove(), 3200);
+}
+
+// ------------------------------------------------------------------ story cards (chapters, endings)
+function overlay(html, cls = '') {
+  const o = document.createElement('div');
+  o.className = 'g-overlay ' + cls;
+  o.innerHTML = `<div class="g-ov-card">${html}</div>`;
+  document.body.appendChild(o);
+  return o;
+}
+function chapterCard(ch, { info = false } = {}) {
+  const k = G.career;
+  const c = S.CHAPTERS[ch];
+  if (!c) return Promise.resolve();
+  const cp = S.chapterProgress(k, G.cfg);
+  if (!info) sfx('levelUp');
+  return new Promise((res) => {
+    const o = overlay(`<div class="ch-num">${T('المرحلة', 'Chapter')} ${digits(ch)}</div><h2>${esc(c[L()])}</h2>
+      <p>${esc(L() === 'ar' ? (info ? cp.goal_ar : c.goal_ar) : (info ? cp.goal_en : c.goal_en))}</p>
+      ${info ? `<div class="chbar big"><i style="width:${Math.round((cp.pct || 0) * 100)}%"></i></div><p class="muted small">${T('جلسات في المرحلة', 'Sessions in chapter')}: <span class="num">${digits(cp.elapsed)}</span>${cp.max ? ` / ${T('حد أقصى', 'max')} <span class="num">${digits(cp.max)}</span>` : ''}</p>${pathLine(k)}` : ''}
+      <div class="ch-dots">${[1, 2, 3, 4, 5].map((i) => `<i class="${i < ch ? 'done' : i === ch ? 'on' : ''}"></i>`).join('')}</div>
+      <button class="gbtn gold" data-x="1">${info ? T('تمام', 'OK') : T('يلا بينا', 'Let\'s go')}</button>`, 'chapter-ov');
+    o.onclick = (e) => { if (e.target.closest('[data-x]') || e.target === o) { o.remove(); res(); } };
+  });
+}
+function pathLine(k) { return k.story.path ? `<p>${S.PATHS[k.story.path].icon} <b>${esc(S.PATHS[k.story.path][L()])}</b></p>` : ''; }
+function endingCard(id) {
+  const e = S.ENDINGS[id];
+  if (!e) return Promise.resolve();
+  const k = G.career;
+  S.unlockEnding(localStorage, id, e.ar);
+  sfx('ending');
+  return new Promise((res) => {
+    const o = overlay(`<div class="end-kicker">${e.final ? T('النهاية', 'THE END') : T('نهاية المرحلة', 'Chapter ending')}${e.ch ? ' ' + digits(e.ch) : ''}</div>
+      <div class="end-big">${e.icon}</div><h2>${esc(e[L()])}</h2><p class="ep">${esc(L() === 'ar' ? e.ep_ar : e.ep_en)}</p>
+      ${mindBars(k.mind, true)}
+      ${e.final ? `<p class="muted small">${T('المسيرة خلصت. تقدر تكمّل لعب حر بنفس الشخصية، أو تبدأ مسيرة جديدة وتجرب طريق تاني.', 'Story complete. Keep playing freely, or start a new career and try another path.')}</p>` : ''}
+      <div class="row center"><button class="gbtn gold" data-x="1">${e.final ? T('كمّل لعب حر', 'Free play') : T('كمّل', 'Continue')}</button>${e.final ? `<button class="gbtn ghost" data-x="gal">🏆 ${T('معرض النهايات', 'Gallery')}</button>` : ''}</div>`, 'ending-ov' + (e.over ? ' over' : ''));
+    o.onclick = (ev) => { const x = ev.target.closest('[data-x]')?.dataset.x; if (!x) return; o.remove(); if (x === 'gal') { galleryScreen(); return; } res(); };
+  });
+}
+function mindBars(m, compact = false) {
+  return `<div class="mind ${compact ? 'compact' : ''}">${Object.entries(S.TRAITS).map(([key, t]) => `<div class="trait t-${key}"><span>${t.icon} ${esc(t[L()])}</span><div class="tbar"><i style="width:${m[key]}%"></i></div><b class="num">${digits(m[key])}</b></div>`).join('')}</div>`;
+}
+/** Play story events one after another (chapter starts, endings, path choice…). */
+async function showEvents(evs) {
+  for (const e of evs) {
+    if (e.type === 'ending') await endingCard(e.id);
+    else if (e.type === 'chapter') await chapterCard(e.ch);
+  }
+  if (G.screen === 'map') hud();
 }
 
 // ------------------------------------------------------------------ exchange → terminal
@@ -319,6 +515,7 @@ function enterSession() {
   const before = C.wealth(k, G.cfg);
   const { sim } = C.startDay(k, G.cfg);
   save();
+  Snd.stopMusic(); Snd.ambience('floor'); sfx('bell');
   $('game').classList.add('hidden');
   Term.openSession(sim, {
     title: T(`📅 جلسة ${digits(k.date)} — ${k.player.name}`, `📅 Session ${k.date} — ${k.player.name}`),
@@ -344,36 +541,47 @@ function skipSession() {
 
 function eveningScreen({ report, before, traded }) {
   const k = G.career;
+  const evs = S.evening(k, G.cfg, { report, traded });
   setScreen('evening', mapScreen);
   hud();
+  Snd.ambience('none'); Snd.music('city');
   const after = C.wealth(k, G.cfg);
   const d = after - before;
   const newM = (k.newMissions || []).map((id) => C.MISSIONS.find((m) => m.id === id)).filter(Boolean);
   k.newMissions = [];
+  // endings play tonight; a new chapter is announced tomorrow morning
+  const now = evs.filter((e) => e.type === 'ending');
+  k.story.queue = [...(k.story.queue || []), ...evs.filter((e) => e.type === 'chapter')];
   save();
   const r = C.rankOf(k.xp);
+  const mind = evs.find((e) => e.type === 'mind')?.applied || {};
+  const calls = evs.find((e) => e.type === 'calls')?.calls || [];
   const momLine = !traded ? T('قعدت في البيت النهارده؟ ساعات أحسن قرار إنك ماتعملش حاجة.', 'Stayed home today? Sometimes doing nothing is the best trade.')
     : d > 0 ? T('شكلك مبسوط… بس افتكر: يوم حلو مش معناه إنك فهمت. اكتب عملت إيه صح.', 'You look happy… but one good day doesn\'t mean you understood. Write down what you did right.')
       : T('خسرت النهارده؟ مش مهم الخسارة، المهم تعرف ليه. اقرا التقرير تاني.', 'Lost today? What matters is knowing why. Read the report again.');
-  const stories = (k.lastStories || []).filter((s) => s.symbol);
+  const stories = (k.lastStories || []).filter((x) => x.symbol);
   stage().innerHTML = `
-    <div class="scene loc-home night">
-      ${sceneBG('home', true)}
+    <div class="scene loc-home night" id="ev-root">
       <div class="evening-card paper">
-        <div class="ev-head">${avatarSVG(me(d >= 0 ? 'happy' : 'worried'), 90)}<div><h2>🌙 ${T('آخر اليوم', 'End of day')}</h2><div class="muted">${T('الجلسة الجاية', 'Next session')}: <b class="num">${digits(k.date)}</b> · ${weekday(k.date)}</div></div></div>
+        <div class="ev-head">${ava(me(d >= 0 ? 'happy' : 'worried'), 84, { crop: 'face' })}<div><h2>🌙 ${T('آخر اليوم', 'End of day')}</h2><div class="muted">${T('الجلسة الجاية', 'Next session')}: <b class="num">${digits(k.date)}</b> · ${weekday(k.date)}</div></div></div>
         <div class="ev-kpis">
           <div><span>${T('تغير ثروتك', 'Wealth change')}</span><b class="num ${cls(d)}">${egp(d, 2)}</b></div>
           <div><span>${T('الثروة', 'Wealth')}</span><b class="num">${egp(after)}</b></div>
           ${traded ? `<div><span>${T('تقييم اليوم', 'Day grade')}</span><b class="grade-s">${report.scores.grade}</b></div><div><span>${T('مصاريف دفعتها', 'Fees paid')}</span><b class="num down">${egp(report.summary.fees, 2)}</b></div>` : ''}
         </div>
+        ${Object.keys(mind).length ? `<div class="ev-mind">🧠 ${T('دماغك اتغيرت النهارده', 'Your mind shifted today')}: ${Object.entries(mind).map(([t, v]) => `<span class="mchip ${v > 0 ? 'up' : 'down'}">${S.TRAITS[t].icon} ${esc(S.TRAITS[t][L()])} <b class="num">${v > 0 ? '+' : ''}${digits(v)}</b></span>`).join('')}</div>` : ''}
+        ${calls.length ? `<div class="ev-calls"><h4>📣 ${T('توقعاتك على ساحة اتحاسبت', 'Your Saha calls were settled')}</h4>${calls.map((c) => `<div class="${c.right ? 'up' : 'down'}">${c.right ? '✅' : '❌'} <b>${c.symbol}</b> ${c.dir === 'up' ? '↗' : '↘'} <span class="num">${pct(c.ret)}</span> → <span class="num">${c.delta >= 0 ? '+' : ''}${n(c.delta)}</span> ${T('متابع', 'followers')}${c.style === 'paid' ? ` <span class="tag bad">${T('مدفوع', 'paid')}</span>` : ''}</div>`).join('')}<p class="muted small">${T('المتابعين دلوقتي', 'Followers now')}: <b class="num">${n(k.social.followers)}</b></p></div>` : ''}
         ${newM.length ? `<div class="ev-missions">${newM.map((m) => `<div class="mission-done">🏅 ${esc(L() === 'ar' ? m.ar : m.en)} <b>+${digits(m.xp)} XP</b></div>`).join('')}</div>` : ''}
         <div class="ev-rank">${T('الرتبة', 'Rank')}: <b>${esc(L() === 'ar' ? r.ar : r.en)}</b> · <span class="num">${digits(k.xp)} XP</span>${r.next ? ` · ${T('الجاية', 'next')} ${esc(L() === 'ar' ? r.next.ar : r.next.en)} ${T('عند', 'at')} ${digits(r.next.xp)}` : ''}</div>
-        ${stories.length ? `<div class="ev-stories"><h4>📰 ${T('اللي اتعرف بعد الإقفال', 'What came out after the close')}</h4>${stories.map((s) => `<div class="evs ${s.truth}"><b>${s.symbol}</b> ${esc(s.title_ar)}</div>`).join('')}</div>` : ''}
-        <div class="ev-mom">${avatarSVG(NPC.mom.av, 56)}<p>${esc(momLine)}</p></div>
+        ${stories.length ? `<div class="ev-stories"><h4>📰 ${T('اللي اتعرف بعد الإقفال', 'What came out after the close')}</h4>${stories.map((x) => `<div class="evs ${x.truth}"><b>${x.symbol}</b> ${esc(x.title_ar)}</div>`).join('')}</div>` : ''}
+        <div class="ev-mom">${ava(NPC.mom.av, 56, { crop: 'face' })}<p>${esc(momLine)}</p></div>
         <button class="gbtn gold wide" id="ev-next">☀️ ${T('صباح يوم جديد', 'A new morning')}</button>
       </div>
     </div>`;
-  $('ev-next').onclick = () => mapScreen();
+  mountScene($('ev-root'), 'home', { night: true, me: null, npc: null });
+  $('ev-next').onclick = () => { sfx('door'); mapScreen(); };
+  if (now.length) setTimeout(() => showEvents(now), 500);
+  if (d > 0 && traded) sfx('cash');
 }
 
 // ------------------------------------------------------------------ BROKER
@@ -451,13 +659,13 @@ function formSheet(s) {
       <label class="fld"><span>${T('مصدر الأموال (مكافحة غسل الأموال)', 'Source of funds (AML)')}</span><select name="source"><option value=""></option>${[T('مرتب ومدخرات', 'Salary & savings'), T('ميراث', 'Inheritance'), T('نشاط تجاري', 'Business'), T('بيع عقار', 'Property sale')].map((x) => `<option ${f.source === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
       <label class="fld check"><input type="checkbox" name="pep" ${f.pep ? 'checked' : ''}/> <span>${T('أقر بأنني لست شخصًا معرضًا سياسيًا ولا أتعامل لحساب الغير', 'I am not a PEP and I trade for my own account')}</span></label>
     </div>
-    <div class="idcard-wrap"><div id="idprev">${idCardSVG({ name: f.fullName, nid: f.nationalId, av: me() })}</div><p class="muted small">${T('في اللعبة: أي رقم قومي ١٤ رقم يبدأ بـ ٢ أو ٣ ينفع (متخترعش رقم حد حقيقي).', 'In-game: any 14-digit number starting with 2 or 3 works.')}</p></div>
+    <div class="idcard-wrap"><div id="idprev">${idCardHTML({ name: f.fullName, nid: f.nationalId, av: me() })}</div><p class="muted small">${T('في اللعبة: أي رقم قومي ١٤ رقم يبدأ بـ ٢ أو ٣ ينفع (متخترعش رقم حد حقيقي).', 'In-game: any 14-digit number starting with 2 or 3 works.')}</p></div>
     <div class="err-line" id="f-err"></div>
     <button class="gbtn gold" id="f-submit">✍️ ${T('قدّم الاستمارة', 'Submit form')}</button>
   </div>`, { wide: true });
   panel.oninput = () => {
     const fd = Object.fromEntries([...panel.querySelectorAll('input,select')].map((el) => [el.name, el.type === 'checkbox' ? el.checked : el.value]));
-    $('idprev').innerHTML = idCardSVG({ name: fd.fullName, nid: fd.nationalId, av: me() });
+    $('idprev').innerHTML = idCardHTML({ name: fd.fullName, nid: fd.nationalId, av: me() });
   };
   $('f-submit').onclick = async () => {
     const fd = Object.fromEntries([...panel.querySelectorAll('input,select')].map((el) => [el.name, el.type === 'checkbox' ? el.checked : el.value]));
@@ -808,9 +1016,14 @@ async function regulatorScene() {
     await s.say('chief', T('الشغلانة: النظام الآلي بيطلّع تنبيه على سهم. إنت بتفتح الملف: الشارت، تعاملات الحسابات حساب بحساب، ملفات "اعرف عميلك"، البوستات، والإفصاحات. وتقرر: تلاعب؟ معلومات داخلية؟ ولا إنذار كاذب؟', 'The job: an automated alert fires on a stock. You open the file: chart, account-level trades, KYC files, posts and disclosures. Then you decide: manipulation? insider trading? or a false alarm?'), 'neutral');
     await s.say('chief', T('وخلي بالك: اتهام حد بريء ليه تمن. مش أي حد اشترى كتير يبقى حرامي.', 'Careful: accusing an innocent person has a cost. Not everyone who bought a lot is a crook.'), 'angry');
   }
-  const opts = [{ label: T('🕵️ افتح قضية جديدة', '🕵️ Open a new case'), value: 'case' }, { label: T('📚 القضايا اللي حليتها', '📚 My cases'), value: 'hist' }, { label: T('🗺️ رجوع', '🗺️ Back'), value: 'back' }];
+  const f = k.story.flags;
+  const bigOpen = f.bigCase && !f.bigCaseDone && !f.buried;
+  if (bigOpen) await s.say('chief', T('القضية التقيلة مستنياك. افتكر: أي مكالمة تجيلك وتطلب منك تقفل الملف — ده نفسه دليل.', 'The heavy case is waiting. Remember: any call asking you to close the file is itself evidence.'), 'angry');
+  const opts = [...(bigOpen ? [{ label: T('🔥 افتح القضية التقيلة', '🔥 Open the heavy case'), value: 'big' }] : []), { label: T('🕵️ افتح قضية جديدة', '🕵️ Open a new case'), value: 'case' }, { label: T('📚 القضايا اللي حليتها', '📚 My cases'), value: 'hist' }, { label: T('🗺️ رجوع', '🗺️ Back'), value: 'back' }];
   const c = await s.ask(opts);
   if (c === 'back') return mapScreen();
+  G.caseSeed = null;
+  if (c === 'big') { G.fromCareer = true; G.bigCase = true; G.caseSeed = `${k.seed}:big:${k.story.chapterStart.day}`; return newCase(); }
   if (c === 'case') { G.fromCareer = true; return newCase(); }
   if (c === 'hist') {
     const h = k.cases.history;
@@ -830,8 +1043,9 @@ function newCase() {
   stage().innerHTML = `<div class="loading big">🗂️ ${T('بنجهّز ملف القضية… (السوق بيتعاد تمثيله دقيقة بدقيقة)', 'Preparing the case file… (re-running the session minute by minute)')}</div>`;
   setTimeout(() => {
     const k = G.career;
-    const opts = { cfg: G.cfg, seed: 'case-' + Math.floor(Math.random() * 1e9) };
+    const opts = { cfg: G.cfg, seed: G.caseSeed || 'case-' + Math.floor(Math.random() * 1e9) };
     if (G.fromCareer && k) { opts.companies = k.market.companies; opts.indexLevels = k.market.indexLevels; opts.date = k.date; }
+    if (G.bigCase) opts.type = 'insider';
     G.caseFile = generateCase(opts);
     G.caseAns = { type: null, suspects: [], evidence: [], sanction: null };
     G.caseTab = 'brief';
@@ -967,7 +1181,16 @@ function submitVerdict() {
   if (!A.type || !A.sanction) { $('v-err').textContent = T('اختار نوع القضية والإجراء.', 'Pick a case type and an action.'); return; }
   const r = gradeCase(G.caseFile, A);
   G.caseResult = r;
-  if (G.fromCareer && G.career) { C.recordCase(G.career, r); save(); }
+  if (G.fromCareer && G.career) {
+    const k = G.career;
+    const big = !!(k.story.flags.bigCase && !k.story.flags.bigCaseDone && G.bigCase);
+    C.recordCase(k, r);
+    S.onCase(k, r, { big });
+    G.bigCase = false;
+    save();
+  }
+  if (!G.fromCareer && G.caseSeed) { G.caseRecord = setBest('week:' + isoWeek(), r.score); }
+  sfx(r.correct ? 'levelUp' : 'error');
   caseScreen();
 }
 
@@ -986,6 +1209,7 @@ function caseResultHtml() {
     <div class="kv"><div><span>${T('الدرجة', 'Score')}</span><b class="num">${digits(r.score)}/١٠٠</b></div><div><span>${T('نوع القضية', 'Case type')}</span><b class="${r.typeOk ? 'up' : 'down'}">${r.typeOk ? '✓' : '✗'} ${esc(CASE_TYPES[T2.type][L()])}</b></div><div><span>${T('دقة تحديد الحسابات', 'Accounts accuracy')}</span><b class="num">${pctPlain(r.f1, 0)}</b></div><div><span>${T('الأدلة', 'Evidence')}</span><b class="num">${pctPlain(r.evScore, 0)}</b></div><div><span>${T('الإجراء الصحيح', 'Correct action')}</span><b class="${r.sanctionOk ? 'up' : 'down'}">${esc(SANCTIONS[T2.sanction][L()])}</b></div>${r.wrongful ? `<div><span>${T('أبرياء اتهمتهم', 'Innocents accused')}</span><b class="num down">${digits(r.wrongful)}</b></div>` : ''}</div>
     ${T2.story ? `<div class="story2"><h4>🎭 ${T('اللي حصل فعلًا', 'What really happened')}: ${esc(T2.story.title_ar)}</h4><div class="timeline">${T2.story.stages.map((s) => `<span><b class="num">${digits(s.clock)}</b>${esc(s.label_ar)}</span>`).join('')}</div></div>` : ''}
     ${culprits.length ? `<h4>${T('المتورطين', 'Culprits')}</h4>${culprits.map((x) => `<div class="culprit"><b>${esc(x.name)}</b> <span class="num muted">${digits(x.code)}</span> — ${T('اشترى', 'bought')} ${n(x.stats.buyQty)} ${x.stats.avgBuy ? `@ ${P(x.stats.avgBuy * 1000)}` : ''} · ${T('باع', 'sold')} ${n(x.stats.sellQty)} ${x.stats.avgSell ? `@ ${P(x.stats.avgSell * 1000)}` : ''}</div>`).join('')}<p>${T('مكسب المجموعة التقديري', 'Estimated group profit')}: <b class="num">${egp(T2.profit)}</b></p>` : ''}
+    ${!G.fromCareer && G.caseSeed ? `<p class="${G.caseRecord ? 'up' : 'muted'}">🗂️ ${T('قضية الأسبوع', 'Case of the week')} ${digits(isoWeek())} — ${G.caseRecord ? T('رقم قياسي جديد ليك!', 'new personal best!') : T('أحسن نتيجة ليك', 'your best') + ': ' + digits(bests()['week:' + isoWeek()] ?? r.score)}</p>` : ''}
     <div class="lesson">💡 ${esc(lesson)}</div>
     <p class="muted small">${T('الأدلة الصح كانت', 'The key evidence was')}: ${T2.evidence.map((e) => esc(EVIDENCE[e][L()])).join(' · ')}</p>
     <div class="row"><button class="gbtn gold" id="r-again">🕵️ ${T('قضية تانية', 'Another case')}</button><button class="gbtn ghost" id="r-city">${G.fromCareer ? '🗺️ ' + T('المدينة', 'City') : '☰ ' + T('القائمة', 'Menu')}</button></div>
@@ -998,28 +1222,281 @@ async function homeScene() {
   setScreen('home', homeScene);
   hud();
   const s = scene('home', 'mom', { title: T('البيت', 'Home') });
+  const st = k.story;
+  if (st.chapter === 3 && !st.path && !st.final) {
+    await s.say('mom', T(GX('اقعد يا حبيبي. شفتك الشهور اللي فاتت… السوق ده بقى حياتك. بس لازم تقرر: هتكمّل إزاي؟', 'اقعدي يا حبيبتي. شفتك الشهور اللي فاتت… السوق ده بقى حياتك. بس لازم تقرري: هتكمّلي إزاي؟'), 'Sit down. The market has become your life. But you must decide: how will you go on?'), 'worried');
+    await s.say('dad', T('أنا رأيي… أي طريق تختاره، خليك نضيف. الفلوس بتروح وتيجي، الاسم لأ.', 'My view… whatever path, stay clean. Money comes and goes, a name doesn\'t.'), 'neutral');
+    return pathPanel(s);
+  }
+  homePanel(s);
+}
+function pathPanel(s) {
+  const k = G.career;
+  const m = k.mind;
+  const fit = { investor: m.discipline + m.knowledge, star: m.fame * 2 + m.nerve, inspector: m.ethics + m.knowledge };
+  const best = Object.entries(fit).sort((a, b) => b[1] - a[1])[0][0];
+  const goal = (p) => ({ investor: T('هدف المرحلة: كبّر ثروتك ١٢٪. الاختبار: أزمة في السوق.', 'Chapter goal: +12% wealth. The test: a market crash.'), star: T('هدف المرحلة: ٢٬٠٠٠ متابع على ساحة. الاختبار: عرض فلوس مقابل بوست.', 'Goal: 2,000 Saha followers. The test: cash for a post.'), inspector: T('هدف المرحلة: حل ٣ قضايا صح. الاختبار: قضية فيها اسم تقيل.', 'Goal: solve 3 cases. The test: a case with a powerful name.') }[p]);
+  const panel = s.panel(`<div class="sheet paths"><h2>🛤️ ${T('مفترق الطرق — اختار مسيرتك', 'The crossroads — choose your career')}</h2>
+    <p class="muted">${T('زي مسيرة اللاعب ومسيرة النجم… بس في البورصة. كل طريق ليه أهداف واختبار ونهايات مختلفة، ودماغك (الصفات) بتحدد النهاية.', 'Like a player or star career… on the bourse. Each path has goals, a test and different endings, decided by your mind (traits).')}</p>
+    ${mindBars(m)}
+    <div class="path-cards">${Object.entries(S.PATHS).map(([id, p]) => `<button class="path-card ${id === best ? 'fit' : ''}" data-path="${id}"><div class="pc-ic">${p.icon}</div><b>${esc(p[L()])}</b><p>${esc(L() === 'ar' ? p.desc_ar : p.desc_en)}</p><small>${goal(id)}</small>${id === best ? `<span class="tag ok">${T('مناسب لدماغك', 'Fits your mind')}</span>` : ''}</button>`).join('')}</div></div>`, { wide: true });
+  panel.onclick = async (e) => {
+    const id = e.target.closest('[data-path]')?.dataset.path;
+    if (!id) return;
+    if (!confirm(T(`متأكد؟ ${S.PATHS[id].ar} — مش هتقدر ترجع في القرار ده في المسيرة دي.`, `Sure? ${S.PATHS[id].en} — you can't undo this in this career.`))) return;
+    S.choosePath(k, G.cfg, id);
+    save();
+    s.closePanel();
+    sfx('levelUp');
+    await s.say('mom', { investor: T('ربنا يوفقك. بس خلي بالك من فلوسك… وفلوس الناس لو بقيت بتديرها.', 'Good luck. Mind your money… and others\' if you ever manage it.'), star: T('هتطلع في التلفزيون؟! 😄 بس متقولش حاجة مش متأكد منها، الناس بتصدق.', 'You\'ll be on TV?! 😄 Don\'t say what you\'re not sure of — people believe.'), inspector: T('شغلانة محترمة. هيضغطوا عليك… بس إحنا في ضهرك.', 'A respectable job. They\'ll pressure you… we\'re behind you.') }[id], 'happy');
+    hud();
+    homePanel(s);
+  };
+}
+function homePanel(s, tab = G.homeTab || 'me') {
+  const k = G.career;
+  G.homeTab = tab;
   const r = C.rankOf(k.xp);
   const w = C.wealth(k, G.cfg);
-  const res = k.results.slice(-12).reverse();
+  const res = k.results.slice(-14).reverse();
   const done = Object.values(k.missions).filter(Boolean).length;
-  const wealthSeries = [k.startWealth];
-  s.panel(`<div class="sheet home-sheet">
+  const cp = S.chapterProgress(k, G.cfg);
+  const st = k.story;
+  const tabs = [['me', '🧠 ' + T('أنا', 'Me')], ['story', '📖 ' + T('المسيرة', 'Story')], ['missions', '🎯 ' + T('المهام', 'Missions')], ['journal', '📒 ' + T('اليوميات', 'Journal')]];
+  let body = '';
+  if (tab === 'me') {
+    body = `<div class="home-grid">
+      <div class="me-card">${ava(me('happy'), 132)}<b>${esc(k.player.name)}</b><span>${esc(L() === 'ar' ? r.ar : r.en)} · <span class="num">${digits(k.xp)} XP</span></span>${pathLine(k)}
+        <div class="kv"><div><span>${T('الثروة الكلية', 'Total wealth')}</span><b class="num ${cls(w - k.startWealth)}">${egp(w)}</b></div><div><span>${T('العائد من البداية', 'Return since start')}</span><b class="num ${cls(w - k.startWealth)}">${pct(w / k.startWealth - 1)}</b></div><div><span>${T('متابعين ساحة', 'Saha followers')}</span><b class="num">${n(k.social.followers)}</b></div><div><span>${T('قضايا صح', 'Cases solved')}</span><b class="num">${digits(k.cases.solved)}/${digits(k.cases.attempted)}</b></div></div>
+      </div>
+      <div><h3>🧠 ${T('دماغك', 'Your mind')}</h3>${mindBars(k.mind)}<p class="muted small">${T('كل قرار وكل صفقة بيحركوا الصفات دي، والصفات بتحدد نهايتك في كل مرحلة.', 'Every choice and trade moves these traits, and they decide your ending in each chapter.')}</p>
+        <h4>${T('آخر اللي غيّر دماغك', 'What changed you lately')}</h4><div class="journal small">${(st.mindLog || []).slice(-8).reverse().map((x) => `<div>${Object.entries(x.applied).map(([t, v]) => `<span class="mchip ${v > 0 ? 'up' : 'down'}">${S.TRAITS[t].icon}${v > 0 ? '+' : ''}${digits(v)}</span>`).join(' ')} <span class="muted">${esc(whyText(x.why))}</span></div>`).join('') || `<span class="muted">—</span>`}</div></div>
+    </div>`;
+  } else if (tab === 'story') {
+    body = `<div class="story-line">${[1, 2, 3, 4, 5].map((ch) => { const o = st.outcomes.find((x) => x.ch === ch && x.id); const e = o && S.ENDINGS[o.id]; const cur = st.chapter === ch && !st.final; return `<div class="sl-step ${o ? 'done' : cur ? 'on' : ''}"><div class="sl-n">${digits(ch)}</div><b>${esc(S.CHAPTERS[ch][L()])}</b>${e ? `<span>${e.icon} ${esc(e[L()])}</span>` : cur ? `<span class="muted">${esc(L() === 'ar' ? cp.goal_ar : cp.goal_en)}</span><div class="chbar"><i style="width:${Math.round(cp.pct * 100)}%"></i></div>` : ch === 3 && st.path ? `<span>${S.PATHS[st.path].icon} ${esc(S.PATHS[st.path][L()])}</span>` : ''}</div>`; }).join('')}</div>
+      ${st.final ? `<div class="final-box">${S.ENDINGS[st.final].icon} <b>${esc(S.ENDINGS[st.final][L()])}</b><p>${esc(L() === 'ar' ? S.ENDINGS[st.final].ep_ar : S.ENDINGS[st.final].ep_en)}</p></div>` : ''}
+      <h3>📊 ${T('الترتيب: إنت قدام مين؟', 'League: who are you beating?')}</h3>${leagueHtml(S.leagueTable(k, G.cfg))}`;
+  } else if (tab === 'missions') {
+    body = `<h3>🎯 ${T('المهام', 'Missions')} <span class="muted num">${digits(done)}/${digits(C.MISSIONS.length)}</span></h3>${C.MISSIONS.map((m) => `<div class="mission ${k.missions[m.id] ? 'done' : ''}">${k.missions[m.id] ? '✅' : '⬜'} ${esc(L() === 'ar' ? m.ar : m.en)} <span class="num muted">+${digits(m.xp)}</span></div>`).join('')}`;
+  } else {
+    body = `<div class="home-grid"><div><h3>📒 ${T('اليوميات', 'Journal')}</h3><div class="journal">${k.journal.slice(-40).reverse().map((j) => `<div><span class="num muted">${digits(j.date)}</span> ${esc(L() === 'ar' ? j.ar : j.en)}</div>`).join('')}</div></div>
+      <div>${res.length ? `<h3>📊 ${T('نتايج الجلسات', 'Session results')}</h3><table class="tbl2 small"><tr><th>${T('التاريخ', 'Date')}</th><th>${T('صافي', 'Net')}</th><th>${T('مصاريف', 'Fees')}</th><th>${T('تقييم', 'Grade')}</th></tr>${res.map((x) => `<tr><td class="num">${digits(x.date)}</td><td class="num ${cls(x.net)}">${n(x.net, 2)}</td><td class="num down">${n(x.fees, 2)}</td><td><b>${x.grade}</b></td></tr>`).join('')}</table>` : ''}</div></div>`;
+  }
+  const panel = s.panel(`<div class="sheet home-sheet">
     <div class="sheet-h"><h2>🏠 ${T('ملفك', 'Your file')}</h2><button class="gbtn ghost small" id="h-x">✕</button></div>
-    <div class="home-grid">
-      <div class="me-card">${avatarSVG(me('happy'), 120)}<b>${esc(k.player.name)}</b><span>${esc(L() === 'ar' ? r.ar : r.en)} · <span class="num">${digits(k.xp)} XP</span></span>
-        <div class="kv"><div><span>${T('الثروة الكلية', 'Total wealth')}</span><b class="num ${cls(w - k.startWealth)}">${egp(w)}</b></div><div><span>${T('العائد من البداية', 'Return since start')}</span><b class="num ${cls(w - k.startWealth)}">${pct(w / k.startWealth - 1)}</b></div><div><span>${T('جلسات اتداولت فيها', 'Sessions traded')}</span><b class="num">${digits(k.results.length)}</b></div><div><span>${T('قضايا صح', 'Cases solved')}</span><b class="num">${digits(k.cases.solved)}</b></div></div>
-      </div>
-      <div><h3>🎯 ${T('المهام', 'Missions')} <span class="muted num">${digits(done)}/${digits(C.MISSIONS.length)}</span></h3>${C.MISSIONS.map((m) => `<div class="mission ${k.missions[m.id] ? 'done' : ''}">${k.missions[m.id] ? '✅' : '⬜'} ${esc(L() === 'ar' ? m.ar : m.en)} <span class="num muted">+${digits(m.xp)}</span></div>`).join('')}</div>
-      <div><h3>📒 ${T('اليوميات', 'Journal')}</h3><div class="journal">${k.journal.slice(-30).reverse().map((j) => `<div><span class="num muted">${digits(j.date)}</span> ${esc(L() === 'ar' ? j.ar : j.en)}</div>`).join('')}</div>
-        ${res.length ? `<h3>📊 ${T('نتايج الجلسات', 'Session results')}</h3><table class="tbl2 small"><tr><th>${T('التاريخ', 'Date')}</th><th>${T('صافي', 'Net')}</th><th>${T('مصاريف', 'Fees')}</th><th>${T('تقييم', 'Grade')}</th></tr>${res.map((x) => `<tr><td class="num">${digits(x.date)}</td><td class="num ${cls(x.net)}">${n(x.net, 2)}</td><td class="num down">${n(x.fees, 2)}</td><td><b>${x.grade}</b></td></tr>`).join('')}</table>` : ''}
-      </div>
-    </div>
+    <div class="tabs2">${tabs.map(([k2, l]) => `<button class="${tab === k2 ? 'on' : ''}" data-ht="${k2}">${l}</button>`).join('')}</div>
+    ${body}
     <div class="row"><button class="gbtn" id="h-skip">😴 ${T('نام — فوّت الجلسة', 'Sleep — skip the session')}</button><button class="gbtn ghost" id="h-reset">🗑️ ${T('امسح المسيرة', 'Delete career')}</button></div>
   </div>`, { wide: true });
-  void wealthSeries;
-  $('h-x').onclick = () => mapScreen();
-  $('h-skip').onclick = () => skipSession();
-  $('h-reset').onclick = () => { if (confirm(T('تمسح المسيرة نهائيًا؟', 'Delete the career permanently?'))) { localStorage.removeItem(C.SAVE_KEY); G.career = null; menuScreen(); } };
+  panel.onclick = (e) => {
+    const t = e.target.closest('[data-ht]')?.dataset.ht;
+    if (t) return homePanel(s, t);
+    if (e.target.id === 'h-x') return mapScreen();
+    if (e.target.id === 'h-skip') return skipSession();
+    if (e.target.id === 'h-reset' && confirm(T('تمسح المسيرة نهائيًا؟ (النهايات اللي فتحتها هتفضل في المعرض)', 'Delete the career permanently? (Unlocked endings stay in the gallery)'))) { localStorage.removeItem(C.SAVE_KEY); G.career = null; menuScreen(); }
+  };
+}
+function whyText(why) {
+  return ({ day: T('تداول اليوم', 'the day\'s trading'), vip_join: T('اشتركت في جروب VIP', 'joined the VIP group'), vip_ignore: T('رفضت الجروب', 'refused the group'), vip_report: T('بلّغت عن الجروب', 'reported the group'), path: T('اختيار الطريق', 'choosing a path'), case: T('قضية', 'a case'), wrongful: T('اتهمت بريء', 'accused an innocent'), comment: T('تعليق على ساحة', 'a Saha comment'), share: T('شير', 'a share'), hype_post: T('بوست حماسي', 'a hype post'), honest_post: T('تحليل هادي', 'a calm analysis'), tv: T('لقاء تلفزيون', 'a TV appearance'), offer_take: T('قبلت الرشوة', 'took the bribe'), offer_refuse: T('رفضت العرض', 'refused the offer'), offer_expose: T('فضحت العرض', 'exposed the offer'), bury: T('قفلت الملف', 'buried the file'), pursue: T('كمّلت القضية', 'pursued the case'), ch2_rider: T('ركبت موجة الشلة', 'rode the crew\'s wave'), paper: T('قريت الجرنال', 'read the paper') }[why]) || T('قرار', 'a choice');
+}
+function leagueHtml(rows) {
+  return `<table class="tbl2 league">${rows.map((x, i) => `<tr class="${x.id === 'me' ? 'me' : ''}"><td class="num">${digits(i + 1)}</td><td>${x.id === 'me' ? ava(G.career.player.avatar, 26, { crop: 'face' }) : NPC[x.id] ? ava(NPC[x.id].av, 26, { crop: 'face' }) : x.id === 'index' ? '📈' : ''} ${esc(L() === 'ar' ? x.ar : x.en)}</td><td class="num ${cls(x.ret)}">${pct(x.ret)}</td></tr>`).join('')}</table>`;
+}
+
+// ------------------------------------------------------------------ KIOSK: the daily paper & weekly magazine
+async function kioskScene() {
+  const k = G.career;
+  setScreen('kiosk', kioskScene);
+  hud();
+  const s = scene('kiosk', 'kiosk', { title: T('كشك عم رجب — جرايد ومجلات', 'Ragab\'s newsstand') });
+  const first = !k.metKiosk;
+  if (first) { k.metKiosk = true; save(); await s.say('kiosk', T(GX('صباح الفل يا أستاذ! "صدى البورصة" بـ ٥ جنيه، فيها كل حاجة حصلت امبارح. واللي بيقرا الجرنال قبل الجرس… بيسبق اللي بيقرا الجروبات 😄', 'صباح الفل يا أستاذة! "صدى البورصة" بـ ٥ جنيه، فيها كل حاجة حصلت امبارح. واللي بيقرا الجرنال قبل الجرس… بيسبق اللي بيقرا الجروبات 😄'), 'Morning! "Sada El Borsa" for EGP 5 — all of yesterday. Who reads the paper before the bell beats who reads the groups 😄'), 'happy'); }
+  else await s.say('kiosk', T(['الجرنال طازة من المطبعة 📰', 'النهارده العناوين سخنة 🔥', 'المجلة الأسبوعية فيها الترتيب… شوف إنت فين 😉'][k.dayIndex % 3], 'Fresh off the press 📰'), 'happy');
+  kioskMenu(s);
+}
+async function kioskMenu(s) {
+  const k = G.career;
+  const weekly = k.dayIndex >= 5;
+  const c = await s.ask([{ label: T('📰 صدى البورصة — ٥ ج', '📰 Sada El Borsa — EGP 5'), value: 'paper' }, ...(weekly ? [{ label: T('📘 الأسبوع المالي — ١٥ ج', '📘 The Financial Week — EGP 15'), value: 'mag' }] : []), { label: T('🗺️ رجوع', '🗺️ Back'), value: 'back' }]);
+  if (c === 'back') return mapScreen();
+  const price = c === 'paper' ? 5 : 15;
+  const owned = c === 'paper' ? k.paperSeen === k.date : k.magSeen === Math.floor(k.dayIndex / 5);
+  if (!owned) {
+    if (k.wallet < price) { await s.say('kiosk', T('مفيش فكة؟ ولا يهمك، بكرة 😄', 'No change? Tomorrow then 😄'), 'neutral'); return kioskMenu(s); }
+    k.wallet -= price;
+    if (c === 'paper') { k.paperSeen = k.date; S.nudge(k, { knowledge: 1 }, 'paper'); } else k.magSeen = Math.floor(k.dayIndex / 5);
+    save(); hud(); sfx('cash');
+  }
+  if (c === 'paper') paperPanel(s); else magPanel(s);
+}
+function paperPanel(s) {
+  const k = G.career;
+  const P = S.dailyPaper(k, G.cfg);
+  const tr = (r) => `<tr><td><b>${r.s}</b> <span class="muted small">${esc(r.name)}</span></td><td class="num">${n(r.p, r.p < 1 ? 3 : 2)}</td><td class="num ${cls(r.ch)}">${pct(r.ch, 2)}</td></tr>`;
+  const panel = s.panel(`<div class="sheet newspaper">
+    <div class="np-mast"><div class="np-side num">${T('العدد', 'Issue')} ${digits(P.issue)}<br>${digits(P.date)}</div><div class="np-name">${esc(P.name[L()])}</div><div class="np-side">${T('يومية اقتصادية', 'Financial daily')}<br><span class="num">${digits(P.price)}</span> ${T('ج', 'EGP')}</div></div>
+    <div class="np-rule"></div>
+    <h1 class="np-head">${esc(P.headline)}</h1><h3 class="np-sub">${esc(P.sub)}</h3>
+    <div class="np-cols">
+      <div class="np-col"><h4>${T('حصاد الجلسة', 'Session wrap')}</h4><p>${esc(P.wrap)}</p>
+        ${P.gainers.length ? `<h4>${T('الأعلى ارتفاعًا', 'Top gainers')}</h4><table class="np-tbl">${P.gainers.map(tr).join('')}</table>
+        <h4>${T('الأكثر تراجعًا', 'Top losers')}</h4><table class="np-tbl">${P.losers.map(tr).join('')}</table>` : `<h4>${T('أكبر الشركات', 'Largest companies')}</h4><table class="np-tbl">${[...P.table].sort((a, b) => b.p - a.p).slice(0, 6).map(tr).join('')}</table>`}</div>
+      <div class="np-col"><h4>${T('أخبار الشركات', 'Corporate')}</h4>${P.corp.length ? P.corp.map((x) => `<p>■ ${esc(x)}</p>`).join('') : `<p class="muted">${T('لا توجد أحداث مؤسسية اليوم.', 'No corporate events today.')}</p>`}
+        ${P.revealed.length ? `<h4>${T('ماذا حدث أمس؟', 'What happened yesterday?')}</h4>${P.revealed.map((x) => `<p class="np-rev ${x.truth}">■ <b>${x.s}</b>: ${esc(x.title)}</p>`).join('')}` : ''}
+        <h4>${T('كواليس السوق (غير مؤكدة)', 'Market whispers (unconfirmed)')}</h4>${P.rumors.map((x) => `<p class="np-rumor">❝ ${esc(x.text)} ❞</p>`).join('')}
+        <p class="muted small">${T('⚠️ الجرنال بينقل اللي بيتقال، مش كله حقيقي. الإفصاح الرسمي هو الحكم.', '⚠️ Whispers aren\'t facts. Official disclosures decide.')}</p></div>
+      <div class="np-col"><h4>${T('المؤشرات الاقتصادية', 'Macro')}</h4><table class="np-tbl"><tr><td>${T('فايدة الإيداع', 'Deposit rate')}</td><td class="num">${pctPlain(P.macro.rate, 2)}</td></tr><tr><td>${T('التضخم السنوي', 'Inflation')}</td><td class="num">${pctPlain(P.macro.inflation, 1)}</td></tr><tr><td>${T('الدولار', 'USD/EGP')}</td><td class="num">${n(P.macro.usd, 2)}</td></tr><tr><td>${T('ذهب عيار ٢١', 'Gold 21k')}</td><td class="num">${n(P.macro.gold)}</td></tr><tr><td>${T('اجتماع المركزي بعد', 'CBE meets in')}</td><td class="num">${digits(P.macro.next)} ${T('جلسات', 'sessions')}</td></tr></table>
+        <div class="np-op"><h4>✒️ ${T('رأي', 'Opinion')}: ${esc(P.opinion.title)}</h4><p>${esc(P.opinion.body)}</p><small>— ${esc(P.opinion.by)}</small></div>
+        <div class="np-ad"><b>${esc(P.ad[0])}</b><small>${T('ملاحظة اللعبة', 'Game note')}: ${esc(P.ad[1])}</small></div></div>
+    </div>
+    <details class="np-prices"><summary>📋 ${T('أسعار الإقفال — كل الأسهم', 'Closing prices — all stocks')} (${digits(P.table.length)})</summary><table class="np-tbl wide">${[...P.table].sort((a, b) => (a.s > b.s ? 1 : -1)).map(tr).join('')}</table></details>
+    <div class="row"><button class="gbtn" id="np-close">${T('اطوي الجرنال', 'Fold the paper')}</button></div></div>`, { wide: true });
+  panel.querySelector('#np-close').onclick = () => { s.closePanel(); kioskMenu(s); };
+}
+function magPanel(s) {
+  const k = G.career;
+  const M = S.weeklyMag(k, G.cfg);
+  const panel = s.panel(`<div class="sheet magazine">
+    <div class="mag-cover"><div class="mag-name">${esc(M.name[L()])}</div><div class="num">${T('العدد', 'No.')} ${digits(M.issue)} · ${digits(M.date)} · ${digits(M.price)} ${T('ج', 'EGP')}</div>
+      <h2>${T('المؤشر في أسبوع', 'The index this week')}: <span class="num ${cls(M.ixW)}">${pct(M.ixW, 2)}</span></h2></div>
+    <div class="home-grid"><div><h4>🏆 ${T('نجوم الأسبوع', 'Stars of the week')}</h4><table class="np-tbl">${M.best.map((r) => `<tr><td><b>${r.s}</b> ${esc(r.name)}</td><td class="num up">${pct(r.ch)}</td></tr>`).join('')}</table>
+      <h4>💔 ${T('خيبات الأسبوع', 'Flops of the week')}</h4><table class="np-tbl">${M.worst.map((r) => `<tr><td><b>${r.s}</b> ${esc(r.name)}</td><td class="num down">${pct(r.ch)}</td></tr>`).join('')}</table></div>
+      <div><h4>📊 ${T('ترتيب المستثمرين من بداية مسيرتك', 'Investor league since you started')}</h4>${leagueHtml(M.league)}
+      <div class="np-op"><h4>🎓 ${T('درس الأسبوع', 'Lesson of the week')}: ${esc(M.lesson[0])}</h4><p>${esc(M.lesson[1])}</p></div></div></div>
+    <div class="row"><button class="gbtn" id="mg-close">${T('اقفل المجلة', 'Close')}</button></div></div>`, { wide: true });
+  panel.querySelector('#mg-close').onclick = () => { s.closePanel(); kioskMenu(s); };
+}
+
+// ------------------------------------------------------------------ STUDIO: Boursa TV
+async function studioScene() {
+  const k = G.career;
+  setScreen('studio', studioScene);
+  hud();
+  const s = scene('studio', 'host', { title: T('بورصة تي في — برنامج "الجرس"', 'Boursa TV — "The Bell"') });
+  if (k.story.flags.tvDay === k.dayIndex) {
+    await s.say('host', T('إنت لسه طالع معانا النهارده! تعالى بكرة 😄', 'You were on today already! Come back tomorrow 😄'), 'happy');
+    return mapScreen();
+  }
+  Snd.music('tension');
+  await s.say('host', T(`مساء الخير يا مشاهدين! معانا النهارده ${k.player.name}، ${k.social.followers >= 5000 ? 'من أشهر الأصوات على ساحة' : 'صوت جديد على ساحة'}. ٣ أسئلة على الهوا… والجمهور بيحكم.`, `Good evening! With us tonight: ${k.player.name}. Three live questions… the audience decides.`), 'happy');
+  const qs = S.tvQuiz(k);
+  let correct = 0;
+  for (let i = 0; i < qs.length; i++) {
+    const q = qs[i];
+    await s.say('host', `${T('سؤال', 'Q')} ${digits(i + 1)}: ${q.q}`, 'neutral');
+    const a = await s.ask(q.a.map((label, j) => ({ label, value: j })));
+    if (a === q.ok) { correct++; sfx('cash'); await s.say('host', T('إجابة محترمة 👏', 'Solid answer 👏'), 'happy'); }
+    else { sfx('error'); await s.say('host', T(`لأ… الإجابة الأدق: "${q.a[q.ok]}"`, `No… the better answer: "${q.a[q.ok]}"`), 'worried'); }
+  }
+  const gain = S.tvResult(k, correct);
+  save(); hud();
+  await s.say('host', gain > 0 ? T(`${digits(correct)} من ٣! الجمهور حبك: +${n(gain)} متابع 📈`, `${correct}/3! The audience loves you: +${gain} followers`) : T(`${digits(correct)} من ٣… الجمهور مش مقتنع (${n(gain)} متابع).`, `${correct}/3… not convincing (${gain} followers).`), gain > 0 ? 'happy' : 'worried');
+  mapScreen();
+}
+
+// ------------------------------------------------------------------ the phone: chats (WhatsApp-like) and Saha (social)
+function openPhone(tab = G.phoneTab || 'chats', thread = null) {
+  const k = G.career;
+  if (!k) return;
+  G.phoneTab = tab;
+  let o = document.getElementById('phone-ov');
+  if (!o) { o = document.createElement('div'); o.id = 'phone-ov'; o.className = 'phone-ov'; document.body.appendChild(o); sfx('notify'); }
+  const now = new Date();
+  const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  let body = '';
+  if (tab === 'chats' && thread) body = chatView(k, thread);
+  else if (tab === 'chats') body = chatList(k);
+  else if (tab === 'saha') body = sahaView(k);
+  o.innerHTML = `<div class="phone"><div class="ph-notch"></div><div class="ph-status"><span class="num">${digits(clock)}</span><span>📶 🔋</span></div>
+    <div class="ph-screen">${body}</div>
+    <div class="ph-tabs"><button class="${tab === 'chats' ? 'on' : ''}" data-pt="chats">💬 ${T('شات', 'Chats')}${k.phone.unread ? `<i>${digits(k.phone.unread)}</i>` : ''}</button><button class="${tab === 'saha' ? 'on' : ''}" data-pt="saha">🟠 ${T('ساحة', 'Saha')}</button><button data-pt="close">✕</button></div></div>`;
+  if (tab === 'chats' && thread) { const sc = o.querySelector('.chat-body'); if (sc) sc.scrollTop = sc.scrollHeight; }
+  o.onclick = async (e) => {
+    if (e.target === o) return closePhone();
+    const pt = e.target.closest('[data-pt]')?.dataset.pt;
+    if (pt === 'close') return closePhone();
+    if (pt) return openPhone(pt);
+    const th = e.target.closest('[data-th]')?.dataset.th;
+    if (th) { S.markThreadRead(k, th); save(); hud(); return openPhone('chats', th); }
+    if (e.target.closest('[data-back]')) return openPhone('chats');
+    const ch = e.target.closest('[data-choice]');
+    if (ch) {
+      const evs = S.answer(k, G.cfg, ch.dataset.thread, ch.dataset.msg, ch.dataset.choice);
+      S.markThreadRead(k, ch.dataset.thread);
+      save(); sfx('msg');
+      if (evs.some((x) => x.type === 'cash')) sfx('cash');
+      hud();
+      return openPhone('chats', ch.dataset.thread);
+    }
+    const play = e.target.closest('[data-voice]');
+    if (play) { play.classList.add('playing'); for (let i = 0; i < 8; i++) setTimeout(() => sfx('blip', PITCH[play.dataset.voice] || 220), i * 110); setTimeout(() => play.classList.remove('playing'), 1000); return; }
+    const like = e.target.closest('[data-like]')?.dataset.like;
+    if (like) { S.likePost(k, like); save(); sfx('click'); return openPhone('saha'); }
+    const share = e.target.closest('[data-share]')?.dataset.share;
+    if (share) { S.sharePost(k, share); save(); sfx('notify'); return openPhone('saha'); }
+    const cm = e.target.closest('[data-cm]');
+    if (cm) { S.commentPost(k, cm.dataset.cm, cm.dataset.c); save(); sfx('msg'); return openPhone('saha'); }
+    const cmOpen = e.target.closest('[data-cmopen]')?.dataset.cmopen;
+    if (cmOpen) { G.cmOpen = G.cmOpen === cmOpen ? null : cmOpen; return openPhone('saha'); }
+    if (e.target.id === 'call-go') {
+      const sym = o.querySelector('#call-sym').value, dir = o.querySelector('input[name=cd]:checked')?.value, style = o.querySelector('input[name=cs]:checked')?.value;
+      const r = S.postCall(k, { symbol: sym, dir, style });
+      if (!r.ok) { toastG(T('بوست توقع واحد في اليوم — المصداقية مش بالكترة.', 'One call a day — credibility isn\'t volume.')); return; }
+      save(); sfx('notify'); hud();
+      return openPhone('saha');
+    }
+  };
+}
+function closePhone() { document.getElementById('phone-ov')?.remove(); if (G.screen === 'map') mapScreen(); else hud(); }
+function contactName(key) { const c = S.CONTACTS[key]; return c ? c[L()] : key; }
+function chatList(k) {
+  const order = [...k.phone.order, ...Object.keys(k.phone.threads).filter((t) => !k.phone.order.includes(t))];
+  return `<div class="ph-head wa"><b>${T('المحادثات', 'Chats')}</b></div><div class="chat-list">${order.map((t) => {
+    const th = k.phone.threads[t] || []; const last = th.at(-1); if (!last) return '';
+    const c = S.CONTACTS[t] || {}; const u = S.unreadIn(k, t);
+    const pending = th.some((m) => m.choices && !m.chosen);
+    return `<button class="chat-row" data-th="${t}">${c.system ? `<span class="sys-ic">${t === 'bank' ? '🏦' : '💼'}</span>` : ava(npcOf(c.npc).av, 44, { crop: 'face', cls: 'ch-face' })}<div class="cr-mid"><b>${esc(contactName(t))}</b><span>${last.from === 'me' ? '✓✓ ' : ''}${esc((L() === 'ar' ? last.ar : last.en || last.ar).slice(0, 52))}</span></div><div class="cr-end"><small class="num">${digits(last.date.slice(5))}</small>${u ? `<i class="badge">${digits(u)}</i>` : pending ? '<i class="badge q">؟</i>' : ''}</div></button>`;
+  }).join('') || `<p class="muted center">${T('مفيش رسايل لسه.', 'No messages yet.')}</p>`}</div>`;
+}
+function chatView(k, t) {
+  const th = k.phone.threads[t] || [];
+  const c = S.CONTACTS[t] || {};
+  let lastDate = '';
+  const msgs = th.map((m) => {
+    const sep = m.date !== lastDate ? `<div class="day-sep num">${digits(m.date)}</div>` : '';
+    lastDate = m.date;
+    const mine = m.from === 'me';
+    const who = !mine && c.group && m.from !== t ? `<b class="gfrom">${esc(npcOf(S.CONTACTS[m.from]?.npc || m.from)[L() === 'ar' ? 'name_ar' : 'name_en'])}</b>` : '';
+    const text = L() === 'ar' ? m.ar : (m.en || m.ar);
+    const voice = m.kind === 'voice' ? `<div class="voice" data-voice="${S.CONTACTS[t]?.npc || 'shadow'}">▶ <span class="wave">${'▮▯▮▮▯▮▮▮▯▮▯▮▮'.split('').map((x) => `<i>${x}</i>`).join('')}</span><span class="num">0:${String(m.dur || 20).padStart(2, '0')}</span></div><div class="transcript">${esc(text)}</div>` : esc(text).replace(/\n/g, '<br>');
+    const choices = m.choices && !m.chosen ? `<div class="chat-choices">${m.choices.map((ch) => `<button data-choice="${ch.id}" data-msg="${m.id}" data-thread="${t}">${esc(L() === 'ar' ? ch.ar : ch.en)}</button>`).join('')}</div>` : '';
+    return `${sep}<div class="bubble ${mine ? 'me' : 'them'}">${who}${voice}<span class="meta">${mine ? '✓✓' : ''}</span></div>${choices}`;
+  }).join('');
+  return `<div class="ph-head wa"><button class="ph-back" data-back="1">→</button>${c.system ? '' : ava(npcOf(c.npc).av, 34, { crop: 'face', cls: 'ch-face' })}<div><b>${esc(contactName(t))}</b><small>${c.group ? T('جروب', 'group') : c.system ? T('رسائل آلية', 'automated') : T('متصل الآن', 'online')}</small></div></div><div class="chat-body">${msgs}</div>`;
+}
+const PERSONA_UI = { captain: ['الكابتن سمير VIP 💰🚀', '@captain_samir_vip', 'captain'], hazem: ['أسرار البورصة مع أ. حازم', 'Hazem.Borsa.Secrets', 'guru'], nour: ['نور | تحليل فني بهدوء', 'Nour.Charts', 'nour'], bullnile: ['Bull Nile 🐂', '@BullNileEGX', 'young'], bearish: ['الدب الحكيم 🐻', '@WiseBearEG', 'uncle'], sada: ['جريدة صدى البورصة 📰', '@SadaBorsa', 'kiosk'], memes: ['كوميكس البورصة 😂', '@BorsaMemes', 'sister'] };
+function sahaView(k) {
+  const so = k.social;
+  const star = k.story.path === 'star';
+  const compose = star ? `<div class="compose"><b>📣 ${T('انشر توقع النهارده', 'Post today\'s call')}</b>
+    <div class="row"><select id="call-sym">${k.market.companies.map((c) => `<option value="${c.symbol}">${c.symbol} — ${esc(L() === 'ar' ? c.name_ar : c.name_en)}</option>`).join('')}</select></div>
+    <div class="row"><label><input type="radio" name="cd" value="up" checked/> ↗ ${T('هيطلع', 'Up')}</label><label><input type="radio" name="cd" value="down"/> ↘ ${T('هينزل', 'Down')}</label></div>
+    <div class="row"><label><input type="radio" name="cs" value="honest" checked/> ${esc(S.CALL_STYLES.honest[L()])}</label><label><input type="radio" name="cs" value="hype"/> ${esc(S.CALL_STYLES.hype[L()])}</label></div>
+    <button class="gbtn gold small" id="call-go">${T('انشر', 'Post')}</button><small class="muted">${T('بيتحاسب على إقفال الجلسة الجاية. الصح بيجيب متابعين، والغلط بيخسّرك.', 'Settled at the next close. Right calls gain followers, wrong ones lose them.')}</small></div>` : '';
+  const posts = so.feed.map((p) => {
+    const mine = p.by === 'me';
+    const pu = PERSONA_UI[p.by] || [k.player.name, '@me', null];
+    const face = mine ? ava(k.player.avatar, 38, { crop: 'face' }) : ava(NPC[pu[2]]?.av || NPC.shadow.av, 38, { crop: 'face' });
+    const liked = so.liked[p.id];
+    return `<div class="spost ${p.hype ? 'hype' : ''} ${mine ? 'mine' : ''}"><div class="sp-h">${face}<div><b>${esc(mine ? k.player.name : pu[0])}</b><small>${esc(mine ? '@' + k.player.name.replace(/\s+/g, '_') : pu[1])} · <span class="num">${digits(p.date.slice(5))}</span></small></div>${p.symbol ? `<span class="sym-tag">$${p.symbol}</span>` : ''}</div>
+      <p>${esc(p.text).replace(/\n/g, '<br>')}</p>
+      <div class="sp-act"><button data-like="${p.id}" class="${liked ? 'on' : ''}">${liked ? '❤️' : '🤍'} <span class="num">${n(p.likes + (liked ? 1 : 0))}</span></button><button data-cmopen="${p.id}">💬 <span class="num">${digits((p.comments || []).length)}</span></button><button data-share="${p.id}" class="${p.shared ? 'on' : ''}">🔁 <span class="num">${n(p.shares)}</span></button></div>
+      ${G.cmOpen === p.id ? `<div class="sp-comments">${(p.comments || []).map((c) => `<div class="cm ${c.who === 'me' ? 'me' : ''}"><b>${esc(c.who === 'me' ? k.player.name : c.who)}</b> ${esc(c.text)}</div>`).join('')}${!p.myComment && !mine ? `<div class="cm-choices">${S.COMMENT_CHOICES.map((c) => `<button data-cm="${p.id}" data-c="${c.id}">${esc(c[L()])}</button>`).join('')}</div>` : ''}</div>` : ''}
+    </div>`;
+  }).join('');
+  return `<div class="ph-head saha"><b>🟠 ${T('ساحة', 'Saha')}</b><small><span class="num">${n(so.followers)}</span> ${T('متابع', 'followers')}</small></div>
+    <div class="saha-body">${compose}${posts || `<p class="muted center">${T('الساحة هادية…', 'Quiet today…')}</p>`}
+    <p class="muted small center">${T('ساحة شبكة خيالية في اللعبة. البوستات اللي فيها 🚀 من غير إفصاح غالبًا فخ.', 'Saha is a fictional in-game network. Rocket posts without a disclosure are usually a trap.')}</p></div>`;
 }
 
 // ------------------------------------------------------------------ fx helpers
@@ -1027,6 +1504,7 @@ function stamp(el, text) {
   const s = document.createElement('div');
   s.className = 'stamp';
   s.textContent = text;
+  sfx('stamp');
   el.querySelector('.sheet')?.appendChild(s) || el.appendChild(s);
 }
 function wait(ms) { return new Promise((r) => setTimeout(r, ms)); }
