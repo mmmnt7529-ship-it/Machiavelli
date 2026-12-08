@@ -5,7 +5,6 @@ import {FONT} from '../lib/fonts';
 import {
 	FPS, KICKS, SNARES, PERCS, SIXTEENTH, META, section, barIndex, beatInBar, kickEnvelope, isKickFrame, isDownbeat, tOf, MUSICAL_DOWNBEAT,
 } from '../lib/audio';
-import {LINES} from '../lib/lyrics';
 
 /**
  * Sync test overlay: a ±2 s scrolling timeline with the 1/16 grid, bar lines, detected kicks
@@ -28,7 +27,6 @@ export const BeatGrid: React.FC = () => {
 		ticks.push(<line key={'g' + n} x1={x(t * FPS)} x2={x(t * FPS)} y1={y0 + (isBar ? 0 : isBeat ? 40 : 90)} y2={y0 + h - (isBar ? 0 : isBeat ? 40 : 90)}
 			stroke={isBar ? C.text : '#4a5590'} strokeWidth={isBar ? 3 : isBeat ? 2 : 1} />);
 	}
-	const words = LINES.flatMap((l) => l.words.map((w) => ({...w, line: l.id, drop: l.section === 'drop1' || l.section === 'drop2'})));
 	const sec = section(frame).name;
 	const kickNow = isKickFrame(frame);
 	return (
@@ -45,13 +43,6 @@ export const BeatGrid: React.FC = () => {
 						<line x1={x(k.rawTime * FPS)} x2={x(k.rawTime * FPS)} y1={y0 + 15} y2={y0 + 65} stroke={C.lime} strokeDasharray="4 4" />
 					</g>
 				))}
-				{words.filter((w) => inView(w.hitF)).map((w, i) => (
-					<g key={'w' + i}>
-						<rect x={x(w.hitF) - 4} y={y0 + 90} width={8} height={120} fill={C.sodium} />
-						{w.hitF !== w.startF ? <line x1={x(w.startF)} x2={x(w.hitF)} y1={y0 + 150} y2={y0 + 150} stroke={C.sodium} strokeWidth={2} strokeDasharray="3 3" /> : null}
-						<text x={x(w.hitF) + 8} y={y0 + 120} fill={C.sodium} fontSize={26} fontFamily={FONT.verse} direction="rtl" textAnchor="end">{w.text}</text>
-					</g>
-				))}
 				<line x1={W / 2} x2={W / 2} y1={y0 - 30} y2={y0 + h + 30} stroke="#fff" strokeWidth={3} />
 			</svg>
 			<div style={{position: 'absolute', left: 30, top: y0 - 140, fontFamily: FONT.label, fontSize: 40, color: C.text, lineHeight: 1.2}}>
@@ -60,7 +51,7 @@ export const BeatGrid: React.FC = () => {
 			</div>
 			{kickNow ? <div style={{position: 'absolute', right: 30, top: y0 - 140, width: 110, height: 110, background: C.lime, fontFamily: FONT.label, fontSize: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#000'}}>KICK</div> : null}
 			<div style={{position: 'absolute', left: 30, top: y0 + h + 20, fontFamily: FONT.label, fontSize: 28, color: '#aab', lineHeight: 1.4}}>
-				lime ● kick (grid) · dashed = raw onset · magenta = snare 2&4 · grey = perc · orange = word hit (dashed = snapped from sung onset)
+				lime ● kick (grid) · dashed = raw onset · magenta = snare 2&4 · grey = perc · the emblem slams on every lime kick
 			</div>
 		</AbsoluteFill>
 	);

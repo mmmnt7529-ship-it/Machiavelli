@@ -77,9 +77,10 @@ export const isDownbeat = (frame: number) => frameOf(MUSICAL_DOWNBEAT + barIndex
 /** Frames since the most recent downbeat. */
 export const framesSinceDownbeat = (frame: number) => Math.round(frame) - barFrame(barIndex(frame));
 
+/** Sections are resolved on the frame grid (same rounding as kick frames), so the drop's first frame IS the kick frame. */
 export const section = (frame: number): Section => {
-	const t = tOf(frame);
-	return SECTIONS.find((s) => t >= s.start && t < s.end) ?? SECTIONS[SECTIONS.length - 1];
+	const f = Math.round(frame);
+	return SECTIONS.find((s) => f >= Math.round(s.start * FPS) && f < Math.round(s.end * FPS)) ?? SECTIONS[SECTIONS.length - 1];
 };
 export const sectionProgress = (frame: number) => {
 	const s = section(frame);

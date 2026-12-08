@@ -5,16 +5,14 @@ import {Background, LightStreaks} from './components/Background';
 import {Skyline} from './components/Skyline';
 import {NeonSigns, AUDIO_SRC} from './components/NeonSigns';
 import {Particles} from './components/Particles';
-import {Lyrics} from './components/Lyrics';
-import {StutterGrid} from './components/StutterGrid';
-import {Outro} from './components/Outro';
+import {Emblem} from './components/Emblem';
 import {Camera, PreDropBlack} from './components/Camera';
 import {Grain, Scanlines, Vignette} from './components/Grain';
 import {BeatGrid} from './components/BeatGrid';
 
-export type VideoProps = {width: number; height: number; artist: string; debug: boolean};
+export type VideoProps = {width: number; height: number; debug: boolean};
 
-/** Text is measured only after every font is loaded (ligature-correct widths). */
+/** Fonts (Handjet for the debug overlay) are ready before the first frame. */
 const FontGate: React.FC<{children: React.ReactNode}> = ({children}) => {
 	const [handle] = useState(() => delayRender('fonts'));
 	const [ready, setReady] = useState(false);
@@ -24,7 +22,7 @@ const FontGate: React.FC<{children: React.ReactNode}> = ({children}) => {
 	return ready ? <>{children}</> : null;
 };
 
-export const LaylVideo: React.FC<VideoProps> = ({artist, debug}) => (
+export const LaylVideo: React.FC<VideoProps> = ({debug}) => (
 	<AbsoluteFill style={{background: '#07091A', overflow: 'hidden'}}>
 		<Audio src={AUDIO_SRC} />
 		<FontGate>
@@ -36,9 +34,7 @@ export const LaylVideo: React.FC<VideoProps> = ({artist, debug}) => (
 				<Particles />
 				<Skyline layer={2} />
 				<LightStreaks />
-				<Lyrics />
-				<StutterGrid />
-				<Outro artist={artist} />
+				<Emblem />
 			</Camera>
 			<Scanlines />
 			<Vignette />

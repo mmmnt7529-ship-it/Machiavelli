@@ -3,7 +3,7 @@ import {Composition} from 'remotion';
 import {LaylVideo, VideoProps} from './Video';
 import {DURATION_FRAMES, FPS} from './lib/audio';
 
-const defaults: VideoProps = {width: 1080, height: 1920, artist: 'ARTIST NAME', debug: false};
+const defaults: VideoProps = {width: 1080, height: 1920, debug: false};
 
 /** ONE composition; {width,height} props pick the format so 9:16 and 16:9 share the same timeline. */
 export const Root: React.FC = () => (

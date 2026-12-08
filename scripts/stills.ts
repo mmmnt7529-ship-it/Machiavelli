@@ -10,7 +10,7 @@ import {renderStill, selectComposition} from '@remotion/renderer';
 	const [w, h] = args[0].split('x').map(Number);
 	const frames = args.slice(1).filter((a) => !a.startsWith('--')).map(Number);
 	const serveUrl = await bundle({entryPoint: path.resolve('src/index.ts')});
-	const inputProps = {width: w, height: h, artist: 'ARTIST NAME', debug};
+	const inputProps = {width: w, height: h, debug};
 	const browserExecutable = '/opt/pw-browsers/chromium';
 	const composition = await selectComposition({serveUrl, id: 'LaylWSahar', inputProps, browserExecutable});
 	fs.mkdirSync('out/stills', {recursive: true});

@@ -5,9 +5,10 @@
   "scripts": {
     "analyze": "tsx scripts/analyze.ts",
     "studio": "remotion studio",
-    "render:preview": "remotion render LaylVertical out/preview-drop-9x16.mp4 --frames=630-929 --codec=h264 --crf=18 --audio-bitrate=320k",
-    "render:9x16": "remotion render LaylVertical out/layl-w-sahar-9x16.mp4 --codec=h264 --crf=18 --audio-codec=aac --audio-bitrate=320k",
-    "render:16x9": "remotion render LaylHorizontal out/layl-w-sahar-16x9.mp4 --codec=h264 --crf=18 --audio-codec=aac --audio-bitrate=320k"
+    "stills": "tsx scripts/stills.ts",
+    "render:preview": "remotion render LaylWSahar out/preview-drop1-9x16.mp4 --frames=623-922 --pixel-format=yuv420p --props='{\"width\":1080,\"height\":1920,\"debug\":false}'",
+    "render:9x16": "remotion render LaylWSahar out/layl-w-sahar-9x16.mp4 --pixel-format=yuv420p --props='{\"width\":1080,\"height\":1920,\"debug\":false}'",
+    "render:16x9": "remotion render LaylWSahar out/layl-w-sahar-16x9.mp4 --pixel-format=yuv420p --props='{\"width\":1920,\"height\":1080,\"debug\":false}'"
   },
   "dependencies": {
     "@remotion/cli": "^4.0.549",

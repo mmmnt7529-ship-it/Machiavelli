@@ -2,7 +2,6 @@ import React from 'react';
 import {useCurrentFrame, useVideoConfig, staticFile} from 'remotion';
 import {useAudioData, visualizeAudio} from '@remotion/media-utils';
 import {C} from '../lib/palette';
-import {FONT} from '../lib/fonts';
 import {getLayer, layerOffset, groundY} from './Skyline';
 import {lastPerc, section, sectionByName, tOf, hash, kickEnvelope, isDrop, DROP2, smoothed} from '../lib/audio';
 
@@ -83,7 +82,10 @@ export const NeonSigns: React.FC = () => {
 						case 'word':
 							return g(<>
 								<rect x={-70 * s.s} y={-58 * s.s} width={140 * s.s} height={62 * s.s} rx={10 * s.s} {...common} />
-								<text x={0} y={-16 * s.s} textAnchor="middle" direction="rtl" fontFamily={FONT.hook} fontSize={38 * s.s} fill={col} opacity={a}>{s.text}</text>
+								{[-42, -14, 14, 42].map((dx, j) => (
+									<path key={j} d={`M${dx * s.s} ${-48 * s.s}l${12 * s.s} ${21 * s.s}l${-12 * s.s} ${21 * s.s}l${-12 * s.s} ${-21 * s.s}z`} {...common} strokeWidth={sw * 0.7}
+										stroke={j % 2 ? C.sodium : col} opacity={a * (0.6 + 0.4 * Math.min(1, (spectrum[s.bin + j] ?? 0) * 8))} />
+								))}
 							</>);
 						case 'arrow':
 							return g(<path d={`M${-60 * s.s} ${-30 * s.s}h${90 * s.s}l${-20 * s.s} ${-18 * s.s}M${30 * s.s} ${-30 * s.s}l${-20 * s.s} ${18 * s.s}`} {...common} />);
