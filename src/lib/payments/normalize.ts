@@ -19,6 +19,12 @@ export function normalizeTxn(raw: string): string | null {
   return /^[A-Z0-9]{6,30}$/.test(s) ? s : null;
 }
 
+/** A plausible email address, lower-cased; null otherwise. */
+export function normalizeEmail(raw: string): string | null {
+  const s = raw.trim().toLowerCase();
+  return s.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s) ? s : null;
+}
+
 export function newReference(digits = 4): string {
   const n = randomInt(10 ** (digits - 1), 10 ** digits);
   return `MB-${n}`;

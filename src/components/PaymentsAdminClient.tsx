@@ -8,12 +8,13 @@ import { CopyButton } from "./SubscribeClient";
 
 interface AdminReq {
   id: string; reference: string; period: "monthly" | "yearly"; amount: number; currency: string; method: string; status: string;
+  bundle?: "single" | "duo"; friendEmail?: string | null;
   rejectReason: string | null; senderNumber: string | null; transactionId: string | null; hasReceipt: boolean; gatewayRef: string | null;
   createdAt: string; email: string | null; reviewedBy: string | null;
 }
 interface Method { id: string; name_ar: string; name_en: string; kind: string; numbers: string[]; status: "available" | "soon" | "disabled" }
 interface Data {
-  requests: AdminReq[]; methods: Method[]; prices: { monthly: number; yearly: number };
+  requests: AdminReq[]; methods: Method[]; prices: { monthly: number; yearly: number; duoYearly: number };
   settings: { reviewHoursAr: string; reviewHoursEn: string; reminderDays: number };
   limits: Record<Plan, Limits>;
 }
@@ -99,7 +100,8 @@ function RequestCard({ r, methods, headers, post }: { r: AdminReq; methods: Meth
       <header className="flex flex-wrap items-center gap-2">
         <h2 id={`req-${r.id}`} className="!text-[18px]"><bdi dir="ltr" className="num">{r.reference}</bdi></h2>
         <span className="chip">{t(`subscribe.status.${r.status}`)}</span>
-        <span className="text-[14px] font-semibold"><bdi className="num">{r.amount}</bdi> {ccy} · {t(`subscribe.${r.period}`)}</span>
+        <span className="text-[14px] font-semibold"><bdi className="num">{r.amount}</bdi> {ccy} · {r.bundle === "duo" ? t("duo.title") : t(`subscribe.${r.period}`)}</span>
+        {r.bundle === "duo" && r.friendEmail && <span className="text-[13px] text-text-2">{t("duo.withFriend")} <bdi dir="ltr">{r.friendEmail}</bdi></span>}
         <span className="text-[13px] text-text-2 ms-auto">{t("payadmin.created")} {when}</span>
       </header>
       <dl className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-[14px]">
@@ -157,6 +159,8 @@ function Settings({ data, post }: { data: Data; post: (b: object) => Promise<boo
               <input className="input min-h-11 w-32 num" type="number" min={1} step="any" dir="ltr" value={prices.monthly} onChange={(e) => setPrices({ ...prices, monthly: Number(e.target.value) })} /></label>
             <label className="flex flex-col gap-1 text-[12px] text-text-2">{t("payadmin.yearly")}
               <input className="input min-h-11 w-32 num" type="number" min={1} step="any" dir="ltr" value={prices.yearly} onChange={(e) => setPrices({ ...prices, yearly: Number(e.target.value) })} /></label>
+            <label className="flex flex-col gap-1 text-[12px] text-text-2">{t("duo.adminPrice")}
+              <input className="input min-h-11 w-32 num" type="number" min={1} step="any" dir="ltr" value={prices.duoYearly} onChange={(e) => setPrices({ ...prices, duoYearly: Number(e.target.value) })} /></label>
           </div>
           <p className="text-[12px] text-text-2">{t("payadmin.pricesNote")}</p>
           <button className="btn btn-brand self-start min-h-11">{t("payadmin.save")}</button>

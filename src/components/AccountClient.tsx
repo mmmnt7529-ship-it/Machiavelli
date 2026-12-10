@@ -121,7 +121,7 @@ function PlanCard() {
 }
 
 interface Note { id: string; title_ar: string; title_en: string; body_ar: string | null; body_en: string | null; link: string | null; created_at: string; read_at: boolean }
-interface Req { id: string; reference: string; period: string; amount: number; currency: string; status: string; rejectReason: string | null; createdAt: string }
+interface Req { id: string; reference: string; period: string; bundle?: string; amount: number; currency: string; status: string; rejectReason: string | null; createdAt: string }
 
 const STATUS_TONE: Record<string, string> = {
   awaiting_payment: "", pending_review: "chip-warn", approved: "chip-info", paid: "chip-info", rejected: "!text-down", expired: "",
@@ -177,7 +177,7 @@ function RequestsCard() {
             <li key={r.id} className="py-2 flex flex-wrap items-center gap-2">
               <bdi dir="ltr" className="num font-semibold">{r.reference}</bdi>
               <span className={`chip ${STATUS_TONE[r.status] ?? ""}`}>{t(`subscribe.status.${r.status}`)}</span>
-              <span className="text-[13px] text-text-2">{t(`subscribe.${r.period}`)} · <bdi><span className="num">{r.amount}</span> {prefs.locale === "ar" && r.currency === "EGP" ? "ج.م" : r.currency}</bdi> · <bdi>{fmt.format(new Date(r.createdAt))}</bdi></span>
+              <span className="text-[13px] text-text-2">{r.bundle === "duo" ? t("duo.title") : t(`subscribe.${r.period}`)} · <bdi><span className="num">{r.amount}</span> {prefs.locale === "ar" && r.currency === "EGP" ? "ج.م" : r.currency}</bdi> · <bdi>{fmt.format(new Date(r.createdAt))}</bdi></span>
               <Link href={`/subscribe?request=${r.id}`} className="btn ms-auto min-h-11">{t("subscribe.open")}</Link>
               {r.status === "rejected" && r.rejectReason && <p className="basis-full text-[13px] text-down">{t("subscribe.rejectedBody", { reason: r.rejectReason })}</p>}
             </li>

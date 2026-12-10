@@ -32,7 +32,7 @@ const Action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("approve"), id: z.string().uuid() }),
   z.object({ action: z.literal("reject"), id: z.string().uuid(), reason: z.string().trim().min(3).max(300) }),
   z.object({ action: z.literal("method"), id: z.string().max(40), numbers: z.array(z.string().max(20)).max(5).optional(), status: z.enum(["available", "soon", "disabled"]).optional() }),
-  z.object({ action: z.literal("prices"), monthly: z.number().positive().max(100000), yearly: z.number().positive().max(1000000) }),
+  z.object({ action: z.literal("prices"), monthly: z.number().positive().max(100000), yearly: z.number().positive().max(1000000), duoYearly: z.number().positive().max(1000000) }),
   z.object({ action: z.literal("settings"), reviewHoursAr: z.string().max(200), reviewHoursEn: z.string().max(200), reminderDays: z.number().int().min(1).max(30) }),
   z.object({ action: z.literal("daily") }),
 ]);
@@ -48,7 +48,7 @@ export async function POST(req: Request) {
       case "approve": await approveRequest(a.id, admin.by); break;
       case "reject": await rejectRequest(a.id, admin.by, a.reason); break;
       case "method": await updateMethod(a.id, { numbers: a.numbers, status: a.status }); break;
-      case "prices": await writeSetting("plans", { monthly: a.monthly, yearly: a.yearly, currency: "EGP" }, admin.by); break;
+      case "prices": await writeSetting("plans", { monthly: a.monthly, yearly: a.yearly, duoYearly: a.duoYearly, currency: "EGP" }, admin.by); break;
       case "settings": await writeSetting("payments", { reviewHoursAr: a.reviewHoursAr, reviewHoursEn: a.reviewHoursEn, reminderDays: a.reminderDays }, admin.by); break;
       case "limits": await writeSetting("limits", { free: a.free, pro: a.pro }, admin.by); break;
       case "daily": return Response.json(await dailyPayments());

@@ -94,7 +94,7 @@ export async function getPulse(market: MarketCode, locale: Locale): Promise<Puls
             format: { type: "json_schema", schema: { type: "object", additionalProperties: false, required: ["sentences"], properties: { sentences: { type: "array", items: { type: "string" }, minItems: 3, maxItems: 3 } } } },
           },
           system: "Write exactly three short sentences on what moved this market in the latest session: what drove the index, which sector led, and which stock stood out. Use only the numbers in the JSON. Calm tone, no exclamation marks, no advice, Latin digits.",
-          messages: [{ role: "user", content: `Language: ${locale === "ar" ? "Arabic (simple MSA)" : "English"}\n${JSON.stringify(facts)}` }],
+          messages: [{ role: "user", content: `Language: ${locale === "ar" ? "Arabic, in clear, friendly Egyptian colloquial (عامية مصرية مهذبة)" : "English"}\n${JSON.stringify(facts)}` }],
         });
         const b = msg.stop_reason !== "refusal" ? msg.content.find((x) => x.type === "text") : undefined;
         if (b && b.type === "text") {

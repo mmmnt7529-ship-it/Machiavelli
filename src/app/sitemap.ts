@@ -20,7 +20,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     ...entry("/", 1, "hourly", now),
     ...["/screener", "/heatmap", "/news", "/calendar", "/compare", "/ask"].flatMap((p) => entry(p, 0.7, "daily", now)),
-    ...["/learn", "/pricing"].flatMap((p) => entry(p, 0.5, "monthly")),
+    ...["/learn", "/pricing", "/newsletter"].flatMap((p) => entry(p, 0.5, "monthly")),
     ...markets.flatMap((m) => entry(`/market/${m.code}`, 0.9, "hourly", now)),
     ...INDICES.filter((i) => codes.has(i.market)).flatMap((i) => entry(`/market/${i.market}/${encodeURIComponent(i.code)}`, 0.6, "hourly", now)),
     ...ALL_SECURITIES.filter((s) => codes.has(s.market)).flatMap((s) => entry(`/stock/${s.market}/${encodeURIComponent(s.symbol)}`, s.market === "EGX" ? 0.8 : 0.7, "hourly", now)),

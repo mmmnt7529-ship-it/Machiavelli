@@ -20,6 +20,7 @@ export function Footer({ t }: { t: TFn }) {
         <div className="flex flex-wrap gap-x-4 [&>a]:inline-flex [&>a]:items-center [&>a]:min-h-11">
           <Link href="/learn">{t("nav.learn")}</Link>
           <Link href="/pricing">{t("nav.pricing")}</Link>
+          <Link href="/newsletter">{t("newsletter.nav")}</Link>
           <Link href="/account">{t("nav.account")}</Link>
         </div>
         <nav aria-label={t("legal.nav")} className="flex flex-wrap gap-x-4 [&>a]:inline-flex [&>a]:items-center [&>a]:min-h-11 [&>button]:min-h-11">

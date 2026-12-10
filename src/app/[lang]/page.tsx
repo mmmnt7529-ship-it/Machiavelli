@@ -7,6 +7,7 @@ import { tvExchange, tvHeatmapSource, tvQuoteList, tvScreenerMarket, tvSymbol } 
 import { TVHeatmap, TVMarketQuotes, TVScreener, TVSymbolOverview } from "@/components/tradingview/widgets";
 import { INDICES, MAIN_INDEX_BY_MARKET } from "@/lib/data/universe";
 import { AdSlot } from "@/components/ui/AdSlot";
+import { NewsletterSignup } from "@/components/NewsletterClient";
 import { Heatmap } from "@/components/Heatmap";
 import { MarketClocks } from "@/components/layout/MarketClocks";
 import { LiveStatus } from "@/components/layout/LiveStatus";
@@ -109,6 +110,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ m
         <Card title={<>{t("home.active")}{demo}</>}><QuoteTable rows={active} locale={locale} t={t} cols={["price", "value"]} /></Card>
       </div>
       </>)}
+      <NewsletterSignup compact />
       <AdSlot slot="home-bottom" />
     </div>
   );

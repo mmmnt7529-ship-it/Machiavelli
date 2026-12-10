@@ -1,5 +1,5 @@
 import { pageMeta } from "@/lib/seo";
-import { PricingTable } from "@/components/PricingTable";
+import { DuoBanner, PricingTable } from "@/components/PricingTable";
 import { getI18n } from "@/lib/i18n/server";
 
 export async function generateMetadata() { const { t, locale } = await getI18n(); return pageMeta("/pricing", locale, t("pricing.title"), t("seo.pricing")); }
@@ -14,6 +14,7 @@ export default async function PricingPage() {
         <h1 className="relative">{t("pricing.title")}</h1>
         <p className="relative text-text-2">{t("pricing.tagline")}</p>
       </header>
+      <DuoBanner />
       <PricingTable />
       <section className="card p-4 flex flex-col gap-3">
         <h2 className="!text-[16px]">{t("pricing.payWith")}</h2>

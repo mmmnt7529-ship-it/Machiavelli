@@ -25,7 +25,7 @@ export function fawryConfig(): FawryConfig | null {
   return { merchantCode, secureKey, base: (process.env.FAWRY_BASE_URL ?? "https://atfawry.fawrystaging.com").replace(/\/$/, "") };
 }
 
-const itemId = (r: Pick<PaymentRequest, "period">) => `pro-${r.period}`;
+const itemId = (r: Pick<PaymentRequest, "period" | "bundle">) => `pro-${r.bundle === "duo" ? "duo-" : ""}${r.period}`;
 
 /** Creates a Fawry reference number valid for 48 hours. */
 export async function createPayAtFawry(c: FawryConfig, r: PaymentRequest, email: string): Promise<string> {
@@ -38,9 +38,9 @@ export async function createPayAtFawry(c: FawryConfig, r: PaymentRequest, email:
     amount: money(r.amount),
     currencyCode: r.currency,
     language: "ar-eg",
-    description: `Machiavelli Pro (${r.period})`,
+    description: `Machiavelli Pro (${r.bundle === "duo" ? "duo, " : ""}${r.period})`,
     paymentExpiry: Date.now() + 48 * 3600_000,
-    chargeItems: [{ itemId: itemId(r), description: `Machiavelli Pro ${r.period}`, price: money(r.amount), quantity: 1 }],
+    chargeItems: [{ itemId: itemId(r), description: `Machiavelli Pro ${r.bundle === "duo" ? "duo " : ""}${r.period}`, price: money(r.amount), quantity: 1 }],
     signature: chargeSignature(c, r.reference, r.user_id, "PAYATFAWRY", r.amount),
   };
   const res = await fetch(`${c.base}/ECommerceWeb/Fawry/payments/charge`, {
@@ -61,7 +61,7 @@ export async function createCardCheckout(c: FawryConfig, r: PaymentRequest, emai
     customerEmail: email,
     language: "ar-eg",
     paymentMethod: "CARD",
-    chargeItems: [{ itemId: item, description: `Machiavelli Pro ${r.period}`, price: money(r.amount), quantity: 1 }],
+    chargeItems: [{ itemId: item, description: `Machiavelli Pro ${r.bundle === "duo" ? "duo " : ""}${r.period}`, price: money(r.amount), quantity: 1 }],
     returnUrl,
     authCaptureModePayment: false,
     signature: checkoutSignature(c, r.reference, r.user_id, returnUrl, item, 1, r.amount),

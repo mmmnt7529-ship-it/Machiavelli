@@ -44,6 +44,7 @@ export function PricingTable() {
             <th scope="col" className="!text-[16px] !text-brand">{t("pricing.pro")}
               <div className="text-[22px] text-text font-semibold"><bdi className="num">{fmt.format(a.prices.monthly)}</bdi> <span className="text-[13px] text-text-2 font-normal">{ccy} {t("pricing.perMonth")}</span></div>
               <div className="text-[13px] text-text-2 font-normal">{t("pricing.or")} <bdi className="num">{fmt.format(a.prices.yearly)}</bdi> {ccy} {t("pricing.perYear")}</div>
+              <div className="text-[13px] font-semibold text-brand mt-1">{t("duo.short", { n: fmt.format(a.prices.duoYearly), ccy })}</div>
             </th>
           </tr>
         </thead>
@@ -59,5 +60,32 @@ export function PricingTable() {
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** "You and a friend": two yearly seats for one lower price. */
+export function DuoBanner() {
+  const { t, prefs } = usePrefs();
+  const a = useAccount();
+  if (!a) return null;
+  const fmt = new Intl.NumberFormat(prefs.locale === "ar" ? "ar-EG-u-nu-latn" : "en-US");
+  const ccy = t("currency.EGP");
+  const { yearly, duoYearly } = a.prices;
+  const save = Math.max(0, yearly * 2 - duoYearly);
+  return (
+    <section className="card p-5 flex flex-col sm:flex-row gap-4 sm:items-center !border-brand relative overflow-hidden">
+      <div aria-hidden className="pattern-layer pattern-star opacity-40" />
+      <div className="relative flex flex-col gap-1 grow">
+        <span className="chip chip-warn self-start">{t("duo.badge")}</span>
+        <h2 className="!text-[20px]">{t("duo.title")}</h2>
+        <p className="text-text-2">{t("duo.body")}</p>
+        <p className="text-[22px] font-semibold">
+          <bdi className="num">{fmt.format(duoYearly)}</bdi> {ccy} <span className="text-[14px] text-text-2 font-normal">{t("duo.forTwo")}</span>{" "}
+          {save > 0 && <s className="text-[15px] text-text-2 font-normal"><bdi className="num">{fmt.format(yearly)} + {fmt.format(yearly)}</bdi></s>}
+        </p>
+        {save > 0 && <p className="text-up font-semibold">{t("duo.save", { n: fmt.format(save), ccy })}</p>}
+      </div>
+      <Link href="/subscribe?offer=duo" className="relative btn btn-brand min-h-11 px-6 self-start sm:self-center">{t("duo.cta")}</Link>
+    </section>
   );
 }

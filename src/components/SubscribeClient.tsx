@@ -7,9 +7,10 @@ import { SignInCard } from "./AccountClient";
 import { usePrefs } from "./providers";
 
 interface Method { id: string; nameAr: string; nameEn: string; kind: "gateway" | "manual_wallet"; numbers: string[]; status: "available" | "soon" | "disabled" }
-interface Options { prices: { monthly: number; yearly: number; currency: string }; reviewHours: { ar: string; en: string }; methods: Method[] }
+interface Options { prices: { monthly: number; yearly: number; duoYearly: number; currency: string }; reviewHours: { ar: string; en: string }; methods: Method[] }
 export interface PublicRequest {
   id: string; reference: string; period: "monthly" | "yearly"; amount: number; currency: string; method: string;
+  bundle: "single" | "duo"; friendEmail: string | null;
   status: "awaiting_payment" | "pending_review" | "approved" | "rejected" | "paid" | "expired";
   rejectReason: string | null; gatewayRef: string | null; createdAt: string;
 }
@@ -31,7 +32,10 @@ export function SubscribeClient() {
   const { t, prefs } = usePrefs();
   const account = useAccount();
   const [opts, setOpts] = useState<Options | null>(null);
-  const [period, setPeriod] = useState<"monthly" | "yearly">("monthly");
+  // ?offer=duo (from the pricing page) opens on the duo offer.
+  const [choice, setChoice] = useState<"monthly" | "yearly" | "duo">(() =>
+    typeof location !== "undefined" && new URLSearchParams(location.search).get("offer") === "duo" ? "duo" : "yearly");
+  const [friendEmail, setFriendEmail] = useState("");
   const [method, setMethod] = useState<string>("");
   const [request, setRequest] = useState<PublicRequest | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -61,14 +65,18 @@ export function SubscribeClient() {
     );
   }
 
-  const { monthly, yearly, currency } = opts.prices;
+  const { monthly, yearly, duoYearly, currency } = opts.prices;
   const save = monthly > 0 ? Math.round((1 - yearly / (monthly * 12)) * 100) : 0;
+  const ccyLabel = currency === "EGP" ? (L === "ar" ? "ج.م" : "EGP") : currency;
+  const duoSave = Math.max(0, yearly * 2 - duoYearly);
+  const period = choice === "monthly" ? "monthly" : "yearly";
+  const friendOk = choice !== "duo" || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(friendEmail.trim());
   const until = account.plan === "pro" && account.planUntil
     ? new Intl.DateTimeFormat(L === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "long" }).format(new Date(account.planUntil)) : null;
 
   const start = async () => {
     setBusy(true); setError(null);
-    const r = await fetch("/api/payments/requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ period, method }) }).catch(() => null);
+    const r = await fetch("/api/payments/requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ period, method, bundle: choice === "duo" ? "duo" : "single", friendEmail: choice === "duo" ? friendEmail.trim() : undefined }) }).catch(() => null);
     const j = await r?.json().catch(() => ({}));
     setBusy(false);
     if (!r?.ok) return err(j?.error);
@@ -83,16 +91,36 @@ export function SubscribeClient() {
         <legend className="px-1 font-semibold">{t("subscribe.period")}</legend>
         <div className="grid sm:grid-cols-2 gap-3">
           {(["monthly", "yearly"] as const).map((p) => (
-            <label key={p} className={`card p-4 flex flex-col gap-1 cursor-pointer ${period === p ? "!border-brand" : ""}`}>
+            <label key={p} className={`card p-4 flex flex-col gap-1 cursor-pointer ${choice === p ? "!border-brand" : ""}`}>
               <span className="flex items-center gap-2">
-                <input type="radio" name="period" value={p} checked={period === p} onChange={() => setPeriod(p)} className="accent-[var(--brand)] size-5" />
+                <input type="radio" name="period" value={p} checked={choice === p} onChange={() => setChoice(p)} className="accent-[var(--brand)] size-5" />
                 <span className="font-semibold">{t(`subscribe.${p}`)}</span>
                 {p === "yearly" && save > 0 && <span className="chip chip-warn ms-auto">{t("subscribe.yearlySave", { n: save })}</span>}
               </span>
-              <span className="text-[22px] font-semibold"><bdi className="num">{money(p === "monthly" ? monthly : yearly, L)}</bdi> {currency === "EGP" ? (L === "ar" ? "ج.م" : "EGP") : currency} <span className="text-[14px] text-text-2 font-normal">{t(p === "monthly" ? "subscribe.perMonth" : "subscribe.perYear")}</span></span>
+              <span className="text-[22px] font-semibold"><bdi className="num">{money(p === "monthly" ? monthly : yearly, L)}</bdi> {ccyLabel} <span className="text-[14px] text-text-2 font-normal">{t(p === "monthly" ? "subscribe.perMonth" : "subscribe.perYear")}</span></span>
             </label>
           ))}
+          <label className={`card p-4 flex flex-col gap-1 cursor-pointer sm:col-span-2 relative overflow-hidden ${choice === "duo" ? "!border-brand" : "border-dashed"}`}>
+            <span className="flex items-center gap-2 flex-wrap">
+              <input type="radio" name="period" value="duo" checked={choice === "duo"} onChange={() => setChoice("duo")} className="accent-[var(--brand)] size-5" />
+              <span className="font-semibold">{t("duo.title")}</span>
+              {duoSave > 0 && <span className="chip chip-warn ms-auto">{t("duo.save", { n: money(duoSave, L), ccy: ccyLabel })}</span>}
+            </span>
+            <span className="text-[22px] font-semibold">
+              <bdi className="num">{money(duoYearly, L)}</bdi> {ccyLabel}{" "}
+              <span className="text-[14px] text-text-2 font-normal">{t("duo.forTwo")}</span>{" "}
+              {duoSave > 0 && <s className="text-[15px] text-text-2 font-normal"><bdi className="num">{money(yearly, L)} + {money(yearly, L)}</bdi></s>}
+            </span>
+            <span className="text-[13px] text-text-2">{t("duo.body")}</span>
+          </label>
         </div>
+        {choice === "duo" && (
+          <label className="flex flex-col gap-1 text-[13px] text-text-2">{t("duo.friendEmail")}
+            <input type="email" required dir="ltr" autoComplete="off" className="input min-h-11" placeholder="friend@example.com"
+              value={friendEmail} onChange={(e) => setFriendEmail(e.target.value)} aria-invalid={!!friendEmail && !friendOk} />
+            <span className="text-[12px]">{t("duo.friendHint")}</span>
+          </label>
+        )}
       </fieldset>
 
       <fieldset className="card p-4 flex flex-col gap-3">
@@ -115,7 +143,7 @@ export function SubscribeClient() {
       </fieldset>
 
       {error && <p role="alert" className="text-down">{error}</p>}
-      <button className="btn btn-brand self-start min-h-11 px-6" disabled={!method || busy} onClick={start}>
+      <button className="btn btn-brand self-start min-h-11 px-6" disabled={!method || busy || !friendOk} onClick={start}>
         {busy ? t("subscribe.creating") : t("subscribe.continue")}
       </button>
     </div>
@@ -138,7 +166,8 @@ function RequestView({ request: r, opts, onChange, onReload, onReset }: {
       <div className="flex flex-col gap-1">
         <span className="text-[13px] text-text-2">{t("subscribe.amount")}</span>
         <span className="text-[28px] font-semibold"><bdi className="num">{money(r.amount, L)}</bdi> {ccy}</span>
-        <span className="text-[13px] text-text-2">{t(`subscribe.${r.period}`)} · {L === "ar" ? method?.nameAr : method?.nameEn}</span>
+        <span className="text-[13px] text-text-2">{r.bundle === "duo" ? t("duo.title") : t(`subscribe.${r.period}`)} · {L === "ar" ? method?.nameAr : method?.nameEn}</span>
+        {r.bundle === "duo" && r.friendEmail && <span className="text-[13px] text-text-2">{t("duo.withFriend")} <bdi dir="ltr">{r.friendEmail}</bdi></span>}
       </div>
       <div className="flex flex-col gap-1">
         <span className="text-[13px] text-text-2">{t("subscribe.reference")}</span>

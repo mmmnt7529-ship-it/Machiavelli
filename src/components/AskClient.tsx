@@ -16,7 +16,7 @@ export function AskClient({ initialQuestion, aiOn }: { initialQuestion?: string;
   const { t, messages: dict } = usePrefs();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState(initialQuestion ?? "");
-  const [dialect, setDialect] = useState<"fusha" | "egyptian">("fusha");
+  const [dialect, setDialect] = useState<"fusha" | "egyptian">("egyptian");
   const [busy, setBusy] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(null);
   const account = useAccount();

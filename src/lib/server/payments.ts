@@ -20,7 +20,8 @@ import { appOrigin } from "./urls";
  */
 
 import type { Period } from "../payments/normalize";
-export type { Period };
+import type { Bundle } from "../plans";
+export type { Period, Bundle };
 export type RequestStatus = "awaiting_payment" | "pending_review" | "approved" | "rejected" | "paid" | "expired";
 
 export interface PaymentMethod {
@@ -31,6 +32,8 @@ export interface PaymentMethod {
 export interface PaymentRequest {
   id: string; reference: string; user_id: string; contact_email: string | null;
   plan: "pro"; period: Period; amount: number; currency: string; method: string;
+  /** "duo": the payer and friend_email both get the period. */
+  bundle: Bundle; friend_email: string | null;
   sender_number: string | null; transaction_id: string | null; receipt_path: string | null; gateway_ref: string | null;
   status: RequestStatus; reject_reason: string | null; reviewed_by: string | null; reviewed_at: string | null;
   created_at: string; updated_at: string;
@@ -40,13 +43,13 @@ export class PaymentError extends Error {
   constructor(public code: string, public status = 400) { super(code); }
 }
 
-const COLS = `id, reference, user_id, contact_email, plan, period, amount::float8 AS amount, currency, method, sender_number,
+const COLS = `id, reference, user_id, contact_email, plan, period, amount::float8 AS amount, currency, method, bundle, friend_email, sender_number,
   transaction_id, receipt_path, gateway_ref, status, reject_reason, reviewed_by, to_char(reviewed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS reviewed_at, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at, to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at`;
 
 export const RECEIPTS_DIR = process.env.RECEIPTS_DIR ?? path.join(process.cwd(), ".data", "receipts");
 
 export { addPeriod, newReference, normalizeTxn, normalizeWallet } from "../payments/normalize";
-import { newReference, normalizeTxn, normalizeWallet } from "../payments/normalize";
+import { newReference, normalizeEmail, normalizeTxn, normalizeWallet } from "../payments/normalize";
 
 // ── Reads ──────────────────────────────────────────────────────────────────
 
@@ -81,26 +84,39 @@ export async function adminRequests(status: RequestStatus | "all"): Promise<(Pay
  * Opens a request for a plan period with a method. Re-uses the user's open
  * request for the same period and method, so reloading doesn't pile them up.
  */
-export async function createRequest(user: { id: string; email: string | null }, period: Period, methodId: string): Promise<PaymentRequest> {
+export async function createRequest(
+  user: { id: string; email: string | null }, period: Period, methodId: string,
+  opts: { bundle?: Bundle; friendEmail?: string | null } = {},
+): Promise<PaymentRequest> {
   const db = await appDb();
+  const bundle: Bundle = opts.bundle ?? "single";
+  let friend: string | null = null;
+  if (bundle === "duo") {
+    // The duo offer is a yearly offer for exactly two different people.
+    if (period !== "yearly") throw new PaymentError("duo_yearly_only");
+    friend = normalizeEmail(opts.friendEmail ?? "");
+    if (!friend) throw new PaymentError("bad_friend_email");
+    if (friend === user.email?.toLowerCase()) throw new PaymentError("friend_is_you");
+  }
   const method = (await listMethods()).find((m) => m.id === methodId);
   if (!method || method.status !== "available") throw new PaymentError("method_unavailable");
   if (method.kind === "manual_wallet" && method.numbers.length === 0) throw new PaymentError("method_unavailable");
 
   const open = (await db.query<PaymentRequest>(
     `SELECT ${COLS} FROM payment_requests WHERE user_id = $1 AND period = $2 AND method = $3 AND status = 'awaiting_payment'
-      AND created_at > now() - interval '7 days' ORDER BY created_at DESC LIMIT 1`, [user.id, period, methodId])).rows[0];
+      AND bundle = $4 AND friend_email IS NOT DISTINCT FROM $5
+      AND created_at > now() - interval '7 days' ORDER BY created_at DESC LIMIT 1`, [user.id, period, methodId, bundle, friend])).rows[0];
   const prices = await getPrices();
-  const amount = period === "yearly" ? prices.yearly : prices.monthly;
+  const amount = bundle === "duo" ? prices.duoYearly : period === "yearly" ? prices.yearly : prices.monthly;
   if (open && open.amount === amount) return open;
 
   for (let attempt = 0; attempt < 12; attempt++) {
     const reference = newReference(attempt < 6 ? 4 : 6);
     try {
       return (await db.query<PaymentRequest>(
-        `INSERT INTO payment_requests (reference, user_id, contact_email, plan, period, amount, currency, method)
-         VALUES ($1, $2, $3, 'pro', $4, $5, $6, $7) RETURNING ${COLS}`,
-        [reference, user.id, user.email, period, amount, prices.currency, methodId])).rows[0]!;
+        `INSERT INTO payment_requests (reference, user_id, contact_email, plan, period, amount, currency, method, bundle, friend_email)
+         VALUES ($1, $2, $3, 'pro', $4, $5, $6, $7, $8, $9) RETURNING ${COLS}`,
+        [reference, user.id, user.email, period, amount, prices.currency, methodId, bundle, friend])).rows[0]!;
     } catch (e) {
       if (!isUniqueViolation(e)) throw e;
     }
@@ -162,7 +178,8 @@ export async function submitProof(
 
   const method = methods.find((m) => m.id === req.method)!;
   await notifyOwner(`طلب دفع جديد للمراجعة ${updated.reference}`, [
-    `المبلغ: ${updated.amount} ${updated.currency} (${updated.period === "yearly" ? "سنوي" : "شهري"})`,
+    `المبلغ: ${updated.amount} ${updated.currency} (${updated.bundle === "duo" ? "عرض انت وصاحبك، سنة للاتنين" : updated.period === "yearly" ? "سنوي" : "شهري"})`,
+    ...(updated.bundle === "duo" ? [`إيميل الصاحب: ${updated.friend_email}`] : []),
     `الطريقة: ${method.name_ar}`,
     `من رقم: ${sender}`,
     `رقم العملية: ${txn}`,
@@ -183,12 +200,12 @@ const PERIOD_SQL = `CASE r.period WHEN 'yearly' THEN interval '1 year' ELSE inte
  */
 async function activate(requestId: string, from: RequestStatus[], to: "approved" | "paid", by: string, gatewayRef?: string) {
   const db = await appDb();
-  const { rows } = await db.query<{ user_id: string; email: string | null; ends_at: string; starts_at: string; reference: string; period: Period }>(
+  const { rows } = await db.query<{ user_id: string; email: string | null; ends_at: string; starts_at: string; reference: string; period: Period; bundle: Bundle; friend_email: string | null; request_id: string }>(
     `WITH r AS (
        UPDATE payment_requests SET status = $2, reviewed_by = $3, reviewed_at = now(), updated_at = now(),
               gateway_ref = COALESCE($5, gateway_ref)
         WHERE id = $1 AND status = ANY($4::text[])
-        RETURNING id, user_id, period, reference, contact_email
+        RETURNING id, user_id, period, reference, contact_email, bundle, friend_email
      ), u AS (
        UPDATE users SET plan = 'pro', plan_until = GREATEST(COALESCE(users.plan_until, now()), now()) + ${PERIOD_SQL}
          FROM r WHERE users.id = r.user_id
@@ -198,10 +215,47 @@ async function activate(requestId: string, from: RequestStatus[], to: "approved"
        SELECT u.id, 'pro', r.period, u.plan_until - ${PERIOD_SQL}, u.plan_until, r.id FROM u, r
        RETURNING starts_at, ends_at
      )
-     SELECT u.id AS user_id, COALESCE(u.email, r.contact_email) AS email, to_char(s.ends_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS ends_at, to_char(s.starts_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS starts_at, r.reference, r.period
+     SELECT u.id AS user_id, COALESCE(u.email, r.contact_email) AS email, to_char(s.ends_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS ends_at, to_char(s.starts_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS starts_at, r.reference, r.period,
+            r.bundle, r.friend_email, r.id AS request_id
        FROM u, r, s`,
     [requestId, to, by, from, gatewayRef ?? null]);
-  return rows[0] ?? null;
+  const r = rows[0] ?? null;
+  if (r?.bundle === "duo" && r.friend_email) await activateFriend(r.request_id, r.user_id, r.email, r.friend_email, r.period);
+  return r;
+}
+
+/**
+ * The second seat of a duo: the friend gets the same period on the account
+ * that owns their email (created now if they never signed in; signing in
+ * later with that email lands on it). Runs once per request: the unique
+ * (user, request) subscription row makes a repeat a no-op.
+ */
+async function activateFriend(requestId: string, payerId: string, payerEmail: string | null, friendEmail: string, period: Period) {
+  const db = await appDb();
+  const { rows: [friend] } = await db.query<{ id: string }>(
+    `INSERT INTO users (email) VALUES ($1) ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email RETURNING id`, [friendEmail]);
+  if (!friend || friend.id === payerId) return;
+  const PERIOD = period === "yearly" ? "interval '1 year'" : "interval '1 month'";
+  const { rows: [sub] } = await db.query<{ ends_at: string }>(
+    `WITH ins AS (
+       INSERT INTO subscriptions (user_id, plan, period, starts_at, ends_at, request_id, gifted_by)
+       SELECT id, 'pro', $3, GREATEST(COALESCE(plan_until, now()), now()), GREATEST(COALESCE(plan_until, now()), now()) + ${PERIOD}, $2, $4
+         FROM users WHERE id = $1
+       ON CONFLICT (user_id, request_id) WHERE request_id IS NOT NULL DO NOTHING
+       RETURNING user_id, ends_at
+     )
+     UPDATE users SET plan = 'pro', plan_until = ins.ends_at FROM ins WHERE users.id = ins.user_id
+     RETURNING to_char(ins.ends_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS ends_at`,
+    [friend.id, requestId, period, payerId]);
+  if (!sub) return;
+  const who = payerEmail ?? "صاحبك";
+  await tellUser(friend.id, friendEmail, {
+    kind: "duo_gift",
+    titleAr: "صاحبك اشتركلك في ميكافيلي برو 🎁", titleEn: "A friend got you Machiavelli Pro",
+    bodyAr: `${who} اشترك في عرض «انت وصاحبك» واختارك انت. اشتراكك في ميكافيلي برو شغّال لحد ${fmtDate(sub.ends_at, "ar")}. ادخل بالإيميل ده (${friendEmail}) وكل حاجة هتلاقيها مفتوحة.`,
+    bodyEn: `${payerEmail ?? "A friend"} took the "you and a friend" offer and picked you. Your Machiavelli Pro is active until ${fmtDate(sub.ends_at, "en")}. Sign in with ${friendEmail}.`,
+    link: "/signin",
+  });
 }
 
 const fmtDate = (iso: string, locale: "ar" | "en") =>
@@ -229,8 +283,8 @@ export async function approveRequest(requestId: string, by: string) {
   if (!r) throw new PaymentError("not_pending", 409);
   await tellUser(r.user_id, r.email, {
     kind: "payment_approved",
-    titleAr: `تم تفعيل ميكافيلي برو (${r.reference})`, titleEn: `Machiavelli Pro is active (${r.reference})`,
-    bodyAr: `استلمنا تحويلك وتم تفعيل اشتراكك. صالح حتى ${fmtDate(r.ends_at, "ar")}.`,
+    titleAr: `مبروك! ميكافيلي برو اشتغل عندك (${r.reference})`, titleEn: `Machiavelli Pro is active (${r.reference})`,
+    bodyAr: `وصلنا تحويلك وفعّلنا اشتراكك، نوّرتنا. الاشتراك شغّال لحد ${fmtDate(r.ends_at, "ar")}.${r.bundle === "duo" ? ` وصاحبك (${r.friend_email}) اتفعّل له كمان.` : ""}`,
     bodyEn: `We received your transfer and your subscription is active until ${fmtDate(r.ends_at, "en")}.`,
     link: "/account",
   });
@@ -248,8 +302,8 @@ export async function rejectRequest(requestId: string, by: string, reason: strin
   if (!r) throw new PaymentError("not_pending", 409);
   await tellUser(r.user_id, r.email, {
     kind: "payment_rejected",
-    titleAr: `لم نتمكن من تأكيد الدفع (${r.reference})`, titleEn: `We couldn't confirm your payment (${r.reference})`,
-    bodyAr: `السبب: ${reason}. يمكنك إرسال طلب جديد من صفحة الاشتراك، أو الرد على هذه الرسالة.`,
+    titleAr: `معلش، ماقدرناش نأكد الدفع (${r.reference})`, titleEn: `We couldn't confirm your payment (${r.reference})`,
+    bodyAr: `السبب: ${reason}. تقدر تبعت طلب جديد من صفحة الاشتراك، أو رد على الرسالة دي وهنساعدك.`,
     bodyEn: `Reason: ${reason}. You can send a new request from the subscribe page, or reply to this email.`,
     link: "/account",
   });
@@ -261,8 +315,8 @@ export async function markPaid(requestId: string, gatewayRef: string) {
   if (!r) return null;
   await tellUser(r.user_id, r.email, {
     kind: "payment_paid",
-    titleAr: `تم تفعيل ميكافيلي برو (${r.reference})`, titleEn: `Machiavelli Pro is active (${r.reference})`,
-    bodyAr: `تم الدفع عبر فوري وتفعيل اشتراكك حتى ${fmtDate(r.ends_at, "ar")}.`,
+    titleAr: `مبروك! ميكافيلي برو اشتغل عندك (${r.reference})`, titleEn: `Machiavelli Pro is active (${r.reference})`,
+    bodyAr: `الدفع بفوري وصل واشتراكك شغّال لحد ${fmtDate(r.ends_at, "ar")}.${r.bundle === "duo" ? ` وصاحبك (${r.friend_email}) اتفعّل له كمان.` : ""}`,
     bodyEn: `Your Fawry payment went through; Pro is active until ${fmtDate(r.ends_at, "en")}.`,
     link: "/account",
   });
@@ -282,8 +336,8 @@ export async function dailyPayments(): Promise<{ reminded: number; expired: numb
   for (const u of due) {
     await tellUser(u.id, u.email, {
       kind: "expiry_reminder",
-      titleAr: "اشتراكك في ميكافيلي برو ينتهي قريبًا", titleEn: "Your Machiavelli Pro subscription ends soon",
-      bodyAr: `ينتهي اشتراكك في ${fmtDate(u.plan_until, "ar")}. جدّده من صفحة الاشتراك بنفس الطريقة؛ المدة الجديدة تُضاف بعد المتبقي.`,
+      titleAr: "اشتراكك في ميكافيلي برو قرّب يخلص", titleEn: "Your Machiavelli Pro subscription ends soon",
+      bodyAr: `اشتراكك بيخلص يوم ${fmtDate(u.plan_until, "ar")}. جدّده من صفحة الاشتراك بنفس الطريقة، والمدة الجديدة بتتحسب بعد اللي فاضل. ولو عايز توفّر، جرّب عرض «انت وصاحبك».`,
       bodyEn: `Your subscription ends on ${fmtDate(u.plan_until, "en")}. Renew from the subscribe page; the new period starts after the remaining time.`,
       link: "/subscribe",
       dedupe: `expiry:${u.id}:${u.plan_until.slice(0, 10)}`,

@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 const Body = z.object({
   messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(4000) })).min(1).max(40),
-  dialect: z.enum(["fusha", "egyptian"]).default("fusha"),
+  dialect: z.enum(["fusha", "egyptian"]).default("egyptian"),
 });
 
 export async function POST(req: Request) {

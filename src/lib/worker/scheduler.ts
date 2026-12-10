@@ -5,8 +5,8 @@ const g = globalThis as unknown as { __mbSched?: boolean; __mbLogoDay?: string }
 
 /**
  * Once a day, ask the web app to run its daily jobs (it owns the database and
- * files): subscription expiry reminders, closing stale payment requests, and
- * looking up missing or month-old company logos.
+ * files): subscription expiry reminders, closing stale payment requests,
+ * looking up missing or month-old company logos, and the newsletter draft.
  */
 async function dailyJobs(log: (m: string) => void) {
   const day = new Date().toISOString().slice(0, 10);
@@ -28,6 +28,8 @@ async function dailyJobs(log: (m: string) => void) {
   };
   await call("/api/admin/payments", "daily");
   await call("/api/admin/logos", "refresh_stale");
+  // Drafts the newsletter when NEWSLETTER_AUTO is set (weekly on Friday, or daily).
+  await call("/api/admin/newsletter", "auto");
 }
 
 /** Self-scheduling loop aligned to :00/:15/:30/:45 + 60 s (no drift). */

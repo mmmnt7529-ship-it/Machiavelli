@@ -33,8 +33,8 @@ export async function deleteUser(userId: string): Promise<void> {
   const receipts = (await db.query<{ receipt_path: string }>(
     `SELECT receipt_path FROM payment_requests WHERE user_id = $1 AND receipt_path IS NOT NULL`, [userId])).rows;
   await db.query(
-    `INSERT INTO payment_archive (reference, plan, period, amount, currency, method, status, created_at, reviewed_at)
-     SELECT reference, plan, period, amount, currency, method, status, created_at, reviewed_at
+    `INSERT INTO payment_archive (reference, plan, period, amount, currency, method, status, created_at, reviewed_at, bundle)
+     SELECT reference, plan, period, amount, currency, method, status, created_at, reviewed_at, bundle
        FROM payment_requests WHERE user_id = $1 AND status IN ('approved','paid')
      ON CONFLICT (reference) DO NOTHING`, [userId]);
   if (user.email) await db.query(`DELETE FROM login_tokens WHERE lower(email) = lower($1)`, [user.email]);

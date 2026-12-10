@@ -33,7 +33,7 @@ test("periods add a calendar month or year", () => {
 });
 
 test("plan defaults match the spec", () => {
-  assert.deepEqual(DEFAULT_PRICES, { monthly: 99, yearly: 990, currency: "EGP" });
+  assert.deepEqual(DEFAULT_PRICES, { monthly: 99, yearly: 535, duoYearly: 750, currency: "EGP" });
   assert.equal(DEFAULT_LIMITS.free.askPerDay, 5);
   assert.equal(DEFAULT_LIMITS.pro.askPerDay, 200);
   assert.equal(DEFAULT_LIMITS.free.indicators, 3);
