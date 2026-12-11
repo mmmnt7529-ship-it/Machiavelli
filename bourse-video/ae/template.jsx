@@ -107,6 +107,7 @@ function setText(layer, str, font, size, color, opts) {
     td.applyFill = true;
     td.fillColor = color;
     td.applyStroke = false;
+    if (opts.stroke) { try { td.applyStroke = true; td.strokeColor = opts.stroke; td.strokeWidth = opts.strokeWidth || 10; td.strokeOverFill = false; } catch (e) {} }
     td.tracking = opts.tracking || 0;
     if (opts.leading) { try { td.autoLeading = false; td.leading = opts.leading; } catch (e) {} }
     td.justification = opts.justify || ParagraphJustification.CENTER_JUSTIFY;
@@ -781,46 +782,111 @@ function buildBug(main) {
     return [box, pb];
 }
 
-function buildIntro(main, folder) {
-    var d = BRAND.intro;
-    var c = app.project.items.addComp("00_LOGO_STING", W, H, 1, d, FPS);
+function buildIntro(main, folder, imgFolder) {
+    // COLD OPEN HOOK: 3 rapid slams (photo + giant red number) before the first line, glitch out
+    var d = BRAND.intro, CO = SPEC.coldopen || [];
+    var c = app.project.items.addComp("00_COLD_OPEN_HOOK", W, H, 1, d, FPS);
     c.parentFolder = folder; c.motionBlur = true;
-    var bg = c.layers.addSolid(C("bg"), "Sting BG", W, H, 1, d);
-    var rmp = bg.property("ADBE Effect Parade").addProperty("ADBE Ramp");
-    rmp.property("ADBE Ramp-0001").setValue([W / 2, H * 0.45]); rmp.property("ADBE Ramp-0002").setValue(hex("#13213F"));
-    rmp.property("ADBE Ramp-0003").setValue([W / 2 + W * 0.45, H * 0.45]); rmp.property("ADBE Ramp-0004").setValue(C("bg"));
-    try { rmp.property("ADBE Ramp-0005").setValue(2); } catch (e) {}   // radial
-    var hgt = 460 * K, sc = hgt / 1914 * 100, y = H / 2 - 40 * K;
-    // gold RGB-split ghost (glitch at ~0.9s)
-    var gh = addFootage(c, BRAND.logo_gold, "Logo Glitch");
-    if (gh) {
-        P(gh).setValue([W / 2, y]); S(gh).setValue([sc, sc]); gh.blendingMode = BlendingMode.ADD;
-        keys(O(gh), [[0.84, 0], [0.86, 90], [1.04, 90], [1.06, 0]], 33);
-        P(gh).expression = "time > 0.85 && time < 1.05 ? value + [14*Math.sin(time*120), 0] : value";
-        pixelBuild(gh, 0, 0.9, 200);
+    for (var i = 0; i < CO.length; i++) {
+        var co = CO[i], t0 = co.t, t1 = (i + 1 < CO.length) ? CO[i + 1].t : d;
+        var f = fileIn("images/" + co.img);
+        if (f) {
+            var it = importFile(f, imgFolder), im = c.layers.add(it);
+            var sc0 = Math.max(W / it.width, H / it.height) * 100;
+            im.inPoint = t0; im.outPoint = t1;
+            keys(S(im), [[t0, [sc0 * 1.25, sc0 * 1.25]], [t0 + 0.3, [sc0 * 1.13, sc0 * 1.13]]], 80);
+            R(im).setValue((i - 1) * 1.5);
+            var cc = im.property("ADBE Effect Parade").addProperty("ADBE Brightness & Contrast 2");
+            try { cc.property("ADBE Brightness & Contrast 2-0001").setValue(-40); cc.property("ADBE Brightness & Contrast 2-0002").setValue(45); } catch (e) {}
+        }
+        var red = c.layers.addSolid(C("red"), "Red Wash", W, H, 1, t1 - t0);
+        red.startTime = t0; red.blendingMode = BlendingMode.MULTIPLY; O(red).setValue(55);
+        var big = addText(c, co.text, FONTS.number, 330 * K, C(co.color), W / 2, H * 0.46, { stroke: C("white"), strokeWidth: 8 * K });
+        big.inPoint = t0; big.outPoint = t1;
+        keys(S(big), [[t0, [170, 170]], [t0 + 0.06, [100, 100]], [t0 + 0.26, [97, 97]]], 60);
+        P(big).expression = "var d = time - " + t0 + "; var a = d < 0.15 ? (1 - d/0.15)*22*" + K + " : 0; value + [Math.sin(time*90)*a, Math.cos(time*80)*a];";
+        glow(big, 80, 1);
+        var sub = addText(c, co.sub, FONTS.display, 110 * K, C("white"), W / 2, H * 0.74);
+        sub.inPoint = t0 + 0.03; sub.outPoint = t1;
+        popIn(sub, t0 + 0.03, 80);
+        var fl = c.layers.addSolid(C("red"), "Slam Flash", W, H, 1, 0.12);
+        fl.startTime = t0; fl.blendingMode = BlendingMode.ADD;
+        keys(O(fl), [[t0, 90], [t0 + 0.08, 0]], 40);
     }
-    var lg = addFootage(c, BRAND.logo, "LOGO");
-    if (lg) {
-        P(lg).setValue([W / 2, y]);
-        keys(S(lg), [[0, [sc * 0.85, sc * 0.85]], [0.9, [sc, sc]], [d - 0.3, [sc, sc]], [d, [sc * 1.5, sc * 1.5]]], 80);
-        keys(O(lg), [[0, 0], [0.12, 100]], 50);
-        pixelBuild(lg, 0, 0.9, 200);
-        glow(lg, 60, 1.2);
-    }
-    // scan line + underline
-    var scan = addShapeLayer(c, "Scan");
-    var sg = shapeGroup(scan, "line"); addRect(sg, W, 3 * K, 0); addFill(sg, C("gold"));
-    keys(P(scan), [[0, [W / 2, 0]], [0.9, [W / 2, H]]], 30);
-    keys(O(scan), [[0.9, 100], [0.95, 0]], 50);
-    glow(scan, 25, 1);
-    var ul = addShapeLayer(c, "Underline");
-    var ug = shapeGroup(ul, "line"); addRect(ug, 420 * K, 4 * K, 2 * K); addFill(ug, C("gold"));
-    P(ul).setValue([W / 2, y + hgt / 2 + 30 * K]);
-    keys(S(ul), [[0.5, [0, 100]], [1.0, [100, 100]]], 85);
+    // glitch-out into scene 1 (square wave warp = horizontal slice displacement)
+    var adj = c.layers.addSolid([1, 1, 1], "Glitch (adjustment)", W, H, 1, d);
+    adj.adjustmentLayer = true;
+    try {
+        var ww = adj.property("ADBE Effect Parade").addProperty("ADBE Wave Warp");
+        ww.property(1).setValue(2);   // square
+        keys(ww.property(2), [[0, 0], [d - 0.2, 0], [d - 0.08, 90 * K], [d, 0]], 30);
+        ww.property(3).setValue(60 * K); ww.property(4).setValue(0); ww.property(5).setValue(4);
+    } catch (e) {}
     var l = main.layers.add(c);
     l.startTime = 0;
-    keys(O(l), [[d - 0.3, 100], [d, 0]], 60);
+    keys(O(l), [[d - 0.12, 100], [d, 0]], 60);
     return l;
+}
+
+// word-by-word captions (current word turns gold); one text layer per chunk
+function buildCaptions(main) {
+    var y = 965 * K;
+    for (var i = 0; i < SPEC.scenes.length; i++) {
+        var sc = SPEC.scenes[i];
+        for (var j = 0; j < (sc.caps || []).length; j++) {
+            var cp = sc.caps[j], ws = [];
+            for (var k = 0; k < cp.words.length; k++) ws.push(cp.words[k].w);
+            if (!ws.length) continue;
+            var t0 = sc.start + cp.t0, t1 = sc.start + cp.t1;
+            if (t0 < BRAND.intro) t0 = BRAND.intro;
+            if (t1 <= t0 + 0.05) continue;
+            var l = addText(main, ws.join(" "), FONTS.display, 70 * K, C("white"), W / 2, y, { stroke: [0, 0, 0], strokeWidth: 12 * K });
+            l.name = "CAP " + sc.id + " " + (j + 1);
+            l.inPoint = t0; l.outPoint = t1;
+            keys(S(l), [[t0, [90, 90]], [t0 + 0.12, [100, 100]]], 70);
+            dropShadow(l, 85, 6, 18);
+            var an = l.property("ADBE Text Properties").property("ADBE Text Animators").addProperty("ADBE Text Animator");
+            an.name = "Active Word";
+            an.property("ADBE Text Animator Properties").addProperty("ADBE Text Fill Color").setValue(C("gold"));
+            try { an.property("ADBE Text Animator Properties").addProperty("ADBE Text Scale 3D").setValue([110, 110, 100]); } catch (e) {}
+            var sel = an.property("ADBE Text Selectors").addProperty("ADBE Text Selector");
+            var adv = sel.property("ADBE Text Range Advanced");
+            try { adv.property("ADBE Text Range Units").setValue(2); } catch (e) {}   // index
+            try { adv.property("ADBE Text Range Type2").setValue(3); } catch (e) {}   // words
+            var st = sel.property("ADBE Text Index Start"), en = sel.property("ADBE Text Index End");
+            for (var k2 = 0; k2 < cp.words.length; k2++) {
+                var tw = Math.max(t0, sc.start + cp.words[k2].t - 0.03);
+                st.setValueAtTime(tw, k2); en.setValueAtTime(tw, k2 + 1);
+            }
+            for (var h = 1; h <= st.numKeys; h++) { st.setInterpolationTypeAtKey(h, KeyframeInterpolationType.HOLD); en.setInterpolationTypeAtKey(h, KeyframeInterpolationType.HOLD); }
+        }
+    }
+}
+
+// transitions IN per scene: whip (slide + directional blur), glitch (square wave warp + jitter), zoom/flash (punch)
+function transitionIn(main, l, sc) {
+    var t = sc.start, fx = l.property("ADBE Effect Parade");
+    if (sc.trans === "whip") {
+        keys(P(l), [[t, [W / 2 + W * 0.6, H / 2]], [t + 0.32, [W / 2, H / 2]]], 92);
+        try {
+            var db = fx.addProperty("ADBE Motion Blur");
+            db.property(1).setValue(90);
+            keys(db.property(2), [[t, 220 * K], [t + 0.32, 0]], 80);
+        } catch (e) {}
+    } else if (sc.trans === "glitch") {
+        P(l).expression = "var d = time - " + t + "; d > 0 && d < 0.32 ? value + [(random()-0.5)*60*" + K + "*(1-d/0.32), 0] : value;";
+        try {
+            var ww = fx.addProperty("ADBE Wave Warp");
+            ww.property(1).setValue(2);
+            keys(ww.property(2), [[t, 80 * K], [t + 0.32, 0]], 40);
+            ww.property(3).setValue(50 * K); ww.property(4).setValue(0); ww.property(5).setValue(6);
+        } catch (e) {}
+    } else {
+        keys(S(l), [[t, [122, 122]], [t + 0.45, [100, 100]]], 90);
+        var bl = fx.addProperty("ADBE Box Blur2");
+        keys(bl.property("ADBE Box Blur2-0001"), [[t, 30], [t + 0.25, 0]], 70);
+        if (sc.trans === "flash") flash(main, t, [1, 1, 1]);
+    }
 }
 
 function flash(main, t, color) {
@@ -880,13 +946,10 @@ function main() {
         l.motionBlur = true;
         sceneLayers.push(l);
         for (var b = 0; b < res.built.length; b++) if (M(res.built[b].l).impact !== undefined) impacts.push(sc.start + M(res.built[b].l).impact);
-        // cut-in: punch zoom + blur settle
+        // cut-in transition (varies per scene) + tinted flash
         var t = sc.start;
-        keys(S(l), [[t, [118, 118]], [t + 0.45, [100, 100]]], 90);
-        var bl = l.property("ADBE Effect Parade").addProperty("ADBE Box Blur2");
-        keys(bl.property("ADBE Box Blur2-0001"), [[t, 40], [t + 0.3, 0]], 70);
+        transitionIn(main, l, sc);
         if (i > 0) flash(main, t, C(sc.tint));
-        else keys(O(l), [[0, 0], [0.5, 100]], 60);
         // punch shake on impacts handled below
     }
     // camera shake on big numbers (adjustment layer)
@@ -903,13 +966,14 @@ function main() {
 
     buildTicker(main);
     buildBug(main);
-    buildIntro(main, fScenes);
+    buildCaptions(main);
+    buildIntro(main, fScenes, fImg);
 
     // audio
     addAudio(main, "voiceover/vo_full.wav", 0, 0, fAud, "VO");
     var mus = addAudio(main, "audio/music_bed.wav", 0, -3, fAud, "Music Bed");
-    for (var s2 = 1; s2 < SPEC.scenes.length; s2++) addAudio(main, "audio/sfx_whoosh.wav", SPEC.scenes[s2].start - 0.35, -4, fAud, "SFX Whoosh");
-    for (var m = 0; m < impacts.length; m++) addAudio(main, "audio/sfx_impact.wav", impacts[m] - 0.02, -3, fAud, "SFX Impact");
+    // every hit / riser / whoosh / tick / glitch is pre-placed on its frame in one stem (audio/make_audio.py)
+    addAudio(main, "audio/sfx_track.wav", 0, 0, fAud, "SFX (all hits, risers, whooshes)");
 
     // render queue entry (H.264 on AE 2023+, otherwise default template)
     try {

@@ -41,15 +41,45 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--
 #flash { position: absolute; inset: 0; z-index: 60; mix-blend-mode: screen; opacity: 0; pointer-events: none; }
 #grain { position: absolute; inset: 0; z-index: 70; opacity: .09; mix-blend-mode: overlay; pointer-events: none; }
 svg { overflow: visible; }
+#scenes { position: absolute; inset: 0; }
+#parts { position: absolute; inset: 0; z-index: 40; pointer-events: none; mix-blend-mode: screen; }
+#leak { position: absolute; inset: -20%; z-index: 41; pointer-events: none; mix-blend-mode: screen; opacity: 0; }
+#glitch { position: absolute; inset: 0; z-index: 65; pointer-events: none; mix-blend-mode: screen; }
+#glitch div { position: absolute; left: 0; right: 0; }
+#caps { position: absolute; left: 0; right: 0; top: 920px; height: 90px; z-index: 55; text-align: center; font-family: "Lalezar"; font-size: 70px; line-height: 90px; color: #fff; direction: rtl; white-space: nowrap; }
+#caps span { display: inline-block; margin: 0 10px; -webkit-text-stroke: 12px #000; paint-order: stroke fill; text-shadow: 0 6px 18px rgba(0,0,0,.9); transform-origin: 50% 60%; }
+#caps span.on { color: #FFC21A; }
+#cold { position: absolute; inset: 0; z-index: 80; overflow: hidden; background: #000; display: none; }
+#cold img { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; object-fit: cover; filter: contrast(1.45) saturate(1.2) brightness(.6); }
+#cold .red { position: absolute; inset: 0; background: #FF3B4E; mix-blend-mode: multiply; opacity: .55; }
+#cold .big { position: absolute; left: 50%; top: 46%; font-family: "Alexandria"; font-weight: 900; font-size: 330px; color: #FF3B4E; direction: ltr; white-space: nowrap; -webkit-text-stroke: 8px #fff; paint-order: stroke fill; text-shadow: 0 0 80px rgba(255,59,78,.8); }
+#cold .sub { position: absolute; left: 50%; top: 74%; font-family: "Lalezar"; font-size: 110px; color: #fff; white-space: nowrap; text-shadow: 0 8px 30px #000; }
 </style>
 </head>
 <body>
 <div id="stage">
+  <svg width="0" height="0" style="position:absolute">
+    <filter id="fx" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
+      <feGaussianBlur id="fxblur" in="SourceGraphic" stdDeviation="0 0" result="b"/>
+      <feColorMatrix in="b" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/>
+      <feOffset id="fxr" in="r" dx="0" dy="0" result="ro"/>
+      <feColorMatrix in="b" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/>
+      <feColorMatrix in="b" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="bl"/>
+      <feOffset id="fxb" in="bl" dx="0" dy="0" result="bo"/>
+      <feBlend in="ro" in2="g" mode="screen" result="rg"/>
+      <feBlend in="rg" in2="bo" mode="screen"/>
+    </filter>
+  </svg>
   <div id="scenes"></div>
+  <canvas id="parts" width="1920" height="1080"></canvas>
+  <div id="leak"></div>
+  <div id="caps"></div>
   <div id="bug">ملخص البورصة</div>
   <div id="progress"></div>
   <div id="ticker"><div class="track"></div><div class="tag">مباشر</div></div>
   <div id="flash"></div>
+  <div id="glitch"></div>
+  <div id="cold"><img><div class="red"></div><div class="big"></div><div class="sub"></div></div>
   <canvas id="grain" width="960" height="540"></canvas>
 </div>
 <script src="stage.js"></script>

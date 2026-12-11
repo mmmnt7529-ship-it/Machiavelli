@@ -6,20 +6,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TL = json.load(open(os.path.join(ROOT, "timeline.json"), encoding="utf-8"))
 
-whooshes = [s["start"] - 0.35 for s in TL["scenes"][1:]]
-impacts = [s["start"] + e["t"] - 0.02 for s in TL["scenes"] for e in s["elements"] if e["type"] in ("counter", "ring")]
-
-inputs = ["-i", os.path.join(ROOT, "voiceover", "vo_full.wav"), "-i", os.path.join(ROOT, "audio", "music_bed.wav")]
-fc = ["[0:a]asplit=2[vo][vokey]", "[1:a]volume=0.30[mus]", "[mus][vokey]sidechaincompress=threshold=0.04:ratio=6:attack=20:release=350[musd]"]
-labels = ["[vo]", "[musd]"]
-n = 2
-for t in whooshes:
-    inputs += ["-i", os.path.join(ROOT, "audio", "sfx_whoosh.wav")]
-    fc.append("[%d:a]volume=0.42,adelay=%d:all=1[w%d]" % (n, max(0, t) * 1000, n)); labels.append("[w%d]" % n); n += 1
-for t in impacts:
-    inputs += ["-i", os.path.join(ROOT, "audio", "sfx_impact.wav")]
-    fc.append("[%d:a]volume=0.55,adelay=%d:all=1[i%d]" % (n, max(0, t) * 1000, n)); labels.append("[i%d]" % n); n += 1
-fc.append("".join(labels) + "amix=inputs=%d:duration=first:normalize=0,alimiter=limit=0.89[mix]" % len(labels))
+inputs = ["-i", os.path.join(ROOT, "voiceover", "vo_full.wav"), "-i", os.path.join(ROOT, "audio", "music_bed.wav"),
+          "-i", os.path.join(ROOT, "audio", "sfx_track.wav")]
+fc = ["[0:a]asplit=2[vo][vokey]", "[1:a]volume=0.34[mus]",
+      "[mus][vokey]sidechaincompress=threshold=0.04:ratio=5:attack=15:release=300[musd]",
+      "[2:a]volume=1.0[sfx]",
+      "[vo][musd][sfx]amix=inputs=3:duration=first:normalize=0,alimiter=limit=0.92[mix]"]
 
 out_wav = os.path.join(HERE, "out", "mix.wav")
 subprocess.check_call(["ffmpeg", "-y", "-v", "error"] + inputs + ["-filter_complex", ";".join(fc), "-map", "[mix]",

@@ -16,7 +16,7 @@ S = importlib.util.module_from_spec(spec_mod); spec_mod.loader.exec_module(S)
 FPS = 30
 LEAD = 0.25      # silence before VO in each scene
 TAIL = 0.35      # breathing room after VO
-INTRO = 1.45     # logo sting before the first line
+INTRO = 0.9      # cold-open hook montage before the first line
 OUTRO_HOLD = 1.2 # hold on the last frame
 
 TASHKEEL = re.compile("[ً-ْٰـ]")
@@ -36,6 +36,44 @@ def find_word(words, anchor):
         for w, x in ws:
             if test(x): return w
     return None
+
+TRANS = ["glitch", "whip", "zoom", "glitch", "whip", "zoom", "glitch", "flash"]
+BREAK = "،,.؟?!:…"
+
+def captions(words, lead, maxw=3):
+    """word-by-word captions: chunks of <= maxw words, broken at punctuation."""
+    chunks, cur = [], []
+    for w in words:
+        cur.append({"w": w["w"].strip(".،,:"), "t": round(lead + w["t"], 3), "e": round(lead + w["t"] + w["d"], 3)})
+        if len(cur) >= maxw or any(ch in w["w"] for ch in BREAK):
+            chunks.append(cur); cur = []
+    if cur: chunks.append(cur)
+    out = []
+    for k, c in enumerate(chunks):
+        t1 = chunks[k + 1][0]["t"] if k + 1 < len(chunks) else c[-1]["e"] + 0.3
+        t1 = min(t1, c[-1]["e"] + 0.45)
+        out.append({"t0": round(c[0]["t"] - 0.04, 3), "t1": round(t1, 3), "words": [{"w": x["w"], "t": x["t"]} for x in c if x["w"]]})
+    return out
+
+SFX_FOR = {"kicker": [("pop", 0, .5)], "headline": [("swish", 0, .5)], "pill": [("pop", 0, .6)],
+           "cards": [("pop", 0, .6), ("pop", .14, .55), ("pop", .28, .5)], "counter": [("impact", -.02, .8), ("ticks", 0, .5)],
+           "ring": [("impact", -.02, .7), ("ticks", 0, .45)], "rate": [("ticks", .3, .5), ("pop", 0, .5)],
+           "chart": [("riser_s", 0, .45)], "equation": [("pop", 0, .5), ("pop", .25, .45), ("hit", .45, .6)],
+           "bars": [("swish", 0, .5), ("swish", .25, .45)], "timeline": [("swish", 0, .4), ("pop", .6, .6), ("pop", 1.3, .6), ("hit", 2.1, .7)],
+           "question": [("boom", -.05, .9), ("heart", .3, .7)], "endcard": [("boom", 0, .7), ("bell", .9, .6)], "disclaimer": []}
+
+def sfx_events(scenes):
+    ev = [("boom", 0.0, 1.0), ("hit", 0.0, .8), ("shutter", 0.22, .7), ("hit", 0.22, .6), ("shutter", 0.44, .7), ("hit", 0.44, .6),
+          ("riser_s", 0.30, .5), ("glitch", 0.84, .6)]
+    for i, sc in enumerate(scenes):
+        if i:
+            ev += [("riser", sc["start"] - 1.1, .35), ("whoosh", sc["start"] - 0.35, .5)]
+            if sc["trans"] == "glitch": ev.append(("glitch", sc["start"] - 0.05, .45))
+            if sc["trans"] in ("zoom", "flash"): ev.append(("hit", sc["start"], .45))
+        for e in sc["elements"]:
+            for kind, dt, g in SFX_FOR.get(e["type"], []):
+                ev.append((kind, sc["start"] + e["t"] + dt, g))
+    return [{"k": k, "t": round(max(0, t), 3), "g": g} for k, t, g in sorted(ev, key=lambda x: x[1])]
 
 def dur(path):
     return float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path]))
@@ -65,13 +103,20 @@ def main():
                     raise SystemExit("out anchor not found: %s / %s" % (sc["id"], el["out"]))
                 e["out_t"] = round(lead + ho["t"] - 0.35, 3)
             els.append(e)
+        caps = captions(words, lead)
         scenes.append({"id": sc["id"], "icon": sc.get("icon"), "start": round(t, 3), "dur": d, "tint": sc["tint"], "image": sc["image"],
-                       "vo_start": round(t + lead, 3), "vo_dur": round(vd, 3), "elements": els})
+                       "vo_start": round(t + lead, 3), "vo_dur": round(vd, 3), "elements": els, "caps": caps,
+                       "trans": TRANS[(i - 1) % len(TRANS)] if i else "cold"})
         concat.append((lead, mp3, d))
         t += d
     total = round(t, 3)
     timeline = {"fps": FPS, "w": 1920, "h": 1080, "duration": total, "palette": S.PALETTE, "fonts": S.FONTS,
-                "ticker": [list(x) for x in S.TICKER], "brand": {"logo": "brand/logo_white.png", "logo_gold": "brand/logo_gold.png", "logo_aspect": 1212 / 1914, "intro": 1.45, "bug_text": "ملخص البورصة"}, "scenes": scenes}
+                "ticker": [list(x) for x in S.TICKER], "brand": {"logo": "brand/logo_white.png", "logo_gold": "brand/logo_gold.png", "logo_aspect": 1212 / 1914, "intro": INTRO, "bug_text": "ملخص البورصة"},
+                "coldopen": [{"t": 0.0, "img": "s03_wallst.jpg", "text": "-1,586", "sub": "نقطة", "color": "red"},
+                             {"t": 0.22, "img": "s07_egypt.jpg", "text": "-42.6", "sub": "مليار جنيه", "color": "red"},
+                             {"t": 0.44, "img": "s04_ai.jpg", "text": "95%", "sub": "أحمر", "color": "red"}],
+                "scenes": scenes}
+    timeline["sfx"] = sfx_events(scenes)
     json.dump(timeline, open(os.path.join(HERE, "timeline.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
     # one continuous VO file (48 kHz stereo wav)

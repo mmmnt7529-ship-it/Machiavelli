@@ -185,7 +185,7 @@
   };
 
   B.chart = (root, el) => {
-    const cw = 1300, ch = 140, y = (el.y || 0.8) * H, c = col(el.color || "red");
+    const cw = 1300, ch = 118, y = (el.y || 0.8) * H, c = col(el.color || "red");
     const n = el.points.length;
     const pts = el.points.map((v, j) => [-cw / 2 + j * (cw / (n - 1)), (0.5 - v) * ch * 2]);
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -392,12 +392,6 @@
   const pulse = tagEl.querySelector(".pulse");
   const bugEl = document.getElementById("bug");
   bugEl.innerHTML = `<img src="../${TL.brand.logo}" style="height:52px;margin-left:16px;filter:drop-shadow(0 0 8px rgba(255,194,26,.6))">` + esc(TL.brand.bug_text);
-  const intro = div("", document.getElementById("stage")); intro.style.cssText = "position:absolute;inset:0;z-index:80;background:radial-gradient(ellipse at 50% 45%, #13213f 0%, #060A14 70%);";
-  const ih = 460, iw = Math.round(ih * TL.brand.logo_aspect);
-  const icv = document.createElement("canvas"); icv.width = iw; icv.height = ih; icv.style.cssText = `position:absolute;left:${(W - iw) / 2}px;top:${(H - ih) / 2 - 40}px;filter:drop-shadow(0 0 30px rgba(255,255,255,.5)) drop-shadow(0 0 80px rgba(255,194,26,.5))`; intro.appendChild(icv);
-  const icv2 = document.createElement("canvas"); icv2.width = iw; icv2.height = ih; icv2.style.cssText = icv.style.cssText + ";mix-blend-mode:screen;opacity:.8"; intro.appendChild(icv2);
-  const scan = div("", intro); scan.style.cssText = "position:absolute;left:0;right:0;height:3px;background:rgba(255,194,26,.9);box-shadow:0 0 25px #FFC21A";
-  const iline = div("", intro); iline.style.cssText = "position:absolute;left:50%;height:4px;background:#FFC21A;border-radius:2px;transform:translateX(-50%)";
   const bug = bugEl, prog = document.getElementById("progress"), flashEl = document.getElementById("flash");
   const grain = document.getElementById("grain"), gctx = grain.getContext("2d");
   const grainFrames = [];
@@ -406,51 +400,149 @@
     for (let i = 0; i < id.data.length; i += 4) { const v = Math.random() * 255; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 255; }
     grainFrames.push(id);
   }
+  // seeded random (deterministic per frame)
+  const rnd = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+
+  // ---- FX filter (motion blur + RGB split) on the scene stack
+  const scenesEl = document.getElementById("scenes");
+  const fxBlur = document.getElementById("fxblur"), fxR = document.getElementById("fxr"), fxB = document.getElementById("fxb");
+  function setFX(mb, rgb) {
+    if (mb < 0.5 && rgb < 0.5) { scenesEl.style.filter = "none"; return; }
+    fxBlur.setAttribute("stdDeviation", mb.toFixed(1) + " 0");
+    fxR.setAttribute("dx", rgb.toFixed(1)); fxB.setAttribute("dx", (-rgb).toFixed(1));
+    scenesEl.style.filter = "url(#fx)";
+  }
+
+  // ---- glitch bars
+  const glitchEl = document.getElementById("glitch");
+  const gbars = []; for (let i = 0; i < 9; i++) gbars.push(div("", glitchEl));
+  function drawGlitch(amt, f) {
+    gbars.forEach((b, i) => {
+      if (amt <= 0 || rnd(f * 13 + i) > 0.25 + amt * 0.6) { b.style.opacity = 0; return; }
+      const y = rnd(f * 7 + i * 3) * H, h = 6 + rnd(f * 5 + i) * 70;
+      b.style.top = y + "px"; b.style.height = h + "px";
+      b.style.background = ["#29C6FF", "#FF3B4E", "#F5F7FB", "#FFC21A"][i % 4];
+      b.style.opacity = (0.25 + 0.5 * rnd(f + i * 11)) * amt;
+      b.style.transform = `translateX(${(rnd(f * 3 + i) - 0.5) * 300 * amt}px)`;
+    });
+  }
+
+  // ---- particles (dust / embers / bokeh)
+  const pcv = document.getElementById("parts"), pctx = pcv.getContext("2d");
+  const P = []; for (let i = 0; i < 90; i++) P.push({ x: rnd(i) * W, y: rnd(i + 100) * H, s: 1.5 + rnd(i + 200) * 4, v: 12 + rnd(i + 300) * 40, ph: rnd(i + 400) * 6.28, big: i < 10 });
+  function drawParticles(T, tint) {
+    pctx.clearRect(0, 0, W, H);
+    P.forEach((p) => {
+      const y = ((p.y - T * p.v) % H + H) % H, x = p.x + Math.sin(T * 0.6 + p.ph) * 30;
+      const a = (0.35 + 0.35 * Math.sin(T * 2 + p.ph)) * (p.big ? 0.22 : 0.8);
+      const r = p.big ? 30 + p.s * 12 : p.s;
+      const g = pctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, tint + Math.round(a * 255).toString(16).padStart(2, "0")); g.addColorStop(1, tint + "00");
+      pctx.fillStyle = g; pctx.beginPath(); pctx.arc(x, y, r, 0, 6.29); pctx.fill();
+    });
+  }
+
+  // ---- light leak
+  const leak = document.getElementById("leak");
+
+  // ---- captions (word by word)
+  const capsEl = document.getElementById("caps");
+  let capKey = null, capSpans = [];
+  function drawCaps(sc, lt, T) {
+    const c = T < TL.brand.intro ? null : (sc.caps || []).find((k) => lt >= k.t0 && lt < k.t1);
+    if (!c) { capsEl.style.opacity = 0; capKey = null; return; }
+    if (capKey !== c) { capKey = c; capsEl.innerHTML = c.words.map((w) => `<span>${esc(w.w)}</span>`).join(""); capSpans = Array.from(capsEl.children); }
+    capsEl.style.opacity = 1;
+    const enter = clamp((lt - c.t0) / 0.12, 0, 1);
+    capsEl.style.transform = `translateY(${(1 - ease.out(enter)) * 30}px) scale(${0.9 + 0.1 * ease.back(enter)})`;
+    let cur = -1; c.words.forEach((w, i) => { if (lt >= w.t - 0.03) cur = i; });
+    capSpans.forEach((sp, i) => {
+      sp.className = i === cur ? "on" : "";
+      const k = i === cur ? clamp((lt - c.words[i].t) / 0.12, 0, 1) : 1;
+      sp.style.transform = i === cur ? `scale(${1 + 0.16 * Math.sin(Math.PI * k) + 0.06})` : "scale(1)";
+      sp.style.opacity = i <= cur ? 1 : 0.55;
+    });
+  }
+
+  // ---- cold open (hook montage)
+  const cold = document.getElementById("cold"), cImg = cold.querySelector("img"), cBig = cold.querySelector(".big"), cSub = cold.querySelector(".sub");
+  const CO = TL.coldopen || [];
+  CO.forEach((c) => { const im = new Image(); im.src = "../images/" + c.img; });
+  function drawCold(T) {
+    const IT = TL.brand.intro;
+    if (T >= IT || !CO.length) { cold.style.display = "none"; return 0; }
+    cold.style.display = "block";
+    let k = 0; CO.forEach((c, i) => { if (T >= c.t) k = i; });
+    const c = CO[k], lt = T - c.t;
+    const src = "../images/" + c.img; if (cImg.getAttribute("src") !== src) cImg.setAttribute("src", src);
+    const z = 1.25 - 0.12 * ease.out(clamp(lt / 0.3, 0, 1));
+    cImg.style.transform = `translate(-50%,-50%) scale(${z}) rotate(${(k - 1) * 1.5}deg)`;
+    cBig.textContent = c.text; cBig.style.color = col(c.color);
+    const s = lt < 0.06 ? 1.7 - 0.7 * (lt / 0.06) : 1 - 0.03 * clamp((lt - 0.06) / 0.2, 0, 1);
+    const sh = lt < 0.15 ? (1 - lt / 0.15) * 22 : 0;
+    cBig.style.transform = `translate(-50%,-50%) translate(${Math.sin(T * 90) * sh}px,${Math.cos(T * 80) * sh}px) scale(${s})`;
+    cSub.textContent = c.sub; cSub.style.transform = `translate(-50%,-50%) scale(${0.9 + 0.1 * ease.back(clamp((lt - 0.03) / 0.12, 0, 1))})`;
+    cSub.style.opacity = clamp((lt - 0.03) / 0.05, 0, 1);
+    const out = clamp((T - (IT - 0.12)) / 0.12, 0, 1);
+    cold.style.opacity = 1 - out;
+    return lt < 0.08 ? 1 - lt / 0.08 : (out > 0 ? out : 0);
+  }
 
   window.renderFrame = function (T) {
-    let active = null;
+    const F = Math.round(T * 30);
+    let active = null, ai = -1;
     scenes.forEach((s, i) => {
       const on = T >= s.sc.start && T < s.sc.start + s.sc.dur + (i === scenes.length - 1 ? 1 : 0);
       s.root.style.display = on ? "block" : "none";
-      if (on) active = s;
+      if (on) { active = s; ai = i; }
     });
+    let mb = 0, rgb = 0, gl = 0, flash = 0, flashCol = "#ffffff";
     if (active) {
-      const lt = T - active.sc.start;
+      const sc = active.sc, lt = T - sc.start, toEnd = sc.start + sc.dur - T;
+      const next = scenes[ai + 1] ? scenes[ai + 1].sc : null;
       active.draw(lt);
-      // cut-in punch zoom + blur, shake on impacts
-      const z = tw(lt, 0, 0.45, 1.18, 1, "expo");
-      const blur = tw(lt, 0, 0.3, 40, 0, "out");
-      let a = 0; impacts.forEach((I) => { const d = T - I; if (d > 0 && d < 0.45) a = Math.max(a, 26 * (1 - d / 0.45)); });
-      active.root.style.transform = `translate(${Math.sin(T * 85) * a}px, ${Math.cos(T * 70) * a * 0.6}px) scale(${z})`;
-      active.root.style.filter = blur > 0.5 ? `blur(${blur / 3}px)` : "none";
-      active.root.style.opacity = active.sc.start === 0 ? tw(T, 0, 0.5, 0, 1, "out") : 1;
-      const idx = scenes.indexOf(active);
-      if (idx > 0 && lt < 0.4) { flashEl.style.background = col(active.sc.tint); flashEl.style.opacity = lt < 0.08 ? 0.55 * (lt / 0.08) : 0.55 * (1 - (lt - 0.08) / 0.25); }
-      else flashEl.style.opacity = 0;
+      let z = 1, tx = 0, rot = 0;
+      // handheld camera drift
+      tx += Math.sin(T * 0.9) * 6 + Math.sin(T * 2.3) * 2; let ty = Math.cos(T * 0.7) * 5 + Math.sin(T * 1.9) * 2; rot = Math.sin(T * 0.5) * 0.25;
+      // transition IN
+      const tr = sc.trans;
+      if (tr === "whip" && lt < 0.32) { const p = ease.expo(lt / 0.32); tx += (1 - p) * W * 0.6; mb = Math.max(mb, (1 - p) * 90); }
+      if (tr === "zoom" || tr === "flash" || tr === "cold") { z *= tw(lt, 0, 0.45, 1.22, 1, "expo"); mb = Math.max(mb, tw(lt, 0, 0.25, 10, 0, "out")); }
+      if (tr === "glitch" && lt < 0.32) { const p = 1 - lt / 0.32; rgb = Math.max(rgb, 34 * p); gl = Math.max(gl, p); tx += (rnd(F) - 0.5) * 60 * p; z *= 1.04; }
+      if (tr === "flash" && lt < 0.35) { flash = Math.max(flash, 1 - lt / 0.35); }
+      if (ai > 0 && lt < 0.4) { flashCol = col(sc.tint); flash = Math.max(flash, (lt < 0.06 ? lt / 0.06 : 1 - (lt - 0.06) / 0.34) * 0.45); }
+      // transition OUT (into the next scene)
+      if (next && toEnd < 0.18) {
+        const p = 1 - toEnd / 0.18;
+        if (next.trans === "whip") { tx -= ease.out(p) * W * 0.6; mb = Math.max(mb, p * 90); }
+        if (next.trans === "zoom" || next.trans === "flash") { z *= 1 + 0.35 * p * p; mb = Math.max(mb, p * 14); }
+        if (next.trans === "glitch") { rgb = Math.max(rgb, 30 * p); gl = Math.max(gl, p); }
+      }
+      // impacts: shake + chromatic aberration
+      let a = 0; impacts.forEach((I) => { const d = T - I; if (d > 0 && d < 0.45) a = Math.max(a, 1 - d / 0.45); });
+      tx += Math.sin(T * 85) * 26 * a; ty += Math.cos(T * 70) * 16 * a; rgb = Math.max(rgb, 16 * a); z *= 1 + 0.03 * a;
+      active.root.style.transform = `translate(${tx}px, ${ty}px) rotate(${rot}deg) scale(${z * 1.015})`;
+      active.root.style.filter = "none";
+      active.root.style.opacity = 1;
+      drawCaps(sc, lt, T);
+      drawParticles(T, col(sc.tint));
+      // light leak on cuts + slow ambient drift
+      const lk = ai > 0 ? clamp(1 - lt / 0.9, 0, 1) : 0;
+      leak.style.background = `radial-gradient(ellipse 40% 50% at ${30 + 50 * rnd(ai + 1) + lt * 6}% ${35 + 20 * Math.sin(T * 0.4)}%, ${col(sc.tint)}cc 0%, #ff8a2a55 35%, transparent 70%)`;
+      leak.style.opacity = 0.16 + 0.55 * lk;
     }
+    // cold open
+    const cf = drawCold(T);
+    if (T < TL.brand.intro) { rgb = Math.max(rgb, 26 * cf + 6); gl = Math.max(gl, cf * 0.9); flash = Math.max(flash, cf * 0.85); flashCol = cf && T > 0.7 ? "#ffffff" : col("red"); }
+    setFX(mb, rgb);
+    drawGlitch(gl, F);
+    flashEl.style.background = flashCol; flashEl.style.opacity = flash;
     const tw2 = tick.offsetWidth / 2;
     tick.style.right = "auto"; tick.style.left = (-tw2 + ((T * 110) % tw2)) + "px";
     pulse.style.opacity = 0.3 + 0.7 * Math.abs(Math.sin(T * 3));
-    bug.style.opacity = tw(T, TL.brand.intro - 0.1, 0.5, 0, 1, "out");
+    bug.style.opacity = tw(T, TL.brand.intro, 0.5, 0, 1, "out");
     prog.style.width = (100 * T / TL.duration) + "%";
-    // intro logo sting (pixel build + RGB split glitch + scan line)
-    const IT = TL.brand.intro;
-    if (T < IT) {
-      intro.style.display = "block";
-      const p = clamp(T / 0.9, 0, 1);
-      const blocks = 5 + Math.pow(p, 2.4) * (iw - 5);
-      drawMosaic(icv, LOGO, blocks, clamp(T / 0.12, 0, 1));
-      const g = T > 0.85 && T < 1.05 ? 1 : 0;
-      drawMosaic(icv2, LOGOG, blocks, g ? 0.9 : 0);
-      icv2.style.transform = `translate(${g ? 14 * Math.sin(T * 120) : 0}px, 0)`;
-      const ex = clamp((T - (IT - 0.3)) / 0.3, 0, 1);
-      const sc = (0.85 + 0.15 * ease.expo(p)) * (1 + ex * 0.5);
-      icv.style.transform = `scale(${sc})`; icv2.style.transform += ` scale(${sc})`;
-      intro.style.opacity = 1 - ease.out(ex);
-      scan.style.top = (H * clamp(T / 0.9, 0, 1)) + "px"; scan.style.opacity = T < 0.95 ? 1 : 0;
-      iline.style.top = (H / 2 + ih / 2 - 10) + "px"; iline.style.width = 420 * ease.expo(clamp((T - 0.5) / 0.5, 0, 1)) + "px";
-    } else intro.style.display = "none";
-    gctx.putImageData(grainFrames[Math.floor(T * 30) % grainFrames.length], 0, 0);
+    gctx.putImageData(grainFrames[F % grainFrames.length], 0, 0);
   };
 
   window.stageReady = Promise.all([
