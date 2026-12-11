@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import os
 """
 Egyptian-Arabic voiceover with NAMAA-Egyptian-TTS (Chatterbox fine-tuned on Egyptian speech, built-in male voice).
 - one sentence at a time, natural pauses between sentences (longer after questions)
@@ -55,7 +56,7 @@ def split_sentences(t):
 
 def gen(text, ex):
     best = None
-    for attempt in range(4):
+    for attempt in range(int(os.environ.get("TAKES", "2"))):
         w = tts.generate(text, language_id="ar", exaggeration=ex, cfg_weight=0.35, temperature=0.75)
         w = w.squeeze(0).numpy()
         w, _ = librosa.effects.trim(w, top_db=38)
@@ -63,7 +64,7 @@ def gen(text, ex):
         r, hyp = score(text, w)
         # speaking-rate sanity (Egyptian news read ~13-19 chars/sec)
         cps = len(text) / max(0.1, len(w) / tts.sr)
-        ok = r >= 0.72 and 9 <= cps <= 24
+        ok = r >= float(os.environ.get("SIM_OK", "0.65")) and 9 <= cps <= 24
         print("   take %d  sim %.2f  cps %.1f  %s" % (attempt, r, cps, "OK" if ok else "retry"), flush=True)
         if best is None or r > best[0]: best = (r, w)
         if ok: break
