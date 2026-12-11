@@ -37,6 +37,20 @@ _symbol_locks: dict[str, asyncio.Lock] = {}
 app = FastAPI(title="Machiavelli")
 
 
+@app.on_event("startup")
+async def auto_set_telegram_webhook() -> None:
+    """على Railway: يربط تليجرام تلقائياً بالرابط العام (RAILWAY_PUBLIC_DOMAIN أو PUBLIC_URL)."""
+    import os
+    domain = os.getenv("PUBLIC_URL") or os.getenv("RAILWAY_PUBLIC_DOMAIN")
+    if not (domain and tg.enabled and settings.telegram_webhook_secret):
+        return
+    base = domain if domain.startswith("http") else f"https://{domain}"
+    res = await tg.set_webhook(base.rstrip("/") + "/tg/webhook", settings.telegram_webhook_secret)
+    log.info("telegram webhook -> %s: %s", base, res)
+    if res and res.get("ok"):
+        await tg.send("🟢 Machiavelli شغال ومتوصل. اكتب /help")
+
+
 def _eq(a: str, b: str) -> bool:
     return bool(b) and hmac.compare_digest(a.encode(), b.encode())
 
