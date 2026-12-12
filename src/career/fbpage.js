@@ -361,3 +361,36 @@ export function redeemCode(career, input, now = new Date()) {
   career.journal.push({ date: career.date, kind: 'money', ar: `كود صفحة الفيسبوك (${key}) — مكافأة ${CODE_REWARD.toLocaleString('en-US')} ج.`, en: `Facebook page code (${key}) — EGP ${CODE_REWARD}.` });
   return { ok: true, amount: CODE_REWARD, key };
 }
+
+// ------------------------------------------------------------------ rewards on the player's honour (shown next to the weekly code)
+// The game cannot see Facebook, so these pay on the player's word. The button opens the real page, and
+// "done" unlocks only after the player has spent a little time there (they have to actually go and do it).
+export const HONOR = {
+  like: { ar: 'اعمل لايك للصفحة', icon: '👍', amount: 5000, every: 'once', wait: 8, hint: 'دوس "أعجبني" على صفحة ميكافيلي البورصة.' },
+  follow: { ar: 'اعمل فولو للصفحة', icon: '➕', amount: 5000, every: 'once', wait: 8, hint: 'دوس "متابعة" وفعّل الإشعارات.' },
+  comment: { ar: 'اكتب كومنت على آخر بوست', icon: '💬', amount: 2000, every: 'day', wait: 20, hint: 'اقرا آخر بوست واكتب رأيك فيه (مش مجرد "تمام").' },
+  share: { ar: 'شير بوست من الصفحة', icon: '↗️', amount: 3000, every: 'week', wait: 15, hint: 'شير بوست مفيد لصحابك أو على صفحتك.' },
+  group: { ar: 'انزل بوست برأيك في جروب بورصة', icon: '👥', amount: 4000, every: 'week', wait: 30, hint: 'اكتب رأيك الشخصي في السوق في أي جروب بورصة. من غير توصيات بأسعار ومن غير سبام.' },
+};
+const periodKey = (career, every, now) => (every === 'once' ? 'once' : every === 'day' ? `d${career.dayIndex}` : weekKey(now));
+export function honorState(career, id, now = new Date()) {
+  const fb = initPage(career), h = HONOR[id];
+  fb.honor = fb.honor || { opened: {}, done: {}, total: 0 };
+  const key = `${id}:${periodKey(career, h.every, now)}`;
+  const opened = fb.honor.opened[id];
+  const waited = opened ? (now.getTime() - opened) / 1000 : 0;
+  return { done: !!fb.honor.done[key], opened: !!opened, ready: !!opened && waited >= h.wait, left: Math.max(0, Math.ceil(h.wait - waited)), key };
+}
+export function honorOpen(career, id, now = new Date()) { const fb = initPage(career); honorState(career, id, now); fb.honor.opened[id] = now.getTime(); }
+export function honorClaim(career, id, now = new Date()) {
+  const h = HONOR[id]; if (!h) return { ok: false, reason: 'ID' };
+  const st = honorState(career, id, now), fb = career.fb;
+  if (st.done) return { ok: false, reason: 'DONE' };
+  if (!st.opened) return { ok: false, reason: 'OPEN' };
+  if (!st.ready) return { ok: false, reason: 'WAIT', left: st.left };
+  fb.honor.done[st.key] = true; delete fb.honor.opened[id];
+  fb.honor.total = (fb.honor.total || 0) + h.amount;
+  career.wallet = Math.round((career.wallet + h.amount) * 100) / 100;
+  career.journal.push({ date: career.date, kind: 'money', ar: `صفحة الفيسبوك: ${h.ar} — مكافأة ${h.amount.toLocaleString('en-US')} ج.`, en: `Facebook page: ${id} — EGP ${h.amount}.` });
+  return { ok: true, amount: h.amount };
+}

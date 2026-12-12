@@ -826,3 +826,12 @@ a.mbtn { text-decoration: none; color: inherit; }
 .pg-code .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .pg-code input { width: 110px; padding: 5px; border-radius: 6px; border: 1px solid #b99b3a; font: inherit; text-transform: uppercase; }
 .pg-code a.gbtn { text-decoration: none; }
+.pg-code.honor { gap: 2px; }
+.hn-row { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; border-top: 1px solid #e3c766; padding: 6px 0; }
+.hn-row small { display: block; font-size: 11px; opacity: .8; }
+.hn-row i { font-style: normal; color: #0f7a45; font-weight: 700; font-size: 12px; }
+.hn-ic { font-size: 20px; }
+.hn-btns { display: flex; gap: 4px; }
+.hn-btns button[disabled] { opacity: .45; }
+.hn-row.done { opacity: .6; }
+.hn-done { font-size: 12px; color: #0f7a45; font-weight: 700; }

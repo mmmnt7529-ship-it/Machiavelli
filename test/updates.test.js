@@ -118,3 +118,16 @@ test('sector rotation moves the hot sector up and the desk keeps a record', () =
   assert.ok(hot / n > 0.01, `hot sector should rise on its day, got ${hot / n}`);
   assert.ok(Pk.trackRecord(k).closed + Pk.trackRecord(k).open > 0);
 });
+
+test('honour rewards: open first, wait, then claim once per period', () => {
+  const k = fresh('h1');
+  const t0 = new Date('2026-12-13T10:00:00');
+  assert.equal(Fb.honorClaim(k, 'like', t0).reason, 'OPEN');
+  Fb.honorOpen(k, 'like', t0);
+  assert.equal(Fb.honorClaim(k, 'like', new Date(t0.getTime() + 2000)).reason, 'WAIT');
+  const w0 = k.wallet;
+  assert.ok(Fb.honorClaim(k, 'like', new Date(t0.getTime() + 9000)).ok);
+  assert.equal(k.wallet, w0 + Fb.HONOR.like.amount);
+  Fb.honorOpen(k, 'like', t0);
+  assert.equal(Fb.honorClaim(k, 'like', new Date(t0.getTime() + 60000)).reason, 'DONE');
+});

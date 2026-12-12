@@ -23,7 +23,7 @@ import { Account } from '../src/engine/account.js';
 import { drawChart } from './chart.js';
 import * as Dom from './domino.js';
 import * as Cine from './cinema.js';
-import { DOWNLOAD_URL, COMMUNITY_URL, FB_PAGE_URL } from './links.js';
+import { DOWNLOAD_URL, COMMUNITY_URL, FB_PAGE_URL, FB_GROUPS_SEARCH } from './links.js';
 import { computeTradeFees } from '../src/engine/fees.js';
 import { nextTradingDay } from '../src/engine/calendar.js';
 
@@ -213,7 +213,7 @@ function menuScreen() {
             <button class="mbtn small" data-m="quick"><b>⚡ ${T('يوم تداول حر', 'Free trading day')}</b><small>${T('الشاشة على طول', 'Straight to the screen')}</small></button>
           </div>
           <button class="mbtn small" data-m="gallery"><b>🏆 ${T('معرض النهايات', 'Endings gallery')}</b><small><span class="num">${digits(got)}/${digits(nEnd)}</span> ${T('نهاية اتفتحت', 'endings unlocked')}</small></button>
-          ${DOWNLOAD_URL || COMMUNITY_URL || FB_PAGE_URL ? `<div class="mbtn-row">${DOWNLOAD_URL ? `<a class="mbtn small" href="${esc(DOWNLOAD_URL)}" target="_blank" rel="noopener"><b>📥 ${T('حمّل اللعبة', 'Download the game')}</b><small>${T('تشتغل من غير نت على الكمبيوتر والموبايل', 'Runs offline on desktop and mobile')}</small></a>` : ''}${FB_PAGE_URL ? `<a class="mbtn small" href="${esc(FB_PAGE_URL)}" target="_blank" rel="noopener"><b>📘 ${T('صفحتنا على فيسبوك', 'Our Facebook page')}</b><small>${T('كل أسبوع كود فلوس جوه البوستات 🎁', 'A weekly bonus code in the posts 🎁')}</small></a>` : ''}${COMMUNITY_URL ? `<a class="mbtn small" href="${esc(COMMUNITY_URL)}" target="_blank" rel="noopener"><b>👥 ${T('جروب اللعبة', 'Game community')}</b><small>${T('البورصة المصرية مع ميكافيلي البورصة', 'The official group')}</small></a>` : ''}</div>` : ''}
+          ${DOWNLOAD_URL || COMMUNITY_URL || FB_PAGE_URL ? `<div class="mbtn-row">${DOWNLOAD_URL ? `<a class="mbtn small" href="${esc(DOWNLOAD_URL)}" target="_blank" rel="noopener"><b>📥 ${T('حمّل اللعبة', 'Download the game')}</b><small>${T('تشتغل من غير نت على الكمبيوتر والموبايل', 'Runs offline on desktop and mobile')}</small></a>` : ''}${FB_PAGE_URL ? `<a class="mbtn small" href="${esc(FB_PAGE_URL)}" target="_blank" rel="noopener"><b>📘 ${T('صفحتنا على فيسبوك', 'Our Facebook page')}</b><small>${T('لايك وفولو وكومنت وكود الأسبوع = فلوس في اللعبة 🎁', 'Like, follow, comment, weekly code = in-game money 🎁')}</small></a>` : ''}${COMMUNITY_URL ? `<a class="mbtn small" href="${esc(COMMUNITY_URL)}" target="_blank" rel="noopener"><b>👥 ${T('جروب اللعبة', 'Game community')}</b><small>${T('البورصة المصرية مع ميكافيلي البورصة', 'The official group')}</small></a>` : ''}</div>` : ''}
         </div>
         <p class="disclaimer">${T('لعبة تعليمية. كل الشركات والأشخاص والسماسرة والبنوك والصفحات والجرايد خيالية. الأرقام التنظيمية للتوضيح ولازم تتراجع على القواعد الحالية. مش نصيحة استثمار.', 'Educational game. All companies, people, brokers, banks, pages and newspapers are fictional. Regulatory numbers are illustrative and must be verified. Not investment advice.')}</p>
       </div>
@@ -2240,11 +2240,22 @@ function pageView(k) {
     <div class="pg-btns"><button class="${fb.follow ? 'on' : 'pri'}" data-pgfollow="1">${fb.follow ? '✓ ' + T('بتتابع', 'Following') : '＋ ' + T('متابعة', 'Follow')}</button><button data-pgtab="inbox">💬 ${T('مراسلة', 'Message')}</button><button class="${fb.notify ? 'on' : ''}" data-pgnotify="1">${fb.notify ? '🔔' : '🔕'}</button></div>
     <details class="pg-about"><summary>ℹ️ ${T('عن الصفحة', 'About')}</summary><p>${esc(Fb.PAGE.about)}</p><p class="muted">${esc(Fb.PAGE.motto)}</p><p class="muted small">📅 ${T('اتعملت', 'Created')} ${esc(Fb.PAGE.founded)} · ⏱️ ${esc(Fb.PAGE.responseTime)} · 🛡️ ${T('الصفحة مش بتطلب فلوس ولا بيانات بنكية من حد', 'The page never asks for money or bank details')}</p></details>`;
   const used = (fb.codes || {})[Fb.weekKey()];
-  const codeCard = FB_PAGE_URL ? `<div class="pg-code ${used ? 'used' : ''}"><b>🎁 ${T('كود الأسبوع', 'Weekly code')} — ${egp(Fb.CODE_REWARD)}</b>
+  const codeCard = !FB_PAGE_URL ? '' : honorCard(k) + `<div class="pg-code ${used ? 'used' : ''}"><b>🎁 ${T('كود الأسبوع', 'Weekly code')} — ${egp(Fb.CODE_REWARD)}</b>
     <small>${used ? T('✅ خدت كود الأسبوع ده. كود جديد كل أسبوع على صفحتنا الحقيقية.', '✅ Redeemed this week. A new code every week.') : T('كل أسبوع بننزل كود جوه بوست على صفحة ميكافيلي الحقيقية على فيسبوك. اقرا البوستات، لاقي الكود، واكتبه هنا.', 'Every week a code is hidden in a post on our real Facebook page. Read the posts, find it, enter it here.')}</small>
-    <div class="row"><a class="gbtn small" href="${esc(FB_PAGE_URL)}" target="_blank" rel="noopener">📘 ${T('افتح الصفحة', 'Open the page')}</a>${used ? '' : `<input id="pg-code" placeholder="MK-XXXXX" maxlength="9" dir="ltr"/><button class="gbtn small gold" data-pgcode="1">${T('استلم', 'Redeem')}</button>`}</div></div>` : '';
+    <div class="row"><a class="gbtn small" href="${esc(FB_PAGE_URL)}" target="_blank" rel="noopener">📘 ${T('افتح الصفحة', 'Open the page')}</a>${used ? '' : `<input id="pg-code" placeholder="MK-XXXXX" maxlength="9" dir="ltr"/><button class="gbtn small gold" data-pgcode="1">${T('استلم', 'Redeem')}</button>`}</div></div>`;
   const posts = fb.posts.map((p) => pagePost(k, p)).join('');
   return head + codeCard + `<div class="saha-body">${posts}</div>`;
+}
+/** Honour version: one row per action on the real page, paid when the player says it's done. */
+function honorCard(k) {
+  const every = { once: T('مرة واحدة', 'once'), day: T('كل يوم', 'daily'), week: T('كل أسبوع', 'weekly') };
+  const rows = Object.entries(Fb.HONOR).map(([id, h]) => {
+    const st = Fb.honorState(k, id);
+    const btn = st.done ? `<span class="hn-done">✅ ${T('خدتها', 'Claimed')}</span>`
+      : `<a class="gbtn small" href="${esc(id === 'group' ? FB_GROUPS_SEARCH : FB_PAGE_URL)}" target="_blank" rel="noopener" data-hopen="${id}">${T('افتح', 'Open')}</a><button class="gbtn small gold" data-hclaim="${id}" ${st.opened ? '' : 'disabled'}>${T('عملتها ✓', 'Done ✓')}</button>`;
+    return `<div class="hn-row ${st.done ? 'done' : ''}"><span class="hn-ic">${h.icon}</span><div><b>${esc(h.ar)}</b> <i class="num">+${egp(h.amount)}</i><small>${esc(h.hint)} · ${every[h.every]}</small></div><div class="hn-btns">${btn}</div></div>`;
+  }).join('');
+  return `<div class="pg-code honor"><b>🎁 ${T('اكسب فلوس من صفحتنا الحقيقية', 'Earn from our real page')}</b><small>${T('دوس "افتح"، اعمل المطلوب على فيسبوك بجد، وارجع دوس "عملتها". على ضميرك 🤝', 'Open, do it on Facebook for real, come back and tap Done. On your honour 🤝')}</small>${rows}</div>`;
 }
 function pagePost(k, p) {
   const fb = k.fb, R = Fb.reactionTotals(k, p), open = G.pgOpen === p.id;
@@ -2271,6 +2282,17 @@ function pagePost(k, p) {
 async function pageClick(e, k) {
   const t = e.target;
   const tab = t.closest('[data-pgtab]')?.dataset.pgtab; if (tab) { G.pageTab = tab; return true; }
+  const ho = t.closest('[data-hopen]')?.dataset.hopen;
+  if (ho) { Fb.honorOpen(k, ho); save(); setTimeout(() => openPhone('page'), 200); return false; }
+  const hc = t.closest('[data-hclaim]')?.dataset.hclaim;
+  if (hc) {
+    const st = Fb.honorState(k, hc);
+    if (st.opened && st.ready && !(await Term.askBox(T(`بضميرك… عملت "${Fb.HONOR[hc].ar}" فعلًا؟`, 'Honestly, did you do it?'), { ok: T('أيوه عملتها', 'Yes'), cancel: T('لسه', 'Not yet') }))) return true;
+    const r = Fb.honorClaim(k, hc);
+    if (r.ok) { sfx('cash'); toastG(`🎁 ${T('شكرًا! اتضاف', 'Thanks! Added')} ${egp(r.amount)}`); }
+    else toastG(r.reason === 'WAIT' ? T(`لسه بدري… خليك على الصفحة واعمل المطلوب بجد (${r.left} ثانية)`, `Too quick — do it for real (${r.left}s)`) : r.reason === 'OPEN' ? T('دوس "افتح" الأول وروح الصفحة.', 'Tap Open first.') : T('خدت المكافأة دي خلاص.', 'Already claimed.'));
+    save(); hud(); return true;
+  }
   if (t.closest('[data-pgcode]')) {
     const r = Fb.redeemCode(k, document.getElementById('pg-code')?.value);
     if (r.ok) { sfx('cash'); toastG(`🎁 ${T('الكود صح! اتضاف', 'Code accepted!')} ${egp(r.amount)} ${T('لحساب البنك', 'to your bank')}`); }
