@@ -232,3 +232,46 @@ HELP = (
     "📚 /learn شرح المؤشرات\n"
     "🛑 /stop إلغاء الاشتراك"
 )
+
+
+# ---------- admin insights (aggregated, no per-user data) ----------
+
+def insights(state: dict) -> str:
+    from collections import Counter
+    users = state["users"]
+    today = datetime.now().strftime("%Y-%m-%d")
+    week_ago = datetime.now().toordinal() - 7
+    new_today = sum(1 for u in users.values() if u.get("joined") == today)
+    new_week = sum(1 for u in users.values()
+                   if u.get("joined") and datetime.strptime(u["joined"], "%Y-%m-%d").toordinal() >= week_ago)
+    types = Counter(u.get("type") or "?" for u in users.values())
+    held = Counter(sym for pf in state["pf"].values() for sym in pf)
+    watched = Counter(sym for u in users.values() for sym in u["watch"])
+    alerted = Counter(a["sym"] for a in state["alerts"])
+    looked = Counter(state.get("hits", {}))
+
+    def top(c: Counter, n: int = 7) -> str:
+        return " · ".join(f"{s} ({k})" for s, k in c.most_common(n)) or "—"
+
+    return "\n".join([
+        "📊 <b>لوحة الأدمن — إحصائيات المشتركين</b>",
+        "",
+        f"👥 المشتركين: <b>{len(state['subscribers'])}</b> · مسجلين: {len(users)}",
+        f"🆕 جداد النهارده: {new_today} · آخر 7 أيام: {new_week}",
+        f"📢 جروبات وقنوات: {len(state['channels'])}",
+        "",
+        "<b>نوع المشتركين:</b>",
+        f"📈 مستثمرين: {types.get('inv', 0)} · ⚡ مضاربين: {types.get('trd', 0)} · "
+        f"🐣 مبتدئين: {types.get('beg', 0)} · ❔ ما اختاروش: {types.get('?', 0)}",
+        "",
+        f"💼 عندهم محفظة: {sum(1 for pf in state['pf'].values() if pf)} · "
+        f"⭐ بيتابعوا أسهم: {sum(1 for u in users.values() if u['watch'])} · "
+        f"🔔 تنبيهات شغالة: {len(state['alerts'])}",
+        "",
+        f"💼 <b>أكتر أسهم في محافظ الناس:</b>\n{top(held)}",
+        f"⭐ <b>أكتر أسهم متابعة:</b>\n{top(watched)}",
+        f"🔔 <b>أكتر أسهم عليها تنبيهات:</b>\n{top(alerted)}",
+        f"🔍 <b>أكتر أسهم اتطلب تحليلها:</b>\n{top(looked)}",
+        "",
+        "<i>الأرقام بعدد الأشخاص. مفيش بيانات شخصية لأي مشترك.</i>",
+    ])

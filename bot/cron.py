@@ -84,7 +84,7 @@ def _fernet() -> Fernet:
 
 
 def load_state() -> dict:
-    empty = {"offset": 0, "subscribers": [], "last_report": "", "admins": [], "channels": [], "last_engage": "", "users": {}, "alerts": [], "pf": {}, "moved": {}}
+    empty = {"offset": 0, "subscribers": [], "last_report": "", "admins": [], "channels": [], "last_engage": "", "users": {}, "alerts": [], "pf": {}, "moved": {}, "hits": {}}
     if not STATE_PATH.exists():
         return empty
     try:
@@ -174,7 +174,7 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         if not admins:
             state["admins"].append(user.id)
             await send(bot, chat.id, "👑 بقيت أدمن البوت.\n\n"
-                       "/stats عدد المشتركين\n/broadcast نص — رسالة لكل المشتركين\n"
+                       "/stats لوحة الإحصائيات\n/broadcast نص — رسالة لكل المشتركين\n"
                        "/sendnow ابعت التقرير دلوقتي\n/announce انشر تعريف البوت في الجروبات والقنوات\n/invite (جوه الجروب) رسالة اشتراك مثبتة")
         elif admin:
             await send(bot, chat.id, "👑 إنت أدمن بالفعل.")
@@ -217,9 +217,9 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await send(bot, chat.id, f"User ID: <code>{user.id if user else '-'}</code>\nChat ID: <code>{chat.id}</code>")
     elif not admin:
         return
-    elif cmd == "/stats":
-        await send(bot, chat.id, f"👥 المشتركين النشطين: {len(state['subscribers'])}\n"
-                                 f"📢 جروبات وقنوات: {len(state['channels'])}")
+    elif cmd in ("/stats", "/insights", "/panel"):
+        await send(bot, chat.id, F.insights(state), markup=InlineKeyboardMarkup(
+            [[InlineKeyboardButton("🔄 تحديث", callback_data="ins")]]))
     elif cmd == "/broadcast":
         if not arg and msg.reply_to_message:
             arg = msg.reply_to_message.text_html or msg.reply_to_message.caption_html or ""
@@ -433,6 +433,12 @@ async def personal_button(bot: Bot, state: dict, q, data: str, cid: int) -> None
         await send_portfolio(bot, state, cid)
     elif data == "als":
         await send_alerts(bot, state, cid)
+    elif data == "ins" and q.from_user.id in (ADMIN_IDS | set(state["admins"])):
+        try:
+            await q.edit_message_text(F.insights(state), parse_mode=ParseMode.HTML,
+                                      reply_markup=q.message.reply_markup)
+        except TelegramError:
+            pass
 
 
 async def show_stock(bot: Bot, chat_id, sym: str, private: bool = True, reply_to=None) -> None:
@@ -442,6 +448,7 @@ async def show_stock(bot: Bot, chat_id, sym: str, private: bool = True, reply_to
         await send(bot, chat_id, f"⚠️ مش لاقي بيانات للسهم {sym}. اتأكد من الكود (زي COMI أو TMGH).",
                    markup=menu_keyboard(private, BOT_USERNAME), reply_to=reply_to)
         return
+    STATE.setdefault("hits", {})[sym] = STATE.get("hits", {}).get(sym, 0) + 1
     text = await asyncio.to_thread(analyze_stock, sym, hist)
     png = await asyncio.to_thread(chart_png, sym, hist)
     if png:
