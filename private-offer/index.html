@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>عرض البرايفت للجروب</title>
+<meta name="claude:search" content="صفحة عرض سعر خاص لأعضاء جروب على اشتراك برايفت شهري. بتعرض الأماكن التسعة على ثلاث شرائح سعر، وبتحسب السعر الحالي والأماكن الفاضلة والتوفير تلقائياً. تصميم أبيض بأحمر وأزرق مع سلم أسعار متحرك. Pricing page, tiered early-bird offer, seat counter.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111111,#f2f2f2);--mute:light-dark(#5b5b5b,#a7adb6);--line:light-dark(#e6e6e6,#262b33);--soft:light-dark(#f4f6fb,#161a21);--red:#e6261f;--blue:#0a5cff;--amber:#ffb400;--green:#00a05a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 Cairo,"Segoe UI",Tahoma,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(36px,5vw,72px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+nav{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px max(5vw,16px);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+nav b{font-weight:900;font-size:19px}
+nav span{font-size:14px;color:var(--mute)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 26px;border-radius:999px;background:var(--red);color:#fff;font:800 17px Cairo,sans-serif;text-decoration:none;border:0;cursor:pointer;transition:transform .2s}
+.btn:hover{transform:translateY(-2px)}
+.btn:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.btn.sm{min-height:44px;padding:0 18px;font-size:15px}
+
+/* hero */
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(24px,4vw,56px);align-items:center}
+.tag{display:inline-block;background:var(--soft);border-radius:999px;padding:4px 14px;font-size:14px;font-weight:600;color:var(--blue)}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.15;margin:14px 0 12px;font-weight:900}
+h2{font-size:clamp(28px,3.6vw,40px);line-height:1.2;margin:0 0 12px;font-weight:900}
+.lead{color:var(--mute);max-width:34em;margin:0 0 22px}
+.old{text-decoration:line-through;text-decoration-color:var(--red);text-decoration-thickness:3px;color:var(--mute)}
+
+/* price card */
+.now{border-radius:22px;background:var(--ink);color:var(--bg);padding:22px 24px;display:grid;gap:4px;margin-bottom:22px}
+.now small{font-size:14px;opacity:.75}
+.now .big{font-size:clamp(46px,7vw,68px);font-weight:900;line-height:1}
+.now .big em{font-style:normal;font-size:.38em;font-weight:600;opacity:.8;margin-inline-start:6px}
+.row{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:15px;margin-top:8px}
+.row b{color:var(--amber)}
+.bar{height:10px;border-radius:9px;background:color-mix(in srgb,var(--bg) 25%,transparent);overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;width:0;background:var(--red);border-radius:9px;transition:width 1.4s cubic-bezier(.2,.8,.2,1)}
+
+/* stairs */
+.stairs{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:10px;min-height:400px;padding:20px 0 0}
+.step{border-radius:18px 18px 6px 6px;padding:16px 14px 18px;display:flex;flex-direction:column;justify-content:space-between;gap:14px;transform:translateY(40px);opacity:0;animation:rise .8s cubic-bezier(.2,.8,.2,1) forwards;position:relative}
+.step.s0{height:62%;background:var(--red);color:#fff;animation-delay:.1s}
+.step.s1{height:78%;background:var(--blue);color:#fff;animation-delay:.25s}
+.step.s2{height:94%;background:var(--amber);color:#111;animation-delay:.4s}
+.step .p{font-size:clamp(26px,3.4vw,38px);font-weight:900;line-height:1}
+.step .l{font-size:14px;font-weight:600;opacity:.9}
+.step.done{filter:saturate(.25);opacity:.55}
+.step.cur::after{content:"السعر الحالي";position:absolute;top:-34px;inset-inline:0;margin-inline:auto;width:max-content;background:var(--ink);color:var(--bg);font-size:13px;font-weight:800;padding:3px 12px;border-radius:999px}
+.seats{display:flex;gap:8px;flex-wrap:wrap}
+.seat{width:clamp(28px,3.6vw,40px);aspect-ratio:1;border-radius:50%;border:3px solid currentColor;display:grid;place-items:center;font-size:13px;font-weight:800;transform:scale(0);animation:pop .45s cubic-bezier(.3,1.6,.5,1) forwards}
+.seat.t{background:currentColor}
+.seat.t::after{content:"✓";color:var(--x);font-size:15px}
+.seat.next{box-shadow:0 0 0 0 currentColor;animation:pop .45s cubic-bezier(.3,1.6,.5,1) forwards,ring 1.8s 1.6s infinite}
+.full{position:absolute;inset-inline-end:0;top:0;font-size:14px;color:var(--mute)}
+.full b{color:var(--ink);font-size:20px}
+.cap{font-size:14px;color:var(--mute);margin-top:10px;text-align:center}
+@keyframes rise{to{transform:none;opacity:1}}
+.step.done{animation-name:riseDim}
+@keyframes riseDim{to{transform:none;opacity:.55}}
+@keyframes pop{to{transform:scale(1)}}
+@keyframes ring{0%{box-shadow:0 0 0 0 color-mix(in srgb,currentColor 70%,transparent)}100%{box-shadow:0 0 0 14px transparent}}
+
+/* compare */
+.cmp{display:grid;gap:12px;margin-top:26px}
+.cr{display:grid;grid-template-columns:9em minmax(0,1fr);gap:12px;align-items:center}
+.cr span{font-size:15px;font-weight:600}
+.track{background:var(--soft);border-radius:10px;height:46px;overflow:hidden}
+.fill{height:100%;width:0;border-radius:10px;display:flex;align-items:center;padding-inline:14px;color:#fff;font-weight:800;white-space:nowrap;transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+.fill small{font-weight:600;opacity:.9;margin-inline-start:8px}
+
+/* why */
+.soft{background:var(--soft)}
+.why{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3vw,40px);margin-top:28px}
+.why h3{font-size:21px;margin:0 0 6px;font-weight:800}
+.why p{margin:0;color:var(--mute)}
+.why .n{font-size:44px;font-weight:900;color:var(--red);line-height:1;margin-bottom:8px}
+
+/* how */
+.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-top:28px;position:relative}
+.how div{padding:0 0 0 16px;position:relative}
+.how div::before{content:"";display:block;width:22px;height:22px;border-radius:50%;background:var(--blue);margin-bottom:12px;box-shadow:0 0 0 6px color-mix(in srgb,var(--blue) 20%,transparent)}
+.how div::after{content:"";position:absolute;top:10px;inset-inline-start:34px;inset-inline-end:0;height:3px;background:var(--blue);opacity:.35}
+.how div:last-child::after{display:none}
+.how h3{margin:0 0 4px;font-size:19px}
+.how p{margin:0;color:var(--mute);font-size:16px}
+
+.cta{background:var(--red);color:#fff;text-align:center}
+.cta h2{color:#fff}
+.cta p{max-width:36em;margin:0 auto 22px;opacity:.92}
+.cta .btn{background:#fff;color:var(--red)}
+footer{padding:22px max(5vw,16px);font-size:14px;color:var(--mute);text-align:center}
+
+.toast{position:fixed;bottom:18px;inset-inline:16px;margin:auto;max-width:440px;background:var(--ink);color:var(--bg);padding:14px 18px;border-radius:14px;font-size:15px;text-align:center;opacity:0;transform:translateY(20px);transition:.3s;pointer-events:none;z-index:9}
+.toast.on{opacity:1;transform:none}
+
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}.stairs{min-height:340px}}
+@media(max-width:640px){.why,.how{grid-template-columns:minmax(0,1fr);gap:22px}.how div::after{display:none}.cr{grid-template-columns:minmax(0,1fr)}nav span{display:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<nav>
+  <b>البرايفت</b>
+  <span>عرض خاص لأعضاء الجروب بس</span>
+  <a class="btn sm" href="#book">احجز مكانك</a>
+</nav>
+
+<section class="band">
+  <div class="wrap hero">
+    <div>
+      <span class="tag">9 أماكن بس — بالدور</span>
+      <h1>نفس البرايفت، بسعر أقل بكتير لو حجزت بدري</h1>
+      <p class="lead">الشهر سعره <span class="old">7100 جنيه</span>. عشان انتوا أعضاء الجروب، فتحنا 9 أماكن بسعر خاص: أول 3 بـ 4800، التلاتة اللي بعدهم بـ 5200، وآخر 3 بـ 6100. بعد كده السعر بيرجع 7100 لكل الناس.</p>
+
+      <div class="now" id="now" aria-live="polite">
+        <small id="nowLbl">سعر الشهر لو حجزت دلوقتي</small>
+        <div class="big"><span id="price">4800</span><em>جنيه / شهر</em></div>
+        <div class="row">
+          <span>بتوفّر <b id="save">2300</b> جنيه</span>
+          <span>فاضل <b id="left">3</b> بالسعر ده</span>
+          <span>اتحجز <b id="sold">0</b> من 9</span>
+        </div>
+        <div class="bar"><i id="prog"></i></div>
+      </div>
+      <a class="btn" href="#book">احجز قبل ما السعر يطلع</a>
+    </div>
+
+    <div>
+      <div class="stairs" id="stairs">
+        <div class="full">بعد العرض <b>7100</b></div>
+      </div>
+      <p class="cap">كل دايرة = مكان واحد. المليانة اتحجزت، واللي بتنبض هي مكانك الجاي.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band soft">
+  <div class="wrap">
+    <h2>الفرق كله في التوقيت</h2>
+    <p class="lead">نفس المحتوى، نفس المتابعة، نفس الاهتمام. اللي بيتغير بس هو الرقم اللي هتدفعه في الشهر.</p>
+    <div class="cmp" id="cmp"></div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>ليه العرض ده مش هيفضل كتير</h2>
+    <div class="why">
+      <div><div class="n">9</div><h3>أماكن محدودة بجد</h3><p>البرايفت معناه اهتمام شخصي، وده مينفعش مع عدد كبير. عشان كده الأماكن 9 وبس.</p></div>
+      <div><div class="n">+2300</div><h3>توفير في أول شريحة</h3><p>أول 3 بيدفعوا 4800 بدل 7100 — يعني 2300 جنيه فرق في الشهر الواحد.</p></div>
+      <div><div class="n">3</div><h3>كل 3 السعر بيطلع</h3><p>أول ما الشريحة تخلص السعر بيطلع للي بعدها أوتوماتيك، ومش بيرجع تاني.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band soft">
+  <div class="wrap">
+    <h2>تحجز إزاي</h2>
+    <div class="how">
+      <div><h3>ابعتلي</h3><p>اكتب في الجروب أو كلمني خاص إنك عاوز مكان.</p></div>
+      <div><h3>نأكد مكانك</h3><p>بنثبتلك المكان بالسعر بتاع الشريحة اللي انت فيها ساعة الحجز.</p></div>
+      <div><h3>تبدأ معانا</h3><p>تدخل البرايفت وتبدأ الشهر بالسعر اللي حجزت بيه.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band cta" id="book">
+  <div class="wrap">
+    <h2 id="ctaT">مكانك بـ 4800 لسه موجود</h2>
+    <p id="ctaP">الأماكن بتتحجز بالدور. اللي يبعت الأول ياخد السعر الأقل.</p>
+    <button class="btn" id="bookBtn" type="button">أنا عاوز أحجز</button>
+  </div>
+</section>
+
+<footer>العرض ده لأعضاء الجروب بس — من فضلك متنشرش اللينك برا.</footer>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+  // ====== عدد الأماكن اللي اتحجزت — بيتعدل هنا بس ======
+  const SOLD = 0;
+  // ======================================================
+
+  const FULL = 7100;
+  const tiers = [{p:4800,n:3,c:'var(--red)',x:'#e6261f'},{p:5200,n:3,c:'var(--blue)',x:'#0a5cff'},{p:6100,n:3,c:'var(--amber)',x:'#ffb400'}];
+  const total = tiers.reduce((a,t)=>a+t.n,0);
+  const sold = Math.max(0,Math.min(SOLD,total));
+  const label = ['أول 3','تاني 3','آخر 3'];
+
+  // which tier is current
+  let acc = 0, cur = -1;
+  tiers.forEach((t,i)=>{ if(cur<0 && sold < acc + t.n) cur = i; t.start = acc; acc += t.n; });
+  const price = cur<0 ? FULL : tiers[cur].p;
+  const left = cur<0 ? 0 : tiers[cur].start + tiers[cur].n - sold;
+  const $ = id => document.getElementById(id);
+
+  // stairs
+  let delay = .6;
+  $('stairs').insertAdjacentHTML('beforeend', tiers.map((t,i)=>{
+    const seats = Array.from({length:t.n},(_,k)=>{
+      const idx = t.start + k, taken = idx < sold, next = idx === sold;
+      delay += .12;
+      return `<span class="seat${taken?' t':''}${next?' next':''}" style="--x:${t.x};animation-delay:${delay.toFixed(2)}s${next?`,${(delay+1).toFixed(2)}s`:''}" aria-label="${taken?'محجوز':'فاضي'}"></span>`;
+    }).join('');
+    const state = i<cur || cur<0 ? ' done' : i===cur ? ' cur' : '';
+    return `<div class="step s${i}${state}"><div><div class="l">${label[i]}</div><div class="p">${t.p}</div></div><div class="seats">${seats}</div></div>`;
+  }).join(''));
+
+  // compare bars
+  const rows = [...tiers.map((t,i)=>({l:label[i]+' بيحجزوا',p:t.p,c:t.c})),{l:'السعر العادي',p:FULL,c:'#555'}];
+  $('cmp').innerHTML = rows.map(r=>`<div class="cr"><span>${r.l}</span><div class="track"><div class="fill" data-w="${(r.p/FULL*100).toFixed(1)}" style="background:${r.c}${r.c.includes('amber')?';color:#111':''}">${r.p}<small>${r.p<FULL?'توفير '+(FULL-r.p):'من غير عرض'}</small></div></div></div>`).join('');
+
+  // numbers
+  const count = (el,to) => {
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if(reduce){ el.textContent = to; return; }
+    const t0 = performance.now(), d = 1200;
+    const step = now => { const k = Math.min(1,(now-t0)/d), e = 1-(1-k)**3; el.textContent = Math.round(to*e); if(k<1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  };
+  count($('price'), price);
+  count($('save'), FULL - price);
+  $('left').textContent = left;
+  $('sold').textContent = sold;
+
+  if(cur<0){
+    $('nowLbl').textContent = 'العرض خلص — السعر رجع';
+    $('ctaT').textContent = 'العرض خلص والأماكن التسعة اتحجزت';
+    $('ctaP').textContent = 'السعر دلوقتي 7100 جنيه في الشهر. ابعتلي لو عاوز تتحجز في الدور الجاي.';
+  } else {
+    $('ctaT').textContent = `مكانك بـ ${price} لسه موجود`;
+    $('ctaP').textContent = left===1
+      ? `ده آخر مكان بـ ${price}. بعده السعر بيبقى ${cur<2?tiers[cur+1].p:FULL}.`
+      : `فاضل ${left} أماكن بـ ${price}. بعدهم السعر بيبقى ${cur<2?tiers[cur+1].p:FULL}.`;
+  }
+
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    $('prog').style.width = (sold/total*100)+'%';
+    document.querySelectorAll('.fill').forEach(f=>f.style.width=f.dataset.w+'%');
+  }));
+
+  // book button
+  let tt;
+  $('bookBtn').addEventListener('click',()=>{
+    const msg = cur<0 ? 'ابعتلي في الجروب أو خاص عشان الدور الجاي.' : `ابعتلي في الجروب أو خاص وقول "عاوز مكان بـ ${price}" وهأكدلك الحجز.`;
+    const t = $('toast'); t.textContent = msg; t.classList.add('on');
+    clearTimeout(tt); tt = setTimeout(()=>t.classList.remove('on'),4000);
+  });
+}
+</script>
+</body>
+</html>
