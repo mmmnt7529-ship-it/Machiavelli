@@ -41,13 +41,22 @@ jobs:
       - name: Save state
         if: always()
         run: |
-          if [ -n "$(git status --porcelain state)" ]; then
-            git config user.name "machiavelli-bot"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          pkill -INT -f "bot.cron" || true
+          sleep 3
+          [ -f state/state.enc ] || exit 0
+          cp state/state.enc "$RUNNER_TEMP/state.enc"
+          git config user.name "machiavelli-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4 5; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            cp "$RUNNER_TEMP/state.enc" state/state.enc
             git add state
-            git commit -m "Update bot state [skip ci]"
-            git pull --rebase && git push
-          fi
+            git diff --cached --quiet && exit 0
+            git commit -qm "Update bot state [skip ci]"
+            git push -q origin HEAD:main && exit 0
+            sleep $((i * 3))
+          done
+          exit 1
       - name: Start the next run (keeps the bot always on)
         if: always()
         env:

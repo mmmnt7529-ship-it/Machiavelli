@@ -46,6 +46,7 @@ TRADING_DAYS = {6, 0, 1, 2, 3}  # Python weekday(): Sun, Mon, Tue, Wed, Thu
 ENGAGE_TIME = "10:00"  # morning poll/question, at the EGX open (Cairo)
 SEND_DELAY = 0.05
 RUN_MINUTES = float(os.environ.get("RUN_MINUTES", "45"))
+PUSH_EVERY = 120  # seconds between state pushes to GitHub
 
 
 # Filled in at the start of run(): the website if set, otherwise the bot's own link
@@ -84,7 +85,7 @@ def _fernet() -> Fernet:
 
 
 def load_state() -> dict:
-    empty = {"offset": 0, "subscribers": [], "last_report": "", "admins": [], "channels": [], "last_engage": "", "users": {}, "alerts": [], "pf": {}, "moved": {}, "hits": {}}
+    empty = {"offset": 0, "subscribers": [], "last_report": "", "admins": [], "channels": [], "last_engage": "", "users": {}, "alerts": [], "pf": {}, "moved": {}, "hits": {}, "stopped": []}
     if not STATE_PATH.exists():
         return empty
     try:
@@ -92,6 +93,27 @@ def load_state() -> dict:
     except InvalidToken:
         log.error("state file can't be decrypted (token changed?) — starting fresh")
         return empty
+
+
+def persist() -> None:
+    """Commit and push the state file now (only inside GitHub Actions)."""
+    if not os.environ.get("GITHUB_ACTIONS") or not STATE_PATH.exists():
+        return
+    import shutil
+    import subprocess
+    import tempfile
+    tmp = Path(tempfile.gettempdir()) / "state.enc.bak"
+    shutil.copy(STATE_PATH, tmp)
+    sh = ("git config user.name machiavelli-bot && "
+          "git config user.email 41898282+github-actions[bot]@users.noreply.github.com && "
+          "git fetch -q origin main && git reset -q --hard origin/main && "
+          f"cp {tmp} state/state.enc && git add state && "
+          "(git diff --cached --quiet || (git commit -qm 'Update bot state [skip ci]' && git push -q origin HEAD:main))")
+    root = STATE_PATH.parent.parent
+    r = subprocess.run(["bash", "-c", sh], cwd=root, capture_output=True, text=True, timeout=60)
+    shutil.copy(tmp, STATE_PATH)
+    if r.returncode:
+        log.warning("state push failed: %s", r.stderr.strip()[-300:])
 
 
 def save_state(state: dict) -> None:
@@ -159,6 +181,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     chat, user = msg.chat, msg.from_user
     private = chat.type == "private"
     if private and user:
+        if chat.id not in state["subscribers"] and chat.id not in state.get("stopped", []) and cmd != "/stop":
+            state["subscribers"].append(chat.id)
         u = F.user(state, user.id, user.first_name)
         if await personal_command(bot, state, msg, cmd, arg, u):
             return
@@ -187,6 +211,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
             new = chat.id not in state["subscribers"]
             if new:
                 state["subscribers"].append(chat.id)
+            if chat.id in state.get("stopped", []):
+                state["stopped"].remove(chat.id)
             if arg.startswith("a_"):  # deep link from a group/channel button
                 await show_stock(bot, chat.id, arg[2:])
             elif arg == "menu":
@@ -202,6 +228,7 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     elif cmd == "/stop" and private:
         if chat.id in state["subscribers"]:
             state["subscribers"].remove(chat.id)
+        state.setdefault("stopped", []).append(chat.id)
         await send(bot, chat.id, "تم إلغاء اشتراكك. تقدر ترجع في أي وقت بـ /start 👋")
     elif cmd == "/site":
         await send(bot, chat.id, f"🌐 {WEBSITE_URL or 'https://t.me/' + BOT_USERNAME}")
@@ -273,6 +300,8 @@ async def chat_reply(bot: Bot, msg) -> None:
                   and msg.reply_to_message.from_user.username == BOT_USERNAME)
     mentioned = f"@{BOT_USERNAME}".lower() in msg.text.lower()
     if private and msg.from_user:
+        if msg.chat.id not in STATE["subscribers"] and msg.chat.id not in STATE.get("stopped", []):
+            STATE["subscribers"].append(msg.chat.id)
         u = F.user(STATE, msg.from_user.id, msg.from_user.first_name)
         if await personal_text(bot, STATE, msg, u):
             return
@@ -510,6 +539,9 @@ async def on_button(bot: Bot, q) -> None:
     except TelegramError:
         pass  # too old to answer; still handle it
     chat_id = q.message.chat.id if q.message else q.from_user.id
+    if chat_id > 0 and chat_id not in STATE.get("subscribers", []) and chat_id not in STATE.get("stopped", []):
+        STATE["subscribers"].append(chat_id)
+        F.user(STATE, q.from_user.id, q.from_user.first_name)
     if data == "m":
         try:
             await q.edit_message_text(MENU_TEXT, parse_mode=ParseMode.HTML, reply_markup=menu_keyboard(True, BOT_USERNAME))
@@ -712,6 +744,7 @@ async def run() -> None:
         except Exception:
             log.exception("apology failed")
         handled = 0
+        last_push, dirty = time.monotonic(), False
         while True:
             left = deadline - time.monotonic()
             try:
@@ -734,13 +767,30 @@ async def run() -> None:
             if now_json != before:  # keep the file current in case the job is stopped
                 save_state(state)
                 before = now_json
+                dirty = True
+            if dirty and time.monotonic() - last_push > PUSH_EVERY:
+                await asyncio.to_thread(persist)
+                last_push, dirty = time.monotonic(), False
             if left <= 0 and not updates:
                 break
         log.info("handled %d updates; subscribers=%d", handled, len(state["subscribers"]))
     state["subscribers"] = sorted(set(state["subscribers"]))
-    if json.dumps(state, sort_keys=True) != before:
-        save_state(state)
+    save_state(state)
+    await asyncio.to_thread(persist)
+
+
+def _graceful(*_):
+    if STATE:
+        try:
+            save_state(STATE)
+            persist()
+        except Exception:
+            log.exception("save on stop failed")
+    raise SystemExit(0)
 
 
 if __name__ == "__main__":
+    import signal
+    signal.signal(signal.SIGTERM, _graceful)
+    signal.signal(signal.SIGINT, _graceful)
     asyncio.run(run())
