@@ -90,3 +90,31 @@ test('mentor chat: Nadine asks and answers', () => {
   const ev = S.answer(k, cfg, 'nadine', q.id, q.choices[S.NADINE[0].ok].id);
   assert.ok(ev.some((e) => e.type === 'mentor'));
 });
+
+import * as Pk from '../src/career/picks.js';
+test('weekly page code: right code pays once per week, wrong code fails', () => {
+  const k = fresh('c1');
+  const now = new Date('2026-12-13T10:00:00');
+  const code = Fb.weekCode(Fb.weekKey(now));
+  assert.match(code, /^MK-[A-Z2-9]{5}$/);
+  const w0 = k.wallet;
+  assert.equal(Fb.redeemCode(k, 'MK-NOPE1', now).ok, false);
+  assert.ok(Fb.redeemCode(k, code.toLowerCase(), now).ok);
+  assert.equal(k.wallet, w0 + Fb.CODE_REWARD);
+  assert.equal(Fb.redeemCode(k, code, now).reason, 'USED');
+  assert.notEqual(Fb.weekCode('2026-W51'), Fb.weekCode('2026-W52'));
+});
+
+test('sector rotation moves the hot sector up and the desk keeps a record', () => {
+  const k = fresh('r1');
+  let hot = 0, n = 0;
+  for (let i = 0; i < 8; i++) {
+    C.prepareMorning(k, cfg); Pk.deskMorning(k);
+    const rot = k.market.rotation, before = Object.fromEntries(k.market.companies.map((c) => [c.symbol, c.price]));
+    assert.equal(Pk.deskMorning(k).list.length, 3);
+    C.skipDay(k, cfg); S.evening(k, cfg, {});
+    for (const c of k.market.companies) if (c.sector === rot.hot) { hot += c.price / before[c.symbol] - 1; n++; }
+  }
+  assert.ok(hot / n > 0.01, `hot sector should rise on its day, got ${hot / n}`);
+  assert.ok(Pk.trackRecord(k).closed + Pk.trackRecord(k).open > 0);
+});

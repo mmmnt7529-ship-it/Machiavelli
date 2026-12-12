@@ -12,6 +12,7 @@ import * as D from '../src/career/deep.js';
 import * as A from '../src/career/assets.js';
 import * as Gr from '../src/career/groups.js';
 import * as Fb from '../src/career/fbpage.js';
+import * as Pk from '../src/career/picks.js';
 import { GLOBAL_LABELS, chg as gchg } from '../src/career/world.js';
 import { MarketSim } from '../src/engine/market.js';
 import { COMPANIES, PRIOR_INDEX_LEVELS } from '../src/content/companies.js';
@@ -22,7 +23,7 @@ import { Account } from '../src/engine/account.js';
 import { drawChart } from './chart.js';
 import * as Dom from './domino.js';
 import * as Cine from './cinema.js';
-import { DOWNLOAD_URL, COMMUNITY_URL } from './links.js';
+import { DOWNLOAD_URL, COMMUNITY_URL, FB_PAGE_URL } from './links.js';
 import { computeTradeFees } from '../src/engine/fees.js';
 import { nextTradingDay } from '../src/engine/calendar.js';
 
@@ -212,7 +213,7 @@ function menuScreen() {
             <button class="mbtn small" data-m="quick"><b>⚡ ${T('يوم تداول حر', 'Free trading day')}</b><small>${T('الشاشة على طول', 'Straight to the screen')}</small></button>
           </div>
           <button class="mbtn small" data-m="gallery"><b>🏆 ${T('معرض النهايات', 'Endings gallery')}</b><small><span class="num">${digits(got)}/${digits(nEnd)}</span> ${T('نهاية اتفتحت', 'endings unlocked')}</small></button>
-          ${DOWNLOAD_URL || COMMUNITY_URL ? `<div class="mbtn-row">${DOWNLOAD_URL ? `<a class="mbtn small" href="${esc(DOWNLOAD_URL)}" target="_blank" rel="noopener"><b>📥 ${T('حمّل اللعبة', 'Download the game')}</b><small>${T('تشتغل من غير نت على الكمبيوتر والموبايل', 'Runs offline on desktop and mobile')}</small></a>` : ''}${COMMUNITY_URL ? `<a class="mbtn small" href="${esc(COMMUNITY_URL)}" target="_blank" rel="noopener"><b>👥 ${T('جروب اللعبة', 'Game community')}</b><small>${T('البورصة المصرية مع ميكافيلي البورصة', 'The official group')}</small></a>` : ''}</div>` : ''}
+          ${DOWNLOAD_URL || COMMUNITY_URL || FB_PAGE_URL ? `<div class="mbtn-row">${DOWNLOAD_URL ? `<a class="mbtn small" href="${esc(DOWNLOAD_URL)}" target="_blank" rel="noopener"><b>📥 ${T('حمّل اللعبة', 'Download the game')}</b><small>${T('تشتغل من غير نت على الكمبيوتر والموبايل', 'Runs offline on desktop and mobile')}</small></a>` : ''}${FB_PAGE_URL ? `<a class="mbtn small" href="${esc(FB_PAGE_URL)}" target="_blank" rel="noopener"><b>📘 ${T('صفحتنا على فيسبوك', 'Our Facebook page')}</b><small>${T('كل أسبوع كود فلوس جوه البوستات 🎁', 'A weekly bonus code in the posts 🎁')}</small></a>` : ''}${COMMUNITY_URL ? `<a class="mbtn small" href="${esc(COMMUNITY_URL)}" target="_blank" rel="noopener"><b>👥 ${T('جروب اللعبة', 'Game community')}</b><small>${T('البورصة المصرية مع ميكافيلي البورصة', 'The official group')}</small></a>` : ''}</div>` : ''}
         </div>
         <p class="disclaimer">${T('لعبة تعليمية. كل الشركات والأشخاص والسماسرة والبنوك والصفحات والجرايد خيالية. الأرقام التنظيمية للتوضيح ولازم تتراجع على القواعد الحالية. مش نصيحة استثمار.', 'Educational game. All companies, people, brokers, banks, pages and newspapers are fictional. Regulatory numbers are illustrative and must be verified. Not investment advice.')}</p>
       </div>
@@ -483,10 +484,12 @@ function mapScreen(opts = {}) {
       <div class="city-map" id="city-map"></div>
       <div class="hint">${hintText}</div>
       ${tasksCard(k)}
+      ${rotationStrip(k)}
       <div class="macro-strip"><span>🏦 ${T('فايدة المركزي', 'CBE rate')} <b class="num">${pctPlain(mac.rate, 2)}</b></span><span>📈 ${T('التضخم', 'Inflation')} <b class="num">${pctPlain(mac.inflation, 1)}</b></span><span>💵 ${T('الدولار', 'USD')} <b class="num">${n(mac.usd, 2)}</b></span><span>🥇 ${T('جرام ٢١', 'Gold 21k')} <b class="num">${n(mac.gold)}</b></span><span>🗓️ ${T('اجتماع المركزي بعد', 'CBE meets in')} <b class="num">${digits(mac.nextCBE)}</b> ${T('جلسات', 'sessions')}</span></div>
       <div class="loc-list">${Object.entries(LOCATIONS).map(([id, l]) => `<button class="locbtn ${bd[id] ? 'flag' : ''} ${id === 'studio' && !studioOpen(k) ? 'locked' : ''}" data-loc="${id}">${l.icon}<span>${l[L()]}</span></button>`).join('')}</div>
       <div class="day-bar">
         <button class="gbtn gold" data-loc="exchange">🔔 ${T('روح البورصة — جلسة', 'Go to the exchange — session')} <span class="num">${digits(k.date)}</span></button>
+        <button class="gbtn" id="btn-tips">📋 ${T('توصيات اليوم', 'Today\'s ideas')}</button>
         <button class="gbtn ghost" id="btn-skip">😴 ${T('فوّت الجلسة دي', 'Skip this session')}</button>
       </div>
       <div class="ticker-news">${news.map((j) => `<span>📌 ${esc(L() === 'ar' ? j.ar : j.en)}</span>`).join('')}</div>
@@ -500,6 +503,7 @@ function mapScreen(opts = {}) {
     const l = e.target.closest('[data-loc]')?.dataset.loc;
     if (l) return location(l);
     if (e.target.id === 'btn-skip') skipSession();
+    if (e.target.closest('#btn-tips, [data-tips]')) tipsPanel();
   };
   // a chapter that began (or ended) overnight is announced once
   const q = k.story.queue || [];
@@ -529,6 +533,37 @@ function mission(id) {
   const m = C.MISSIONS.find((x) => x.id === id);
   setTimeout(() => { toastG(`🏅 ${T('مهمة اتحققت', 'Mission complete')}: ${L() === 'ar' ? m.ar : m.en} +${m.xp} XP`); sfx('levelUp'); }, 600);
   save(); hud();
+}
+function rotationStrip(k) {
+  const r = k.market.rotation; if (!r || r.day !== k.dayIndex) return '';
+  return `<div class="rot-strip" data-tips="1"><span>🔥 ${T('القطاع الساخن النهارده', 'Hot sector today')}: <b>${esc(Pk.sectorAr(k, r.hot))}</b> <small>— ${esc(r.why)}</small></span><span>🧊 ${T('تحت ضغط', 'Under pressure')}: <b>${esc(Pk.sectorAr(k, r.cold))}</b> <small>— ${esc(r.coldWhy)}</small></span></div>`;
+}
+/** The recommendations desk: today's ideas, the sector rotation and an honest track record. */
+function tipsPanel() {
+  const k = G.career; if (!k) return;
+  const d = Pk.deskMorning(k), tr = Pk.trackRecord(k), r = k.market.rotation;
+  save();
+  const st = { open: ['⏳', T('مفتوحة', 'open')], target: ['✅', T('وصلت الهدف', 'target hit')], stop: ['❌', T('ضربت الوقف', 'stopped')], expired: ['⌛', T('انتهت', 'expired')] };
+  const px = (x) => n(x, x < 10 ? 3 : 2);
+  const kindAr = { sector: T('🔥 قطاع', '🔥 Sector'), value: T('💎 قيمة', '💎 Value'), momentum: T('🚀 زخم', '🚀 Momentum') };
+  const cards = d.list.map((p) => `<div class="tip-card"><div class="tip-h"><b>${p.sym}</b> <span>${esc(p.name)}</span><i>${kindAr[p.kind]}</i></div>
+    <small class="muted">${esc(p.sector)} · ${esc(p.analyst)}</small><p>${esc(p.why)}</p>
+    <div class="tip-lv"><span>${T('دخول حوالين', 'Entry ~')} <b class="num">${px(p.entry)}</b></span><span>${T('وقف خسارة', 'Stop')} <b class="num down">${px(p.stop)}</b></span><span>${T('هدف', 'Target')} <b class="num up">${px(p.target)}</b></span></div></div>`).join('');
+  const hist = d.history.filter((p) => p.day < k.dayIndex).slice(-12).reverse().map((p) => { const ex = p.exit ?? p.last ?? p.entry, ret = ex / p.entry - 1; return `<tr><td class="num">${digits(p.date.slice(5))}</td><td><b>${p.sym}</b></td><td class="num">${px(p.entry)}</td><td class="num ${cls(ret)}">${pct(ret)}</td><td>${st[p.status][0]} ${st[p.status][1]}</td></tr>`; }).join('');
+  const o = overlay(`<div class="tips-panel"><h2>📋 ${T('توصيات اليوم', 'Today\'s ideas')} <small class="num muted">${digits(k.date)}</small></h2>
+    ${r && r.day === k.dayIndex ? `<div class="rot-strip in"><span>🔥 <b>${esc(Pk.sectorAr(k, r.hot))}</b> — ${esc(r.why)}</span><span>🧊 <b>${esc(Pk.sectorAr(k, r.cold))}</b> — ${esc(r.coldWhy)}</span></div>` : ''}
+    <p class="muted small">${T('كل يوم السيولة بتلف على قطاع مختلف — سهم يكسب النهارده وغيره بكرة. التوصيات دي أفكار من محللين جوه اللعبة: بتصيب وبتخيب، فشوف سجلهم تحت قبل ما تصدّق.', 'Money rotates between sectors every day. These ideas hit and miss — check the record below.')}</p>
+    ${cards || `<p class="muted">${T('مفيش أفكار النهارده.', 'No ideas today.')}</p>`}
+    <h3>📈 ${T('سجل التوصيات', 'Track record')}</h3>
+    <div class="mn-grid dark"><span>${T('اتقفلت', 'Closed')}<b class="num">${digits(tr.closed)}</b></span><span>${T('كسبانة', 'Winners')}<b class="num">${digits(tr.wins)} (${pctPlain(tr.rate, 0)})</b></span><span>${T('متوسط العائد', 'Avg return')}<b class="num ${cls(tr.avg)}">${pct(tr.avg)}</b></span></div>
+    ${hist ? `<table class="tbl2 small"><tr><th>${T('يوم', 'Day')}</th><th>${T('السهم', 'Stock')}</th><th>${T('دخول', 'Entry')}</th><th>${T('النتيجة', 'Result')}</th><th></th></tr>${hist}</table>` : `<p class="muted small">${T('السجل هيبدأ يتملي من بكرة.', 'The record fills from tomorrow.')}</p>`}
+    <p class="muted small">⚠️ ${T('للتعليم جوه اللعبة بس — مش توصية في البورصة الحقيقية. قاعدة: متحطش أكتر من ١–٢٪ مخاطرة في الفكرة الواحدة، والتزم بالوقف.', 'In-game education only. Risk 1–2% per idea and respect the stop.')}</p>
+    <div class="row"><button class="gbtn gold" data-x="ex">🔔 ${T('روح البورصة', 'Go to the exchange')}</button><button class="gbtn ghost" data-x="close">${T('رجوع', 'Back')}</button></div></div>`, 'tips-ov');
+  o.onclick = (e) => {
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (e.target === o || x === 'close') { o.remove(); return; }
+    if (x === 'ex') { o.remove(); location('exchange'); }
+  };
 }
 function tasksCard(k) {
   const t = C.dailyTasks(k);
@@ -2204,8 +2239,12 @@ function pageView(k) {
     <div class="pg-cover"><div class="pg-logo">♟️</div><div class="pg-id"><b>${esc(Fb.PAGE.name)} <i class="pg-ver">✔</i></b><small>${esc(Fb.PAGE.category)}</small><small><span class="num">${digits(n(Fb.pageLikes(k)))}</span> ${T('تسجيل إعجاب', 'likes')} · <span class="num">${digits(n(Fb.followers(k)))}</span> ${T('متابع', 'followers')}</small></div></div>
     <div class="pg-btns"><button class="${fb.follow ? 'on' : 'pri'}" data-pgfollow="1">${fb.follow ? '✓ ' + T('بتتابع', 'Following') : '＋ ' + T('متابعة', 'Follow')}</button><button data-pgtab="inbox">💬 ${T('مراسلة', 'Message')}</button><button class="${fb.notify ? 'on' : ''}" data-pgnotify="1">${fb.notify ? '🔔' : '🔕'}</button></div>
     <details class="pg-about"><summary>ℹ️ ${T('عن الصفحة', 'About')}</summary><p>${esc(Fb.PAGE.about)}</p><p class="muted">${esc(Fb.PAGE.motto)}</p><p class="muted small">📅 ${T('اتعملت', 'Created')} ${esc(Fb.PAGE.founded)} · ⏱️ ${esc(Fb.PAGE.responseTime)} · 🛡️ ${T('الصفحة مش بتطلب فلوس ولا بيانات بنكية من حد', 'The page never asks for money or bank details')}</p></details>`;
+  const used = (fb.codes || {})[Fb.weekKey()];
+  const codeCard = FB_PAGE_URL ? `<div class="pg-code ${used ? 'used' : ''}"><b>🎁 ${T('كود الأسبوع', 'Weekly code')} — ${egp(Fb.CODE_REWARD)}</b>
+    <small>${used ? T('✅ خدت كود الأسبوع ده. كود جديد كل أسبوع على صفحتنا الحقيقية.', '✅ Redeemed this week. A new code every week.') : T('كل أسبوع بننزل كود جوه بوست على صفحة ميكافيلي الحقيقية على فيسبوك. اقرا البوستات، لاقي الكود، واكتبه هنا.', 'Every week a code is hidden in a post on our real Facebook page. Read the posts, find it, enter it here.')}</small>
+    <div class="row"><a class="gbtn small" href="${esc(FB_PAGE_URL)}" target="_blank" rel="noopener">📘 ${T('افتح الصفحة', 'Open the page')}</a>${used ? '' : `<input id="pg-code" placeholder="MK-XXXXX" maxlength="9" dir="ltr"/><button class="gbtn small gold" data-pgcode="1">${T('استلم', 'Redeem')}</button>`}</div></div>` : '';
   const posts = fb.posts.map((p) => pagePost(k, p)).join('');
-  return head + `<div class="saha-body">${posts}</div>`;
+  return head + codeCard + `<div class="saha-body">${posts}</div>`;
 }
 function pagePost(k, p) {
   const fb = k.fb, R = Fb.reactionTotals(k, p), open = G.pgOpen === p.id;
@@ -2232,6 +2271,12 @@ function pagePost(k, p) {
 async function pageClick(e, k) {
   const t = e.target;
   const tab = t.closest('[data-pgtab]')?.dataset.pgtab; if (tab) { G.pageTab = tab; return true; }
+  if (t.closest('[data-pgcode]')) {
+    const r = Fb.redeemCode(k, document.getElementById('pg-code')?.value);
+    if (r.ok) { sfx('cash'); toastG(`🎁 ${T('الكود صح! اتضاف', 'Code accepted!')} ${egp(r.amount)} ${T('لحساب البنك', 'to your bank')}`); }
+    else { sfx('error'); toastG(r.reason === 'USED' ? T('استخدمت كود الأسبوع ده قبل كده. استنى كود الأسبوع الجاي 😉', 'Already used this week.') : T('الكود ده مش صح أو قديم. ادخل الصفحة واقرا بوستات الأسبوع ده.', 'Wrong or expired code. Check this week\'s posts.')); }
+    save(); hud(); return true;
+  }
   if (t.closest('[data-pgfollow]')) { if (Fb.toggleFollow(k)) { mission('follow_page'); sfx('notify'); toastG(T('بقيت بتتابع الصفحة 📘 البوستات الجديدة هتظهر كل يوم الصبح.', 'Following 📘')); } save(); return true; }
   if (t.closest('[data-pgnotify]')) { Fb.toggleNotify(k); save(); sfx('click'); return true; }
   const faq = t.closest('[data-faq]')?.dataset.faq; if (faq) { Fb.ask(k, faq); save(); sfx('msg'); return true; }

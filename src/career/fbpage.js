@@ -7,7 +7,7 @@
 // share. The page also has a Messenger inbox with quick answers.
 // All people and numbers are fictional; posts are deterministic per (career seed, session).
 
-import { RNG } from '../engine/rng.js';
+import { RNG, hashSeed } from '../engine/rng.js';
 import { dayPlan } from './career.js';
 
 const fmt = (x, d = 0) => Number(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -325,3 +325,39 @@ export function reactionTotals(career, p) {
 }
 export function unseen(career) { const fb = initPage(career); return fb.seenDay === career.dayIndex ? 0 : clamp(fb.posts.filter((p) => p.day === career.dayIndex).length, 0, 9); }
 export function markSeen(career) { initPage(career).seenDay = career.dayIndex; }
+
+// ------------------------------------------------------------------ the weekly code from the real page
+// The real page posts one code a week (in a post or a comment). Players who actually read the page find
+// it and redeem it here for in-game money. Nothing is rewarded for likes, follows or shares (Facebook
+// does not allow incentivising them, and a game cannot verify them anyway): the reward is for reading.
+export const CODE_REWARD = 5000;
+const CODE_SALT = 'machiavelli-bourse-page';
+const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/** ISO week key like "2026-W50" for a real calendar date. */
+export function weekKey(d = new Date()) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const y = t.getUTCFullYear();
+  const w = Math.ceil(((t - Date.UTC(y, 0, 1)) / 864e5 + 1) / 7);
+  return `${y}-W${String(w).padStart(2, '0')}`;
+}
+export function weekCode(key) {
+  let h = hashSeed(`${CODE_SALT}:${key}`), s = '';
+  for (let i = 0; i < 5; i++) { s += ALPHA[h % ALPHA.length]; h = (Math.floor(h / ALPHA.length) ^ hashSeed(s + key)) >>> 0; }
+  return `MK-${s}`;
+}
+/** Redeem a code: this week's or last week's, once per week per career. */
+export function redeemCode(career, input, now = new Date()) {
+  const fb = initPage(career);
+  fb.codes = fb.codes || {};
+  const code = String(input || '').trim().toUpperCase().replace(/\s+/g, '');
+  const keys = [weekKey(now), weekKey(new Date(now.getTime() - 7 * 864e5))];
+  const key = keys.find((k) => weekCode(k) === code);
+  if (!key) return { ok: false, reason: 'WRONG' };
+  if (fb.codes[key]) return { ok: false, reason: 'USED' };
+  fb.codes[key] = true;
+  career.wallet = Math.round((career.wallet + CODE_REWARD) * 100) / 100;
+  career.journal.push({ date: career.date, kind: 'money', ar: `كود صفحة الفيسبوك (${key}) — مكافأة ${CODE_REWARD.toLocaleString('en-US')} ج.`, en: `Facebook page code (${key}) — EGP ${CODE_REWARD}.` });
+  return { ok: true, amount: CODE_REWARD, key };
+}

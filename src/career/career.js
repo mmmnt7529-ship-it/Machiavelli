@@ -24,6 +24,7 @@ import { PRIOR_INDEX_LEVELS } from '../content/companies.js';
 import { UNIVERSE } from '../content/universe.js';
 import { ensureOHLC, recordOHLC, DIFFICULTY } from './deep.js';
 import { assetsValue, walletPnl } from './assets.js';
+import { applyRotation } from './picks.js';
 
 export const SAVE_KEY = 'machiavelli.career.v1';
 export const SAVINGS_RATE = 0.18;            // bank savings account, annual — verify_against_current_EGX_FRA_rules (illustrative)
@@ -373,6 +374,7 @@ export function prepareMorning(career, cfg) {
   }
   if (career.account) for (const d of career.deposits) if (!d.credited && d.availableOn <= career.date) { creditDeposit(career, d); log(career, 'money', `وصل التحويل البنكي ${fmt(d.amount)} ج لحساب السمسرة.`, `Bank transfer of EGP ${fmt(d.amount)} arrived.`); }
   for (const w of career.pendingWithdrawals || []) if (!w.done && w.availableOn <= career.date) { w.done = true; career.wallet = round2(career.wallet + w.amount); }
+  applyRotation(career);
   // dividends: pay entitlements due, then apply today's ex-dates
   const m = career.market;
   for (const e of m.entitlements) {
