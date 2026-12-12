@@ -24,6 +24,8 @@ def pcm(p, sr=16000):
 
 # scene -> sfx cues relative to segment start (name, offset, gain dB)
 SCENE_SFX = {
+    "hook": [("riser", 0.0, -8), ("pulse", 1.5, -10), ("boom", 9.0, -8)],
+    "char": [("whoosh", -0.2, -10)],
     "title": [("whoosh", -0.9, -6), ("boom", -0.35, -4)],
     "fed": [("riser", 0.0, -10), ("ding", 4.0, -12)],
     "stat2": [("pulse", 0.3, -14), ("coins", 7.0, -14)],
