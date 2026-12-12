@@ -4,6 +4,9 @@ on:
   schedule:
     - cron: "*/10 * * * *"   # every ~10 minutes (GitHub may delay runs)
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["bot/**", ".github/workflows/**", "requirements.txt"]
 
 concurrency:
   group: machiavelli-bot
