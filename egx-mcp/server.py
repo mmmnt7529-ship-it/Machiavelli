@@ -305,6 +305,90 @@ def egx_speculation_check(symbol: str) -> dict:
     return _spec_one(symbol)
 
 
+def _readiness(r: dict) -> float:
+    """How ready a stock looks for a +10% move. Rewards hidden accumulation,
+    rising volume and a price sitting just under its 60-day high; punishes traps."""
+    m = r["metrics"]
+    st = r["stage"]
+    score = {"انطلاق": 35, "تجميع هادي": 30, "مراقبة": 15}.get(st, 0)
+    obv = m.get("obv_slope_20d") or 0
+    score += max(0, min(obv, 1.5)) * 10                                  # up to 15
+    vt = m.get("volume_trend_20d_vs_prior_100d") or 0
+    score += max(0, min(vt - 1, 2)) * 6                                  # up to 12
+    v5 = m.get("volume_vs_avg_5d") or 0
+    score += max(0, min(v5 - 1, 2)) * 4                                  # up to 8
+    off = m.get("pct_off_60d_high")
+    if off is not None and -8 <= off <= 0:
+        score += 12 - abs(off)                                           # up to 12
+    rsi = m.get("rsi14") or 50
+    if 50 <= rsi <= 70:
+        score += 8
+    elif rsi > 75:
+        score -= 10
+    if (m.get("avg_close_location_5d") or 0) > 0.2:
+        score += 5
+    if (m.get("pct_above_sma20") or 0) > 15:
+        score -= 10
+    score -= 15 * len(r.get("traps", []))
+    return round(score, 1)
+
+
+@mcp.tool()
+def egx_daily_picks(top: int = 5, min_avg_traded_value_egp: float = 5_000_000,
+                    target_pct: float = 10.0) -> dict:
+    """ترشيحات اليوم: أكتر الأسهم المصرية جاهزية لصعود target_pct% (افتراضي 10%)
+    بناءً على بصمات التجميع (OBV، تصاعد الحجم، قرب السعر من قمة 60 يوم، مرحلة الرادار)
+    مع استبعاد الفخاخ والسيولة الضعيفة. لكل سهم: سبب الترشيح، منطقة دخول، وقف خسارة، هدف،
+    ونسبة العائد للمخاطرة. شغّلها قبل فتح السوق. احتمالات من بيانات يومية، مش يقين ولا توصية."""
+    syms = list(D.KNOWN_SYMBOLS) + list(D.SPECULATIVE_UNIVERSE)
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        res = [r for r in ex.map(_spec_one, syms) if "stage" in r]
+    picks = []
+    for r in res:
+        m = r["metrics"]
+        if r["stage"] in ("ذروة مضاربة", "تصريف"):
+            continue
+        if (m.get("avg_traded_value_20d_egp") or 0) < min_avg_traded_value_egp:
+            continue
+        score = _readiness(r)
+        if score < 25:
+            continue
+        why = list(r["signals"])
+        if (m.get("obv_slope_20d") or 0) > 0.5 and not any("OBV" in w for w in why):
+            why.append("فلوس داخلة في السهم (OBV طالع بقوة) من غير ما السعر يطير")
+        if (m.get("volume_trend_20d_vs_prior_100d") or 0) > 1.5:
+            why.append(f"حجم آخر شهر {m['volume_trend_20d_vs_prior_100d']} مرة اللي قبله")
+        off = m.get("pct_off_60d_high")
+        if off is not None and -8 <= off <= 0:
+            why.append(f"قريب {abs(off)}% من قمة 60 يوم: لو كسرها بحجم ممكن ينطلق")
+        close = m["close"]
+        stop = m.get("stop_candidate") or round(close * 0.94, 3)
+        stop = min(stop, round(close * 0.97, 3))
+        risk = (close - stop) / close * 100
+        target = round(close * (1 + target_pct / 100), 3)
+        picks.append({
+            "symbol": r["symbol"], "name": r["name"], "stage": r["stage"],
+            "readiness_score": score, "close": close, "date": m["date"],
+            "why": why, "traps": r["traps"],
+            "warning": "وقف الخسارة بعيد: قلل حجم المركز" if risk > 7 else None,
+            "entry_zone": [round(close * 0.98, 3), round(close * 1.02, 3)],
+            "stop_loss": stop, "target": target,
+            "risk_pct": round(risk, 2), "reward_to_risk": round(target_pct / risk, 2) if risk > 0 else None,
+            "volume_vs_avg_5d": m.get("volume_vs_avg_5d"),
+            "obv_slope_20d": m.get("obv_slope_20d"),
+            "pct_off_60d_high": m.get("pct_off_60d_high"),
+            "avg_traded_value_20d_egp": m.get("avg_traded_value_20d_egp"),
+        })
+    picks.sort(key=lambda p: -p["readiness_score"])
+    avoid = sorted([r for r in res if r["stage"] in ("ذروة مضاربة", "تصريف")],
+                   key=lambda r: -r["heat_score"])
+    return {"scanned": len(syms), "data_date": max((r["metrics"]["date"] for r in res), default=None),
+            "picks": picks[:top],
+            "avoid": [{"symbol": r["symbol"], "name": r["name"], "stage": r["stage"],
+                       "why": r["signals"] + r["traps"]} for r in avoid[:8]],
+            "note": "لو مفيش picks يبقى مفيش فرصة واضحة النهارده، وده في حد ذاته معلومة: متدخلش عشان تدخل."}
+
+
 @mcp.custom_route("/", methods=["GET"])
 async def health(_: Request) -> JSONResponse:
     return JSONResponse({"ok": True, "service": "egx-mcp", "mcp_endpoint": "/mcp",
@@ -324,6 +408,11 @@ def _startup_check() -> None:
     try:
         t = A.technicals(D.history("COMI", "1y"))
         log.info("SELFTEST OK COMI %s close=%s", t["last_date"], t["close"])
+        p = egx_daily_picks(top=5)  # also warms the cache
+        for x in p["picks"]:
+            log.info("PICK %s %s score=%s close=%s stop=%s target=%s rr=%s why=%s", x["symbol"], x["stage"],
+                     x["readiness_score"], x["close"], x["stop_loss"], x["target"], x["reward_to_risk"], x["why"])
+        log.info("AVOID %s", [a["symbol"] for a in p["avoid"]])
     except Exception as e:  # never block startup
         log.warning("SELFTEST FAILED: %s", e)
 

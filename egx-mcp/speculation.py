@@ -75,6 +75,8 @@ def analyze(df: pd.DataFrame, shares_outstanding: float | None = None,
     off_5d_high = (last / h.iloc[-5:].max() - 1) * 100
     # size of the recent rally: from the 80-day low to the 20-day peak
     run_gain = (h.iloc[-20:].max() / l.iloc[-80:-5].min() - 1) * 100
+    off_60d_high = (last / h.iloc[-60:].max() - 1) * 100
+    stop_candidate = float(min(l.iloc[-10:].min(), sma20)) if sma20 == sma20 else None
     hv = v.iloc[-5:] > 1.5 * base_vol
     heavy_red = int(((chg.iloc[-5:] < 0) & hv).sum())
     wick_hv = float(upper_wick.iloc[-5:][hv].mean()) if hv.any() else 0.0
@@ -179,6 +181,7 @@ def analyze(df: pd.DataFrame, shares_outstanding: float | None = None,
             "obv_slope_20d": _r(obv_slope, 3), "price_range_20d_pct": _r(range20),
             "limit_up_days_20d": limit_up_20, "limit_down_days_10d": limit_dn_10,
             "up_streak_days": streak, "pct_off_5d_high": _r(off_5d_high), "rally_low_to_peak_pct": _r(run_gain),
+            "pct_off_60d_high": _r(off_60d_high), "stop_candidate": _r(stop_candidate, 3),
             "avg_close_location_5d": _r(float(clv.iloc[-5:].mean())),
             "turnover_20d_pct_of_shares": _r(turnover_20d),
             "avg_traded_value_20d_egp": _r(traded_value_20d, 0),
