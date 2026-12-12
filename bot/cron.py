@@ -218,6 +218,7 @@ async def run() -> None:
     global BOT_USERNAME
     async with Bot(TELEGRAM_BOT_TOKEN) as bot:
         BOT_USERNAME = (await bot.get_me()).username
+        log.info("running as @%s", BOT_USERNAME)
         await bot.delete_webhook()
         while True:
             updates = await bot.get_updates(offset=state["offset"], timeout=0, allowed_updates=["message"])
