@@ -578,6 +578,34 @@ async def process(bot: Bot, state: dict, u) -> None:
         log.exception("failed handling update %s", u.update_id)
 
 
+SORRY = (
+    "♟️ <b>معلش على التأخير 🙏</b>\n\n"
+    "لو بعتلنا رسالة والرد اتأخر أو ما فهمناكش، ده كان علشان كنا بنطوّر البوت.\n"
+    "دلوقتي البوت بيرد على طول، وفيه حاجات جديدة:\n\n"
+    "📈 تحليل أي سهم برسم بياني وتقييم من 100\n"
+    "⭐ تابع الأسهم اللي تهمك ويوصلك ملخصها كل يوم\n"
+    "💼 سجل محفظتك وأنا أحسبلك المكسب والخسارة\n"
+    "🔔 تنبيه لما السهم يوصل للسعر اللي إنت عاوزه\n\n"
+    "جرب تاني دلوقتي 👇"
+)
+
+
+async def apologize_once(bot: Bot, state: dict) -> None:
+    """One-time apology to early subscribers who haven't used the new version yet."""
+    if state.get("sorry_sent"):
+        return
+    state["sorry_sent"] = True
+    targets = [uid for uid in state["subscribers"] if str(uid) not in state["users"]]
+    sent = 0
+    for uid in targets:
+        if await send(bot, uid, SORRY, markup=menu_keyboard(True, BOT_USERNAME)):
+            sent += 1
+        await asyncio.sleep(SEND_DELAY)
+    log.info("apology sent to %d of %d early subscribers", sent, len(targets))
+    for admin in ADMIN_IDS | set(state["admins"]):
+        await send(bot, admin, f"🙏 اتبعت اعتذار لـ {sent} مشترك من الأوائل")
+
+
 async def scheduled(bot: Bot, state: dict) -> None:
     now = datetime.now(ZoneInfo(TIMEZONE))
     today = now.strftime("%Y-%m-%d")
@@ -653,6 +681,10 @@ async def run() -> None:
         BOT_USERNAME = (await bot.get_me()).username
         log.info("running as @%s for %.0f min", BOT_USERNAME, RUN_MINUTES)
         await bot.delete_webhook()
+        try:
+            await apologize_once(bot, state)
+        except Exception:
+            log.exception("apology failed")
         handled = 0
         while True:
             left = deadline - time.monotonic()
