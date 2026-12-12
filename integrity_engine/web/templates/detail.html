@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pill %}
+{% block title %}{{ r.match.home }} vs {{ r.match.away }} · Integrity report{% endblock %}
+{% block content %}
+{% set m = r.match %}
+<section class="card">
+  <p class="disclaimer">{{ m.league_name }} {{ m.season }} · {{ m.date }}{% if m.kickoff %} · {{ m.kickoff }}{% endif %}{% if m.referee %} · Referee {{ m.referee }}{% endif %}</p>
+  <h2 style="font-size:22px">MATCH: {{ m.home }} {% if m.home_goals is not none %}{{ m.home_goals }}–{{ m.away_goals }}{% else %}vs{% endif %} {{ m.away }}</h2>
+  <div class="kv">
+    <div><span class="lbl">Integrity risk score</span><div class="big">{{ r.score }}<small style="font-size:18px">/100</small></div></div>
+    <div><span class="lbl">Band</span>{{ pill(r.score, r.band) }}</div>
+    <div><span class="lbl">Verdict</span><strong>{{ r.verdict.value }}</strong></div>
+    <div><span class="lbl">Confidence</span><strong>{{ r.confidence.value }}</strong> <small>(coverage {{ r.data_coverage }}/100)</small></div>
+  </div>
+  {% if r.breakdown %}
+  <table style="margin-top:16px"><thead><tr><th>Score component</th><th class="num">Raw</th><th class="num">Cap</th><th class="num">Counted</th></tr></thead><tbody>
+  {% for b in r.breakdown %}<tr><td>{{ b.category | replace("_", " ") }}</td><td class="num">{{ "%+.0f" % b.raw_points }}</td><td class="num">{{ "%.0f" % b.cap }}</td><td class="num pts">{{ "%+.0f" % b.points }}</td></tr>{% endfor %}
+  </tbody></table>{% endif %}
+</section>
+{% for title, items in sections %}
+<section class="card">
+  <h2>{{ title }} ({{ items | length }})</h2>
+  {% if not items %}<p class="disclaimer">{% if title == "Confirmed findings" %}None. No verified official decision or investigation concerning this match was found in the sources queried.{% else %}None.{% endif %}</p>{% endif %}
+  <ul class="ev">
+  {% for e in items %}
+    <li><strong>{{ e.title }}</strong>{% if e.points %} <span class="pts">{{ "%+.0f" % e.points }}</span>{% endif %}
+      {% if e.detail %}<div>{{ e.detail }}</div>{% endif %}
+      {% for s in e.sources %}<div class="src">Source: {{ s.name }}{% if s.url %} · <a href="{{ s.url }}" rel="noopener noreferrer">{{ s.url }}</a>{% endif %}
+        · published {{ s.published_at.strftime("%Y-%m-%d") if s.published_at else "not stated" }}
+        · collected {{ s.collected_at.strftime("%Y-%m-%d %H:%M UTC") if s.collected_at else "n/a" }}
+        · reliability {{ s.reliability.value }} · {{ s.verification.value }}</div>{% endfor %}
+    </li>
+  {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+<section class="card">
+  <h2>Connectors used</h2>
+  <table><tbody>{% for k, v in r.connectors.items() %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</tbody></table>
+  <p><a href="/api/investigations/{{ r.investigation_id }}/report.txt">Plain-text report</a> · <a href="/api/investigations/{{ r.investigation_id }}">JSON</a></p>
+  <p class="disclaimer">{{ r.disclaimer }}</p>
+</section>
+{% endblock %}

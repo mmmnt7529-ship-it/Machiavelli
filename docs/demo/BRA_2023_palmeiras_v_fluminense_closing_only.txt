@@ -1,0 +1,56 @@
+MATCH: Palmeiras vs Fluminense
+Competition: Brazil Serie A 2023 | Date: 2023-12-03 | Result: 1-0
+
+INTEGRITY RISK SCORE: 0/100  (No significant anomaly detected)
+Score breakdown: no scoring indicators
+
+EVIDENCE:
+
+Confirmed findings:
+- None. No verified official decision or investigation concerning this match was found in the sources queried.
+
+Unusual indicators:
+- None.
+
+Normal sporting explanations:
+- None.
+
+Context (measured, within normal range):
+- Palmeiras vs Fluminense, Brazil Serie A 2023, 2023-12-03
+    Final score 1-0. Kickoff 19:00 (UK time).
+    source: football-data.co.uk <https://football-data.co.uk/new/BRA.csv> | published: 2026-12-04 09:44 UTC | collected: 2026-12-12 16:06 UTC | reliability: high | status: verified
+- Pre-match table and form
+    Palmeiras: position 1, 66 pts from 36, last five WLWDW (10 pts). Fluminense: position 7, 56 pts from 36, last five DDWWW (11 pts).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/new/BRA.csv> | published: 2026-12-04 09:44 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Late-season stakes
+    Palmeiras: title race; Fluminense: little left to play for (safe, unlikely to change league position meaningfully).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/new/BRA.csv> | published: 2026-12-04 09:44 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Motivation asymmetry
+    Fluminense has little or nothing to play for while Palmeiras does. Motivation gaps legitimately move prices; they are also a recognised integrity risk context, so they neither prove nor rule out manipulation.
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/new/BRA.csv> | published: 2026-12-04 09:44 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+
+Missing information:
+- Early-vs-closing 1X2 prices unavailable
+    Movement analysis (the strongest market indicator) could not be performed.
+- No over/under early-vs-closing prices
+    Goals-market movement not assessed.
+- Fewer than three bookmakers at close
+    Only 1 individual books available; cross-bookmaker comparison is weak or impossible.
+- No true opening prices
+    The earliest available price is a fixed pre-match snapshot, not the market's opening line; moves before that snapshot are invisible.
+- No betting volumes / liquidity data
+    No licensed source of matched volumes (e.g. exchange or regulator data) is connected. Volume anomalies cannot be assessed.
+- No in-play prices
+    In-play market behaviour cannot be assessed for this match.
+- GDELT news search: not configured
+    This source was not queried, so its absence of findings is not evidence of absence.
+- API-Football (injuries, lineups): not configured
+    This source was not queried, so its absence of findings is not evidence of absence.
+
+VERDICT: Insufficient data
+CONFIDENCE LEVEL: Low (data coverage 13/100)
+
+Connectors: curated integrity registry: connected, nothing found for this match; GDELT news search: not configured; API-Football (injuries, lineups): not configured; football-data.co.uk (results, stats, odds): connected; The Odds API (live odds snapshots): not applicable (historical match; prices from football-data.co.uk)
+Report generated: 2026-12-12 16:06 UTC | id 15b686c0bba8
+
+NOTE: A high integrity risk score does NOT prove that a match was fixed. It means the available data contains statistical irregularities that may deserve expert review. Unusual betting patterns very often have legitimate causes (team news, weather, motivation, informed but lawful betting). No team, player, referee or official is accused of wrongdoing by this report.

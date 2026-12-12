@@ -1,0 +1,67 @@
+MATCH: Sheffield United vs Crystal Palace
+Competition: England Premier League 2324 | Date: 2023-08-12 | Result: 0-1
+
+INTEGRITY RISK SCORE: 20/100  (Low-level irregularities)
+Score breakdown: market_movement +8, outcome_alignment +9, historical_pattern +3
+
+EVIDENCE:
+
+Confirmed findings:
+- None. No verified official decision or investigation concerning this match was found in the sources queried.
+
+Unusual indicators:
+- Unusual 1X2 price movement before kickoff [+5]
+    Margin-free 1X2 probabilities, early snapshot -> close (market average): home win 30.7% -> 25.2% (-5.5 pp); draw 29.6% -> 30.4% (+0.8 pp); away win 39.7% -> 44.4% (+4.7 pp). Largest shift (home win) is larger than 95.8% of 379 other England Premier League 2324 matches (robust z = 2.8; league median 0.093).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/E0.csv> | published: 2024-05-19 22:21 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Unusual over/under 2.5 goals movement [+3]
+    Over 2.5 goals probability 43.2% -> 37.6% (-5.6 pp; market average). Movement is larger than 96.6% of 379 other England Premier League 2324 matches (robust z = 2.7; league median 0.070).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/E0.csv> | published: 2024-05-19 22:21 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Anomalous 1X2 move was toward the eventual result [+5]
+    The selection the market moved toward (away win, early 39.7% -> close 44.4%) was the final result (0-1).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/E0.csv> | published: 2024-05-19 22:21 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Anomalous goals-market move was toward the eventual total [+4]
+    Market moved toward under 2.5 goals; the match finished with 1 goals.
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/E0.csv> | published: 2024-05-19 22:21 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Crystal Palace: 2 other match(es) this season with a top-1% price movement [+3]
+    Matches: E0-2324-20230821-crystal-palace-arsenal, E0-2324-20240519-crystal-palace-aston-villa. Recurrence can reflect volatile team news (injury crises, managerial change, rotation for other competitions) and is not evidence against the club.
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/E0.csv> | published: 2024-05-19 22:21 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+
+Normal sporting explanations:
+- Markets that move on genuine information are usually right
+    Late moves driven by lawful information (confirmed lineups, injuries, weather) also tend to point at the eventual outcome, so alignment alone is weak evidence.
+- The early snapshot predates lineups and late team news
+    football-data.co.uk collects early prices roughly two days before kickoff; confirmed lineups (about one hour before kickoff), injury news and weather routinely move prices in that window. Movement is judged against the league norm, which already contains this ordinary information flow.
+
+Context (measured, within normal range):
+- Sheffield United vs Crystal Palace, England Premier League 2324, 2023-08-12
+    Final score 0-1 (HT 0-0). Kickoff 15:00 (UK time). Referee: J Brooks. Shots 8-24, on target 1-8, corners 5-5, yellow 3-0, red 0-0.
+    source: football-data.co.uk <https://football-data.co.uk/mmz4281/2324/E0.csv> | published: 2024-05-19 22:21 UTC | collected: 2026-12-12 16:06 UTC | reliability: high | status: verified
+- Asian handicap line movement within normal range
+    Asian handicap line (home) moved from +0.25 to +0.25 (no change). Shift is larger than 0.0% of 379 other England Premier League 2324 matches (robust z = 0.0; league median 0.000).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/E0.csv> | published: 2024-05-19 22:21 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Bookmaker prices broadly consistent
+    At close, 6 bookmakers disagreed by up to 2.0 probability points on the home win; the most divergent book was VC Bet (1.2 pp from the others' median). Spread is larger than 45.6% of 379 other England Premier League 2324 matches (robust z = -0.1; league median 0.021).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/E0.csv> | published: 2024-05-19 22:21 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Opening round
+    Neither team had played a league match this season; no in-season form or table context exists.
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/E0.csv> | published: 2024-05-19 22:21 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+
+Missing information:
+- No true opening prices
+    The earliest available price is a fixed pre-match snapshot, not the market's opening line; moves before that snapshot are invisible.
+- No betting volumes / liquidity data
+    No licensed source of matched volumes (e.g. exchange or regulator data) is connected. Volume anomalies cannot be assessed.
+- No in-play prices
+    In-play market behaviour cannot be assessed for this match.
+- GDELT news search: not configured
+    This source was not queried, so its absence of findings is not evidence of absence.
+- API-Football (injuries, lineups): not configured
+    This source was not queried, so its absence of findings is not evidence of absence.
+
+VERDICT: No significant evidence
+CONFIDENCE LEVEL: Medium (data coverage 70/100)
+
+Connectors: curated integrity registry: connected, nothing found for this match; GDELT news search: not configured; API-Football (injuries, lineups): not configured; football-data.co.uk (results, stats, odds): connected; The Odds API (live odds snapshots): not applicable (historical match; prices from football-data.co.uk)
+Report generated: 2026-12-12 16:06 UTC | id 6738cd324c76
+
+NOTE: A high integrity risk score does NOT prove that a match was fixed. It means the available data contains statistical irregularities that may deserve expert review. Unusual betting patterns very often have legitimate causes (team news, weather, motivation, informed but lawful betting). No team, player, referee or official is accused of wrongdoing by this report.

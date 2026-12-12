@@ -1,0 +1,78 @@
+MATCH: Real Madrid vs Betis
+Competition: Spain La Liga 2324 | Date: 2024-05-25 | Result: 0-0
+
+INTEGRITY RISK SCORE: 38/100  (Low-level irregularities)
+Score breakdown: market_movement +25, bookmaker_divergence +12 (raw +14, cap 12), historical_pattern +3, sporting_explanations -2
+
+EVIDENCE:
+
+Confirmed findings:
+- None. No verified official decision or investigation concerning this match was found in the sources queried.
+
+Unusual indicators:
+- Unusual 1X2 price movement before kickoff [+20]
+    Margin-free 1X2 probabilities, early snapshot -> close (market average): home win 69.7% -> 78.4% (+8.7 pp); draw 17.2% -> 13.3% (-3.9 pp); away win 13.1% -> 8.2% (-4.8 pp). Largest shift (away win) is the largest of all 380 matches in Spain La Liga 2324 (robust z = 6.6; league median 0.090).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/SP1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Unusual Asian handicap line move [+5]
+    Asian handicap line (home) moved from -1.50 to -2.00 (0.50 goals toward the home side). Shift is larger than 99.7% of 379 other Spain La Liga 2324 matches (robust z = 4.3; league median 0.000).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/SP1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Unusual disagreement between bookmakers [+14]
+    At close, 5 bookmakers disagreed by up to 6.5 probability points on the home win; the most divergent book was Bet365 (5.4 pp from the others' median). Spread is the largest of all 380 matches in Spain La Liga 2324 (robust z = 7.4; league median 0.019). Disagreement widened by 4.4 pp between the early snapshot and close, the largest of all 380 matches in Spain La Liga 2324 (robust z = 5.3; league median 0.001).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/SP1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Betis: 2 other match(es) this season with a top-1% price movement [+3]
+    Matches: SP1-2324-20240516-las-palmas-betis, SP1-2324-20240519-betis-sociedad. Recurrence can reflect volatile team news (injury crises, managerial change, rotation for other competitions) and is not evidence against the club.
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/SP1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+
+Normal sporting explanations:
+- Single-book outliers are often stale or erroneous quotes
+    A divergent price from one bookmaker (Bet365) frequently reflects a quote that was not updated, a promotional price or a recording error rather than informed money. Treat as weak unless confirmed by other books or markets.
+- Markets that move on genuine information are usually right
+    Late moves driven by lawful information (confirmed lineups, injuries, weather) also tend to point at the eventual outcome, so alignment alone is weak evidence.
+- Movement toward Real Madrid is consistent with recent form [-2]
+    Real Madrid took 13 pts from its last five vs 8 for Betis; markets often correct early prices toward form.
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/SP1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Dead rubber
+    Neither team has much left to play for in the league. Squad rotation, resting players before other competitions and farewells are common and move prices legitimately; dead rubbers are also a recognised integrity risk context.
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/SP1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- The early snapshot predates lineups and late team news
+    football-data.co.uk collects early prices roughly two days before kickoff; confirmed lineups (about one hour before kickoff), injury news and weather routinely move prices in that window. Movement is judged against the league norm, which already contains this ordinary information flow.
+
+Context (measured, within normal range):
+- Real Madrid vs Betis, Spain La Liga 2324, 2024-05-25
+    Final score 0-0 (HT 0-0). Kickoff 20:00 (UK time). Shots 13-11, on target 5-3, corners 4-5, yellow 2-1, red 0-0.
+    source: football-data.co.uk <https://football-data.co.uk/mmz4281/2324/SP1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: high | status: verified
+- Over/under 2.5 movement within normal range
+    Over 2.5 goals probability 69.2% -> 72.2% (+3.0 pp; market average). Movement is larger than 82.1% of 379 other Spain La Liga 2324 matches (robust z = 1.3; league median 0.066).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/SP1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Anomalous 1X2 move was NOT toward the eventual result
+    The market moved toward home win but the result was 0-0. Misdirected moves are weaker integrity signals.
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/SP1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Result was a significant upset relative to closing prices
+    The market gave the actual result (draw) a 13.3% chance at close. Upsets of this size occur in roughly one match in seven to ten and are not by themselves irregular.
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/SP1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Pre-match table and form
+    Real Madrid: position 1, 94 pts from 37, last five WWWWD (13 pts). Betis: position 7, 56 pts from 37, last five DWWDL (8 pts).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/SP1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Late-season stakes
+    Real Madrid: title already secured (little left to play for in the league); Betis: little left to play for (safe, unlikely to change league position meaningfully).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/SP1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+
+Missing information:
+- No true opening prices
+    The earliest available price is a fixed pre-match snapshot, not the market's opening line; moves before that snapshot are invisible.
+- No betting volumes / liquidity data
+    No licensed source of matched volumes (e.g. exchange or regulator data) is connected. Volume anomalies cannot be assessed.
+- No in-play prices
+    In-play market behaviour cannot be assessed for this match.
+- GDELT news search: not configured
+    This source was not queried, so its absence of findings is not evidence of absence.
+- API-Football (injuries, lineups): not configured
+    This source was not queried, so its absence of findings is not evidence of absence.
+
+VERDICT: No significant evidence
+CONFIDENCE LEVEL: Medium (data coverage 70/100)
+
+Connectors: curated integrity registry: connected, nothing found for this match; GDELT news search: not configured; API-Football (injuries, lineups): not configured; football-data.co.uk (results, stats, odds): connected; The Odds API (live odds snapshots): not applicable (historical match; prices from football-data.co.uk)
+Report generated: 2026-12-12 16:06 UTC | id 74ea32178c44
+
+NOTE: A high integrity risk score does NOT prove that a match was fixed. It means the available data contains statistical irregularities that may deserve expert review. Unusual betting patterns very often have legitimate causes (team news, weather, motivation, informed but lawful betting). No team, player, referee or official is accused of wrongdoing by this report.

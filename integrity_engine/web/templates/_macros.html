@@ -1,0 +1,3 @@
+{% macro pill(score, band) -%}
+<span class="pill s{{ [4, (score // 20)] | min }}">{{ score }} · {{ band }}</span>
+{%- endmacro %}

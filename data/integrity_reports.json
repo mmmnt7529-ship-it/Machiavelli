@@ -1,0 +1,4 @@
+{
+  "_schema": "Each record: type (official_sanction|court_conviction|official_investigation|monitoring_alert|credible_media_report), title, url, publisher, published_at (YYYY-MM-DD), verification (verified|unconfirmed|derived), optional reliability, summary, collected_at, note, and either match {date, home, away} or team. Enter only records checked against the primary source. This registry intentionally ships empty.",
+  "records": []
+}

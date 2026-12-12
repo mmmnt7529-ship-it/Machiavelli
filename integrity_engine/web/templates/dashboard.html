@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pill %}
+{% block content %}
+<section class="card">
+  <h2>Investigate a match</h2>
+  {% if error %}<p class="card err">{{ error }}</p>{% endif %}
+  <form class="grid" method="post" action="/investigate">
+    <div><label for="league">League</label>
+      <select id="league" name="league">{% for l in leagues %}<option value="{{ l.code }}">{{ l.code }} · {{ l.country }} {{ l.name }}</option>{% endfor %}</select></div>
+    <div><label for="season">Season</label><input id="season" name="season" placeholder="2023-24" required></div>
+    <div><label for="home">Home team</label><input id="home" name="home" required></div>
+    <div><label for="away">Away team</label><input id="away" name="away" required></div>
+    <div><label for="match_date">Date (optional)</label><input id="match_date" name="match_date" type="date"></div>
+    <div><button type="submit">Investigate</button></div>
+  </form>
+</section>
+<section class="card">
+  <h2>Investigation history</h2>
+  {% if not rows %}<p class="disclaimer">No investigations yet.</p>{% else %}
+  <table>
+    <thead><tr><th>Run</th><th>League</th><th>Match date</th><th>Match</th><th>Risk score</th><th>Verdict</th><th>Confidence</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td class="nw">{{ r.created_at[:16] | replace("T", " ") }}</td>
+        <td class="nw">{{ r.league }} {{ r.season }}</td>
+        <td class="nw">{{ r.match_date }}</td>
+        <td><a href="/investigations/{{ r.id }}">{{ r.home }} vs {{ r.away }}</a></td>
+        <td>{{ pill(r.score, r.band) }}</td>
+        <td>{{ r.verdict }}</td>
+        <td>{{ r.confidence }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+{% endblock %}

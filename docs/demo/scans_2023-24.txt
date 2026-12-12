@@ -1,0 +1,27 @@
+== E0 2023-24
+Rank | Date       | Match                                   | Score | Band
+----------------------------------------------------------------------------------------------------
+   1 | 2023-08-12 | Sheffield United 0-1 Crystal Palace     |    20 | Low-level irregularities
+   2 | 2024-04-03 | Man City 4-1 Aston Villa                |    18 | No significant anomaly detected
+   3 | 2024-04-20 | Wolves 0-2 Arsenal                      |    18 | No significant anomaly detected
+   4 | 2024-03-30 | Aston Villa 2-0 Wolves                  |    16 | No significant anomaly detected
+   5 | 2023-08-21 | Crystal Palace 0-1 Arsenal              |    15 | No significant anomaly detected
+
+== SP1 2023-24
+Rank | Date       | Match                                   | Score | Band
+----------------------------------------------------------------------------------------------------
+   1 | 2024-05-25 | Real Madrid 0-0 Betis                   |    38 | Low-level irregularities
+   2 | 2024-05-19 | Betis 0-2 Sociedad                      |    25 | Low-level irregularities
+   3 | 2023-08-27 | Valencia 1-2 Osasuna                    |    20 | Low-level irregularities
+   4 | 2024-01-20 | Celta 0-1 Sociedad                      |    15 | No significant anomaly detected
+   5 | 2024-04-20 | Valencia 1-2 Betis                      |    15 | No significant anomaly detected
+
+== T1 2023-24
+Rank | Date       | Match                                   | Score | Band
+----------------------------------------------------------------------------------------------------
+   1 | 2024-05-26 | Kasimpasa 2-1 Besiktas                  |    40 | Requires further investigation
+   2 | 2024-04-29 | Karagumruk 4-1 Antalyaspor              |    33 | Low-level irregularities
+   3 | 2024-05-26 | Fenerbahce 6-0 Istanbulspor             |    18 | No significant anomaly detected
+   4 | 2024-05-26 | Konyaspor 1-3 Galatasaray               |    18 | No significant anomaly detected
+   5 | 2023-10-28 | Rizespor 0-1 Galatasaray                |    13 | No significant anomaly detected
+

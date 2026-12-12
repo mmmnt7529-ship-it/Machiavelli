@@ -1,0 +1,70 @@
+MATCH: Kasimpasa vs Besiktas
+Competition: Turkey Super Lig 2324 | Date: 2024-05-26 | Result: 2-1
+
+INTEGRITY RISK SCORE: 40/100  (Requires further investigation)
+Score breakdown: market_movement +30 (raw +31, cap 30), outcome_alignment +10
+
+EVIDENCE:
+
+Confirmed findings:
+- None. No verified official decision or investigation concerning this match was found in the sources queried.
+
+Unusual indicators:
+- Unusual 1X2 price movement before kickoff [+20]
+    Margin-free 1X2 probabilities, early snapshot -> close (market average): home win 28.2% -> 42.2% (+13.9 pp); draw 24.5% -> 24.5% (+0.0 pp); away win 47.3% -> 33.3% (-14.0 pp). Largest shift (home win) is the largest of all 380 matches in Turkey Super Lig 2324 (robust z = 7.0; league median 0.097). The market favourite changed from away win to home win.
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/T1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Unusual Asian handicap line move [+8]
+    Asian handicap line (home) moved from +0.50 to -0.25 (0.75 goals toward the home side). Shift is the largest of all 380 matches in Turkey Super Lig 2324 (robust z = 5.6; league median 0.000).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/T1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Anomalous 1X2 move was toward the eventual result [+10]
+    The selection the market moved toward (home win, early 28.2% -> close 42.2%) was the final result (2-1). It was an outsider at the early snapshot.
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/T1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Market moved toward the side with less at stake [+3]
+    Prices moved toward Kasimpasa although Besiktas had more to play for. Motivation does not explain this direction; squad rotation by the motivated side (e.g. a congested schedule or cup final) would, so team news should be checked.
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/T1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+
+Normal sporting explanations:
+- Markets that move on genuine information are usually right
+    Late moves driven by lawful information (confirmed lineups, injuries, weather) also tend to point at the eventual outcome, so alignment alone is weak evidence.
+- The early snapshot predates lineups and late team news
+    football-data.co.uk collects early prices roughly two days before kickoff; confirmed lineups (about one hour before kickoff), injury news and weather routinely move prices in that window. Movement is judged against the league norm, which already contains this ordinary information flow.
+
+Context (measured, within normal range):
+- Kasimpasa vs Besiktas, Turkey Super Lig 2324, 2024-05-26
+    Final score 2-1 (HT 1-0). Kickoff 17:00 (UK time). Shots 18-6, on target 8-4, corners 8-3, yellow 1-2, red 0-0.
+    source: football-data.co.uk <https://football-data.co.uk/mmz4281/2324/T1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: high | status: verified
+- Over/under 2.5 movement within normal range
+    Over 2.5 goals probability 64.0% -> 65.3% (+1.3 pp; market average). Movement is larger than 41.7% of 379 other Turkey Super Lig 2324 matches (robust z = -0.2; league median 0.073).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/T1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Bookmaker prices broadly consistent
+    At close, 5 bookmakers disagreed by up to 0.9 probability points on the draw; the most divergent book was William Hill (0.6 pp from the others' median). Spread is larger than 0.0% of 379 other Turkey Super Lig 2324 matches (robust z = -2.0; league median 0.025).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/T1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Pre-match table and form
+    Kasimpasa: position 7, 53 pts from 37, last five LWLWD (7 pts). Besiktas: position 5, 56 pts from 37, last five WLWDD (8 pts).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/T1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Late-season stakes
+    Kasimpasa: little left to play for (safe, unlikely to change league position meaningfully); Besiktas: competing for top places / European qualification.
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/T1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+- Motivation asymmetry
+    Kasimpasa has little or nothing to play for while Besiktas does. Motivation gaps legitimately move prices; they are also a recognised integrity risk context, so they neither prove nor rule out manipulation.
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/mmz4281/2324/T1.csv> | published: 2024-05-27 09:30 UTC | collected: 2026-12-12 16:06 UTC | reliability: medium | status: derived
+
+Missing information:
+- No true opening prices
+    The earliest available price is a fixed pre-match snapshot, not the market's opening line; moves before that snapshot are invisible.
+- No betting volumes / liquidity data
+    No licensed source of matched volumes (e.g. exchange or regulator data) is connected. Volume anomalies cannot be assessed.
+- No in-play prices
+    In-play market behaviour cannot be assessed for this match.
+- GDELT news search: not configured
+    This source was not queried, so its absence of findings is not evidence of absence.
+- API-Football (injuries, lineups): not configured
+    This source was not queried, so its absence of findings is not evidence of absence.
+
+VERDICT: Further investigation required
+CONFIDENCE LEVEL: Medium (data coverage 70/100)
+
+Connectors: curated integrity registry: connected, nothing found for this match; GDELT news search: not configured; API-Football (injuries, lineups): not configured; football-data.co.uk (results, stats, odds): connected; The Odds API (live odds snapshots): not applicable (historical match; prices from football-data.co.uk)
+Report generated: 2026-12-12 16:06 UTC | id 7d91571a20f4
+
+NOTE: A high integrity risk score does NOT prove that a match was fixed. It means the available data contains statistical irregularities that may deserve expert review. Unusual betting patterns very often have legitimate causes (team news, weather, motivation, informed but lawful betting). No team, player, referee or official is accused of wrongdoing by this report.
