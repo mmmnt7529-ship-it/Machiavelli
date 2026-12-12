@@ -4,125 +4,144 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>عرض البرايفت للجروب</title>
-<meta name="claude:search" content="صفحة عرض سعر خاص لأعضاء جروب على اشتراك برايفت شهري. بتعرض الأماكن التسعة على ثلاث شرائح سعر، وبتحسب السعر الحالي والأماكن الفاضلة والتوفير تلقائياً. تصميم أبيض بأحمر وأزرق مع سلم أسعار متحرك. Pricing page, tiered early-bird offer, seat counter.">
+<meta name="claude:search" content="صفحة عرض خاص لأعضاء جروب على اشتراك برايفت شهري في متابعة الأسهم: نقط دخول وخروج ومتابعة أسهم معينة. بتعرض 9 أماكن على 3 شرايح سعر وبتحسب السعر الحالي والأماكن الفاضلة والتوفير تلقائياً. خلفية خضرا غامقة بالدهبي والأحمر، شارت أسهم متحرك، وزرار صوت بيقرا العرض بموسيقى حماسية. Trading signals offer, tiered early-bird pricing, seat counter.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800;900&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111111,#f2f2f2);--mute:light-dark(#5b5b5b,#a7adb6);--line:light-dark(#e6e6e6,#262b33);--soft:light-dark(#f4f6fb,#161a21);--red:#e6261f;--blue:#0a5cff;--amber:#ffb400;--green:#00a05a}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:dark;--bg:#04140e;--bg2:#082419;--card:#0c2f21;--ink:#f3f7f4;--mute:#9fb8ab;--line:#174532;--gold:#f5c542;--gold2:#ffdf7e;--green:#19d37a;--red:#ff3b30}
 *{box-sizing:border-box;min-width:0}
-html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 Cairo,"Segoe UI",Tahoma,sans-serif;overflow-x:clip}
-.band{padding-block:clamp(36px,5vw,72px);padding-inline:max(5vw,16px)}
+html{scroll-behavior:smooth;background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.7 Cairo,"Segoe UI",Tahoma,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(40px,6vw,84px);padding-inline:max(5vw,16px)}
 .wrap{max-width:1240px;margin-inline:auto}
-nav{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px max(5vw,16px);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
-nav b{font-weight:900;font-size:19px}
-nav span{font-size:14px;color:var(--mute)}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 26px;border-radius:999px;background:var(--red);color:#fff;font:800 17px Cairo,sans-serif;text-decoration:none;border:0;cursor:pointer;transition:transform .2s}
+nav{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px max(5vw,16px);border-bottom:1px solid var(--line);position:sticky;top:0;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);z-index:5}
+nav b{font-weight:900;font-size:20px;color:var(--gold)}
+nav .r{display:flex;gap:8px;align-items:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 26px;border-radius:999px;background:linear-gradient(180deg,var(--gold2),var(--gold));color:#1b1300;font:900 17px Cairo,sans-serif;text-decoration:none;border:0;cursor:pointer;box-shadow:0 8px 28px -8px rgba(245,197,66,.6);transition:transform .2s}
 .btn:hover{transform:translateY(-2px)}
-.btn:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.btn:focus-visible,.snd:focus-visible{outline:3px solid var(--green);outline-offset:3px}
 .btn.sm{min-height:44px;padding:0 18px;font-size:15px}
+.snd{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:2px solid var(--green);background:transparent;color:var(--green);font:800 15px Cairo,sans-serif;cursor:pointer}
+.snd svg{width:20px;height:20px;fill:currentColor}
+.snd.on{background:var(--green);color:#03150c}
 
 /* hero */
-.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(24px,4vw,56px);align-items:center}
-.tag{display:inline-block;background:var(--soft);border-radius:999px;padding:4px 14px;font-size:14px;font-weight:600;color:var(--blue)}
-h1{font-size:clamp(34px,5vw,52px);line-height:1.15;margin:14px 0 12px;font-weight:900}
-h2{font-size:clamp(28px,3.6vw,40px);line-height:1.2;margin:0 0 12px;font-weight:900}
-.lead{color:var(--mute);max-width:34em;margin:0 0 22px}
-.old{text-decoration:line-through;text-decoration-color:var(--red);text-decoration-thickness:3px;color:var(--mute)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(24px,4vw,56px);align-items:center}
+.tag{display:inline-flex;gap:8px;align-items:center;background:rgba(255,59,48,.14);color:#ff8a80;border-radius:999px;padding:4px 14px;font-size:14px;font-weight:800}
+.tag i{width:8px;height:8px;border-radius:50%;background:var(--red);animation:blink 1.2s infinite}
+h1{font-size:clamp(34px,5vw,54px);line-height:1.15;margin:14px 0 12px;font-weight:900}
+h1 span{color:var(--gold)}
+h2{font-size:clamp(28px,3.6vw,42px);line-height:1.2;margin:0 0 10px;font-weight:900}
+.lead{color:var(--mute);max-width:36em;margin:0 0 22px}
+.old{text-decoration:line-through;text-decoration-color:var(--red);text-decoration-thickness:3px}
 
-/* price card */
-.now{border-radius:22px;background:var(--ink);color:var(--bg);padding:22px 24px;display:grid;gap:4px;margin-bottom:22px}
-.now small{font-size:14px;opacity:.75}
-.now .big{font-size:clamp(46px,7vw,68px);font-weight:900;line-height:1}
-.now .big em{font-style:normal;font-size:.38em;font-weight:600;opacity:.8;margin-inline-start:6px}
+.now{border-radius:22px;background:linear-gradient(160deg,#0f3d2a,#08261a);border:1px solid #1f5a40;padding:22px 24px;margin-bottom:22px;box-shadow:0 30px 60px -30px rgba(0,0,0,.8)}
+.now small{font-size:14px;color:var(--mute)}
+.big{font-size:clamp(50px,7.5vw,74px);font-weight:900;line-height:1.05;color:var(--gold)}
+.big em{font-style:normal;font-size:.32em;font-weight:600;color:var(--mute);margin-inline-start:6px}
 .row{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:15px;margin-top:8px}
-.row b{color:var(--amber)}
-.bar{height:10px;border-radius:9px;background:color-mix(in srgb,var(--bg) 25%,transparent);overflow:hidden;margin-top:10px}
-.bar i{display:block;height:100%;width:0;background:var(--red);border-radius:9px;transition:width 1.4s cubic-bezier(.2,.8,.2,1)}
+.row b{color:var(--green)}
+.row b.r{color:var(--red)}
+.bar{height:10px;border-radius:9px;background:#05170f;overflow:hidden;margin-top:12px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--red));border-radius:9px;transition:width 1.4s cubic-bezier(.2,.8,.2,1)}
+
+/* chart picture */
+.chart{position:relative;border-radius:24px;background:radial-gradient(120% 90% at 20% 0%,#0f3a28,#051a11 70%);border:1px solid var(--line);aspect-ratio:5/4;overflow:hidden}
+.chart svg{position:absolute;inset:0;width:100%;height:100%}
+.chart .ln{fill:none;stroke:var(--green);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1400;stroke-dashoffset:1400;animation:draw 3s .3s cubic-bezier(.4,.1,.2,1) forwards}
+.chart .ar{fill:url(#g);opacity:0;animation:fade 1.2s 2.4s forwards}
+.chart .gr{stroke:#123a29;stroke-width:1}
+.cd rect{transform-box:fill-box;transform-origin:bottom;transform:scaleY(0);animation:grow .5s forwards}
+.pin{opacity:0;animation:fade .5s forwards}
+.pin text{font:800 15px Cairo,sans-serif;fill:#03150c}
+.tick{position:absolute;top:16px;inset-inline-start:16px;background:rgba(0,0,0,.35);border-radius:12px;padding:6px 12px;font-size:14px;color:var(--mute)}
+.tick b{color:var(--green);font-size:18px}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes fade{to{opacity:1}}
+@keyframes grow{to{transform:none}}
+@keyframes blink{50%{opacity:.25}}
+
+/* features */
+.alt{background:var(--bg2)}
+.feats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:28px}
+.f{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px}
+.f svg{width:44px;height:44px;margin-bottom:10px}
+.f h3{margin:0 0 4px;font-size:20px;font-weight:800}
+.f p{margin:0;color:var(--mute);font-size:16px}
 
 /* stairs */
-.stairs{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:10px;min-height:400px;padding:20px 0 0}
+.offer{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:end}
+.stairs{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:10px;height:400px;padding-top:44px}
 .step{border-radius:18px 18px 6px 6px;padding:16px 14px 18px;display:flex;flex-direction:column;justify-content:space-between;gap:14px;transform:translateY(40px);opacity:0;animation:rise .8s cubic-bezier(.2,.8,.2,1) forwards;position:relative}
-.step.s0{height:62%;background:var(--red);color:#fff;animation-delay:.1s}
-.step.s1{height:78%;background:var(--blue);color:#fff;animation-delay:.25s}
-.step.s2{height:94%;background:var(--amber);color:#111;animation-delay:.4s}
+.step.s0{height:60%;background:linear-gradient(180deg,#22e389,#0fa85d);color:#03150c;animation-delay:.1s}
+.step.s1{height:77%;background:linear-gradient(180deg,#ffdf7e,#f0b52a);color:#1b1300;animation-delay:.25s}
+.step.s2{height:94%;background:linear-gradient(180deg,#ff6a5f,#e0281e);color:#fff;animation-delay:.4s}
 .step .p{font-size:clamp(26px,3.4vw,38px);font-weight:900;line-height:1}
-.step .l{font-size:14px;font-weight:600;opacity:.9}
-.step.done{filter:saturate(.25);opacity:.55}
-.step.cur::after{content:"السعر الحالي";position:absolute;top:-34px;inset-inline:0;margin-inline:auto;width:max-content;background:var(--ink);color:var(--bg);font-size:13px;font-weight:800;padding:3px 12px;border-radius:999px}
+.step .l{font-size:14px;font-weight:800;opacity:.85}
+.step.done{animation-name:dim}
+.step.cur::after{content:"السعر الحالي";position:absolute;top:-36px;inset-inline:0;margin-inline:auto;width:max-content;background:var(--ink);color:var(--bg);font-size:13px;font-weight:900;padding:3px 12px;border-radius:999px}
 .seats{display:flex;gap:8px;flex-wrap:wrap}
-.seat{width:clamp(28px,3.6vw,40px);aspect-ratio:1;border-radius:50%;border:3px solid currentColor;display:grid;place-items:center;font-size:13px;font-weight:800;transform:scale(0);animation:pop .45s cubic-bezier(.3,1.6,.5,1) forwards}
+.seat{width:clamp(28px,3.4vw,38px);aspect-ratio:1;border-radius:50%;border:3px solid currentColor;display:grid;place-items:center;transform:scale(0);animation:pop .45s cubic-bezier(.3,1.6,.5,1) forwards}
 .seat.t{background:currentColor}
-.seat.t::after{content:"✓";color:var(--x);font-size:15px}
-.seat.next{box-shadow:0 0 0 0 currentColor;animation:pop .45s cubic-bezier(.3,1.6,.5,1) forwards,ring 1.8s 1.6s infinite}
+.seat.t::after{content:"✓";color:var(--x);font-weight:900}
+.seat.next{animation:pop .45s cubic-bezier(.3,1.6,.5,1) forwards,ring 1.8s 1.8s infinite}
 .full{position:absolute;inset-inline-end:0;top:0;font-size:14px;color:var(--mute)}
-.full b{color:var(--ink);font-size:20px}
-.cap{font-size:14px;color:var(--mute);margin-top:10px;text-align:center}
+.full b{color:var(--ink);font-size:20px;text-decoration:line-through;text-decoration-color:var(--red)}
+.cap{font-size:14px;color:var(--mute);margin-top:12px}
 @keyframes rise{to{transform:none;opacity:1}}
-.step.done{animation-name:riseDim}
-@keyframes riseDim{to{transform:none;opacity:.55}}
+@keyframes dim{to{transform:none;opacity:.4}}
 @keyframes pop{to{transform:scale(1)}}
-@keyframes ring{0%{box-shadow:0 0 0 0 color-mix(in srgb,currentColor 70%,transparent)}100%{box-shadow:0 0 0 14px transparent}}
+@keyframes ring{0%{box-shadow:0 0 0 0 rgba(255,255,255,.7)}100%{box-shadow:0 0 0 14px rgba(255,255,255,0)}}
 
-/* compare */
-.cmp{display:grid;gap:12px;margin-top:26px}
-.cr{display:grid;grid-template-columns:9em minmax(0,1fr);gap:12px;align-items:center}
-.cr span{font-size:15px;font-weight:600}
-.track{background:var(--soft);border-radius:10px;height:46px;overflow:hidden}
-.fill{height:100%;width:0;border-radius:10px;display:flex;align-items:center;padding-inline:14px;color:#fff;font-weight:800;white-space:nowrap;transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
-.fill small{font-weight:600;opacity:.9;margin-inline-start:8px}
+.cmp{display:grid;gap:12px}
+.cr{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:12px;align-items:center}
+.cr span{font-size:15px;font-weight:700}
+.track{background:#05170f;border-radius:10px;height:46px;overflow:hidden}
+.fill{height:100%;width:0;border-radius:10px;display:flex;align-items:center;padding-inline:14px;font-weight:900;white-space:nowrap;transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+.fill small{font-weight:700;opacity:.85;margin-inline-start:8px}
 
-/* why */
-.soft{background:var(--soft)}
-.why{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3vw,40px);margin-top:28px}
-.why h3{font-size:21px;margin:0 0 6px;font-weight:800}
-.why p{margin:0;color:var(--mute)}
-.why .n{font-size:44px;font-weight:900;color:var(--red);line-height:1;margin-bottom:8px}
-
-/* how */
-.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-top:28px;position:relative}
-.how div{padding:0 0 0 16px;position:relative}
-.how div::before{content:"";display:block;width:22px;height:22px;border-radius:50%;background:var(--blue);margin-bottom:12px;box-shadow:0 0 0 6px color-mix(in srgb,var(--blue) 20%,transparent)}
-.how div::after{content:"";position:absolute;top:10px;inset-inline-start:34px;inset-inline-end:0;height:3px;background:var(--blue);opacity:.35}
+.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:28px}
+.how div{position:relative;padding-inline-end:16px}
+.how div::before{content:"";display:block;width:22px;height:22px;border-radius:50%;background:var(--gold);margin-bottom:12px;box-shadow:0 0 0 6px rgba(245,197,66,.2)}
+.how div::after{content:"";position:absolute;top:10px;inset-inline-start:34px;inset-inline-end:0;height:3px;background:var(--gold);opacity:.35}
 .how div:last-child::after{display:none}
 .how h3{margin:0 0 4px;font-size:19px}
 .how p{margin:0;color:var(--mute);font-size:16px}
 
-.cta{background:var(--red);color:#fff;text-align:center}
-.cta h2{color:#fff}
-.cta p{max-width:36em;margin:0 auto 22px;opacity:.92}
-.cta .btn{background:#fff;color:var(--red)}
-footer{padding:22px max(5vw,16px);font-size:14px;color:var(--mute);text-align:center}
+.cta{background:linear-gradient(180deg,#0f3d2a,#04140e);text-align:center;border-top:1px solid var(--line)}
+.cta p{max-width:36em;margin:0 auto 22px;color:var(--mute)}
+.cta h2 b{color:var(--gold)}
+footer{padding:22px max(5vw,16px) 90px;font-size:14px;color:var(--mute);text-align:center}
 
-.toast{position:fixed;bottom:18px;inset-inline:16px;margin:auto;max-width:440px;background:var(--ink);color:var(--bg);padding:14px 18px;border-radius:14px;font-size:15px;text-align:center;opacity:0;transform:translateY(20px);transition:.3s;pointer-events:none;z-index:9}
-.toast.on{opacity:1;transform:none}
+.sub{position:fixed;bottom:16px;inset-inline:16px;margin:auto;max-width:640px;background:rgba(3,15,10,.92);border:1px solid var(--green);color:var(--ink);padding:12px 18px;border-radius:16px;font-size:17px;font-weight:700;text-align:center;opacity:0;transform:translateY(20px);transition:.3s;pointer-events:none;z-index:9}
+.sub.on{opacity:1;transform:none}
 
-@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}.stairs{min-height:340px}}
-@media(max-width:640px){.why,.how{grid-template-columns:minmax(0,1fr);gap:22px}.how div::after{display:none}.cr{grid-template-columns:minmax(0,1fr)}nav span{display:none}}
+@media(max-width:900px){.hero,.offer{grid-template-columns:minmax(0,1fr)}.feats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.feats,.how{grid-template-columns:minmax(0,1fr);gap:22px}.how div::after{display:none}.cr{grid-template-columns:minmax(0,1fr)}.stairs{height:340px}nav .snd span{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
 <nav>
   <b>البرايفت</b>
-  <span>عرض خاص لأعضاء الجروب بس</span>
-  <a class="btn sm" href="#book">احجز مكانك</a>
+  <div class="r">
+    <button class="snd" id="snd" type="button" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg><span>اسمع العرض</span></button>
+    <a class="btn sm" href="#book">احجز</a>
+  </div>
 </nav>
 
 <section class="band">
   <div class="wrap hero">
     <div>
-      <span class="tag">9 أماكن بس — بالدور</span>
-      <h1>نفس البرايفت، بسعر أقل بكتير لو حجزت بدري</h1>
-      <p class="lead">الشهر سعره <span class="old">7100 جنيه</span>. عشان انتوا أعضاء الجروب، فتحنا 9 أماكن بسعر خاص: أول 3 بـ 4800، التلاتة اللي بعدهم بـ 5200، وآخر 3 بـ 6100. بعد كده السعر بيرجع 7100 لكل الناس.</p>
-
-      <div class="now" id="now" aria-live="polite">
+      <span class="tag"><i></i>9 أماكن بس لأعضاء الجروب</span>
+      <h1>البرايفت هيكون معاك <span>في كل حاجة</span></h1>
+      <p class="lead">نقط دخول مختلفة، متابعة أسهم معيّنة، وإمتى تخرج وإمتى تستنى. سعره الطبيعي <span class="old">7100 جنيه</span> في الشهر، بس أول 3 من الجروب هياخدوه بـ 4800.</p>
+      <div class="now" aria-live="polite">
         <small id="nowLbl">سعر الشهر لو حجزت دلوقتي</small>
         <div class="big"><span id="price">4800</span><em>جنيه / شهر</em></div>
         <div class="row">
           <span>بتوفّر <b id="save">2300</b> جنيه</span>
-          <span>فاضل <b id="left">3</b> بالسعر ده</span>
+          <span>فاضل <b class="r" id="left">3</b> بالسعر ده</span>
           <span>اتحجز <b id="sold">0</b> من 9</span>
         </div>
         <div class="bar"><i id="prog"></i></div>
@@ -130,55 +149,61 @@ footer{padding:22px max(5vw,16px);font-size:14px;color:var(--mute);text-align:ce
       <a class="btn" href="#book">احجز قبل ما السعر يطلع</a>
     </div>
 
-    <div>
-      <div class="stairs" id="stairs">
-        <div class="full">بعد العرض <b>7100</b></div>
-      </div>
-      <p class="cap">كل دايرة = مكان واحد. المليانة اتحجزت، واللي بتنبض هي مكانك الجاي.</p>
+    <div class="chart" aria-label="رسم سهم طالع عليه نقط دخول وأهداف">
+      <svg viewBox="0 0 500 400" preserveAspectRatio="none">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#19d37a" stop-opacity=".35"/><stop offset="1" stop-color="#19d37a" stop-opacity="0"/></linearGradient></defs>
+        <g id="grid"></g>
+        <g class="cd" id="cd"></g>
+        <path class="ar" id="ar"/>
+        <path class="ln" id="ln"/>
+        <g id="pins"></g>
+      </svg>
+      <div class="tick">متابعة لحظة بلحظة <b>●</b></div>
     </div>
   </div>
 </section>
 
-<section class="band soft">
+<section class="band alt">
   <div class="wrap">
-    <h2>الفرق كله في التوقيت</h2>
-    <p class="lead">نفس المحتوى، نفس المتابعة، نفس الاهتمام. اللي بيتغير بس هو الرقم اللي هتدفعه في الشهر.</p>
-    <div class="cmp" id="cmp"></div>
+    <h2>إيه اللي هتاخده في البرايفت</h2>
+    <p class="lead">مش هتبقى لوحدك قدام الشاشة. هتعرف بتدخل فين، وهدفك فين، وبتخرج إمتى.</p>
+    <div class="feats" id="feats"></div>
   </div>
 </section>
 
 <section class="band">
-  <div class="wrap">
-    <h2>ليه العرض ده مش هيفضل كتير</h2>
-    <div class="why">
-      <div><div class="n">9</div><h3>أماكن محدودة بجد</h3><p>البرايفت معناه اهتمام شخصي، وده مينفعش مع عدد كبير. عشان كده الأماكن 9 وبس.</p></div>
-      <div><div class="n">+2300</div><h3>توفير في أول شريحة</h3><p>أول 3 بيدفعوا 4800 بدل 7100 — يعني 2300 جنيه فرق في الشهر الواحد.</p></div>
-      <div><div class="n">3</div><h3>كل 3 السعر بيطلع</h3><p>أول ما الشريحة تخلص السعر بيطلع للي بعدها أوتوماتيك، ومش بيرجع تاني.</p></div>
+  <div class="wrap offer">
+    <div>
+      <h2>كل 3 أماكن، السعر بيطلع</h2>
+      <p class="lead">العرض 9 أماكن بس، على 3 شرايح. اللي بيتحرك الأول بياخد أقل سعر. وبعد الـ 9 السعر بيرجع 7100 لكل الناس.</p>
+      <div class="stairs" id="stairs"><div class="full">بعد العرض <b>7100</b></div></div>
+      <p class="cap">كل دايرة = مكان. المليانة اتحجزت، واللي بتنبض هي مكانك الجاي.</p>
     </div>
+    <div class="cmp" id="cmp"></div>
   </div>
 </section>
 
-<section class="band soft">
+<section class="band alt">
   <div class="wrap">
     <h2>تحجز إزاي</h2>
     <div class="how">
       <div><h3>ابعتلي</h3><p>اكتب في الجروب أو كلمني خاص إنك عاوز مكان.</p></div>
-      <div><h3>نأكد مكانك</h3><p>بنثبتلك المكان بالسعر بتاع الشريحة اللي انت فيها ساعة الحجز.</p></div>
-      <div><h3>تبدأ معانا</h3><p>تدخل البرايفت وتبدأ الشهر بالسعر اللي حجزت بيه.</p></div>
+      <div><h3>نثبّت مكانك</h3><p>بسعر الشريحة اللي انت فيها ساعة ما بعتّ.</p></div>
+      <div><h3>تبدأ معانا</h3><p>تدخل البرايفت وتبدأ تتابع معانا من أول يوم.</p></div>
     </div>
   </div>
 </section>
 
 <section class="band cta" id="book">
   <div class="wrap">
-    <h2 id="ctaT">مكانك بـ 4800 لسه موجود</h2>
+    <h2 id="ctaT">مكانك بـ <b>4800</b> لسه موجود</h2>
     <p id="ctaP">الأماكن بتتحجز بالدور. اللي يبعت الأول ياخد السعر الأقل.</p>
-    <button class="btn" id="bookBtn" type="button">أنا عاوز أحجز</button>
+    <button class="btn" id="bookBtn" type="button">أنا عاوز أحجز دلوقتي</button>
   </div>
 </section>
 
-<footer>العرض ده لأعضاء الجروب بس — من فضلك متنشرش اللينك برا.</footer>
-<div class="toast" id="toast" role="status"></div>
+<footer>العرض لأعضاء الجروب بس، متنشرش اللينك برا. الاستثمار في البورصة فيه مخاطرة، والقرار في الآخر قرارك.</footer>
+<div class="sub" id="sub" role="status"></div>
 
 <script>
 {
@@ -187,56 +212,79 @@ footer{padding:22px max(5vw,16px);font-size:14px;color:var(--mute);text-align:ce
   // ======================================================
 
   const FULL = 7100;
-  const tiers = [{p:4800,n:3,c:'var(--red)',x:'#e6261f'},{p:5200,n:3,c:'var(--blue)',x:'#0a5cff'},{p:6100,n:3,c:'var(--amber)',x:'#ffb400'}];
-  const total = tiers.reduce((a,t)=>a+t.n,0);
-  const sold = Math.max(0,Math.min(SOLD,total));
+  const tiers = [{p:4800,n:3,x:'#0fa85d',bg:'linear-gradient(90deg,#0fa85d,#22e389)',fg:'#03150c'},{p:5200,n:3,x:'#f0b52a',bg:'linear-gradient(90deg,#f0b52a,#ffdf7e)',fg:'#1b1300'},{p:6100,n:3,x:'#e0281e',bg:'linear-gradient(90deg,#e0281e,#ff6a5f)',fg:'#fff'}];
   const label = ['أول 3','تاني 3','آخر 3'];
+  const total = 9;
+  const sold = Math.max(0,Math.min(SOLD,total));
+  const $ = id => document.getElementById(id);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // which tier is current
   let acc = 0, cur = -1;
-  tiers.forEach((t,i)=>{ if(cur<0 && sold < acc + t.n) cur = i; t.start = acc; acc += t.n; });
+  tiers.forEach((t,i)=>{ if(cur<0 && sold < acc+t.n) cur = i; t.start = acc; acc += t.n; });
   const price = cur<0 ? FULL : tiers[cur].p;
   const left = cur<0 ? 0 : tiers[cur].start + tiers[cur].n - sold;
-  const $ = id => document.getElementById(id);
+  const nextP = cur<0 ? FULL : cur<2 ? tiers[cur+1].p : FULL;
+
+  // features
+  const ic = {
+    entry:'<path d="M4 34 L16 22 L24 28 L40 10" fill="none" stroke="#19d37a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="22" r="5" fill="#f5c542"/>',
+    target:'<circle cx="22" cy="22" r="17" fill="none" stroke="#f5c542" stroke-width="4"/><circle cx="22" cy="22" r="9" fill="none" stroke="#f5c542" stroke-width="4"/><circle cx="22" cy="22" r="3" fill="#19d37a"/>',
+    stop:'<path d="M14 4h16l10 10v16L30 40H14L4 30V14z" fill="#ff3b30"/><rect x="12" y="19" width="20" height="6" rx="2" fill="#fff"/>',
+    eye:'<path d="M2 22s8-14 20-14 20 14 20 14-8 14-20 14S2 22 2 22z" fill="none" stroke="#19d37a" stroke-width="4"/><circle cx="22" cy="22" r="6" fill="#f5c542"/>',
+    bell:'<path d="M22 4a12 12 0 0 0-12 12v10l-4 6h32l-4-6V16A12 12 0 0 0 22 4z" fill="#f5c542"/><circle cx="22" cy="38" r="4" fill="#19d37a"/>',
+    chat:'<path d="M4 8h36v22H18l-10 8v-8H4z" fill="#19d37a"/><circle cx="14" cy="19" r="2.5" fill="#03150c"/><circle cx="22" cy="19" r="2.5" fill="#03150c"/><circle cx="30" cy="19" r="2.5" fill="#03150c"/>'
+  };
+  const feats = [
+    ['entry','نقط دخول مختلفة','مش نقطة واحدة وخلاص. هتعرف أكتر من سعر تدخل عنده على حسب حركة السهم.'],
+    ['target','أهداف واضحة','كل صفقة ليها هدف معروف من الأول، عشان تعرف بتجني ربحك فين.'],
+    ['stop','وقف خسارة','هتعرف إمتى تخرج لو السهم مشي عكسك، قبل ما الخسارة تكبر.'],
+    ['eye','متابعة أسهم معيّنة','أسهم بعينها متابعينها معاك خطوة بخطوة، مش كلام عام عن السوق.'],
+    ['bell','تحديثات أول بأول','أي تغيير في الخطة هيوصلك في وقته، مش بعد ما الفرصة تعدي.'],
+    ['chat','معاك في كل سؤال','عندك سؤال عن سهم أو صفقة؟ هتلاقي رد، مش هتبقى لوحدك.']
+  ];
+  $('feats').innerHTML = feats.map(f=>`<div class="f"><svg viewBox="0 0 44 44">${ic[f[0]]}</svg><h3>${f[1]}</h3><p>${f[2]}</p></div>`).join('');
+
+  // chart
+  const pts = [[20,330],[60,300],[95,315],[130,270],[165,285],[200,230],[235,250],[270,190],[305,205],[340,150],[375,165],[410,110],[445,120],[480,60]];
+  $('ln').setAttribute('d','M'+pts.map(p=>p.join(' ')).join(' L'));
+  $('ar').setAttribute('d','M'+pts.map(p=>p.join(' ')).join(' L')+' L480 400 L20 400 Z');
+  $('grid').innerHTML = [80,160,240,320].map(y=>`<line class="gr" x1="0" x2="500" y1="${y}" y2="${y}"/>`).join('');
+  $('cd').innerHTML = pts.slice(1).map((p,i)=>{const up=p[1]<pts[i][1],h=18+((i*37)%30);return `<rect x="${p[0]-6}" y="${396-h}" width="12" height="${h}" rx="2" fill="${up?'#19d37a':'#ff3b30'}" opacity=".45" style="animation-delay:${(.1+i*.07).toFixed(2)}s"/>`}).join('');
+  const pins = [[130,270,'دخول','#f5c542',1.2],[235,250,'دخول تاني','#f5c542',1.7],[410,110,'هدف','#19d37a',2.4]];
+  $('pins').innerHTML = pins.map(([x,y,t,c,d])=>{const w=t.length*9+26;return `<g class="pin" style="animation-delay:${d}s"><circle cx="${x}" cy="${y}" r="8" fill="${c}" stroke="#04140e" stroke-width="3"/><rect x="${x-w/2}" y="${y-48}" width="${w}" height="30" rx="15" fill="${c}"/><text x="${x}" y="${y-28}" text-anchor="middle">${t}</text></g>`}).join('');
 
   // stairs
   let delay = .6;
   $('stairs').insertAdjacentHTML('beforeend', tiers.map((t,i)=>{
     const seats = Array.from({length:t.n},(_,k)=>{
-      const idx = t.start + k, taken = idx < sold, next = idx === sold;
+      const idx = t.start+k, taken = idx<sold, next = idx===sold;
       delay += .12;
       return `<span class="seat${taken?' t':''}${next?' next':''}" style="--x:${t.x};animation-delay:${delay.toFixed(2)}s${next?`,${(delay+1).toFixed(2)}s`:''}" aria-label="${taken?'محجوز':'فاضي'}"></span>`;
     }).join('');
-    const state = i<cur || cur<0 ? ' done' : i===cur ? ' cur' : '';
-    return `<div class="step s${i}${state}"><div><div class="l">${label[i]}</div><div class="p">${t.p}</div></div><div class="seats">${seats}</div></div>`;
+    const st = (cur<0||i<cur)?' done':i===cur?' cur':'';
+    return `<div class="step s${i}${st}"><div><div class="l">${label[i]}</div><div class="p">${t.p}</div></div><div class="seats">${seats}</div></div>`;
   }).join(''));
 
-  // compare bars
-  const rows = [...tiers.map((t,i)=>({l:label[i]+' بيحجزوا',p:t.p,c:t.c})),{l:'السعر العادي',p:FULL,c:'#555'}];
-  $('cmp').innerHTML = rows.map(r=>`<div class="cr"><span>${r.l}</span><div class="track"><div class="fill" data-w="${(r.p/FULL*100).toFixed(1)}" style="background:${r.c}${r.c.includes('amber')?';color:#111':''}">${r.p}<small>${r.p<FULL?'توفير '+(FULL-r.p):'من غير عرض'}</small></div></div></div>`).join('');
+  // compare
+  const rows = [...tiers.map((t,i)=>({l:label[i]+' بيحجزوا',p:t.p,bg:t.bg,fg:t.fg})),{l:'السعر العادي',p:FULL,bg:'#2a3b33',fg:'#cfd8d3'}];
+  $('cmp').innerHTML = rows.map(r=>`<div class="cr"><span>${r.l}</span><div class="track"><div class="fill" data-w="${(r.p/FULL*100).toFixed(1)}" style="background:${r.bg};color:${r.fg}">${r.p}<small>${r.p<FULL?'توفير '+(FULL-r.p):'من غير عرض'}</small></div></div></div>`).join('');
 
-  // numbers
   const count = (el,to) => {
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if(reduce){ el.textContent = to; return; }
-    const t0 = performance.now(), d = 1200;
-    const step = now => { const k = Math.min(1,(now-t0)/d), e = 1-(1-k)**3; el.textContent = Math.round(to*e); if(k<1) requestAnimationFrame(step); };
-    requestAnimationFrame(step);
+    if(reduce){el.textContent=to;return}
+    const t0=performance.now(),d=1300;
+    const f=now=>{const k=Math.min(1,(now-t0)/d);el.textContent=Math.round(to*(1-(1-k)**3));if(k<1)requestAnimationFrame(f)};
+    requestAnimationFrame(f);
   };
-  count($('price'), price);
-  count($('save'), FULL - price);
-  $('left').textContent = left;
-  $('sold').textContent = sold;
+  count($('price'),price); count($('save'),FULL-price);
+  $('left').textContent = left; $('sold').textContent = sold;
 
   if(cur<0){
-    $('nowLbl').textContent = 'العرض خلص — السعر رجع';
+    $('nowLbl').textContent = 'العرض خلص، والسعر رجع';
     $('ctaT').textContent = 'العرض خلص والأماكن التسعة اتحجزت';
     $('ctaP').textContent = 'السعر دلوقتي 7100 جنيه في الشهر. ابعتلي لو عاوز تتحجز في الدور الجاي.';
   } else {
-    $('ctaT').textContent = `مكانك بـ ${price} لسه موجود`;
-    $('ctaP').textContent = left===1
-      ? `ده آخر مكان بـ ${price}. بعده السعر بيبقى ${cur<2?tiers[cur+1].p:FULL}.`
-      : `فاضل ${left} أماكن بـ ${price}. بعدهم السعر بيبقى ${cur<2?tiers[cur+1].p:FULL}.`;
+    $('ctaT').innerHTML = `مكانك بـ <b>${price}</b> لسه موجود`;
+    $('ctaP').textContent = left===1 ? `ده آخر مكان بـ ${price}. بعده السعر بيبقى ${nextP}.` : `فاضل ${left} أماكن بـ ${price}. بعدهم السعر بيبقى ${nextP}.`;
   }
 
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
@@ -244,12 +292,74 @@ footer{padding:22px max(5vw,16px);font-size:14px;color:var(--mute);text-align:ce
     document.querySelectorAll('.fill').forEach(f=>f.style.width=f.dataset.w+'%');
   }));
 
-  // book button
-  let tt;
+  // ===== sound: hype beat + Arabic voice + subtitles =====
+  const lines = cur<0 ? [
+    'يا جماعة، العرض خلص، والأماكن التسعة اتحجزت.',
+    'السعر دلوقتي سبعة آلاف وميّة في الشهر.',
+    'ابعتلي لو عاوز تتحجز في الدور الجاي.'
+  ] : [
+    'يا جماعة، اسمعوني كويس!',
+    'البرايفت ده مش مجرد اشتراك، ده هيكون معاك في كل حاجة.',
+    'نقط دخول مختلفة، أهداف واضحة، ووقف خسارة.',
+    'متابعة أسهم معيّنة بالاسم، وتحديثات أول بأول.',
+    'سعره الطبيعي سبعة آلاف وميّة جنيه في الشهر.',
+    'بس عشانكم انتوا بس، أعضاء الجروب:',
+    'أول تلاتة بأربعة آلاف وتمنميّة، وبعدهم بخمسة آلاف وميتين، وآخر تلاتة بستة آلاف وميّة.',
+    `ودلوقتي فاضل ${['','مكان واحد','مكانين','تلات أماكن'][left]} بس بـ ${price} جنيه.`,
+    'اللي يتحرك الأول ياخد السعر الأحسن. ابعتلي دلوقتي واحجز مكانك!'
+  ];
+  let ctx=null, beat=null, playing=false, master=null;
+  const sub=$('sub'), btn=$('snd');
+
+  const startBeat = () => {
+    ctx = ctx || new (window.AudioContext||window.webkitAudioContext)();
+    master = ctx.createGain(); master.gain.value = .22; master.connect(ctx.destination);
+    const bpm=118, sp=60/bpm/2; let n=0, t=ctx.currentTime+.05;
+    const bassN=[55,55,65.4,49];
+    const kick=t0=>{const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(140,t0);o.frequency.exponentialRampToValueAtTime(40,t0+.12);g.gain.setValueAtTime(.9,t0);g.gain.exponentialRampToValueAtTime(.001,t0+.3);o.connect(g).connect(master);o.start(t0);o.stop(t0+.3)};
+    const hat=t0=>{const b=ctx.createBuffer(1,ctx.sampleRate*.05,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();f.type='highpass';f.frequency.value=7000;g.gain.setValueAtTime(.25,t0);g.gain.exponentialRampToValueAtTime(.001,t0+.05);s.buffer=b;s.connect(f).connect(g).connect(master);s.start(t0)};
+    const bass=(t0,fq)=>{const o=ctx.createOscillator(),g=ctx.createGain(),f=ctx.createBiquadFilter();o.type='sawtooth';o.frequency.value=fq;f.type='lowpass';f.frequency.value=400;g.gain.setValueAtTime(.35,t0);g.gain.exponentialRampToValueAtTime(.001,t0+sp*.9);o.connect(f).connect(g).connect(master);o.start(t0);o.stop(t0+sp)};
+    const sched=()=>{while(t<ctx.currentTime+.2){if(n%4===0)kick(t);if(n%2===1)hat(t);if(n%2===0)bass(t,bassN[Math.floor(n/8)%4]);n++;t+=sp}};
+    sched(); beat=setInterval(sched,60);
+  };
+  const stopBeat = () => { clearInterval(beat); if(master){const m=master;m.gain.setTargetAtTime(0,ctx.currentTime,.15);setTimeout(()=>m.disconnect(),600)} };
+
+  const pickVoice = () => {
+    const vs = speechSynthesis.getVoices();
+    return vs.find(v=>/ar[-_]EG/i.test(v.lang)) || vs.find(v=>/^ar/i.test(v.lang)) || null;
+  };
+  let li=0, timer=null;
+  const showLine = s => { sub.textContent=s; sub.classList.add('on') };
+  const sayNext = () => {
+    if(!playing) return;
+    if(li>=lines.length){ stop(); return }
+    const s=lines[li++]; showLine(s);
+    const v = 'speechSynthesis' in window ? pickVoice() : null;
+    if(v){
+      const u=new SpeechSynthesisUtterance(s); u.voice=v; u.lang=v.lang; u.rate=1.05; u.pitch=1.05;
+      u.onend=()=>{timer=setTimeout(sayNext,250)}; u.onerror=()=>{timer=setTimeout(sayNext,2600)};
+      speechSynthesis.speak(u);
+    } else timer=setTimeout(sayNext,Math.max(2200,s.length*75));
+  };
+  const stop = () => {
+    playing=false; clearTimeout(timer); try{speechSynthesis.cancel()}catch(e){}
+    stopBeat(); sub.classList.remove('on'); btn.classList.remove('on'); btn.setAttribute('aria-pressed','false');
+    btn.querySelector('span').textContent='اسمع العرض';
+  };
+  const play = () => {
+    playing=true; li=0; btn.classList.add('on'); btn.setAttribute('aria-pressed','true');
+    btn.querySelector('span').textContent='وقّف';
+    try{startBeat()}catch(e){}
+    if('speechSynthesis' in window && !speechSynthesis.getVoices().length){
+      speechSynthesis.onvoiceschanged=()=>{speechSynthesis.onvoiceschanged=null};
+    }
+    timer=setTimeout(sayNext,900);
+  };
+  btn.addEventListener('click',()=>playing?stop():play());
+
   $('bookBtn').addEventListener('click',()=>{
-    const msg = cur<0 ? 'ابعتلي في الجروب أو خاص عشان الدور الجاي.' : `ابعتلي في الجروب أو خاص وقول "عاوز مكان بـ ${price}" وهأكدلك الحجز.`;
-    const t = $('toast'); t.textContent = msg; t.classList.add('on');
-    clearTimeout(tt); tt = setTimeout(()=>t.classList.remove('on'),4000);
+    showLine(cur<0?'ابعتلي في الجروب أو خاص عشان الدور الجاي.':`ابعتلي في الجروب أو خاص وقول "عاوز مكان بـ ${price}" وهأكدلك الحجز.`);
+    if(!playing) setTimeout(()=>sub.classList.remove('on'),4500);
   });
 }
 </script>
