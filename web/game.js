@@ -11,6 +11,7 @@ import * as S from '../src/career/story.js';
 import * as D from '../src/career/deep.js';
 import * as A from '../src/career/assets.js';
 import * as Gr from '../src/career/groups.js';
+import * as Fb from '../src/career/fbpage.js';
 import { GLOBAL_LABELS, chg as gchg } from '../src/career/world.js';
 import { MarketSim } from '../src/engine/market.js';
 import { COMPANIES, PRIOR_INDEX_LEVELS } from '../src/content/companies.js';
@@ -464,12 +465,14 @@ function mapScreen(opts = {}) {
   if (k.phone.unread > before) setTimeout(() => sfx('msg'), 400);
   setTimeout(awardBadges, 700);
   const p = k.paperwork;
-  const hint = opts.hint || (p.stage === 'none' ? 'broker' : p.stage === 'waiting_code' ? 'exchange' : p.stage === 'active' && k.account.cash < 1 && !k.account.positions.length ? 'bank' : null);
+  const hint = opts.hint || (p.stage === 'none' ? 'broker' : p.stage === 'waiting_code' ? 'exchange' : p.stage === 'active' && k.account.cash < 1 && !k.account.positions.length ? 'bank' : p.stage === 'active' && !k.missions.read_papers && !k.missions.first_trade ? 'research' : p.stage === 'active' && !k.missions.first_trade ? 'trade' : null);
   const cp = S.chapterProgress(k, G.cfg);
   const hintText = {
     broker: T('👈 ابدأ بشركة السمسرة: افتح حساب تداول.', '👉 Start at the brokerage: open an account.'),
     bank: T('👈 الحساب اتفعل — روح البنك وحوّل فلوس لحساب السمسرة.', '👉 Account active — go to the bank and fund it.'),
     exchange: T('الكود بيطلع يوم التداول الجاي. اتفرج على البورصة، اسمع القهوة، اشتري الجرنال، أو اقرا القوائم في مركز الأبحاث.', 'Your code arrives next session. Watch the market, listen at the café, buy the paper, or read statements.'),
+    research: T('👈 الفلوس وصلت! قبل ما تشتري: روح مركز الأبحاث وافتح ملف شركة واحدة بس واقراه (ده بيخلّص مهمة كمان).', '👉 Funded! Before buying, open one company file at the research center.'),
+    trade: T('👈 دلوقتي روح البورصة واشتري أول سهم بمبلغ صغير (٥–١٠٪ من فلوسك). مش لازم تكسب من أول يوم — المهم تفهم.', '👉 Now go to the exchange and buy your first stock with a small amount.'),
   }[hint] || `🎯 ${esc(L() === 'ar' ? cp.goal_ar : cp.goal_en)}`;
   const news = k.journal.slice(-5).reverse();
   const bd = badges();
@@ -479,6 +482,7 @@ function mapScreen(opts = {}) {
     <div class="city-wrap">
       <div class="city-map" id="city-map"></div>
       <div class="hint">${hintText}</div>
+      ${tasksCard(k)}
       <div class="macro-strip"><span>🏦 ${T('فايدة المركزي', 'CBE rate')} <b class="num">${pctPlain(mac.rate, 2)}</b></span><span>📈 ${T('التضخم', 'Inflation')} <b class="num">${pctPlain(mac.inflation, 1)}</b></span><span>💵 ${T('الدولار', 'USD')} <b class="num">${n(mac.usd, 2)}</b></span><span>🥇 ${T('جرام ٢١', 'Gold 21k')} <b class="num">${n(mac.gold)}</b></span><span>🗓️ ${T('اجتماع المركزي بعد', 'CBE meets in')} <b class="num">${digits(mac.nextCBE)}</b> ${T('جلسات', 'sessions')}</span></div>
       <div class="loc-list">${Object.entries(LOCATIONS).map(([id, l]) => `<button class="locbtn ${bd[id] ? 'flag' : ''} ${id === 'studio' && !studioOpen(k) ? 'locked' : ''}" data-loc="${id}">${l.icon}<span>${l[L()]}</span></button>`).join('')}</div>
       <div class="day-bar">
@@ -491,6 +495,8 @@ function mapScreen(opts = {}) {
   mountMap($('city-map'), { night, labels, badges: bd, locked: { studio: !studioOpen(k) }, quotes: tapeQuotes(), onPick: (id) => location(id) });
   stage().onclick = (e) => {
     if (e.target.closest('.map-spot')) return;
+    const tk = e.target.closest('[data-task]')?.dataset.task;
+    if (tk) return goTask(tk);
     const l = e.target.closest('[data-loc]')?.dataset.loc;
     if (l) return location(l);
     if (e.target.id === 'btn-skip') skipSession();
@@ -504,6 +510,37 @@ function location(id) {
   sfx('door');
   if (id === 'studio' && !studioOpen(G.career)) { toastG(T('الاستوديو بيستضيف ناس ليها جمهور: محتاج ٢٬٠٠٠ متابع أو طريق النجم.', 'The studio hosts people with an audience: 2,000 followers or the star path.')); return; }
   ({ broker: brokerScene, bank: bankScene, cafe: cafeScene, research: researchScene, regulator: regulatorScene, home: homeScene, exchange: exchangeScene, kiosk: kioskScene, studio: studioScene, souk: soukScene })[id]?.();
+}
+/** Report a daily-task action; toasts progress and the reward when all three are done. */
+function task(key) {
+  const k = G.career; if (!k) return;
+  const r = C.taskEvent(k, key);
+  if (!r) return;
+  const t = C.TASKS[key];
+  toastG(`✅ ${T('مهمة اليوم', 'Daily task')}: ${t ? (L() === 'ar' ? t.ar : t.en) : key} (+${C.TASK_REWARD.xp} XP)`);
+  if (r.all) setTimeout(() => { toastG(`🎯 ${T('خلصت مهام اليوم! مكافأة', 'All daily tasks done! Reward')} ${egp(r.reward)} · 🔥 ${T('ستريك', 'streak')} ${digits(r.streak)}`); sfx('levelUp'); }, 1200);
+  C.checkMissions(k, G.cfg);
+  save(); hud();
+}
+/** Complete a mission now and say so (it also shows on tonight's card). */
+function mission(id) {
+  const k = G.career;
+  if (!k || !C.completeMission(k, id)) return;
+  const m = C.MISSIONS.find((x) => x.id === id);
+  setTimeout(() => { toastG(`🏅 ${T('مهمة اتحققت', 'Mission complete')}: ${L() === 'ar' ? m.ar : m.en} +${m.xp} XP`); sfx('levelUp'); }, 600);
+  save(); hud();
+}
+function tasksCard(k) {
+  const t = C.dailyTasks(k);
+  const done = t.list.filter((x) => x.done).length;
+  return `<div class="tasks-card ${done === 3 ? 'all' : ''}"><div class="tc-h"><b>🎯 ${T('مهام اليوم', 'Today\'s tasks')}</b> <span class="num">${digits(done)}/٣</span>${t.streak ? ` · 🔥 <span class="num">${digits(t.streak)}</span>` : ''}<small class="muted">${done === 3 ? T('خلصت! تعالى بكرة', 'Done! Back tomorrow') : `${T('المكافأة', 'Reward')} ${egp(C.TASK_REWARD.cash + C.TASK_REWARD.streakBonus * Math.min(t.streak, 6))} + XP`}</small></div>
+    ${t.list.map((x) => { const d = C.TASKS[x.id]; return `<button class="tc-row ${x.done ? 'done' : ''}" data-task="${x.id}"><span>${x.done ? '✅' : d.icon}</span><span>${esc(L() === 'ar' ? d.ar : d.en)}</span>${x.done ? '' : `<i>${T('يلا', 'Go')} ←</i>`}</button>`; }).join('')}</div>`;
+}
+function goTask(id) {
+  const d = C.TASKS[id]; if (!d) return;
+  const phoneTab = { page_react: 'page', page_quiz: 'page', poll: 'page', chat_reply: 'chats', wallet: 'money', lesson: 'groups' }[id];
+  if (phoneTab) { if (id === 'lesson') G.grpOpen = 'official'; return openPhone(phoneTab); }
+  location(d.where);
 }
 function toastG(text) {
   const t = document.createElement('div');
@@ -617,6 +654,7 @@ function eveningScreen({ report, before, traded }) {
   setScreen('evening', mapScreen);
   hud();
   Snd.ambience('none'); Snd.music('city');
+  C.checkMissions(k, G.cfg);
   const after = C.wealth(k, G.cfg);
   const d = after - before;
   const newM = (k.newMissions || []).map((id) => C.MISSIONS.find((m) => m.id === id)).filter(Boolean);
@@ -633,7 +671,8 @@ function eveningScreen({ report, before, traded }) {
   const assetLine = (e) => e.subtype === 'liquidated' || e.type2 === 'liquidated' ? `💥 ${T('اتصفّت صفقتك على', 'Liquidated:')} ${esc(A.INSTR[e.sym]?.ar || e.sym)} (${digits(e.lev)}×) — ${T('خسارة', 'loss')} <b class="num down">${n(Math.abs(e.pnl), 2)}$</b>`
     : e.type2 === 'margin_call' ? `⚠️ ${T('مارجن كول: مستوى الهامش في حساب الفوركس', 'Margin call: FX margin level')} <b class="num">${digits(Math.round(e.level * 100))}%</b> — ${T('زوّد فلوس أو اقفل صفقات قبل الإيقاف.', 'add funds or close before stop-out.')}`
       : e.type2 === 'negative' ? `🧾 ${T('حساب الفوركس بالسالب', 'FX account negative')} <b class="num down">${n(e.usd, 2)}$</b> — ${T('البروكر ده مفيهوش حماية، وهيطالبك.', 'no protection; they will chase you.')}`
-        : e.type2 === 'bank_flag' ? `🏦 ${T('البنك جمّد تحويلاتك ٣ جلسات بسبب تحويلات الـ P2P الكتير وطلب "مصدر الأموال".', 'Bank froze transfers for 3 sessions over P2P activity.')}` : '';
+        : e.type2 === 'bank_flag' ? `🏦 ${T('البنك جمّد تحويلاتك ٣ جلسات بسبب تحويلات الـ P2P الكتير وطلب "مصدر الأموال".', 'Bank froze transfers for 3 sessions over P2P activity.')}`
+          : e.type2 === 'wallet_move' ? `💰 ${T('محفظة الدهب والكريبتو', 'Gold & crypto wallet')} ${e.delta >= 0 ? T('كسبت', 'gained') : T('خسرت', 'lost')} <b class="num ${cls(e.delta)}">${egp(Math.abs(e.delta))}</b> ${T('النهارده', 'today')} — ${T('قيمتها دلوقتي', 'now worth')} <b class="num">${egp(e.value)}</b> · ${T('إجمالي مكسبك منها', 'total P&L')} <b class="num ${cls(e.pnl)}">${e.pnl >= 0 ? '+' : ''}${egp(e.pnl)}</b>` : '';
   const momLine = !traded ? T('قعدت في البيت النهارده؟ ساعات أحسن قرار إنك ماتعملش حاجة.', 'Stayed home today? Sometimes doing nothing is the best trade.')
     : d > 0 ? T('شكلك مبسوط… بس افتكر: يوم حلو مش معناه إنك فهمت. اكتب عملت إيه صح.', 'You look happy… but one good day doesn\'t mean you understood. Write down what you did right.')
       : T('خسرت النهارده؟ مش مهم الخسارة، المهم تعرف ليه. اقرا التقرير تاني.', 'Lost today? What matters is knowing why. Read the report again.');
@@ -885,6 +924,7 @@ async function bankScene() {
   setScreen('bank', bankScene);
   hud();
   const s = scene('bank', 'teller', { title: T('بنك الدلتا — الفرع الرئيسي', 'Delta Bank — main branch') });
+  task('bank');
   await s.say('teller', T(`أهلًا أستاذ${k.player.gender === 'f' ? 'ة' : ''} ${k.player.name}. رصيدك في حساب التوفير ${n(k.wallet, 2)} جنيه وبيكسب ${pctPlain(C.SAVINGS_RATE, 0)} في السنة. أخدمك في إيه؟`, `Welcome. Your savings balance is EGP ${n(k.wallet, 2)} earning ${pctPlain(C.SAVINGS_RATE, 0)} a year.`), 'neutral');
   bankPanel(s);
 }
@@ -947,6 +987,7 @@ async function cafeScene() {
   setScreen('cafe', cafeScene);
   hud();
   const s = scene('cafe', 'uncle', { title: T('قهوة البورصة', 'The Bourse Café') });
+  task('cafe');
   Snd.music(G.radio || 'tarab'); // the café radio: original pieces only (taqsim/takht, shaabi, oldies)
   const first = !k.metUncle;
   if (first) {
@@ -1072,7 +1113,7 @@ function dominoPanel(s, stake, g = Dom.newDomino()) {
   };
   const finish = () => {
     if (!g.over) return;
-    if (g.over.winner === 'me') { k.wallet += stake; S.nudge(k, { nerve: 1 }, 'domino'); sfx('cash'); }
+    if (g.over.winner === 'me') { k.wallet += stake; S.nudge(k, { nerve: 1 }, 'domino'); sfx('cash'); mission('domino_win'); }
     if (g.over.winner === 'ai') k.wallet -= stake;
     k.domino = k.domino || { w: 0, l: 0 }; if (g.over.winner === 'me') k.domino.w++; else if (g.over.winner === 'ai') k.domino.l++;
     save(); hud();
@@ -1802,7 +1843,7 @@ function homePanel(s, tab = G.homeTab || 'me') {
   } else if (tab === 'badges') {
     body = badgesHtml(k) + `<h3>🎓 ${T('الرخص المهنية', 'Licences')}</h3><p>${T('المستوى الحالي', 'Current level')}: <b class="num">${digits(D.examLevel(k))}/٥</b> — ${T('الامتحانات في بيت الأبحاث.', 'Exams are at the research house.')} · ${T('الصعوبة', 'Difficulty')}: <b>${esc(D.DIFFICULTY[k.difficulty || 'easy'][L()] || D.DIFFICULTY[k.difficulty || 'easy'].ar)}</b></p>`;
   } else if (tab === 'missions') {
-    body = `<h3>🎯 ${T('المهام', 'Missions')} <span class="muted num">${digits(done)}/${digits(C.MISSIONS.length)}</span></h3>${C.MISSIONS.map((m) => `<div class="mission ${k.missions[m.id] ? 'done' : ''}">${k.missions[m.id] ? '✅' : '⬜'} ${esc(L() === 'ar' ? m.ar : m.en)} <span class="num muted">+${digits(m.xp)}</span></div>`).join('')}`;
+    body = `${tasksCard(k)}<h3>🎯 ${T('المهام', 'Missions')} <span class="muted num">${digits(done)}/${digits(C.MISSIONS.length)}</span></h3>${C.MISSIONS.map((m) => `<div class="mission ${k.missions[m.id] ? 'done' : ''}">${k.missions[m.id] ? '✅' : '⬜'} ${esc(L() === 'ar' ? m.ar : m.en)} <span class="num muted">+${digits(m.xp)}</span></div>`).join('')}`;
   } else {
     body = `<div class="home-grid"><div><h3>📒 ${T('اليوميات', 'Journal')}</h3><div class="journal">${k.journal.slice(-40).reverse().map((j) => `<div><span class="num muted">${digits(j.date)}</span> ${esc(L() === 'ar' ? j.ar : j.en)}</div>`).join('')}</div></div>
       <div>${res.length ? `<h3>📊 ${T('نتايج الجلسات', 'Session results')}</h3><table class="tbl2 small"><tr><th>${T('التاريخ', 'Date')}</th><th>${T('صافي', 'Net')}</th><th>${T('مصاريف', 'Fees')}</th><th>${T('تقييم', 'Grade')}</th></tr>${res.map((x) => `<tr><td class="num">${digits(x.date)}</td><td class="num ${cls(x.net)}">${n(x.net, 2)}</td><td class="num down">${n(x.fees, 2)}</td><td><b>${x.grade}</b></td></tr>`).join('')}</table>` : ''}</div></div>`;
@@ -1814,6 +1855,8 @@ function homePanel(s, tab = G.homeTab || 'me') {
     <div class="row"><button class="gbtn" id="h-skip">😴 ${T('نام — فوّت الجلسة', 'Sleep — skip the session')}</button><button class="gbtn ghost" id="h-reset">🗑️ ${T('امسح المسيرة', 'Delete career')}</button></div>
   </div>`, { wide: true });
   panel.onclick = async (e) => {
+    const tk = e.target.closest('[data-task]')?.dataset.task;
+    if (tk) { s.closePanel?.(); return goTask(tk); }
     const t = e.target.closest('[data-ht]')?.dataset.ht;
     if (t) return homePanel(s, t);
     if (e.target.id === 'h-x') return mapScreen();
@@ -1849,7 +1892,7 @@ async function kioskMenu(s) {
   if (!owned) {
     if (k.wallet < price) { await s.say('kiosk', T('مفيش فكة؟ ولا يهمك، بكرة 😄', 'No change? Tomorrow then 😄'), 'neutral'); return kioskMenu(s); }
     k.wallet -= price;
-    if (c === 'paper') { k.paperSeen = k.date; k.papersBought = (k.papersBought || 0) + 1; S.nudge(k, { knowledge: 1 }, 'paper'); } else k.magSeen = Math.floor(k.dayIndex / 5);
+    if (c === 'paper') { k.paperSeen = k.date; k.papersBought = (k.papersBought || 0) + 1; S.nudge(k, { knowledge: 1 }, 'paper'); task('paper'); mission('read_paper'); } else k.magSeen = Math.floor(k.dayIndex / 5);
     save(); hud(); sfx('cash');
   }
   if (c === 'paper') paperPanel(s); else magPanel(s);
@@ -1950,10 +1993,11 @@ function openPhone(tab = G.phoneTab || 'chats', thread = null) {
   else if (tab === 'chats') body = chatList(k);
   else if (tab === 'saha') body = sahaView(k);
   else if (tab === 'groups') body = groupsView(k);
-  else if (tab === 'money') body = moneyView(k);
+  else if (tab === 'money') { body = moneyView(k); setTimeout(() => task('wallet'), 300); }
+  else if (tab === 'page') { body = pageView(k); Fb.markSeen(k); }
   o.innerHTML = `<div class="phone"><div class="ph-notch"></div><div class="ph-status"><span class="num">${digits(clock)}</span><span>📶 🔋</span></div>
     <div class="ph-screen">${body}</div>
-    <div class="ph-tabs"><button class="${tab === 'chats' ? 'on' : ''}" data-pt="chats">💬 ${T('شات', 'Chats')}${k.phone.unread ? `<i>${digits(k.phone.unread)}</i>` : ''}</button><button class="${tab === 'saha' ? 'on' : ''}" data-pt="saha">🟠 ${T('ساحة', 'Saha')}</button><button class="${tab === 'groups' ? 'on' : ''}" data-pt="groups">👥 ${T('جروبات', 'Groups')}</button><button class="${tab === 'money' ? 'on' : ''}" data-pt="money">💰 ${T('محفظة', 'Wallet')}</button><button data-pt="close">✕</button></div></div>`;
+    <div class="ph-tabs"><button class="${tab === 'chats' ? 'on' : ''}" data-pt="chats">💬 ${T('شات', 'Chats')}${k.phone.unread ? `<i>${digits(k.phone.unread)}</i>` : ''}</button><button class="${tab === 'saha' ? 'on' : ''}" data-pt="saha">🟠 ${T('ساحة', 'Saha')}</button><button class="${tab === 'page' ? 'on' : ''}" data-pt="page">📘 ${T('الصفحة', 'Page')}${tab !== 'page' && Fb.unseen(k) ? `<i>${digits(Fb.unseen(k))}</i>` : ''}</button><button class="${tab === 'groups' ? 'on' : ''}" data-pt="groups">👥 ${T('جروبات', 'Groups')}</button><button class="${tab === 'money' ? 'on' : ''}" data-pt="money">💰 ${T('محفظة', 'Wallet')}</button><button data-pt="close">✕</button></div></div>`;
   if (tab === 'chats' && thread) { const sc = o.querySelector('.chat-body'); if (sc) sc.scrollTop = sc.scrollHeight; }
   o.onclick = async (e) => {
     if (e.target === o) return closePhone();
@@ -1961,6 +2005,7 @@ function openPhone(tab = G.phoneTab || 'chats', thread = null) {
     if (pt === 'close') return closePhone();
     if (pt) return openPhone(pt);
     if (tab === 'groups' && await groupsClick(e, k)) return openPhone('groups');
+    if (tab === 'page' && await pageClick(e, k)) return openPhone('page');
     if (tab === 'money' && await moneyClick(e, k, o)) return openPhone('money');
     const th = e.target.closest('[data-th]')?.dataset.th;
     if (th) { S.markThreadRead(k, th); save(); hud(); return openPhone('chats', th); }
@@ -1969,6 +2014,8 @@ function openPhone(tab = G.phoneTab || 'chats', thread = null) {
     if (ch) {
       const evs = S.answer(k, G.cfg, ch.dataset.thread, ch.dataset.msg, ch.dataset.choice);
       S.markThreadRead(k, ch.dataset.thread);
+      task('chat_reply');
+      if (evs.some((x) => x.type === 'mentor' && x.heard >= 3)) mission('mentor');
       save(); sfx('msg');
       if (evs.some((x) => x.type === 'cash')) sfx('cash');
       hud();
@@ -2068,7 +2115,8 @@ async function soukMenu(s) {
 }
 function goldPanel(s) {
   const k = G.career, a = A.initAssets(k);
-  const row = (sym) => { const q = A.quote(k, sym), h = a.gold[sym] || { qty: 0, cost: 0 }; return `<tr><td><b>${esc(A.INSTR[sym].ar)}</b><br><small class="muted">${sym === 'GOLD21' ? T('مصنعية ~٦٪ + فرق بيع وشرا', 'making ~6% + spread') : T('مصنعية ~١٫٢٪', 'making ~1.2%')}</small></td><td class="num up">${n(q.ask)}</td><td class="num down">${n(q.bid)}</td><td class="num">${n(h.qty, 1)} ${T('جم', 'g')}<br><small class="${cls(h.qty * q.bid - h.cost)}">${h.qty ? pct(h.qty * q.bid / h.cost - 1) : ''}</small></td></tr>`; };
+  task('gold');
+  const row = (sym) => { const q = A.quote(k, sym), h = a.gold[sym] || { qty: 0, cost: 0 }; return `<tr><td><b>${esc(A.INSTR[sym].ar)}</b><br><small class="muted">${sym === 'GOLD21' ? T('مصنعية ~٣٫٥٪ + فرق بيع وشرا — للزينة', 'making ~3.5% + spread') : T('مصنعية ~٠٫٨٪ — الأوفر للادخار', 'making ~0.8% — best for saving')}</small></td><td class="num up">${n(q.ask)}</td><td class="num down">${n(q.bid)}</td><td class="num">${n(h.qty, 1)} ${T('جم', 'g')}<br><small class="${cls(h.qty * q.bid - h.cost)}">${h.qty ? `${h.qty * q.bid - h.cost >= 0 ? '+' : ''}${n(h.qty * q.bid - h.cost)} ${T('ج', 'EGP')} (${pct(h.qty * q.bid / h.cost - 1)})<br>${T('تكسب لما "بنشتري منك" يعدّي', 'profit above bid')} ${n(h.cost / h.qty)}` : ''}</small></td></tr>`; };
   const g = k.world.global;
   const panel = s.panel(`<div class="sheet gold-sheet"><h3>🥇 ${T('أسعار النهارده', 'Today\'s prices')} <small class="muted">${T('(سعر البيع ليك / سعر الشرا منك)', '(we sell / we buy)')}</small></h3>
     <table class="np-tbl wide"><tr><th></th><th>${T('بنبيعلك', 'Ask')}</th><th>${T('بنشتري منك', 'Bid')}</th><th>${T('معاك', 'Held')}</th></tr>${row('GOLD21')}${row('GOLD24')}</table>
@@ -2086,6 +2134,7 @@ function goldPanel(s) {
     const r = id === 'gd-buy' ? A.buyGold(k, sym, q) : A.sellGold(k, sym, q);
     if (!r.ok) { toastG(assetErr(r)); return; }
     sfx('cash'); save(); hud();
+    if (id === 'gd-buy') mission('buy_gold');
     if (id === 'gd-sell' && r.pnl < 0) toastG(T(`اتباع بخسارة ${n(-r.pnl)} ج — فرق البيع والشرا والمصنعية.`, `Sold at a loss of ${n(-r.pnl)} — spread and making fee.`));
     goldPanel(s);
   };
@@ -2134,11 +2183,64 @@ async function groupsClick(e, k) {
   const t = e.target;
   const go = t.closest('[data-gopen]')?.dataset.gopen; if (go) { G.grpOpen = go; sfx('click'); return true; }
   if (t.closest('[data-gback]')) { G.grpOpen = null; return true; }
-  const jn = t.closest('[data-gjoin]')?.dataset.gjoin; if (jn) { const r = Gr.join(k, jn); if (r.pending) toastG(T('طلبك اتبعت — المشرف هيرد بكرة.', 'Request sent — the admin decides tomorrow.')); save(); sfx('notify'); return true; }
+  const jn = t.closest('[data-gjoin]')?.dataset.gjoin; if (jn) { const r = Gr.join(k, jn); if (r.ok && !r.pending) mission('join_group'); if (r.pending) toastG(T('طلبك اتبعت — المشرف هيرد بكرة.', 'Request sent — the admin decides tomorrow.')); save(); sfx('notify'); return true; }
   const lv = t.closest('[data-gleave]')?.dataset.gleave; if (lv) { if (await Term.askBox(T('تخرج من الجروب؟', 'Leave the group?'), { ok: T('مغادرة', 'Leave'), cancel: T('لا', 'No') })) { Gr.leave(k, lv); save(); } return true; }
   const lk = t.closest('[data-glike]')?.dataset.glike; if (lk) { Gr.like(k, lk); save(); sfx('click'); return true; }
   const rp = t.closest('[data-greply]'); if (rp) { const r = Gr.reply(k, rp.dataset.greply, rp.dataset.r); if (r.ok) { S.nudge(k, r.good ? { ethics: 1 } : { ethics: -1, greed: 1 }, 'groups'); toastG(r.good ? T('نصيحة محترمة 👏 الناس بتثق فيك أكتر.', 'Sound advice 👏') : T('نصيحة بتشجّع على المخاطرة… لو حد خسر هتبقى شريك.', 'Risky advice…')); } save(); sfx('msg'); return true; }
-  if (t.closest('[data-glesson]')) { if (Gr.readLesson(k)) { S.nudge(k, { knowledge: 2 }, 'lesson'); sfx('levelUp'); } save(); hud(); return true; }
+  if (t.closest('[data-glesson]')) { if (Gr.readLesson(k)) { S.nudge(k, { knowledge: 2 }, 'lesson'); sfx('levelUp'); task('lesson'); } save(); hud(); return true; }
+  return false;
+}
+
+// ------------------------------------------------------------------ phone: the official Facebook-style page
+function pageView(k) {
+  const fb = Fb.initPage(k);
+  Fb.pageMorning(k);
+  if (G.pageTab === 'inbox') {
+    return `<div class="ph-head fb"><button class="ph-back" data-pgtab="posts">→</button><b>💬 ${T('ماسنجر — ميكافيلي البورصة', 'Messenger — Machiavelli')}</b><small>${esc(Fb.PAGE.responseTime)}</small></div>
+      <div class="chat-body pg-inbox">${fb.inbox.map((m) => `<div class="bubble ${m.from === 'me' ? 'me' : 'them'}">${m.from === 'page' ? '<b>♟️ </b>' : ''}${esc(m.text)}</div>`).join('')}</div>
+      <div class="cm-choices pg-faq">${Fb.INBOX_FAQ.map(([id, q]) => `<button data-faq="${id}">${esc(q)}</button>`).join('')}</div>`;
+  }
+  const head = `<div class="ph-head fb"><b>📘 ${T('صفحة', 'Page')}</b><small>${esc(Fb.PAGE.handle)}</small></div>
+    <div class="pg-cover"><div class="pg-logo">♟️</div><div class="pg-id"><b>${esc(Fb.PAGE.name)} <i class="pg-ver">✔</i></b><small>${esc(Fb.PAGE.category)}</small><small><span class="num">${digits(n(Fb.pageLikes(k)))}</span> ${T('تسجيل إعجاب', 'likes')} · <span class="num">${digits(n(Fb.followers(k)))}</span> ${T('متابع', 'followers')}</small></div></div>
+    <div class="pg-btns"><button class="${fb.follow ? 'on' : 'pri'}" data-pgfollow="1">${fb.follow ? '✓ ' + T('بتتابع', 'Following') : '＋ ' + T('متابعة', 'Follow')}</button><button data-pgtab="inbox">💬 ${T('مراسلة', 'Message')}</button><button class="${fb.notify ? 'on' : ''}" data-pgnotify="1">${fb.notify ? '🔔' : '🔕'}</button></div>
+    <details class="pg-about"><summary>ℹ️ ${T('عن الصفحة', 'About')}</summary><p>${esc(Fb.PAGE.about)}</p><p class="muted">${esc(Fb.PAGE.motto)}</p><p class="muted small">📅 ${T('اتعملت', 'Created')} ${esc(Fb.PAGE.founded)} · ⏱️ ${esc(Fb.PAGE.responseTime)} · 🛡️ ${T('الصفحة مش بتطلب فلوس ولا بيانات بنكية من حد', 'The page never asks for money or bank details')}</p></details>`;
+  const posts = fb.posts.map((p) => pagePost(k, p)).join('');
+  return head + `<div class="saha-body">${posts}</div>`;
+}
+function pagePost(k, p) {
+  const fb = k.fb, R = Fb.reactionTotals(k, p), open = G.pgOpen === p.id;
+  const mineC = fb.comments[p.id], opts = Fb.MY_COMMENTS[p.kind] || [];
+  let extra = '';
+  if (p.points) extra += `<div class="pg-card"><b>${esc(p.title)}</b><ol>${p.points.map((x) => `<li>${esc(x)}</li>`).join('')}</ol></div>`;
+  if (p.quiz) {
+    const a = fb.quiz[p.id];
+    extra += `<div class="pg-quiz">${p.quiz.a.map((x, i) => `<button data-pgquiz="${p.id}" data-o="${i}" class="${a ? (i === p.quiz.ok ? 'ok' : a.opt === i ? 'bad' : '') : ''}" ${a ? 'disabled' : ''}>${'أبج'[i]}) ${esc(x)}</button>`).join('')}${a ? `<p class="${a.correct ? 'up' : 'down'}">${a.correct ? '✅ ' + T('صح!', 'Correct!') : '❌ ' + T('مش دي', 'Not quite')} — ${esc(p.quiz.why)}</p>` : ''}</div>`;
+  }
+  if (p.poll) {
+    const v = fb.votes[p.id], tot = p.poll.v.reduce((s2, x) => s2 + x, 0), show = v != null || p.poll.result != null;
+    extra += `<div class="g-poll">${p.poll.o.map((o, i) => show ? `<div class="gp-row ${v === i ? 'mine' : ''}"><span style="width:${Math.round(p.poll.v[i] / tot * 100)}%"></span><b>${esc(o)}${v === i ? ' ✓' : ''}</b><i class="num">${digits(Math.round(p.poll.v[i] / tot * 100))}%</i></div>` : `<button class="gp-vote" data-pgvote="${p.id}" data-o="${i}">${esc(o)}</button>`).join('')}<small class="muted num">${digits(n(tot))} ${T('صوت', 'votes')}</small></div>`;
+  }
+  const comments = p.comments.map((c) => `<div class="cm"><b>${esc(c.who)}</b> ${esc(c.text)}<small class="muted"> · ${esc(c.ago)} · 👍 ${digits(c.likes)}</small>${c.reply ? `<div class="cm reply ${c.reply.page ? 'page' : ''}">${c.reply.page ? '♟️ ' : ''}<b>${esc(c.reply.who)}</b>${c.reply.page ? ' <i class="g-badge">' + T('الصفحة', 'Page') + '</i>' : ''} ${esc(c.reply.text)}</div>` : ''}</div>`).join('');
+  const mine = mineC ? (() => { const c = opts.find((x) => x[0] === mineC); return c ? `<div class="cm me"><b>${esc(k.player.name)}</b> ${esc(c[1])}<small class="muted"> · ${T('دلوقتي', 'now')}</small><div class="cm reply page">♟️ <b>${esc(Fb.PAGE.name)}</b> <i class="g-badge">${T('الصفحة', 'Page')}</i> ${esc(c[3])}</div></div>` : ''; })()
+    : opts.length ? `<div class="cm-choices">${opts.map((c) => `<button data-pgcm="${p.id}" data-c="${c[0]}">✍️ ${esc(c[1])}</button>`).join('')}</div>` : '';
+  return `<div class="spost pg-post ${p.pinned ? 'pinned' : ''} ${p.verdict ? 'verdict' : ''}"><div class="sp-h"><span class="mk-face">♟️</span><div><b>${esc(Fb.PAGE.name)} <i class="pg-ver">✔</i></b><small>${p.pinned ? '📌 ' + T('مثبت', 'Pinned') + ' · ' : ''}${p.day < k.dayIndex ? T('امبارح', 'Yesterday') : `${T('من', '')} ${digits(p.hours || 1)} ${T('س', 'h')}`} · 🌐</small></div>${p.symbol ? `<span class="sym-tag">$${p.symbol}</span>` : ''}</div>
+    ${p.points ? '' : `<p class="pg-title"><b>${esc(p.title)}</b></p>`}<p>${esc(p.text).replace(/\n/g, '<br>')}</p>${extra}
+    <div class="pg-stats"><span>${R.top.join('')} <span class="num">${digits(n(R.total))}</span></span><span class="muted"><span class="num">${digits(n(p.comments.length + (mineC ? 1 : 0)))}</span> ${T('تعليق', 'comments')} · <span class="num">${digits(n(p.shares + (fb.shares[p.id] ? 1 : 0)))}</span> ${T('مشاركة', 'shares')}</span></div>
+    <div class="pg-react">${Object.entries(Fb.REACTIONS).map(([t, e]) => `<button class="${R.mine === t ? 'on' : ''}" data-pgr="${p.id}" data-t="${t}" title="${Fb.REACTION_AR[t]}">${e}</button>`).join('')}<button data-pgopen="${p.id}">💬</button><button class="${fb.shares[p.id] ? 'on' : ''}" data-pgshare="${p.id}">↗️</button></div>
+    ${open || mineC ? `<div class="sp-comments">${comments}${mine}</div>` : `<button class="pg-more" data-pgopen="${p.id}">${T('اعرض التعليقات', 'Show comments')} (${digits(p.comments.length)})</button>`}</div>`;
+}
+async function pageClick(e, k) {
+  const t = e.target;
+  const tab = t.closest('[data-pgtab]')?.dataset.pgtab; if (tab) { G.pageTab = tab; return true; }
+  if (t.closest('[data-pgfollow]')) { if (Fb.toggleFollow(k)) { mission('follow_page'); sfx('notify'); toastG(T('بقيت بتتابع الصفحة 📘 البوستات الجديدة هتظهر كل يوم الصبح.', 'Following 📘')); } save(); return true; }
+  if (t.closest('[data-pgnotify]')) { Fb.toggleNotify(k); save(); sfx('click'); return true; }
+  const faq = t.closest('[data-faq]')?.dataset.faq; if (faq) { Fb.ask(k, faq); save(); sfx('msg'); return true; }
+  const r = t.closest('[data-pgr]'); if (r) { Fb.react(k, r.dataset.pgr, r.dataset.t); task('page_react'); save(); sfx('click'); return true; }
+  const op = t.closest('[data-pgopen]')?.dataset.pgopen; if (op) { G.pgOpen = G.pgOpen === op ? null : op; return true; }
+  const sh = t.closest('[data-pgshare]')?.dataset.pgshare; if (sh) { const x = Fb.share(k, sh); if (x.ok) { if (x.good) { S.nudge(k, { ethics: 1, fame: 1 }, 'share'); k.social.followers += 15; } toastG(x.good ? T('شيّرت التوعية ↗️ +متابعين على ساحة', 'Shared ↗️') : T('اتشيّرت ↗️', 'Shared ↗️')); sfx('notify'); } save(); return true; }
+  const cm = t.closest('[data-pgcm]'); if (cm) { const x = Fb.comment(k, cm.dataset.pgcm, cm.dataset.c); if (x.ok) { S.nudge(k, x.fx, 'page_comment'); mission('page_comment'); G.pgOpen = cm.dataset.pgcm; sfx('msg'); } save(); return true; }
+  const vt = t.closest('[data-pgvote]'); if (vt) { if (Fb.vote(k, vt.dataset.pgvote, Number(vt.dataset.o)).ok) { task('poll'); sfx('click'); } save(); return true; }
+  const qz = t.closest('[data-pgquiz]'); if (qz) { const x = Fb.answerQuiz(k, qz.dataset.pgquiz, Number(qz.dataset.o)); if (x.ok) { if (x.correct) { k.xp += 20; S.nudge(k, { knowledge: 2 }, 'quiz'); sfx('levelUp'); toastG(`✅ ${T('إجابة صح! +٢٠ XP', 'Correct! +20 XP')}${x.streak > 1 ? ` · 🔥 ${digits(x.streak)}` : ''}`); } else { sfx('error'); } task('page_quiz'); } save(); hud(); return true; }
   return false;
 }
 
@@ -2182,7 +2284,18 @@ function moneyView(k) {
   } else {
     body = `<div class="mn-card">${a.log.slice().reverse().map((x) => `<p class="${x.kind === 'bad' ? 'down' : ''}"><small class="num muted">${digits(x.date.slice(5))}</small> ${esc(x.ar)}</p>`).join('') || `<p class="muted">${T('مفيش عمليات لسه.', 'No activity yet.')}</p>`}<p class="muted small">${T('صافي الأرباح/الخسائر المحققة', 'Realized P&L')}: <b class="num ${cls(a.realized)}">${egp(a.realized)}</b> · ${T('مرات التصفية', 'Liquidations')}: <b class="num">${digits(a.liquidations)}</b></p></div>`;
   }
-  return `<div class="ph-head money"><b>💰 ${T('محفظتي', 'My wallet')}</b><small>${T('الكاش', 'Cash')} <span class="num">${egp(k.wallet)}</span> · ${T('برا البورصة', 'Off-exchange')} <span class="num">${egp(A.assetsValue(k))}</span></small></div>${tabs}<div class="saha-body money-body">${body}</div>`;
+  return `<div class="ph-head money"><b>💰 ${T('محفظتي', 'My wallet')}</b><small>${T('الكاش', 'Cash')} <span class="num">${egp(k.wallet)}</span> · ${T('برا البورصة', 'Off-exchange')} <span class="num">${egp(A.assetsValue(k))}</span></small></div>${tabs}<div class="saha-body money-body">${walletSummary(k)}${body}</div>`;
+}
+/** The card on top of the wallet: one honest number for "am I making money?" plus each holding. */
+function walletSummary(k) {
+  const w = A.walletPnl(k), hs = A.holdings(k), mv = k.assets?.lastMove;
+  if (!(w.invested > 0) && !hs.length) return `<div class="mn-card tip">💡 ${T('إزاي المحفظة بتكسب؟ ١) حوّل جنيه لـ USDT أو اشتري دهب. ٢) الأسعار بتتحرك <b>كل ليلة</b> بعد الجلسة (مش وإنت فاتح الموبايل). ٣) أول ما تشتري هتلاقي نفسك خسران شوية = فرق البيع والشرا. ٤) لما السعر يعدّي "سعر التعادل" تبدأ تكسب. ٥) تابع السطر الأخضر/الأحمر هنا كل يوم.', 'How the wallet earns: buy USDT or gold; prices move every night after the session; you start slightly down (spread); once price passes break-even you profit.')}</div>`;
+  const rows = hs.map((h) => `<div class="pos-row"><b>${h.kind === 'gold' ? '🥇' : '🪙'} ${esc(h.ar)}</b><small class="num">${h.kind === 'gold' ? n(h.qty, 1) + ' ' + T('جم', 'g') : h.qty.toFixed(6)} · ${T('اشتريت بـ', 'avg')} ${n(h.avg, h.avg < 10 ? 4 : 0)} · ${T('دلوقتي', 'now')} ${n(h.now, h.now < 10 ? 4 : 0)} · ${T('تعادل عند', 'break-even')} ${n(h.breakeven, h.breakeven < 10 ? 4 : 0)}${h.ccy === 'USD' ? '$' : ''}</small><span class="num ${cls(h.pnl)}">${h.pnl >= 0 ? '+' : ''}${n(h.pnl, h.ccy === 'USD' ? 2 : 0)}${h.ccy === 'USD' ? '$' : ' ' + T('ج', 'EGP')} (${pct(h.pct)})</span></div>`).join('');
+  return `<div class="mn-card pnl-card ${w.pnl >= 0 ? 'good' : 'bad'}">
+    <div class="mn-grid"><span>${T('حطيت', 'Put in')}<b class="num">${egp(w.invested)}</b></span><span>${T('رجعلك', 'Took out')}<b class="num">${egp(w.returned)}</b></span><span>${T('قيمتها دلوقتي', 'Worth now')}<b class="num">${egp(w.value)}</b></span><span>${T('مكسبك / خسارتك', 'Your P&L')}<b class="num ${cls(w.pnl)}">${w.pnl >= 0 ? '+' : ''}${egp(w.pnl)} (${pct(w.pct)})</b></span></div>
+    ${mv && mv.day === k.dayIndex - 1 ? `<small>${T('حركة امبارح بالليل', 'Last night')}: <b class="num ${cls(mv.delta)}">${mv.delta >= 0 ? '+' : ''}${egp(mv.delta)}</b></small>` : ''}
+    ${rows}
+    <small class="muted">${T('الأسعار بتتحدث كل ليلة بعد الجلسة. القيمة محسوبة بسعر البيع الفعلي (بعد فرق البيع والشرا)، فطبيعي تبدأ بخسارة صغيرة.', 'Prices update nightly. Value is at the real sell price, so you start slightly negative.')}</small></div>`;
 }
 async function moneyClick(e, k, o) {
   const t = e.target, v = (id) => Number(o.querySelector('#' + id)?.value);

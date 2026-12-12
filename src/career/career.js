@@ -23,7 +23,7 @@ import { toMilli } from '../engine/price.js';
 import { PRIOR_INDEX_LEVELS } from '../content/companies.js';
 import { UNIVERSE } from '../content/universe.js';
 import { ensureOHLC, recordOHLC, DIFFICULTY } from './deep.js';
-import { assetsValue } from './assets.js';
+import { assetsValue, walletPnl } from './assets.js';
 
 export const SAVE_KEY = 'machiavelli.career.v1';
 export const SAVINGS_RATE = 0.18;            // bank savings account, annual — verify_against_current_EGX_FRA_rules (illustrative)
@@ -58,7 +58,88 @@ export const MISSIONS = [
   { id: 'up_5pct', xp: 120, ar: 'كبّر ثروتك الكلية ٥٪', en: 'Grow total wealth by 5%' },
   { id: 'detective_1', xp: 80, ar: 'حل أول قضية في الهيئة', en: 'Solve your first case at the regulator' },
   { id: 'detective_3', xp: 150, ar: 'حل ٣ قضايا صح', en: 'Solve 3 cases correctly' },
+  // the wider city
+  { id: 'buy_gold', xp: 25, ar: 'اشتري أول جرام دهب من الصاغة', en: 'Buy your first gram of gold' },
+  { id: 'wallet_profit', xp: 60, ar: 'خلي محفظة الدهب/الكريبتو تقفل يوم وهي كسبانة', en: 'Close a day with your gold/crypto wallet in profit' },
+  { id: 'read_paper', xp: 20, ar: 'اشتري جرنال "صدى البورصة" واقراه', en: 'Buy and read the daily paper' },
+  { id: 'follow_page', xp: 15, ar: 'تابع صفحة ميكافيلي البورصة على فيسبوك', en: 'Follow the Machiavelli page' },
+  { id: 'page_comment', xp: 15, ar: 'اكتب أول تعليق على الصفحة', en: 'Comment on the page' },
+  { id: 'quiz_3', xp: 50, ar: 'جاوب ٣ أسئلة يوم صح على الصفحة', en: 'Answer 3 daily quizzes correctly' },
+  { id: 'join_group', xp: 15, ar: 'انضم لجروب بورصة على فيسبوك', en: 'Join a market group' },
+  { id: 'diversify', xp: 50, ar: 'امسك ٣ أسهم مختلفة في نفس الوقت (تنويع)', en: 'Hold 3 different stocks at once' },
+  { id: 'savings_1k', xp: 30, ar: 'اكسب ١٬٠٠٠ ج فوايد من حساب التوفير', en: 'Earn EGP 1,000 savings interest' },
+  { id: 'domino_win', xp: 25, ar: 'اكسب دور دومينو على القهوة', en: 'Win a game of dominoes' },
+  { id: 'ten_days', xp: 80, ar: 'عيش ١٠ أيام في السوق', en: 'Live 10 sessions in the market' },
+  { id: 'tasks_streak', xp: 100, ar: 'خلّص مهام اليوم ٣ أيام ورا بعض', en: 'Finish the daily tasks 3 days in a row' },
+  { id: 'mentor', xp: 40, ar: 'اسمع ٣ نصايح من نادين (المحللة)', en: 'Take 3 lessons from Nadine' },
+  { id: 'up_15pct', xp: 200, ar: 'كبّر ثروتك الكلية ١٥٪', en: 'Grow total wealth by 15%' },
 ];
+
+// ------------------------------------------------------------------ daily tasks (مهام اليوم)
+// Three small, plain tasks each session, the same for a given career and day. Finishing all three pays
+// a little cash and grows a streak. Tasks are reported by the UI with taskEvent(career, key).
+export const TASKS = {
+  read_company: { ar: 'افتح ملف أي شركة في مركز الأبحاث', en: 'Open a company file', icon: '📂', where: 'research' },
+  trade: { ar: 'نفّذ صفقة في البورصة (شراء أو بيع)', en: 'Make a trade', icon: '🔔', where: 'exchange', needs: 'account' },
+  paper: { ar: 'اشتري جرنال النهارده من الكشك', en: 'Buy today\'s paper', icon: '📰', where: 'kiosk' },
+  page_react: { ar: 'اعمل رياكت على بوست في صفحة ميكافيلي (📘)', en: 'React to a page post', icon: '👍', where: 'phone' },
+  page_quiz: { ar: 'جاوب سؤال اليوم على صفحة ميكافيلي', en: 'Answer the page quiz', icon: '🧠', where: 'phone' },
+  chat_reply: { ar: 'رد على رسالة في الشات', en: 'Answer a chat message', icon: '💬', where: 'phone' },
+  wallet: { ar: 'افتح المحفظة وشوف مكسبك', en: 'Check your wallet', icon: '💰', where: 'phone' },
+  gold: { ar: 'اسأل على سعر الدهب في الصاغة', en: 'Check gold prices at the souk', icon: '🥇', where: 'souk' },
+  cafe: { ar: 'اقعد على القهوة واسمع الكلام', en: 'Visit the café', icon: '☕', where: 'cafe' },
+  bank: { ar: 'عدّي على البنك وشوف رصيدك', en: 'Visit the bank', icon: '🏦', where: 'bank' },
+  lesson: { ar: 'اقرا درس اليوم في الجروب الرسمي', en: 'Read the group lesson', icon: '📖', where: 'phone' },
+  poll: { ar: 'صوّت في استطلاع الصفحة', en: 'Vote in the page poll', icon: '🗳️', where: 'phone' },
+};
+export const TASK_REWARD = { xp: 15, cash: 150, streakBonus: 50 };
+
+export function dailyTasks(career) {
+  const t = (career.tasks = career.tasks || { day: -1, list: [], streak: 0, lastAll: -9, total: 0 });
+  if (t.day === career.dayIndex) return t;
+  const rng = new RNG(`${career.seed}:tasks:${career.dayIndex}`);
+  const ready = career.paperwork?.stage === 'active';
+  const pool = Object.keys(TASKS).filter((k) => !(TASKS[k].needs === 'account' && !ready));
+  const list = [];
+  if (ready && rng.chance(0.6)) list.push('trade');
+  while (list.length < 3) { const k = rng.pick(pool); if (!list.includes(k)) list.push(k); }
+  if (t.lastAll < career.dayIndex - 1) t.streak = 0;
+  t.day = career.dayIndex; t.list = list.map((id) => ({ id, done: false })); t.paid = false;
+  return t;
+}
+/** Report that the player did something. Returns { task, all, reward } when it completed a task. */
+export function taskEvent(career, key) {
+  const t = dailyTasks(career);
+  const x = t.list.find((y) => y.id === key && !y.done);
+  if (!x) return null;
+  x.done = true;
+  career.xp += TASK_REWARD.xp;
+  t.total = (t.total || 0) + 1;
+  const out = { task: key, all: false, reward: 0 };
+  if (t.list.every((y) => y.done) && !t.paid) {
+    t.paid = true;
+    t.streak = t.lastAll === career.dayIndex - 1 ? t.streak + 1 : 1;
+    t.lastAll = career.dayIndex;
+    const cash = TASK_REWARD.cash + TASK_REWARD.streakBonus * Math.min(t.streak - 1, 6);
+    career.wallet = round2(career.wallet + cash);
+    out.all = true; out.reward = cash; out.streak = t.streak;
+    log(career, 'money', `خلصت مهام اليوم 🎯 — مكافأة ${fmt(cash)} ج (ستريك ${t.streak}).`, `Daily tasks done — EGP ${fmt(cash)} (streak ${t.streak}).`);
+    if (t.streak >= 3) completeMission(career, 'tasks_streak');
+  }
+  return out;
+}
+/** Missions that depend on state rather than on one click. Safe to call any time. */
+export function checkMissions(career, cfg) {
+  const pos = (career.account?.positions || []).filter((p) => p.qty > 0);
+  if (pos.length >= 3) completeMission(career, 'diversify');
+  if ((career.walletInterest || 0) >= 1000) completeMission(career, 'savings_1k');
+  if (career.dayIndex >= 10) completeMission(career, 'ten_days');
+  if (Object.values(career.assets?.gold || {}).some((h) => h.qty > 0)) completeMission(career, 'buy_gold');
+  if (career.assets && career.assets.egpIn > 0 && walletPnl(career).pnl > 0) completeMission(career, 'wallet_profit');
+  if ((career.fb?.quizRight || 0) >= 3) completeMission(career, 'quiz_3');
+  if (Object.keys(career.groups?.joined || {}).length >= 2) completeMission(career, 'join_group');
+  if (cfg && wealth(career, cfg) >= career.startWealth * 1.15) completeMission(career, 'up_15pct');
+}
 
 export function rankOf(xp) {
   let r = RANKS[0], i = 0;
@@ -364,6 +445,8 @@ export function finishDay(career, cfg, sim) {
     career.xp += Math.max(0, Math.round(report.scores.overall / 10));
   }
   if (wealth(career, cfg) >= career.startWealth * 1.05) completeMission(career, 'up_5pct');
+  if (traded) taskEvent(career, 'trade');
+  checkMissions(career, cfg);
   log(career, 'day', `جلسة ${career.date}: ${traded ? `صافي ${fmt(report.summary.net, 2)} ج · تقييم ${report.scores.grade}` : 'متداولتش'}.`, `Session ${career.date}: ${traded ? `net ${fmt(report.summary.net, 2)} · grade ${report.scores.grade}` : 'no trades'}.`);
   career.date = next;
   career.dayIndex += 1;
@@ -409,6 +492,7 @@ export function completeMission(career, id) {
 }
 
 export function markRead(career, symbol) {
+  taskEvent(career, 'read_company');
   if (!career.readToday.includes(symbol)) career.readToday.push(symbol);
   career.readEver = career.readEver || {};
   career.readEver[symbol] = (career.readEver[symbol] || 0) + 1;

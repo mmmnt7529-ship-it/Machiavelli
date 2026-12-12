@@ -6,7 +6,7 @@
 
 import { RNG } from '../engine/rng.js';
 import { advanceGlobal, initGlobal } from './world.js';
-import { settleAssets } from './assets.js';
+import { settleAssets, walletPnl } from './assets.js';
 import { EVENT_CONTACTS, drawEvent, choose as chooseEvent, dueEvents } from './events.js';
 import { wealth, dayPlan } from './career.js';
 import { dossier, ratios } from '../content/financials.js';
@@ -275,6 +275,9 @@ export const CONTACTS = {
   analyst: { ar: 'د. سلمى', en: 'Dr. Salma', npc: 'analyst' },
   broker: { ar: 'رسائل شركة السمسرة', en: 'Broker SMS', system: true, npc: 'clerk' },
   bank: { ar: 'بنك الدلتا', en: 'Delta Bank', system: true, npc: 'teller' },
+  nadine: { ar: 'نادين — محللة في بنك استثمار 📊', en: 'Nadine (analyst) 📊', npc: 'nour' },
+  bawab: { ar: 'عم رجب البواب', en: 'Uncle Ragab (doorman)', npc: 'kiosk' },
+  khala: { ar: 'خالتو سهير 💍', en: 'Aunt Soheir 💍', npc: 'mom' },
   ...EVENT_CONTACTS,
 };
 /** Add a message to a thread. msg: { ar, en, from?, choices?, kind? } */
@@ -351,6 +354,17 @@ export function answer(career, cfg, thread, msgId, choiceId) {
       break;
     default: {
       if (choiceId.startsWith('ev:')) { chooseEvent(career, { post, nudge }, choiceId); ev.push({ type: 'event' }); break; }
+      if (choiceId.startsWith('nad:')) {
+        const [, i, j] = choiceId.split(':').map(Number);
+        const L = NADINE[i], ok = j === L.ok;
+        f.nadine = f.nadine || { i: 0, right: 0 };
+        f.nadine.heard = (f.nadine.heard || 0) + 1;
+        if (ok) f.nadine.right++;
+        nudge(career, ok ? { knowledge: 3, discipline: 1 } : { knowledge: 1 }, 'nadine');
+        reply(`${ok ? 'برافو 👏' : 'قريبة، بس لأ 🙂'} ${L.why}`, L.why);
+        ev.push({ type: 'mentor', heard: f.nadine.heard });
+        break;
+      }
       const eff = CHOICE_FX[choiceId];
       if (eff) { nudge(career, eff.fx, choiceId); if (eff.reply) reply(eff.reply[0], eff.reply[1]); if (eff.flag) f[eff.flag[0]] = eff.flag[1] === '$sym' ? msg.sym : eff.flag[1]; }
     }
@@ -368,7 +382,28 @@ const CHOICE_FX = {
   uncle_yes: { fx: { greed: 3, ethics: -2 }, reply: ['😉 بس متقولش إني قلتلك.', '😉 don\'t say I told you.'], flag: ['insiderTip', '$sym'] },
   work_explain: { fx: { knowledge: 2, fame: 1 }, reply: ['والله كلامك منطقي… هقرا عن الموضوع ده 👏', 'Makes sense… I\'ll read about it 👏'] },
   work_brag: { fx: { greed: 2, fame: 1 }, reply: ['يا عم الحوت 🐋😂', 'Look at the whale 🐋😂'] },
+  bawab_teach: { fx: { ethics: 2, knowledge: 1 }, reply: ['ربنا يكرمك يا أستاذ 🙏 يعني أسيب الشهادة بتاعتي زي ما هي وأتعلم الأول. كلامك دهب.', 'God bless you 🙏 I\'ll keep my certificate and learn first.'] },
+  bawab_tip: { fx: { greed: 2, ethics: -3 }, reply: ['خلاص هسحب فلوس الشهادة وأشتريه بكرة إن شاء الله 🤲 لو كسبت ليك الحلاوة!', 'I\'ll break my certificate and buy tomorrow 🤲'] },
+  khala_calm: { fx: { ethics: 2, discipline: 1 }, reply: ['عندك حق يا حبيبي، هسيبهم. ربنا يخليك ليا ❤️ تعالى اتغدى الجمعة.', 'You\'re right, I\'ll keep them ❤️ come for lunch Friday.'] },
+  khala_push: { fx: { greed: 3, ethics: -2 }, reply: ['ماشي يا حبيبي هكلم أمك الأول… 🤨', 'OK… let me ask your mother first 🤨'] },
 };
+
+// Nadine's mentoring, one card every other session: a lesson, a question, three answers.
+export const NADINE = [
+  { lesson: '📊 أول حاجة بعملها الصبح مش الشاشة… الأخبار. بشوف الدولار، البترول، وول ستريت قفلت إزاي، وبعدين الإفصاحات.', q: 'سهم شركة أسمدة، والبترول طلع ٤٪ امبارح. ده معناه إيه غالبًا؟', choices: ['ولا حاجة', 'أسعار الأسمدة ممكن تطلع ودي حاجة كويسة للشركة', 'لازم أبيع فورًا'], ok: 1, why: 'الأسمدة مرتبطة بأسعار الطاقة عالميًا. مش يقين، بس ده سبب تبص على السهم.' },
+  { lesson: '🧮 قبل أي صفقة بحسب "المخاطرة": لو غلطت، هخسر كام؟ مش "هكسب كام".', q: 'معاك ١٠٠ ألف وعايز تخاطر بـ ١٪ بس. اشتريت بـ ٢٠ ج ووقف الخسارة عند ١٨ ج. الكمية الصح تقريبًا؟', choices: ['٥٠٠ سهم', '٥٠٠٠ سهم', '١٠٠ سهم'], ok: 0, why: '١٪ = ١٠٠٠ ج. الخسارة في السهم ٢ ج، يبقى ١٠٠٠ ÷ ٢ = ٥٠٠ سهم.' },
+  { lesson: '📰 الإفصاح بيقولك "إيه اللي حصل". السعر بيقولك "السوق فاهم إيه". لما الاتنين يختلفوا، فيه حاجة.', q: 'شركة أعلنت أرباح أعلى ٣٠٪ والسهم نزل ٣٪. إيه الاحتمال الأقرب؟', choices: ['البورصة مش منطقية', 'السوق كان متوقع أرباح أعلى، أو الناس بتجني أرباح', 'لازم أشتري فورًا'], ok: 1, why: '"اشتري الإشاعة وبيع الخبر" — السعر كان مسعّر التوقعات قبل الإعلان.' },
+  { lesson: '🥇 مديري بيقول: الدهب مش استثمار يومي، ده "تأمين". بتشتريه عشان لو الجنيه ضعف تبقى محمي.', q: 'عايز تدّخر في دهب لمدة سنتين. الأحسن؟', choices: ['غوايش عيار ٢١', 'سبيكة عيار ٢٤', 'أشتري وأبيع كل أسبوع'], ok: 1, why: 'المصنعية وفرق البيع والشرا أقل في السبيكة. والبيع والشرا كتير بيضيّع المكسب.' },
+  { lesson: '🐋 لما تشوف سهم صغير بيطلع حد أعلى ٣ أيام ورا بعض والجروبات مولعة… اسأل: مين بيبيع؟', q: 'سهم طلع ٣٥٪ في ٣ أيام من غير خبر. الفوليوم النهارده الأعلى في السنة والسعر مش قادر يكمل. ده شكل إيه؟', choices: ['تجميع', 'تصريف', 'سهم استثماري'], ok: 1, why: 'فوليوم ضخم والسعر مش بيطلع = في حد كبير بيبيع للي داخلين. ده التصريف.' },
+  { lesson: '🧘 أصعب حاجة في الشغل ده مش التحليل… الأعصاب. اليوم اللي بخسر فيه، ممنوع أفتح صفقة جديدة.', q: 'خسرت ٥٪ النهارده. إيه أحسن خطوة؟', choices: ['أفتح صفقة أكبر أعوض', 'أكتب ليه خسرت وأوقف لبكرة', 'أدخل بالمارجن'], ok: 1, why: 'محاولة التعويض السريع هي أشهر طريقة الخسارة الصغيرة تبقى كبيرة.' },
+  { lesson: '💵 الشهادة بـ ١٨٪ "مضمونة"، بس لو التضخم ٢٠٪ يبقى إنت بتخسر قوة شرائية. البورصة مش بديل، دي جزء.', q: 'التضخم ٢٥٪ والشهادة ٢٠٪. العائد الحقيقي تقريبًا؟', choices: ['+٢٠٪', '-٥٪', '+٤٥٪'], ok: 1, why: 'العائد الحقيقي ≈ العائد − التضخم = ٢٠ − ٢٥ = −٥٪.' },
+  { lesson: '🏁 آخر حاجة النهارده: اكتب يومياتك. كل صفقة: ليه دخلت، وفين الوقف، وطلعت ليه. بعد شهر هتتفاجئ.', q: 'إيه أهم سطر في يوميات الصفقة؟', choices: ['المكسب كام', 'السبب اللي دخلت عشانه', 'مين قالي'], ok: 1, why: 'لو السبب كان صح والنتيجة وحشة، ده حظ. لو السبب غلط والنتيجة حلوة، ده أخطر — هتكررها.' },
+];
+const BAWAB = [
+  { ar: 'صباح الخير يا أستاذ 🌞 بيقولوا إنك بتاع بورصة. أنا معايا ٢٠ ألف في شهادة، أسحبهم وأشتري سهم؟ قولي على واحد حلو 🙏', good: 'متسحبش الشهادة يا عم رجب، تعالى أفهمك الأول إيه هي البورصة', bad: 'اشتري السهم اللي في الجروبات، طالع صاروخ 🚀', voice: false },
+  { ar: '🎤 (فويس) "يا أستاذ… ابن أخويا بيقول في تطبيق بيدي ١٠٪ في الشهر مضمون وبيدفع لما تجيب ناس… ده حلال ولا إيه؟ وينفع؟"', good: 'ده نصب يا عم رجب، ربح مضمون + تجيب ناس = هرم. ماتحطش جنيه', bad: 'جرّب بمبلغ صغير يمكن ينفع', voice: true },
+  { ar: 'يا أستاذ هو السهم لما "يقف" يعني خلاص مات؟ 😟 جاري بيقول سهمه "وقف" النهارده.', good: 'لأ، ده إيقاف مؤقت لما السعر يتحرك كتير. بيرجع يتداول', bad: 'أيوه ماتت يا عم رجب 😂', voice: false },
+];
 
 function log2(career, ar, en) { career.journal.push({ date: career.date, kind: 'story', ar, en }); }
 function priceOf(career, sym) { return career.market.companies.find((c) => c.symbol === sym)?.price; }
@@ -455,6 +490,25 @@ export function morning(career, cfg) {
   // broker SMS: dividends and holdings
   const ent = career.market.entitlements.filter((e) => !e.paid && e.payDate === career.date);
   for (const e of ent) post(career, 'sms_div', 'broker', { ar: `[شركة السمسرة] سيتم صرف كوبون ${e.symbol} اليوم عن ${fmt(e.qty)} سهم.`, en: `[Broker] ${e.symbol} dividend paid today on ${fmt(e.qty)} shares.` });
+  // Nadine, the mentor: a small lesson and a question every other session
+  const nd = (f.nadine = f.nadine || { i: 0, right: 0 });
+  if (career.dayIndex >= 1 && career.dayIndex % 2 === 1 && nd.i < NADINE.length) {
+    const L = NADINE[nd.i];
+    if (nd.i === 0) post(career, 'nad_hi', 'nadine', { ar: 'أهلًا! أنا نادين، صاحبة كريم من الجامعة 👋 بشتغل محللة في بنك استثمار. كريم قالي إنك بدأت في البورصة، فقلت أبعتلك كل كام يوم حاجة صغيرة مفيدة. مش توصيات — تفكير 😉', en: 'Hi! I\'m Nadine, an analyst. I\'ll send you small lessons every few days — thinking, not tips 😉' });
+    post(career, 'nad', 'nadine', { ar: `${L.lesson}\n\n❓ ${L.q}`, en: L.q, choices: L.choices.map((c, j) => ({ id: `nad:${nd.i}:${j}`, ar: c, en: c })) });
+    nd.i++;
+  }
+  // the doorman asks what everyone asks
+  if (rng.chance(0.22)) {
+    const q = rng.pick(BAWAB);
+    post(career, 'bawab', 'bawab', { kind: q.voice ? 'voice' : 'text', dur: q.voice ? rng.int(9, 25) : null, ar: q.ar, en: 'The doorman asks about the market.', choices: [{ id: 'bawab_teach', ar: q.good, en: 'Explain honestly' }, { id: 'bawab_tip', ar: q.bad, en: 'Give him a tip' }] });
+  }
+  // the aunt and her gold
+  if (rng.chance(0.15)) {
+    const g = career.world.global?.px?.xau, u = career.world.macro.usd;
+    const gram = g ? Math.round(g / 31.1035 * u * 0.875) : null;
+    post(career, 'khala', 'khala', { ar: rng.pick([`حبيبي 😘 الجرام عيار ٢١ بقى ${gram ? fmt(gram) : 'غالي'} ج! أبيع الغوايش وأحطهم في البورصة زي ابن جارتنا؟`, 'يا حبيبي الست اللي في الجمعية بتقول هتعمل "جمعية دهب" كل واحدة تدفع ٥٠٠٠ والقرعة كل شهر… أدخل؟', 'سمعت إن الدهب هيقع ٣٠٪ الشهر الجاي، واحد في التليفزيون قال كده. أبيع؟']), en: 'Your aunt asks about her gold.', choices: [{ id: 'khala_calm', ar: 'متبيعيش على كلام، الدهب ادخار طويل، وقسّمي فلوسك', en: 'Don\'t sell on rumours; gold is long-term' }, { id: 'khala_push', ar: 'بيعي وهاتي الفلوس أنا أشغلهالك 😎', en: 'Sell and give me the money 😎' }] });
+  }
   // the social feed
   buildFeed(career, cfg, plan, scenario, rng);
   return ev;
@@ -599,9 +653,16 @@ export function evening(career, cfg, { report = null, traded = false } = {}) {
   const ev = [];
   const s = career.story, f = s.flags;
   career.lastSessionDate = career.lastSessionDate || null;
-  // the world moves
+  // the world moves (and the wallet with it: report the overnight change so gains are visible)
+  const walletBefore = career.assets ? walletPnl(career) : null;
   advanceWorld(career);
   if (career.assets) for (const e of settleAssets(career)) ev.push({ ...e, type: 'asset', type2: e.type });
+  if (walletBefore && walletBefore.value > 1) {
+    const after = walletPnl(career);
+    const delta = Math.round((after.pnl - walletBefore.pnl) * 100) / 100;
+    career.assets.lastMove = { day: career.dayIndex, delta, value: after.value, pnl: after.pnl };
+    if (Math.abs(delta) >= 1) ev.push({ type: 'asset', type2: 'wallet_move', delta, value: after.value, pnl: after.pnl });
+  }
   career.world.indexHist.push({ day: career.dayIndex, ...career.market.indexLevels });
   if (career.world.indexHist.length > 400) career.world.indexHist.shift();
   // the mind learns from the day

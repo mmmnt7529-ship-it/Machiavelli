@@ -99,8 +99,8 @@ export function advanceGlobal(career) {
   step('brent', oilShock + z * 0.006 - 0.03 * Math.log(g.px.brent / 70) + rng.normal(0, 0.016));
   step('tasi', z * 0.004 + (g.px.brent / g.prev.brent - 1) * 0.25 + rng.normal(0, 0.006));
   step('adx', z * 0.004 + rng.normal(0, 0.005));
-  step('xau', 0.0003 - dz * 0.004 - z * 0.002 + rng.normal(0, 0.008));
-  step('btc', cryptoShock + z * 0.008 - 0.008 * Math.log(g.px.btc / 95000) + rng.normal(0.0003, 0.024) * (rng.chance(0.04) ? 2.5 : 1));
+  step('xau', 0.0007 - dz * 0.004 - z * 0.002 + rng.normal(0, 0.008));
+  step('btc', cryptoShock + z * 0.008 - 0.002 * Math.log(g.px.btc / (95000 * (1 + 0.0009 * career.dayIndex))) + rng.normal(0.0008, 0.024) * (rng.chance(0.04) ? 2.5 : 1));
   step('eth', Math.log(g.px.btc / g.prev.btc) * 1.1 + rng.normal(0, 0.014));
   step('dxy', dz * 0.003 - 0.02 * Math.log(g.px.dxy / 99) + rng.normal(0, 0.002));
   step('eurusd', -dz * 0.0028 - 0.02 * Math.log(g.px.eurusd / 1.16) + rng.normal(0, 0.0025));

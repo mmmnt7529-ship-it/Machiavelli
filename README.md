@@ -25,11 +25,20 @@ npm start            # → http://localhost:8080/web/   (Node ≥ 20, no depende
 The terminal: you play one full trading day with 15 stocks, a live order book with auctions, price bands, halts and circuit breakers, an Egyptian-dialect social feed and disclosures, four brokers with different fees and outages, margin, and an after-action report that grades you and reveals the day's hidden script.
 
 ```bash
-npm test                         # 91 unit + integration tests (world markets, gold/crypto/forex and liquidation, event deck, groups, career, deep analysis and exams, story chapters and endings, press, dossiers, inspector cases, fees, P&L, corporate actions, matching, auctions, halts, CB, indices…)
+npm test                         # 97 unit + integration tests (world markets, gold/crypto/forex and liquidation, event deck, groups, career, deep analysis and exams, story chapters and endings, press, dossiers, inspector cases, fees, P&L, corporate actions, matching, auctions, halts, CB, indices…)
 npm run sim -- demo black_day    # headless day summary (scenarios: normal | black_day | euphoria)
 npm run build:offline            # dist/machiavelli-bourse.html (one file, runs offline) + dist/MachiavelliBourse.zip
 npm run calibrate -- 30          # stylized-facts calibration report → stdout (see docs/CALIBRATION.md)
 ```
+
+## What's new (December 2026 update)
+
+- **Wallet fix.** Buying gold, USDT or crypto used to start at a 6–9% loss (P2P premium, spread, making fee) on prices that barely drifted, so the wallet almost never showed a profit. Costs are now closer to real ones (P2P ±1–1.2%, 24k bar 0.8% making, 21k 3.5%), gold and Bitcoin carry a realistic long-run drift, and the wallet tracks every pound in and out: a P&L card (put in / took out / worth now / profit), per-holding average, current price and **break-even**, and the overnight move on the evening card.
+- **Daily tasks (مهام اليوم).** Three small tasks on the city map every session (read a company file, buy the paper, answer the page quiz…), with a "Go" button, XP, a cash reward and a streak.
+- **15 new missions** (27 in all): first gold, wallet in profit, diversify into 3 stocks, savings interest, domino win, follow and comment on the page, quiz streak, mentor lessons, +15% wealth and more.
+- **Simpler start:** the map hint now walks you step by step: broker → bank → read one company → first small trade.
+- **The Facebook page "ميكافيلي البورصة"** (📘 tab on the phone): cover, followers, about, follow and notifications, and daily posts built from the game: a morning brief from the real overnight world, yesterday's session wrap with the real movers, a *true or rumour?* fact-check on the stock the day's script is pumping (with the verdict the next day), a lesson card, a quiz, a poll (the index poll resolves the next morning), a follower's story and a meme. Six reactions, comment threads with the page's replies, your own comments with answers, sharing, and a Messenger inbox with quick questions.
+- **New chats:** Nadine, an analyst who sends a lesson and a question every other session; Uncle Ragab the doorman asking what everyone asks; Aunt Soheir and her gold.
 
 ## A full career, not a quarter-hour
 

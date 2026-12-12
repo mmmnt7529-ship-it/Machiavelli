@@ -14,8 +14,8 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 export const INSTR = {
   // gold souk (EGP per gram)
-  GOLD21: { venue: 'gold', ar: 'ذهب عيار ٢١ (مشغولات)', en: '21k gold jewellery', unit: 'جرام', making: 0.06, spread: 0.012, buyback: 0.02 },
-  GOLD24: { venue: 'gold', ar: 'سبيكة عيار ٢٤', en: '24k bar', unit: 'جرام', making: 0.012, spread: 0.008, buyback: 0.004 },
+  GOLD21: { venue: 'gold', ar: 'ذهب عيار ٢١ (مشغولات)', en: '21k gold jewellery', unit: 'جرام', making: 0.035, spread: 0.006, buyback: 0.008 },
+  GOLD24: { venue: 'gold', ar: 'سبيكة عيار ٢٤', en: '24k bar', unit: 'جرام', making: 0.008, spread: 0.004, buyback: 0.002 },
   // crypto (USD, held in the app as USDT)
   BTC: { venue: 'crypto', ar: 'بيتكوين', en: 'Bitcoin', src: 'btc', fee: 0.001 },
   ETH: { venue: 'crypto', ar: 'إيثريوم', en: 'Ether', src: 'eth', fee: 0.001 },
@@ -31,13 +31,17 @@ export const BROKERS = {
   regulated: { ar: 'بروكر مرخّص في أوروبا', en: 'EU-regulated broker', maxLev: 30, spreadX: 1, bonus: 0, stopOut: 0.5, negProtect: true, scam: 0, minDep: 200, fee: 0.025 },
   bonus: { ar: 'بروكر "بونص ١٠٠٪" أوفشور', en: 'Offshore "100% bonus" broker', maxLev: 500, spreadX: 3.5, bonus: 1, stopOut: 0.2, negProtect: false, scam: 0.65, minDep: 100, fee: 0.035 },
 };
-export const P2P = { buyPrem: 0.035, sellDisc: 0.025, flagAbove: 30000 }; // vs official USD/EGP
+export const P2P = { buyPrem: 0.012, sellDisc: 0.008, flagAbove: 30000 }; // vs official USD/EGP
 export const FUT_MAX_LEV = 50;
 
 export function initAssets(career) {
   initGlobal(career);
   career.assets = career.assets || { gold: {}, crypto: { usdt: 0, hold: {}, frozenUntil: null, p2pTotal: 0 }, fx: { broker: null, cash: 0, bonus: 0, lots: 0, positions: [], blocked: false, withdrawn: 0, deposited: 0 }, log: [], nextId: 1, realized: 0, liquidations: 0 };
-  return career.assets;
+  const a = career.assets;
+  // money that crossed between the bank and the wallet (EGP), so the app can show one honest P&L.
+  // Older saves didn't track it: start from today's value so the P&L starts at zero, not at a fake loss.
+  if (a.egpIn == null) { a.egpIn = career.world?.global ? assetsValue(career) : 0; a.egpOut = 0; }
+  return a;
 }
 const usd = (career) => career.world.macro.usd;
 const px = (career, src) => career.world.global.px[src];
@@ -67,7 +71,7 @@ export function buyGold(career, sym, grams) {
   if (!(grams > 0)) return fail('QTY');
   const q = quote(career, sym), cost = r2(q.ask * grams);
   if (career.wallet < cost) return fail('CASH');
-  career.wallet = r2(career.wallet - cost);
+  career.wallet = r2(career.wallet - cost); a.egpIn = r2(a.egpIn + cost);
   const h = (a.gold[sym] = a.gold[sym] || { qty: 0, cost: 0 });
   h.qty = Math.round((h.qty + grams) * 10) / 10; h.cost = r2(h.cost + cost);
   log(career, `اشتريت ${grams} جرام ${INSTR[sym].ar} بـ ${cost.toLocaleString('en-US')} ج (شامل المصنعية).`);
@@ -80,7 +84,7 @@ export function sellGold(career, sym, grams) {
   const q = quote(career, sym), got = r2(q.bid * grams);
   const costPart = h.cost * (grams / h.qty);
   h.qty = Math.round((h.qty - grams) * 10) / 10; h.cost = r2(h.cost - costPart);
-  career.wallet = r2(career.wallet + got);
+  career.wallet = r2(career.wallet + got); a.egpOut = r2(a.egpOut + got);
   a.realized = r2(a.realized + (got - costPart) * 1);
   log(career, `بعت ${grams} جرام ${INSTR[sym].ar} بـ ${got.toLocaleString('en-US')} ج (${got >= costPart ? 'مكسب' : 'خسارة'} ${Math.abs(got - costPart).toFixed(0)} ج).`);
   return { ok: true, got, pnl: got - costPart };
@@ -96,7 +100,7 @@ export function p2p(career, side, amountEgpOrUsdt) {
     if (!(egp > 0) || career.wallet < egp) return fail('CASH');
     const rate = usd(career) * (1 + P2P.buyPrem);
     const u = r2(egp / rate);
-    career.wallet = r2(career.wallet - egp); c.usdt = r2(c.usdt + u); c.p2pTotal = (c.p2pTotal || 0) + egp;
+    career.wallet = r2(career.wallet - egp); a.egpIn = r2(a.egpIn + egp); c.usdt = r2(c.usdt + u); c.p2pTotal = (c.p2pTotal || 0) + egp;
     log(career, `اشتريت ${u} USDT من تاجر P2P بسعر ${rate.toFixed(2)} ج للدولار (أعلى من الرسمي ${(P2P.buyPrem * 100).toFixed(1)}٪).`);
     return { ok: true, usdt: u, rate, flagged: egp >= P2P.flagAbove };
   }
@@ -104,7 +108,7 @@ export function p2p(career, side, amountEgpOrUsdt) {
   if (!(u > 0) || c.usdt < u) return fail('QTY');
   const rate = usd(career) * (1 - P2P.sellDisc);
   const egp = r2(u * rate);
-  c.usdt = r2(c.usdt - u); career.wallet = r2(career.wallet + egp); c.p2pTotal = (c.p2pTotal || 0) + egp;
+  c.usdt = r2(c.usdt - u); career.wallet = r2(career.wallet + egp); a.egpOut = r2(a.egpOut + egp); c.p2pTotal = (c.p2pTotal || 0) + egp;
   log(career, `بعت ${u} USDT بـ ${egp.toLocaleString('en-US')} ج (سعر ${rate.toFixed(2)}).`);
   return { ok: true, egp, rate, flagged: egp >= P2P.flagAbove };
 }
@@ -146,7 +150,7 @@ export function fxDeposit(career, egp) {
   const u = r2(egp / (usd(career) * (1 + b.fee)));
   if (!(egp > 0) || career.wallet < egp) return fail('CASH');
   if (u < b.minDep) return fail('MIN');
-  career.wallet = r2(career.wallet - egp);
+  career.wallet = r2(career.wallet - egp); a.egpIn = r2(a.egpIn + egp);
   f.cash = r2(f.cash + u); f.deposited = r2(f.deposited + u);
   const bonus = r2(u * b.bonus);
   if (bonus) { f.bonus = r2(f.bonus + bonus); f.lotsNeeded = (f.lotsNeeded || 0) + Math.round(bonus / 10); }
@@ -242,7 +246,7 @@ export function fxWithdraw(career, usdAmt) {
   }
   f.cash = r2(f.cash - usdAmt); f.withdrawn = r2(f.withdrawn + usdAmt);
   const egp = r2(usdAmt * usd(career) * (1 - 0.02));
-  career.wallet = r2(career.wallet + egp);
+  career.wallet = r2(career.wallet + egp); a.egpOut = r2(a.egpOut + egp);
   log(career, `سحبت ${usdAmt}$ ووصلوا البنك ${egp.toLocaleString('en-US')} ج.`);
   return { ok: true, egp };
 }
@@ -286,6 +290,27 @@ export function settleAssets(career) {
     if (rng.chance(0.35)) { c.flagged = true; c.frozenUntil = career.dayIndex + 3; ev.push({ type: 'bank_flag' }); log(career, '🏦 البنك جمّد التحويلات من وإلى حسابك ٣ جلسات ومحتاج "مصدر الأموال" — تحويلات كتير لأفراد مجهولين.', 'bad'); }
   }
   return ev;
+}
+
+/** One-line P&L of the whole wallet in EGP: what it is worth now + what came back − what went in. */
+export function walletPnl(career) {
+  const a = initAssets(career);
+  const value = assetsValue(career);
+  const pnl = r2(value + (a.egpOut || 0) - (a.egpIn || 0));
+  return { value, invested: a.egpIn || 0, returned: a.egpOut || 0, pnl, pct: a.egpIn > 0 ? pnl / a.egpIn : 0 };
+}
+/** Per-holding detail for the wallet screen: value now, cost, P&L and the price you need to break even. */
+export function holdings(career) {
+  const a = initAssets(career), out = [], u = usd(career);
+  for (const [sym, h] of Object.entries(a.gold)) if (h.qty > 0) {
+    const q = quote(career, sym), value = h.qty * q.bid;
+    out.push({ sym, kind: 'gold', ar: INSTR[sym].ar, qty: h.qty, unit: 'جم', cost: h.cost, value: r2(value), pnl: r2(value - h.cost), pct: value / h.cost - 1, avg: h.cost / h.qty, now: q.bid, breakeven: h.cost / h.qty, ccy: 'EGP' });
+  }
+  for (const [sym, h] of Object.entries(a.crypto.hold)) if (h.qty > 0) {
+    const q = quote(career, sym), value = h.qty * q.bid;
+    out.push({ sym, kind: 'crypto', ar: INSTR[sym].ar, qty: h.qty, unit: sym, cost: h.cost, value: r2(value), pnl: r2(value - h.cost), pct: value / h.cost - 1, avg: h.cost / h.qty, now: q.bid, breakeven: h.cost / h.qty / (1 - INSTR[sym].fee), ccy: 'USD', egp: r2((value - h.cost) * u) });
+  }
+  return out;
 }
 
 /** Everything outside the stock account, in EGP (used by wealth). */
