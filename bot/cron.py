@@ -212,7 +212,10 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     elif cmd in ("/stocks", "/ashom", "/menu"):
         await send(bot, chat.id, MENU_TEXT, markup=menu_keyboard(private, BOT_USERNAME))
     elif cmd in ("/a", "/tahlil") and arg:
-        await show_stock(bot, chat.id, arg.split()[0])
+        from .symbols import resolve
+        sym, exact = resolve(arg)
+        if sym:
+            await show_stock(bot, chat.id, sym, private, fuzzy=not exact)
     elif cmd == "/myid":
         await send(bot, chat.id, f"User ID: <code>{user.id if user else '-'}</code>\nChat ID: <code>{chat.id}</code>")
     elif not admin:
@@ -277,8 +280,13 @@ async def chat_reply(bot: Bot, msg) -> None:
     reply_to = None if private else msg.message_id
     if reply == "SPEC":
         await send_spec(bot, msg.chat.id, private, reply_to)
-    elif reply and reply.startswith("A:"):
-        await show_stock(bot, msg.chat.id, reply[2:], private, reply_to)
+    elif reply and reply.startswith(("A:", "A~:")):
+        fuzzy = reply.startswith("A~:")
+        await show_stock(bot, msg.chat.id, reply.split(":", 1)[1], private, reply_to, fuzzy=fuzzy)
+    elif reply and reply.startswith("S:"):
+        syms = reply[2:].split(",")
+        await send(bot, msg.chat.id, "🤔 <b>تقصد أنهي سهم؟</b>", reply_to=reply_to,
+                   markup=symbols_keyboard(syms, private, BOT_USERNAME))
     elif reply:
         await send(bot, msg.chat.id, reply, reply_to=reply_to,
                    markup=menu_keyboard(private, BOT_USERNAME) if private else None)
@@ -295,6 +303,17 @@ def quick_menu() -> InlineKeyboardMarkup:
 STATE: dict = {}  # the live state (set in run) for handlers that don't get it passed
 
 
+def two_symbols(text: str) -> tuple[str, str] | None:
+    """'COMI و CIEB' / 'طلعت مصطفى و بالم هيلز' / 'جهينة, ايديتا' -> two symbols."""
+    import re as _re
+    from .symbols import resolve
+    parts = [p for p in _re.split(r"\s+و\s*|\s*،\s*|\s*,\s*|\s+vs\s+|\s+مع\s+|\s+ضد\s+", text.strip()) if p.strip()]
+    if len(parts) < 2:
+        parts = text.split()
+    syms = [s for s in (resolve(p)[0] for p in parts) if s]
+    return (syms[0], syms[1]) if len(syms) >= 2 and syms[0] != syms[1] else None
+
+
 async def personal_command(bot: Bot, state: dict, msg, cmd: str, arg: str, u: dict) -> bool:
     cid = msg.chat.id
     menu = quick_menu()
@@ -306,8 +325,9 @@ async def personal_command(bot: Bot, state: dict, msg, cmd: str, arg: str, u: di
         text, kb = F.profile_question(u)
         await send(bot, cid, text, markup=kb)
     elif cmd == "/watch":
-        if arg:
-            await send(bot, cid, F.toggle_watch(u, arg.split()[0].upper()), markup=menu)
+        from .symbols import resolve
+        if arg and resolve(arg)[0]:
+            await send(bot, cid, F.toggle_watch(u, resolve(arg)[0]), markup=menu)
         else:
             await send_watch(bot, cid, u)
     elif cmd in ("/portfolio", "/pf"):
@@ -325,9 +345,9 @@ async def personal_command(bot: Bot, state: dict, msg, cmd: str, arg: str, u: di
         p = P.parse_sell(arg)
         await send(bot, cid, P.sell(state, cid, *p) if p else "اكتب كده: <code>/sell COMI</code>", markup=menu)
     elif cmd == "/compare":
-        syms = [w.upper() for w in arg.replace("و", " ").split() if w.isascii() and w.isalpha()]
-        if len(syms) >= 2:
-            await send(bot, cid, await asyncio.to_thread(F.compare, syms[0], syms[1]), markup=menu)
+        syms = two_symbols(arg)
+        if syms:
+            await send(bot, cid, await asyncio.to_thread(F.compare, *syms), markup=menu)
         else:
             await send(bot, cid, "اكتب كده: <code>قارن COMI و CIEB</code>", markup=menu)
     else:
@@ -351,12 +371,13 @@ async def personal_text(bot: Bot, state: dict, msg, u: dict) -> bool:
         p = P.parse_sell(t)
         await send(bot, cid, P.sell(state, cid, *p) if p else "اكتب كده: <code>بعت COMI</code>", markup=menu)
     elif t.startswith("قارن"):
-        syms = [w.upper() for w in t.replace("و", " ").split() if w.isascii() and w.isalpha()]
-        await send(bot, cid, await asyncio.to_thread(F.compare, syms[0], syms[1]) if len(syms) >= 2
-                   else "اكتب كده: <code>قارن COMI و CIEB</code>", markup=menu)
+        syms = two_symbols(t[4:])
+        await send(bot, cid, await asyncio.to_thread(F.compare, *syms) if syms
+                   else "اكتب كده: <code>قارن COMI و CIEB</code> أو <code>قارن طلعت مصطفى و بالم هيلز</code>", markup=menu)
     elif t.startswith("تابع"):
-        syms = [w.upper() for w in t.split() if w.isascii() and w.isalpha()]
-        await send(bot, cid, F.toggle_watch(u, syms[0]) if syms else "اكتب كده: <code>تابع COMI</code>", markup=menu)
+        from .symbols import resolve
+        sym = resolve(t[4:])[0]
+        await send(bot, cid, F.toggle_watch(u, sym) if sym else "اكتب كده: <code>تابع COMI</code> أو <code>تابع جهينة</code>", markup=menu)
     elif t in ("محفظتي", "المحفظة", "محفظه"):
         await send_portfolio(bot, state, cid)
     elif t in ("تنبيهاتي", "التنبيهات"):
@@ -441,8 +462,13 @@ async def personal_button(bot: Bot, state: dict, q, data: str, cid: int) -> None
             pass
 
 
-async def show_stock(bot: Bot, chat_id, sym: str, private: bool = True, reply_to=None) -> None:
+async def show_stock(bot: Bot, chat_id, sym: str, private: bool = True, reply_to=None, fuzzy: bool = False) -> None:
     sym = sym.upper()
+    if fuzzy:
+        from .symbols import display
+        await send(bot, chat_id, f"🔎 افتكرتك تقصد <b>{display(sym)} ({sym})</b>", reply_to=reply_to,
+                   markup=InlineKeyboardMarkup([[InlineKeyboardButton("📋 مش ده؟ اختار من القايمة", callback_data="m")]])
+                   if private else menu_keyboard(False, BOT_USERNAME))
     hist = await asyncio.to_thread(get_history, sym)
     if hist is None:
         await send(bot, chat_id, f"⚠️ مش لاقي بيانات للسهم {sym}. اتأكد من الكود (زي COMI أو TMGH).",

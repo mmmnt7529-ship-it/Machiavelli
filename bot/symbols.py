@@ -1,0 +1,247 @@
+"""All EGX stocks with Arabic/English names and common spellings, plus a fuzzy resolver
+so 'جلاسكو' finds Glaxo, 'طلعت' finds TMGH, 'cib' finds COMI, etc."""
+import re
+from difflib import SequenceMatcher
+
+# symbol: (Arabic name, English name, extra spellings / nicknames)
+STOCKS: dict[str, tuple[str, str, list[str]]] = {
+    # ---- banks ----
+    "COMI": ("البنك التجاري الدولي", "Commercial International Bank", ["التجاري الدولي", "التجاري", "سي اي بي", "cib", "البنك التجاري"]),
+    "CIEB": ("كريدي أجريكول مصر", "Credit Agricole Egypt", ["كريدي اجريكول", "كريدي", "الكريدي", "credit agricole"]),
+    "ADIB": ("مصرف أبوظبي الإسلامي", "Abu Dhabi Islamic Bank Egypt", ["ابوظبي الاسلامي", "ابو ظبي", "مصرف ابوظبي", "adib"]),
+    "SAUD": ("بنك البركة مصر", "Al Baraka Bank Egypt", ["البركة", "بنك البركة", "albaraka"]),
+    "QNBA": ("بنك قطر الوطني الأهلي", "QNB Alahli", ["قطر الوطني", "كيو ان بي", "qnb"]),
+    "HDBK": ("بنك التعمير والإسكان", "Housing & Development Bank", ["التعمير والاسكان", "بنك التعمير", "التعمير"]),
+    "FAIT": ("بنك فيصل الإسلامي", "Faisal Islamic Bank", ["فيصل", "بنك فيصل", "فيصل الاسلامي"]),
+    "EXPA": ("البنك المصري لتنمية الصادرات", "Export Development Bank of Egypt", ["تنمية الصادرات", "بنك الصادرات"]),
+    "SAIB": ("بنك الشركة المصرفية العربية الدولية", "SAIB Bank", ["المصرفية العربية", "ساib", "saib"]),
+    "CANA": ("بنك قناة السويس", "Suez Canal Bank", ["قناة السويس", "بنك القناة"]),
+    "UBEE": ("المصرف المتحد", "The United Bank", ["المصرف المتحد", "المتحد"]),
+    "EGBE": ("البنك المصري الخليجي", "Egyptian Gulf Bank", ["المصري الخليجي", "الخليجي"]),
+    # ---- financial services ----
+    "HRHO": ("إي إف جي القابضة", "EFG Holding", ["هيرميس", "هرميس", "اي اف جي", "efg", "hermes"]),
+    "BTFH": ("بلتون القابضة", "Beltone Holding", ["بلتون", "beltone"]),
+    "EFIH": ("إي فاينانس", "e-finance", ["اي فاينانس", "ايفاينانس", "efinance"]),
+    "FWRY": ("فوري", "Fawry", ["فورى", "fawry"]),
+    "CCAP": ("القلعة القابضة", "Qalaa Holdings", ["القلعه", "قلعة", "qalaa"]),
+    "CICH": ("سي آي كابيتال", "CI Capital", ["سي اي كابيتال", "ci capital"]),
+    "OFH": ("أوراسكوم المالية القابضة", "Orascom Financial Holding", ["اوراسكوم المالية"]),
+    "EKHO": ("القابضة المصرية الكويتية", "Egypt Kuwait Holding", ["المصرية الكويتية", "الكويتية", "ekh"]),
+    "VALU": ("ڤاليو", "valU", ["فاليو", "valu"]),
+    "CNFN": ("كونتكت المالية", "Contact Financial", ["كونتكت", "contact"]),
+    "PRMH": ("برايم القابضة", "Prime Holding", ["برايم", "prime"]),
+    "AIH": ("أرابيا إنفستمنتس", "Arabia Investments Holding", ["ارابيا", "arabia"]),
+    "ASPI": ("أسباير كابيتال", "Aspire Capital", ["اسباير", "aspire"]),
+    "BINV": ("بي إنفستمنتس", "B Investments", ["بي انفستمنتس", "b investments"]),
+    "RAYA": ("راية القابضة", "Raya Holding", ["راية", "رايه", "raya"]),
+    "OIH": ("أوراسكوم للاستثمار القابضة", "Orascom Investment Holding", ["اوراسكوم للاستثمار"]),
+    "ACAMD": ("العربية لإدارة وتطوير الأصول", "Arab Co. for Asset Management", ["ادارة الاصول", "العربية لادارة الاصول"]),
+    "AFDI": ("الأهلي للتنمية والاستثمار", "Al Ahly for Development", ["الاهلي للتنمية"]),
+    # ---- real estate ----
+    "TMGH": ("طلعت مصطفى القابضة", "Talaat Moustafa Group", ["طلعت مصطفى", "طلعت", "مجموعة طلعت", "tmg", "talaat"]),
+    "PHDC": ("بالم هيلز للتعمير", "Palm Hills Developments", ["بالم هيلز", "بالم", "palm hills"]),
+    "EMFD": ("إعمار مصر", "Emaar Misr", ["اعمار", "اعمار مصر", "emaar"]),
+    "OCDI": ("سوديك", "SODIC", ["سوديك", "sodic", "السادس من اكتوبر للتنمية"]),
+    "MASR": ("مدينة مصر للإسكان", "Madinet Masr", ["مدينة مصر", "مدينه نصر", "مدينة نصر", "madinet"]),
+    "HELI": ("مصر الجديدة للإسكان", "Heliopolis Housing", ["مصر الجديدة", "هليوبوليس", "heliopolis"]),
+    "ORHD": ("أوراسكوم للتنمية مصر", "Orascom Development Egypt", ["اوراسكوم للتنمية", "الجونة"]),
+    "ZMID": ("زهراء المعادي", "Zahraa El Maadi", ["زهراء", "زهراء المعادي"]),
+    "PRDC": ("بايونيرز بروبرتيز", "Pioneers Properties", ["بايونيرز", "pioneers"]),
+    "UNIT": ("المتحدة للإسكان والتعمير", "United Housing & Development", ["المتحدة للاسكان"]),
+    "ELKA": ("القاهرة للإسكان والتعمير", "Cairo Housing", ["القاهرة للاسكان"]),
+    "ELSH": ("الشمس للإسكان", "Al Shams Housing", ["الشمس"]),
+    "EHDR": ("المصريين للإسكان", "Egyptians Housing", ["المصريين للاسكان"]),
+    "AMER": ("عامر جروب", "Amer Group", ["عامر", "عامر جروب", "amer"]),
+    "RREI": ("العربية للاستثمار العقاري", "Arab Real Estate Investment", ["العربية للاستثمار العقاري"]),
+    "ARAB": ("المطورون العرب القابضة", "Arab Developers Holding", ["المطورون العرب", "المطورين العرب"]),
+    "PORT": ("بورتو جروب", "Porto Group", ["بورتو", "porto"]),
+    "UTOP": ("يوتوبيا", "Utopia", ["يوتوبيا"]),
+    "CAED": ("القاهرة للاستثمار والتنمية العقارية", "Cairo Investment & Real Estate", ["القاهرة للاستثمار العقاري"]),
+    "EIUD": ("المصريين للاستثمار والتنمية العمرانية", "Egyptians for Investment & Urban Development", ["المصريين للاستثمار"]),
+    "MPRC": ("مدينة الإنتاج الإعلامي", "Egyptian Media Production City", ["الانتاج الاعلامي", "مدينة الانتاج"]),
+    "EGTS": ("المصرية للمنتجعات السياحية", "Egyptian Resorts", ["المنتجعات السياحية", "المنتجعات"]),
+    "MHOT": ("مصر للفنادق", "Misr Hotels", ["مصر للفنادق"]),
+    "SDTI": ("شارم دريمز", "Sharm Dreams", ["شارم دريمز", "شرم دريمز"]),
+    "ACGC": ("العربية لحليج الأقطان", "Arabia Cotton Ginning", ["حليج الاقطان", "حليج"]),
+    # ---- industry & materials ----
+    "SWDY": ("السويدي إليكتريك", "Elsewedy Electric", ["السويدي", "سويدي", "elsewedy"]),
+    "ORAS": ("أوراسكوم كونستراكشون", "Orascom Construction", ["اوراسكوم كونستراكشون", "اوراسكوم للانشاءات", "orascom"]),
+    "EAST": ("الشرقية للدخان", "Eastern Company", ["الشرقية", "الدخان", "ايسترن", "eastern"]),
+    "ABUK": ("أبوقير للأسمدة", "Abu Qir Fertilizers", ["ابوقير", "ابو قير", "abu qir"]),
+    "MFPC": ("مصر لإنتاج الأسمدة - موبكو", "MOPCO", ["موبكو", "mopco"]),
+    "EGAL": ("مصر للألومنيوم", "Egypt Aluminum", ["مصر للالومنيوم", "الالومنيوم", "egyptalum"]),
+    "AMOC": ("الإسكندرية للزيوت المعدنية", "Alexandria Mineral Oils", ["اموك", "الزيوت المعدنية", "amoc"]),
+    "SKPC": ("سيدي كرير للبتروكيماويات", "Sidi Kerir Petrochemicals", ["سيدي كرير", "سيدى كرير", "sidpec"]),
+    "EGCH": ("كيما", "Egyptian Chemical Industries (Kima)", ["كيما", "kima"]),
+    "ESRS": ("حديد عز", "Ezz Steel", ["حديد عز", "عز الدخيلة", "ezz"]),
+    "IRON": ("الحديد والصلب المصرية", "Egyptian Iron & Steel", ["الحديد والصلب"]),
+    "ATQA": ("مصر الوطنية للصلب - عتاقة", "Misr National Steel (Ataqa)", ["عتاقة"]),
+    "ISMQ": ("الحديد والصلب للمناجم والمحاجر", "Iron & Steel for Mines & Quarries", ["المناجم والمحاجر"]),
+    "SCEM": ("سيناء للأسمنت", "Sinai Cement", ["سيناء للاسمنت", "اسمنت سيناء"]),
+    "ARCC": ("العربية للأسمنت", "Arabian Cement", ["العربية للاسمنت"]),
+    "MCQE": ("مصر للأسمنت - قنا", "Misr Cement Qena", ["اسمنت قنا", "مصر للاسمنت"]),
+    "SUCE": ("السويس للأسمنت", "Suez Cement", ["السويس للاسمنت", "اسمنت السويس"]),
+    "SVCE": ("جنوب الوادي للأسمنت", "South Valley Cement", ["جنوب الوادي"]),
+    "MBSC": ("مصر بني سويف للأسمنت", "Misr Beni Suef Cement", ["بني سويف للاسمنت"]),
+    "ELEC": ("الكابلات الكهربائية المصرية", "Electro Cable Egypt", ["الكابلات", "الكابلات الكهربائية"]),
+    "ENGC": ("الصناعات الهندسية المعمارية - إيكون", "ICON", ["الصناعات الهندسية", "ايكون"]),
+    "IEEC": ("المشروعات الصناعية والهندسية", "Industrial Engineering Projects", ["المشروعات الصناعية"]),
+    "MTIE": ("إم إم جروب", "MM Group", ["ام ام جروب", "mm group"]),
+    "KZPC": ("كفر الزيات للمبيدات", "Kafr El Zayat Pesticides", ["كفر الزيات"]),
+    "EFIC": ("المالية والصناعية المصرية", "Egyptian Financial & Industrial", ["المالية والصناعية"]),
+    "SMFR": ("سماد مصر - إيجيفرت", "Samad Misr", ["سماد مصر"]),
+    "MICH": ("مصر لصناعة الكيماويات", "Misr Chemical Industries", ["مصر للكيماويات"]),
+    "ECAP": ("العز للسيراميك والبورسلين - الجوهرة", "Al Ezz Ceramics (Gemma)", ["الجوهرة", "العز للسيراميك"]),
+    "CERA": ("العربية للخزف - سيراميكا ريماس", "Arab Ceramics", ["العربية للخزف", "ريماس"]),
+    "PRCL": ("العامة لمنتجات الخزف والصيني - شيني", "Chinni", ["شيني", "الخزف والصيني"]),
+    "LCSW": ("ليسيكو مصر", "Lecico Egypt", ["ليسيكو", "lecico"]),
+    "ASCM": ("أسيك للتعدين - أسكوم", "ASCOM", ["اسكوم", "ascom"]),
+    "NCCW": ("النصر للأعمال المدنية", "Nasr Civil Works", ["النصر للاعمال المدنية"]),
+    "UEGC": ("الصعيد العامة للمقاولات", "Upper Egypt Contracting", ["الصعيد للمقاولات"]),
+    "GGCC": ("الجيزة العامة للمقاولات", "Giza General Contracting", ["الجيزة للمقاولات"]),
+    "UNIP": ("يونيفرسال للورق ومواد التعبئة", "Universal Paper", ["يونيفرسال"]),
+    "RAKT": ("راكتا للورق", "Rakta Paper", ["راكتا"]),
+    "MOIL": ("ماريديف للخدمات البترولية", "Maridive & Oil Services", ["ماريديف"]),
+    "TAQA": ("طاقة عربية", "TAQA Arabia", ["طاقة عربية", "طاقه"]),
+    "EGAS": ("غاز مصر", "Gas Misr", ["غاز مصر"]),
+    "AIDC": ("العربية للاستثمارات والتنمية", "Arab Investments & Development", ["العربية للاستثمارات"]),
+    "KRDI": ("الخير للتنمية والاستثمار", "Al Khair River", ["الخير للتنمية"]),
+    # ---- textiles ----
+    "ORWE": ("النساجون الشرقيون", "Oriental Weavers", ["النساجون", "النساجين", "oriental weavers"]),
+    "DSCW": ("دايس للملابس الجاهزة", "Dice Sport & Casual Wear", ["دايس", "dice"]),
+    "KABO": ("النصر للملابس والمنسوجات - كابو", "KABO", ["كابو", "kabo"]),
+    "SPIN": ("الإسكندرية للغزل والنسيج", "Alexandria Spinning & Weaving", ["الغزل والنسيج", "سبينالكس"]),
+    # ---- food & consumer ----
+    "JUFO": ("جهينة للصناعات الغذائية", "Juhayna Food", ["جهينة", "جهينه", "juhayna"]),
+    "EFID": ("إيديتا للصناعات الغذائية", "Edita Food", ["ايديتا", "اديتا", "edita"]),
+    "OLFI": ("عبور لاند", "Obour Land", ["عبور لاند", "عبورلاند", "obour"]),
+    "POUL": ("القاهرة للدواجن", "Cairo Poultry", ["القاهرة للدواجن"]),
+    "SUGR": ("الدلتا للسكر", "Delta Sugar", ["الدلتا للسكر", "دلتا للسكر", "السكر"]),
+    "EPCO": ("مصر للدواجن", "Egypt for Poultry", ["مصر للدواجن"]),
+    "ADPC": ("العربية لمنتجات الألبان - آراب ديري", "Arab Dairy", ["اراب ديري", "منتجات الالبان"]),
+    "IFAP": ("الإسماعيلية الوطنية للصناعات الغذائية - فوديكو", "Ismailia National Food", ["فوديكو"]),
+    "AJWA": ("أجواء للصناعات الغذائية", "Ajwa", ["اجواء"]),
+    "MPCO": ("المنصورة للدواجن", "Mansourah Poultry", ["المنصورة للدواجن"]),
+    "ISMA": ("الإسماعيلية مصر للدواجن", "Ismailia Misr Poultry", ["الاسماعيلية للدواجن"]),
+    "DOMT": ("دومتي - العربية للصناعات الغذائية", "Domty", ["دومتي", "دومتى", "domty"]),
+    "MOSC": ("مصر للزيوت والصابون", "Misr Oils & Soap", ["الزيوت والصابون"]),
+    "ELNA": ("النصر لتصنيع الحاصلات الزراعية", "El Nasr Agricultural Crops", ["الحاصلات الزراعية"]),
+    # ---- health ----
+    "CLHO": ("مستشفى كليوباترا", "Cleopatra Hospital", ["كليوباترا", "كليوباطرا", "cleopatra"]),
+    "ISPH": ("ابن سينا فارما", "Ibnsina Pharma", ["ابن سينا", "ibnsina"]),
+    "PHAR": ("المصرية الدولية للصناعات الدوائية - إيبيكو", "EIPICO", ["ايبيكو", "ابيكو", "eipico"]),
+    "NIPH": ("النيل للأدوية", "El Nile Pharmaceuticals", ["النيل للادوية"]),
+    "BIOC": ("جلاكسو سميثكلاين", "GlaxoSmithKline Egypt", ["جلاكسو", "جلاسكو", "جلاكسوسميثكلاين", "سميث كلاين", "glaxo", "gsk"]),
+    "MIPH": ("مينا فارم", "Minapharm", ["مينافارم", "مينا فارم", "minapharm"]),
+    "OCPH": ("أكتوبر فارما", "October Pharma", ["اكتوبر فارما"]),
+    "RMDA": ("راميدا للأدوية", "Rameda", ["راميدا", "rameda"]),
+    "ADCI": ("العربية للأدوية", "Arab Drug Company", ["العربية للادوية"]),
+    "AXPH": ("الإسكندرية للأدوية", "Alexandria Pharmaceuticals", ["الاسكندرية للادوية"]),
+    "MCRO": ("ماكرو جروب للأدوية", "Macro Group Pharma", ["ماكرو", "macro"]),
+    "AMES": ("الإسكندرية للخدمات الطبية - المركز الطبي الجديد", "Alexandria New Medical Center", ["المركز الطبي الجديد"]),
+    "SPMD": ("سبيد ميديكال", "Speed Medical", ["سبيد ميديكال", "سبيد"]),
+    # ---- telecom, media, services ----
+    "ETEL": ("المصرية للاتصالات", "Telecom Egypt", ["المصرية للاتصالات", "تليكوم ايجيبت", "telecom egypt"]),
+    "EGSA": ("نايل سات", "Nilesat", ["نايل سات", "نايلسات"]),
+    "RACC": ("راية لخدمات مراكز الاتصالات", "Raya Customer Experience", ["راية لمراكز الاتصالات"]),
+    "GBCO": ("جي بي كوربوريشن", "GB Corp", ["جي بي اوتو", "غبور", "جي بي", "gb auto"]),
+    "ALCN": ("الإسكندرية لتداول الحاويات", "Alexandria Container", ["الحاويات", "تداول الحاويات"]),
+    "CSAG": ("القناة للتوكيلات الملاحية", "Canal Shipping Agencies", ["التوكيلات الملاحية"]),
+    "ETRS": ("المصرية لخدمات النقل - إيجيترانس", "Egytrans", ["ايجيترانس", "خدمات النقل"]),
+    "CIRA": ("القاهرة للاستثمار - سيرا للتعليم", "CIRA Education", ["سيرا", "cira"]),
+    "ODIN": ("أودن للاستثمارات", "ODIN Investments", ["اودن"]),
+    "DEIN": ("الدلتا للتأمين", "Delta Insurance", ["الدلتا للتامين"]),
+}
+
+# The 50 main names + speculation universe used by the daily report keep their short names
+NAMES: dict[str, str] = {s: v[0] for s, v in STOCKS.items()}
+
+_DIAC = re.compile(r"[ً-ْـ]")
+STOP = {"سعر", "سهم", "اسهم", "تحليل", "حلل", "نبهني", "نبّهني", "ذكرني", "اشتريت", "شريت", "بعت", "بيعت",
+        "قارن", "تابع", "لو", "وصل", "يوصل", "ب", "بسعر", "و", "عامل", "ايه", "اي", "كام", "شركه", "شركة",
+        "بكام", "النهارده", "دلوقتي", "عن", "في", "على", "علي", "من", "يا", "بوت", "ممكن", "عاوز", "عايز",
+        "رايك", "رأيك", "the", "stock", "price", "of"}
+
+
+def norm(t: str) -> str:
+    """Normalize Arabic spelling variants and case."""
+    t = _DIAC.sub("", t.lower())
+    t = re.sub("[إأآٱ]", "ا", t)
+    t = t.replace("ة", "ه").replace("ى", "ي").replace("ؤ", "و").replace("ئ", "ي").replace("ڤ", "ف")
+    t = re.sub(r"[^\w\s]", " ", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _strip_al(w: str) -> str:
+    return w[2:] if w.startswith("ال") and len(w) > 4 else w
+
+
+# alias (normalized) -> symbol
+ALIASES: dict[str, str] = {}
+for _sym, (_ar, _en, _extra) in STOCKS.items():
+    for _a in [_ar, _en, *_extra]:
+        _n = norm(_a)
+        if len(_n) >= 3 or _n.isascii():
+            ALIASES.setdefault(_n, _sym)
+
+
+def _words(text: str) -> list[str]:
+    return [w for w in norm(text).split() if w not in STOP and not w.replace(".", "").isdigit()]
+
+
+def resolve(text: str) -> tuple[str | None, bool]:
+    """Find the stock meant in `text`. Returns (symbol, exact). exact=False means a fuzzy guess."""
+    # 1) a ticker typed directly
+    for w in re.findall(r"[A-Za-z]{3,5}", text):
+        if w.upper() in STOCKS:
+            return w.upper(), True
+    words = _words(text)
+    if not words:
+        return None, False
+    joined = " ".join(words)
+    # 2) a known name/alias inside the text (longest wins)
+    best = None
+    for alias, sym in ALIASES.items():
+        if (f" {alias} " in f" {joined} ") and (best is None or len(alias) > len(best[0])):
+            best = (alias, sym)
+    if best:
+        return best[1], True
+    # 3) fuzzy: compare 1–3 word chunks with every alias (handles typos like جلاسكو / طلعت مصطفي)
+    chunks = {" ".join(words[i:i + n]) for n in (1, 2, 3) for i in range(len(words) - n + 1)}
+    chunks |= {_strip_al(c) for c in chunks}
+    score, sym = 0.0, None
+    for c in chunks:
+        if len(c) < 3:
+            continue
+        for alias, s in ALIASES.items():
+            if abs(len(alias) - len(c)) > 4:
+                continue
+            r = SequenceMatcher(None, c, alias).ratio()
+            if r > score:
+                score, sym = r, s
+    if score >= 0.78:
+        return sym, False
+    # 4) an unknown ticker typed in Latin letters: let the data source try it
+    for w in re.findall(r"\b[A-Za-z]{4}\b", text):
+        return w.upper(), False
+    return None, False
+
+
+def display(sym: str) -> str:
+    return NAMES.get(sym, sym)
+
+
+def suggest(text: str, limit: int = 6) -> list[str]:
+    """Several candidates when a word fits more than one company (e.g. 'اوراسكوم')."""
+    words = [w for w in _words(text) if len(w) >= 4]
+    out: list[str] = []
+    for w in words:
+        for alias, sym in ALIASES.items():
+            if (w in alias.split() or _strip_al(w) in alias.split()) and sym not in out:
+                out.append(sym)
+    return out[:limit]
+
+
+def display(sym: str) -> str:  # noqa: F811  (falls back to the report's short names)
+    from .market import ALL_NAMES
+    return NAMES.get(sym) or ALL_NAMES.get(sym) or sym

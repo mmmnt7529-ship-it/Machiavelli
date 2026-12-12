@@ -5,7 +5,7 @@ from html import escape
 
 import yfinance as yf
 
-from .market import ALL_NAMES
+from .symbols import display
 
 log = logging.getLogger(__name__)
 
@@ -54,7 +54,7 @@ def add_alert(state: dict, uid: int, sym: str, target: float) -> str:
     direction = "up" if target > now else "down"
     state["alerts"].append({"uid": uid, "sym": sym, "price": target, "dir": direction})
     arrow = "⬆️ يطلع لـ" if direction == "up" else "⬇️ ينزل لـ"
-    return (f"🔔 تمام! هبعتلك أول ما <b>{escape(ALL_NAMES.get(sym, sym))} ({sym})</b> {arrow} {target:,.2f}\n"
+    return (f"🔔 تمام! هبعتلك أول ما <b>{escape(display(sym))} ({sym})</b> {arrow} {target:,.2f}\n"
             f"السعر دلوقتي: {now:,.2f}\n\nشوف كل تنبيهاتك: /alerts")
 
 
@@ -85,7 +85,7 @@ def due_alerts(state: dict) -> list[tuple[int, str]]:
         hit = p is not None and (p >= a["price"] if a["dir"] == "up" else p <= a["price"])
         if hit:
             word = "وصل" if a["dir"] == "up" else "نزل لـ"
-            fired.append((a["uid"], f"🚨 <b>تنبيه!</b>\n\n{escape(ALL_NAMES.get(a['sym'], a['sym']))} ({a['sym']}) "
+            fired.append((a["uid"], f"🚨 <b>تنبيه!</b>\n\n{escape(display(a['sym']))} ({a['sym']}) "
                                     f"{word} {a['price']:,.2f}\n💵 السعر دلوقتي: <b>{p:,.2f}</b>"))
         else:
             keep.append(a)
@@ -102,7 +102,7 @@ def buy(state: dict, uid: int, sym: str, qty: float, price: float) -> str:
     q0, p0 = pf.get(sym, [0, 0])
     q = q0 + qty
     pf[sym] = [q, (q0 * p0 + qty * price) / q]
-    return (f"✅ اتضاف لمحفظتك: {qty:,.0f} سهم {escape(ALL_NAMES.get(sym, sym))} ({sym}) بسعر {price:,.2f}\n"
+    return (f"✅ اتضاف لمحفظتك: {qty:,.0f} سهم {escape(display(sym))} ({sym}) بسعر {price:,.2f}\n"
             f"متوسط سعرك دلوقتي: {pf[sym][1]:,.2f} · الكمية: {q:,.0f}\n\nشوف محفظتك: /portfolio")
 
 
@@ -158,36 +158,35 @@ def _clean(text: str) -> str:
     return re.sub(r"^/\w+(@\w+)?\s*", "", text.strip())
 
 
+def _nums(text: str) -> list[float]:
+    return [n for n in (_num(x) for x in re.findall(r"\d[\d.,٫]*", text)) if n]
+
+
 def parse_alert(text: str) -> tuple[str, float] | None:
-    """'نبهني COMI 90' / 'نبهني لو COMI وصل 90' / '/alert COMI 90'."""
+    """'نبهني COMI 90' / 'نبهني لو جلاكسو وصل 90' / '/alert COMI 90'."""
+    from .symbols import resolve
     text = _clean(text)
-    m = re.search(SYM_RE + r"\D*?" + NUM_RE, text)
-    if not m:
-        return None
-    n = _num(m.group(2))
-    return (m.group(1).upper(), n) if n else None
+    sym, _ = resolve(re.sub(r"\d[\d.,٫]*", " ", text))
+    nums = _nums(text)
+    return (sym, nums[-1]) if sym and nums else None
 
 
 def parse_buy(text: str) -> tuple[str, float, float] | None:
-    """'اشتريت 100 COMI ب 85' / '/buy COMI 100 85'."""
+    """'اشتريت 100 COMI ب 85' / 'اشتريت 100 سهم طلعت مصطفى بسعر 55' / '/buy COMI 100 85'."""
+    from .symbols import resolve
     text = _clean(text)
-    m = re.search(NUM_RE + r"\s*(?:سهم\s*)?" + SYM_RE + r"\D*?" + NUM_RE, text)
-    if m:
-        q, p = _num(m.group(1)), _num(m.group(3))
-        return (m.group(2).upper(), q, p) if q and p else None
-    m = re.search(SYM_RE + r"\s+" + NUM_RE + r"\s+" + NUM_RE, text)
-    if m:
-        q, p = _num(m.group(2)), _num(m.group(3))
-        return (m.group(1).upper(), q, p) if q and p else None
-    return None
+    sym, _ = resolve(re.sub(r"\d[\d.,٫]*", " ", text))
+    nums = _nums(text)
+    return (sym, nums[0], nums[1]) if sym and len(nums) >= 2 else None
 
 
 def parse_sell(text: str) -> tuple[str, float | None] | None:
+    """'بعت COMI' / 'بعت 20 سهم جهينة'."""
+    from .symbols import resolve
     text = _clean(text)
-    m = re.search(r"(?:" + NUM_RE + r"\s*(?:سهم\s*)?)?" + SYM_RE, text)
-    if not m:
-        return None
-    return m.group(2).upper(), (_num(m.group(1)) if m.group(1) else None)
+    sym, _ = resolve(re.sub(r"\d[\d.,٫]*", " ", text))
+    nums = _nums(text)
+    return (sym, nums[0] if nums else None) if sym else None
 
 
 # ---------- daily changes for many symbols ----------

@@ -10,13 +10,15 @@ from .market import ALL_NAMES as WATCHLIST
 # ---------- auto-replies ----------
 
 # (keywords, reply). The first rule with any keyword in the message wins.
-SOCIAL = 4  # the first 4 rules are greetings/thanks: only answered when talking to the bot
+SOCIAL = 5  # the first 5 rules are greetings/thanks: only answered when talking to the bot
 
 FAQ = [
     (["السلام عليكم", "سلام عليكم"], "وعليكم السلام ورحمة الله 🌹 أهلًا بيك في ميكافيلي البورصة ♟️"),
     (["صباح الخير", "صباح الفل", "صباحو"], "صباح الأرباح والفلوس 💰☀️"),
     (["مساء الخير", "مساء الفل"], "مساء الخير والأخضر 🟢🌙"),
     (["شكرا", "شكرًا", "متشكر", "تسلم", "ميرسي"], "العفو يا باشا 🙏 إحنا في الخدمة دايمًا"),
+    (["ازيك", "إزيك", "عامل ايه", "عامل إيه", "اخبارك", "أخبارك", "هاي", "اهلا", "أهلا"],
+     "الحمد لله تمام 🙏 تحب أحللك سهم؟ اكتب اسمه وبس، زي «جهينة» أو «COMI»."),
     (["التقرير امتى", "التقرير إمتى", "بتبعت امتى", "بتبعتو امتى", "ميعاد التقرير", "الساعة كام"],
      "📬 التقرير بيوصل كل يوم تداول (من الأحد للخميس) الساعة 3:30 العصر بعد قفلة السوق."),
     (["اشترك ازاي", "اشترك إزاي", "ازاي اشترك", "إزاي أشترك", "عاوز اشترك", "عايز اشترك"],
@@ -45,16 +47,8 @@ PRICE_WORDS = ("سعر", "سهم", "تحليل", "price")
 
 
 def find_symbol(text: str) -> str | None:
-    m = re.search(r"\b([A-Za-z]{4})\b", text)
-    if m and m.group(1).upper() in WATCHLIST:
-        return m.group(1).upper()
-    if m and any(w in text for w in PRICE_WORDS):
-        return m.group(1).upper()  # any EGX code the user typed
-    low = text.lower()
-    for name, sym in sorted({**ARABIC_NAMES, **EXTRA_NAMES}.items(), key=lambda kv: -len(kv[0])):
-        if name.lower() in low:
-            return sym
-    return None
+    from .symbols import resolve
+    return resolve(text)[0]
 
 
 def quote(sym: str) -> str:
@@ -75,20 +69,31 @@ def quote(sym: str) -> str:
 
 def auto_reply(text: str, addressed: bool) -> str | None:
     """Reply for a free-text message, or None to stay quiet.
-    `addressed`: private chat, a reply to the bot, or a mention — then we always answer."""
+    `addressed`: private chat, a reply to the bot, or a mention — then we always answer.
+    Markers: 'A:SYM' analysis, 'A~:SYM' analysis of a fuzzy guess, 'S:SYM,SYM' which-one buttons, 'SPEC' radar."""
+    from .symbols import resolve, suggest
     t = text.strip()
-    if any(w in t for w in PRICE_WORDS) or addressed:
-        sym = find_symbol(t)
-        if sym and (addressed or any(w in t for w in PRICE_WORDS)):
-            return f"A:{sym}"  # caller sends the analysis card with buttons
     if any(k in t for k in ("مضاربة", "مضاربه", "مضاربات")):
-        return "SPEC"  # caller sends the speculation radar
-    for i, (keys, reply) in enumerate(FAQ):
-        if any(k in t for k in keys) and (addressed or i >= SOCIAL):
-            return reply
+        return "SPEC"
+    asks_price = any(w in t for w in PRICE_WORDS)
+    if not asks_price:  # chit-chat and FAQs first, so 'شكرا' never becomes a stock
+        for i, (keys, reply) in enumerate(FAQ):
+            if any(k in t for k in keys) and (addressed or i >= SOCIAL):
+                return reply
+    if asks_price or addressed:
+        sym, exact = resolve(t)
+        if sym and (exact or asks_price or len(t) <= 25):
+            return f"A:{sym}" if exact else f"A~:{sym}"
+        options = suggest(t)
+        if options and (asks_price or addressed):
+            return "S:" + ",".join(options)
+    if asks_price:
+        for i, (keys, reply) in enumerate(FAQ):
+            if any(k in t for k in keys) and (addressed or i >= SOCIAL):
+                return reply
     if addressed:
         return ("♟️ مش فاهمك أوي 😅 جرّب:\n"
-                "• «تحليل COMI» أو «سعر طلعت مصطفى»\n• /stocks كل الأسهم بالأزرار\n• /report تقرير النهارده")
+                "• «تحليل COMI» أو «سعر طلعت مصطفى» أو اسم أي سهم\n• /stocks كل الأسهم بالأزرار\n• /help كل الأوامر")
     return None
 
 

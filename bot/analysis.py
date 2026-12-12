@@ -5,19 +5,32 @@ from html import escape
 import yfinance as yf
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-from .market import ALL_NAMES, SPEC_EXTRA, WATCHLIST
+from .market import SPEC_EXTRA, WATCHLIST
+from .symbols import display
 
 log = logging.getLogger(__name__)
 
 SECTORS = [
-    ("🏦 البنوك والمالية", ["COMI", "CIEB", "ADIB", "SAUD", "HRHO", "BTFH", "EFIH", "FWRY", "CCAP", "RAYA"]),
-    ("🏗 العقارات", ["TMGH", "PHDC", "EMFD", "OCDI", "MASR", "HELI", "ORHD", "ZMID"]),
-    ("🏭 الصناعة والمواد", ["SWDY", "ORAS", "EAST", "ABUK", "MFPC", "EGAL", "AMOC", "SKPC", "EGCH",
-                          "SCEM", "ARCC", "ELEC", "ENGC", "IRON", "ATQA", "ISMQ", "MTIE"]),
-    ("🛒 الاتصالات والاستهلاك والصحة", ["ETEL", "JUFO", "EFID", "OLFI", "POUL", "ORWE", "DSCW", "CLHO",
-                                       "ISPH", "PHAR", "NIPH", "GBCO", "ALCN", "CIRA", "EGTS"]),
+    ("🏦 البنوك", ["COMI", "CIEB", "ADIB", "SAUD", "QNBA", "HDBK", "FAIT", "EXPA", "SAIB", "CANA", "UBEE", "EGBE"]),
+    ("💳 الخدمات المالية", ["HRHO", "BTFH", "EFIH", "FWRY", "CCAP", "CICH", "OFH", "EKHO", "VALU", "CNFN", "PRMH",
+                          "AIH", "ASPI", "BINV", "RAYA", "OIH", "ACAMD", "AFDI"]),
+    ("🏗 العقارات", ["TMGH", "PHDC", "EMFD", "OCDI", "MASR", "HELI", "ORHD", "ZMID", "PRDC", "UNIT", "ELKA", "ELSH",
+                   "EHDR", "AMER", "RREI", "ARAB", "PORT", "UTOP", "CAED", "EIUD"]),
+    ("🏨 السياحة والإعلام", ["EGTS", "MHOT", "SDTI", "MPRC", "EGSA"]),
+    ("🧱 الأسمنت والحديد والبناء", ["ESRS", "IRON", "ATQA", "ISMQ", "SCEM", "ARCC", "MCQE", "SUCE", "SVCE", "MBSC",
+                                  "ORAS", "NCCW", "UEGC", "GGCC", "ECAP", "CERA", "PRCL", "LCSW", "ASCM"]),
+    ("🧪 الأسمدة والكيماويات والطاقة", ["ABUK", "MFPC", "SKPC", "AMOC", "EGCH", "KZPC", "EFIC", "SMFR", "MICH",
+                                       "EGAL", "TAQA", "EGAS", "MOIL"]),
+    ("⚙️ الصناعة والهندسة", ["SWDY", "ELEC", "ENGC", "IEEC", "MTIE", "GBCO", "UNIP", "RAKT", "AIDC", "KRDI"]),
+    ("🛒 الأغذية والسلع", ["EAST", "JUFO", "EFID", "OLFI", "DOMT", "POUL", "EPCO", "MPCO", "ISMA", "SUGR", "ADPC",
+                         "IFAP", "AJWA", "MOSC", "ELNA", "ACGC"]),
+    ("💊 الصحة والأدوية", ["CLHO", "ISPH", "PHAR", "NIPH", "BIOC", "MIPH", "OCPH", "RMDA", "ADCI", "AXPH", "MCRO",
+                         "AMES", "SPMD"]),
+    ("📡 الاتصالات والخدمات والنسيج", ["ETEL", "RACC", "ALCN", "CSAG", "ETRS", "CIRA", "ORWE", "DSCW", "KABO", "SPIN",
+                                     "ODIN", "DEIN"]),
     ("🎲 أسهم المضاربة", list(SPEC_EXTRA)),
 ]
+
 
 
 def get_history(sym: str):
@@ -134,7 +147,7 @@ def _bar(sc: int) -> str:
 def analyze_stock(sym: str, hist=None) -> str:
     """HTML analysis card for one stock. `hist` (OHLCV DataFrame) can be injected for tests."""
     sym = sym.upper()
-    name = ALL_NAMES.get(sym, sym)
+    name = display(sym)
     if hist is None:
         hist = get_history(sym)
     if hist is None or len(hist["Close"].dropna()) < 30:
@@ -243,7 +256,7 @@ def _grid(buttons: list, per_row: int = 3) -> list[list]:
 
 def stock_button(sym: str, private: bool, bot_username: str) -> InlineKeyboardButton:
     """In private chats use instant callbacks; in groups/channels a deep link to the bot."""
-    label = f"{sym} · {ALL_NAMES.get(sym, sym)}"[:30]
+    label = f"{sym} · {display(sym)}"[:30]
     if private:
         return InlineKeyboardButton(label, callback_data=f"a:{sym}")
     return InlineKeyboardButton(label, url=f"https://t.me/{bot_username}?start=a_{sym}")
@@ -265,7 +278,7 @@ def menu_keyboard(private: bool, bot_username: str) -> InlineKeyboardMarkup:
 
 def sector_keyboard(i: int) -> InlineKeyboardMarkup:
     _, syms = SECTORS[i]
-    rows = _grid([InlineKeyboardButton(f"{s} · {ALL_NAMES.get(s, s)}"[:30], callback_data=f"a:{s}") for s in syms], 2)
+    rows = _grid([InlineKeyboardButton(f"{s} · {display(s)}"[:30], callback_data=f"a:{s}") for s in syms], 2)
     rows.append([InlineKeyboardButton("⬅️ رجوع للقطاعات", callback_data="m")])
     return InlineKeyboardMarkup(rows)
 

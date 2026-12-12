@@ -7,7 +7,7 @@ from html import escape
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 from .analysis import get_history, metrics, score, verdict
-from .market import ALL_NAMES
+from .symbols import display
 from .personal import day_changes, portfolio_text
 
 log = logging.getLogger(__name__)
@@ -79,7 +79,7 @@ def watch_text(u: dict) -> str:
         if sym in ch:
             p, pct = ch[sym]
             icon = "🟢" if pct > 0 else "🔴" if pct < 0 else "⚪"
-            lines.append(f"{icon} <b>{sym}</b> {escape(ALL_NAMES.get(sym, sym))} · {p:,.2f} · {pct:+.2f}%")
+            lines.append(f"{icon} <b>{sym}</b> {escape(display(sym))} · {p:,.2f} · {pct:+.2f}%")
         else:
             lines.append(f"⚪ <b>{sym}</b> — مفيش بيانات")
     lines += ["", "👇 دوس على السهم علشان تشوف تحليله"]
@@ -121,7 +121,7 @@ def compare(a: str, b: str) -> str:
             mark1, mark2 = ("🏆", "") if better else ("", "🏆")
         return f"{label}\n   {s1}: {f1} {mark1}\n   {s2}: {f2} {mark2}"
 
-    out = [f"⚖️ <b>مقارنة {escape(ALL_NAMES.get(s1, s1))} و {escape(ALL_NAMES.get(s2, s2))}</b>", "",
+    out = [f"⚖️ <b>مقارنة {escape(display(s1))} و {escape(display(s2))}</b>", "",
            line("💯 التقييم", f"{c1}/100 {verdict(c1)}", f"{c2}/100 {verdict(c2)}", c1 >= c2),
            line("📅 النهارده", f"{m1['chg']:+.2f}%", f"{m2['chg']:+.2f}%", m1["chg"] >= m2["chg"]),
            line("📆 شهر", f"{m1['r20']:+.1f}%", f"{m2['r20']:+.1f}%", m1["r20"] >= m2["r20"]),
@@ -213,7 +213,7 @@ def big_moves(state: dict, ch: dict, today: str) -> list[tuple[int, str]]:
                 state["moved"]["keys"].append(key)
                 why = "في محفظتك" if sym in held else "بتتابعه"
                 icon = "🚀" if pct > 0 else "⚠️"
-                out.append((int(uid_s), f"{icon} <b>{escape(ALL_NAMES.get(sym, sym))} ({sym})</b> بيتحرك جامد النهارده "
+                out.append((int(uid_s), f"{icon} <b>{escape(display(sym))} ({sym})</b> بيتحرك جامد النهارده "
                                         f"<b>{pct:+.2f}%</b> ← {p:,.2f}\n(السهم ده {why})"))
     return out
 
