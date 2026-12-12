@@ -1,0 +1,205 @@
+"""Free-hosting mode: run once every few minutes from GitHub Actions.
+
+Each run:
+  1. reads new messages sent to the bot (getUpdates) and answers commands,
+  2. on trading days, after DAILY_TIME (Cairo), sends the daily report once,
+  3. saves state (subscribers, update offset, last report date).
+
+The state file is committed to a public repo, so it is encrypted with a key
+derived from the bot token (which lives only in the GitHub secret).
+"""
+import asyncio
+import base64
+import hashlib
+import json
+import logging
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from cryptography.fernet import Fernet, InvalidToken
+from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.constants import ParseMode
+from telegram.error import Forbidden, RetryAfter, TelegramError
+
+from .config import (
+    ADMIN_IDS, BOT_NAME, DAILY_TIME, GROUP_CHAT_ID, LOGO_PATH, TELEGRAM_BOT_TOKEN,
+    TIMEZONE, WEBSITE_URL,
+)
+from .main import WELCOME, site_button
+from .market import build_report
+
+logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.INFO)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+log = logging.getLogger("cron")
+
+STATE_PATH = Path(__file__).resolve().parent.parent / "state" / "state.enc"
+TRADING_DAYS = {6, 0, 1, 2, 3}  # Python weekday(): Sun, Mon, Tue, Wed, Thu
+SEND_DELAY = 0.05
+
+
+# ---------- encrypted state ----------
+
+def _fernet() -> Fernet:
+    key = hashlib.sha256(("machiavelli-state:" + TELEGRAM_BOT_TOKEN).encode()).digest()
+    return Fernet(base64.urlsafe_b64encode(key))
+
+
+def load_state() -> dict:
+    empty = {"offset": 0, "subscribers": [], "last_report": ""}
+    if not STATE_PATH.exists():
+        return empty
+    try:
+        return {**empty, **json.loads(_fernet().decrypt(STATE_PATH.read_bytes()))}
+    except InvalidToken:
+        log.error("state file can't be decrypted (token changed?) — starting fresh")
+        return empty
+
+
+def save_state(state: dict) -> None:
+    STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    state["subscribers"] = sorted(set(state["subscribers"]))
+    STATE_PATH.write_bytes(_fernet().encrypt(json.dumps(state, sort_keys=True).encode()))
+
+
+# ---------- sending ----------
+
+async def send(bot: Bot, chat_id, text: str, photo: bool = False, markup=None) -> bool:
+    """Send one message; returns False if the user blocked the bot."""
+    markup = markup or site_button()
+    for _ in range(3):
+        try:
+            if photo and LOGO_PATH.exists():
+                with LOGO_PATH.open("rb") as f:
+                    await bot.send_photo(chat_id, f, caption=text, parse_mode=ParseMode.HTML, reply_markup=markup)
+            else:
+                await bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, reply_markup=markup,
+                                       disable_web_page_preview=True)
+            return True
+        except RetryAfter as e:
+            await asyncio.sleep(e.retry_after + 1)
+        except Forbidden:
+            return False
+        except TelegramError as e:
+            log.warning("send to %s failed: %s", chat_id, e)
+            return True
+    return True
+
+
+async def broadcast(bot: Bot, state: dict, text: str) -> tuple[int, int]:
+    sent = failed = 0
+    for chat_id in list(state["subscribers"]):
+        if await send(bot, chat_id, text):
+            sent += 1
+        else:
+            state["subscribers"].remove(chat_id)
+            failed += 1
+        await asyncio.sleep(SEND_DELAY)
+    return sent, failed
+
+
+async def daily_report(bot: Bot, state: dict) -> str:
+    text = await asyncio.to_thread(build_report, WEBSITE_URL)
+    sent, failed = await broadcast(bot, state, text)
+    if GROUP_CHAT_ID:
+        await send(bot, GROUP_CHAT_ID, text)
+    return f"📬 التقرير اليومي اتبعت: {sent} ✅ · {failed} ❌"
+
+
+# ---------- commands ----------
+
+async def handle(bot: Bot, state: dict, msg) -> None:
+    if not msg.text or not msg.text.startswith("/"):
+        return
+    cmd = msg.text.split()[0].split("@")[0].lower()
+    arg = msg.text.partition(" ")[2].strip()
+    chat, user = msg.chat, msg.from_user
+    private = chat.type == "private"
+    admin = bool(user and user.id in ADMIN_IDS)
+    me = await bot.get_me()
+    join = InlineKeyboardMarkup(
+        [[InlineKeyboardButton("✅ اشترك في التقرير اليومي", url=f"https://t.me/{me.username}?start=group")],
+         [InlineKeyboardButton("🌐 ادخل الموقع", url=WEBSITE_URL)]]
+    )
+
+    if cmd == "/start":
+        if private:
+            if chat.id not in state["subscribers"]:
+                state["subscribers"].append(chat.id)
+            await send(bot, chat.id, WELCOME, photo=True)
+        else:
+            await send(bot, chat.id, "اشترك من هنا علشان يوصلك التقرير اليومي 👇", markup=join)
+    elif cmd == "/stop" and private:
+        if chat.id in state["subscribers"]:
+            state["subscribers"].remove(chat.id)
+        await send(bot, chat.id, "تم إلغاء اشتراكك. تقدر ترجع في أي وقت بـ /start 👋")
+    elif cmd == "/site":
+        await send(bot, chat.id, f"🌐 {WEBSITE_URL}")
+    elif cmd == "/report":
+        await send(bot, chat.id, await asyncio.to_thread(build_report, WEBSITE_URL))
+    elif cmd == "/myid":
+        await send(bot, chat.id, f"User ID: <code>{user.id if user else '-'}</code>\nChat ID: <code>{chat.id}</code>")
+    elif not admin:
+        return
+    elif cmd == "/stats":
+        await send(bot, chat.id, f"👥 المشتركين النشطين: {len(state['subscribers'])}")
+    elif cmd == "/broadcast":
+        if not arg and msg.reply_to_message:
+            arg = msg.reply_to_message.text_html or msg.reply_to_message.caption_html or ""
+        if not arg:
+            await send(bot, chat.id, "اكتب: /broadcast الرسالة")
+            return
+        sent, failed = await broadcast(bot, state, arg)
+        await send(bot, chat.id, f"✅ اتبعت: {sent} · ❌ فشل: {failed}")
+    elif cmd == "/sendnow":
+        await send(bot, chat.id, await daily_report(bot, state))
+    elif cmd == "/invite":
+        text = (
+            f"<b>♟️ {BOT_NAME}</b>\n\n"
+            "إحنا كل يوم بنبعتلك كل حاجة عن البورصة المصرية في الخاص 📊\n"
+            f"🌐 موقعنا: {WEBSITE_URL}\n\n"
+            "اضغط «اشترك» وبعدين Start 👇"
+        )
+        with LOGO_PATH.open("rb") as f:
+            sent = await bot.send_photo(chat.id, f, caption=text, parse_mode=ParseMode.HTML, reply_markup=join)
+        try:
+            await sent.pin()
+        except TelegramError:
+            await send(bot, chat.id, "ثبّت الرسالة يدوي (البوت محتاج صلاحية Pin).")
+
+
+async def run() -> None:
+    if not TELEGRAM_BOT_TOKEN:
+        raise SystemExit("TELEGRAM_BOT_TOKEN is not set")
+    state = load_state()
+    before = json.dumps(state, sort_keys=True)
+    async with Bot(TELEGRAM_BOT_TOKEN) as bot:
+        await bot.delete_webhook()
+        while True:
+            updates = await bot.get_updates(offset=state["offset"], timeout=0, allowed_updates=["message"])
+            if not updates:
+                break
+            for u in updates:
+                state["offset"] = u.update_id + 1
+                if u.message:
+                    try:
+                        await handle(bot, state, u.message)
+                    except Exception:
+                        log.exception("failed handling update %s", u.update_id)
+        log.info("processed messages; subscribers=%d", len(state["subscribers"]))
+
+        now = datetime.now(ZoneInfo(TIMEZONE))
+        today = now.strftime("%Y-%m-%d")
+        if now.weekday() in TRADING_DAYS and now.strftime("%H:%M") >= DAILY_TIME and state["last_report"] != today:
+            summary = await daily_report(bot, state)
+            state["last_report"] = today
+            log.info(summary)
+            for admin in ADMIN_IDS:
+                await send(bot, admin, summary)
+    state["subscribers"] = sorted(set(state["subscribers"]))
+    if json.dumps(state, sort_keys=True) != before:
+        save_state(state)
+
+
+if __name__ == "__main__":
+    asyncio.run(run())

@@ -20,7 +20,18 @@
 | `/sendnow` | يبعت التقرير اليومي حالًا |
 | `/stats` | عدد المشتركين |
 
-## خطوات التشغيل
+## التشغيل المجاني (GitHub Actions)
+البوت بيشتغل كل 10 دقايق تقريبًا من GitHub ببلاش: بيرد على الأعضاء، وبيبعت التقرير اليومي.
+(الرد على /start ممكن يتأخر لحد 10–20 دقيقة.)
+
+1. في الريبو: **Settings ← Secrets and variables ← Actions**
+2. تبويب **Secrets**: اضغط New repository secret، والاسم `TELEGRAM_BOT_TOKEN`، والقيمة التوكن.
+3. تبويب **Variables**: ضيف `WEBSITE_URL` و`ADMIN_IDS`، و`GROUP_CHAT_ID` لو عاوز (اختياري).
+4. **Actions ← Machiavelli bot ← Run workflow** علشان تشغله أول مرة.
+
+بيانات المشتركين بتتحفظ مشفّرة في `state/state.enc`.
+
+## خطوات التشغيل على سيرفر (Railway)
 1. من [@BotFather](https://t.me/BotFather): ابعت `/newbot`، والاسم `ميكافيلي البورصة`، وخد الـ **Token**.
    بعد كده ابعت `/setuserpic` وارفع `assets/logo.jpg` علشان يبقى اللوجو صورة البوت.
 2. اعرف الـ ID بتاعك من [@userinfobot](https://t.me/userinfobot).
