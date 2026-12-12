@@ -24,6 +24,7 @@ import { drawChart } from './chart.js';
 import * as Dom from './domino.js';
 import * as Cine from './cinema.js';
 import { DOWNLOAD_URL, COMMUNITY_URL, FB_PAGE_URL, FB_GROUPS_SEARCH } from './links.js';
+import { BUILD, UPDATE_URL } from './version.js';
 import { computeTradeFees } from '../src/engine/fees.js';
 import { nextTradingDay } from '../src/engine/calendar.js';
 
@@ -60,6 +61,7 @@ Term.ready.then((cfg) => {
   document.addEventListener('click', (e) => { if (e.target.closest('button, .map-spot, [data-act], [data-loc]')) sfx('click'); }, true);
   window.addEventListener('mb-sfx', (e) => sfx(e.detail));
   menuScreen();
+  checkUpdate();
 });
 
 function save() { if (G.career) C.saveCareer(G.career, localStorage); }
@@ -109,6 +111,36 @@ async function goBack() {
   if (!(await leaveOk())) return true;
   if (G.screen === 'map' || !G.career) { menuScreen(); return true; }
   sfx('door'); mapScreen(); return true;
+}
+// ------------------------------------------------------------------ forced update
+// Every copy asks update.json (on GitHub) for the latest build. If there is a newer one, the game locks
+// behind an "update now" screen. The newest build seen is remembered, so going offline doesn't unlock it.
+const LATEST_KEY = 'machiavelli.latest.v1';
+function updateLock(info) {
+  if (document.getElementById('upd-ov')) return;
+  const o = document.createElement('div');
+  o.id = 'upd-ov'; o.className = 'g-overlay upd-ov';
+  const url = info.url || DOWNLOAD_URL;
+  o.innerHTML = `<div class="g-ov-card upd-card"><div class="upd-ic">⬆️</div><h2>${T('لازم تحدّث اللعبة', 'Update required')}</h2>
+    <p>${esc(info.message || T('نزلت نسخة جديدة من ميكافيلي البورصة. النسخة دي قديمة ومش هتشتغل.', 'A new version is out. This copy is outdated.'))}</p>
+    <ol class="upd-steps"><li>${T('دوس "نزّل التحديث" تحت.', 'Tap "Download the update".')}</li><li>${T('امسح النسخة القديمة من الموبايل (لو الموبايل قالك "لم يتم التثبيت").', 'Uninstall the old app if the phone refuses.')}</li><li>${T('ثبّت الملف الجديد وافتحه.', 'Install the new file and open it.')}</li></ol>
+    ${url ? `<a class="gbtn gold wide" href="${esc(url)}" target="_blank" rel="noopener">📥 ${T('نزّل التحديث', 'Download the update')}</a>` : ''}
+    ${info.web ? `<a class="gbtn wide" href="${esc(info.web)}" target="_blank" rel="noopener">🌐 ${T('أو العب من المتصفح على طول', 'Or play in the browser')}</a>` : ''}
+    <small class="muted">${T('نسختك', 'Your build')} <span class="num">${digits(BUILD)}</span> · ${T('الأحدث', 'Latest')} <span class="num">${digits(info.build)}</span></small></div>`;
+  document.body.appendChild(o);
+}
+async function checkUpdate() {
+  try { const known = JSON.parse(localStorage.getItem(LATEST_KEY) || 'null'); if (known && known.build > BUILD) updateLock(known); } catch { /* no storage */ }
+  if (!UPDATE_URL) return;
+  try {
+    const r = await fetch(`${UPDATE_URL}?t=${Date.now()}`, { cache: 'no-store' });
+    if (!r.ok) return;
+    const info = await r.json();
+    if (!(Number(info.build) > 0)) return;
+    try { localStorage.setItem(LATEST_KEY, JSON.stringify(info)); } catch { /* no storage */ }
+    if (info.build > BUILD) updateLock(info);
+    else document.getElementById('upd-ov')?.remove();
+  } catch { /* offline, or the page isn't allowed to reach GitHub: keep playing */ }
 }
 function initBackNav() {
   window.mbBack = () => { const quick = G.screen !== 'menu' || document.querySelector('.mb-ask, .g-overlay, #phone-ov'); goBack(); return !!quick; };

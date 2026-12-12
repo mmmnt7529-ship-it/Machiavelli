@@ -835,3 +835,9 @@ a.mbtn { text-decoration: none; color: inherit; }
 .hn-btns button[disabled] { opacity: .45; }
 .hn-row.done { opacity: .6; }
 .hn-done { font-size: 12px; color: #0f7a45; font-weight: 700; }
+/* forced update */
+.upd-ov { z-index: 9999; }
+.upd-card { text-align: center; display: flex; flex-direction: column; gap: 10px; max-width: 420px; }
+.upd-ic { font-size: 44px; }
+.upd-steps { text-align: start; line-height: 1.8; margin: 0; }
+.upd-card a.gbtn { text-decoration: none; display: block; }

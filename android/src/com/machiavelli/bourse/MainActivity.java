@@ -28,6 +28,7 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);          // saves live in localStorage
         s.setDatabaseEnabled(true);
         s.setAllowFileAccess(true);
+        s.setAllowUniversalAccessFromFileURLs(true); // lets the offline game ask GitHub for update.json
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setTextZoom(100);
         s.setUseWideViewPort(true);
