@@ -152,6 +152,29 @@ def overround_change(quotes: list[OddsQuote], book: str = "Market average") -> t
     return overround(e), overround(c)
 
 
+EXCHANGE = "Betfair Exchange"
+
+
+def exchange_gap(quotes: list[OddsQuote], phase: Phase) -> tuple[float, str, int] | None:
+    """Max |fair prob(exchange) - mean fair prob(bookmakers)| over 1X2 selections.
+
+    Exchanges have near-zero margin and reflect matched bettor money, so a persistent gap
+    to bookmakers can indicate money the bookmakers have not priced in. Returns (gap, selection,
+    number of bookmakers) or None.
+    """
+    books = book_prices(quotes, "1X2", phase)
+    if EXCHANGE not in books:
+        return None
+    others = {b: p for b, p in books.items() if b not in AGGREGATE_BOOKS and b != EXCHANGE}
+    if len(others) < 3:
+        return None
+    ex = fair_probabilities(books[EXCHANGE])
+    fair = [fair_probabilities(p) for p in others.values()]
+    gaps = {s: ex[s] - statistics.fmean(f[s] for f in fair) for s in SELECTIONS["1X2"]}
+    sel = max(gaps, key=lambda s: abs(gaps[s]))
+    return abs(gaps[sel]), sel, len(others)
+
+
 def match_features(m: Match) -> dict[str, float | None]:
     """Numeric features used both for the league baseline and for the match under review."""
     mv = movement(m.odds, "1X2")
@@ -165,4 +188,6 @@ def match_features(m: Match) -> dict[str, float | None]:
         "ah_shift": abs(ah[1] - ah[0]) if ah else None,
         "dispersion_close": dc.max_spread if dc else None,
         "dispersion_change": (dc.max_spread - de.max_spread) if dc and de else None,
+        "dispersion_early": de.max_spread if de else None,
+        "exchange_gap_early": (exchange_gap(m.odds, Phase.EARLY) or (None,))[0],
     }

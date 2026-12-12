@@ -5,7 +5,7 @@ from __future__ import annotations
 from ..models import Evidence, EvidenceKind, Match, Phase, Reliability, SourceRef, Verification
 from .baseline import Baseline, Position
 from .context import MatchContext
-from .odds import Movement, ah_line_shift, book_prices, dispersion, movement, overround, AGGREGATE_BOOKS
+from .odds import Movement, ah_line_shift, book_prices, dispersion, exchange_gap, movement, overround, AGGREGATE_BOOKS
 
 SEL_NAMES_1X2 = {"H": "home win", "D": "draw", "A": "away win"}
 
@@ -141,7 +141,7 @@ def bookmaker_divergence(match: Match, baseline: Baseline) -> list[Evidence]:
     dc = dispersion(match.odds, Phase.CLOSING)
     de = dispersion(match.odds, Phase.EARLY)
     if not dc:
-        return ev
+        return early_only_divergence(match, baseline, de)
     pos = baseline.position("dispersion_close", dc.max_spread)
     pts = tier_points(pos, DISPERSION_TIERS)
     detail = (f"At close, {dc.books} bookmakers disagreed by up to {100 * dc.max_spread:.1f} probability points on "
@@ -414,3 +414,49 @@ def result_improbability(match: Match, season: list[Match], has_odds: bool) -> l
                                 "season. On its own a surprising result is not evidence of manipulation.")]
     return [Evidence(kind=EvidenceKind.CONTEXT, category="statistical", title="Result consistent with team strength",
                      detail=detail, sources=src, metrics={"elo_prob": round(p, 3)})]
+
+
+def early_only_divergence(match: Match, baseline: Baseline, de) -> list[Evidence]:
+    """When only one (early) price snapshot exists: bookmaker disagreement and exchange gap."""
+    ev: list[Evidence] = []
+    if de:
+        pos = baseline.position("dispersion_early", de.max_spread)
+        pts = tier_points(pos, DISPERSION_TIERS)
+        detail = (f"At the early snapshot, {de.books} bookmakers disagreed by up to {100 * de.max_spread:.1f} probability "
+                  f"points on the {SEL_NAMES_1X2[de.selection]}; most divergent: {de.outlier_book} "
+                  f"({100 * de.outlier_deviation:.1f} pp from the others' median).")
+        if pos:
+            detail += f" Spread is {_describe_pos(pos, match)}."
+        ev.append(Evidence(kind=EvidenceKind.UNUSUAL_INDICATOR if pts else EvidenceKind.CONTEXT,
+                           category="bookmaker_divergence",
+                           title="Unusual disagreement between bookmakers (early prices)" if pts
+                           else "Bookmaker prices broadly consistent (early prices)",
+                           detail=detail, points=pts, sources=[derived_source(match, "cross-bookmaker comparison, early")],
+                           metrics={"max_spread": round(de.max_spread, 4), "outlier_book": de.outlier_book,
+                                    "percentile": round(pos.percentile, 1) if pos else None}))
+        if pts:
+            ev.append(Evidence(kind=EvidenceKind.SPORTING_EXPLANATION, category="bookmaker_divergence",
+                               title="Single-book outliers are often stale or erroneous quotes",
+                               detail=f"A divergent price from one bookmaker ({de.outlier_book}) frequently reflects a "
+                                      "quote not yet updated or a promotional price."))
+    xg = exchange_gap(match.odds, Phase.EARLY)
+    if xg:
+        gap, sel, n = xg
+        pos = baseline.position("exchange_gap_early", gap)
+        pts = tier_points(pos, [(4.0, 99.0, 5.0), (6.0, 99.5, 8.0)])
+        detail = (f"Betfair Exchange priced the {SEL_NAMES_1X2[sel]} {100 * gap:.1f} probability points away from the "
+                  f"average of {n} bookmakers (margins removed).")
+        if pos:
+            detail += f" Gap is {_describe_pos(pos, match)}."
+        ev.append(Evidence(kind=EvidenceKind.UNUSUAL_INDICATOR if pts else EvidenceKind.CONTEXT,
+                           category="bookmaker_divergence",
+                           title="Unusual gap between betting exchange and bookmakers" if pts
+                           else "Exchange and bookmakers aligned",
+                           detail=detail, points=pts, sources=[derived_source(match, "exchange vs bookmakers, early")],
+                           metrics={"gap": round(gap, 4), "selection": sel}))
+        if pts:
+            ev.append(Evidence(kind=EvidenceKind.SPORTING_EXPLANATION, category="bookmaker_divergence",
+                               title="Exchange prices can be thin early",
+                               detail="Days before kickoff exchange markets can have little matched money, so their "
+                                      "prices may sit away from bookmakers without any informed betting."))
+    return ev

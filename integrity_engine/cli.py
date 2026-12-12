@@ -48,8 +48,14 @@ async def _run(args: argparse.Namespace) -> int:
         elif args.cmd == "today":
             from .today import investigate_today
             on = date.fromisoformat(args.date) if args.date else date.today()
-            res = await investigate_today(inv, on, args.min, args.max,
-                                          args.leagues.split(",") if args.leagues else None)
+            lgs = args.leagues.split(",") if args.leagues else None
+            if inv.settings.api_football_key and not args.early_only:
+                res = await investigate_today(inv, on, args.min, args.max, lgs)
+            else:
+                from .today import investigate_today_early_only
+                print("Mode: early prices only (no API key) - price movement is NOT assessed.\n")
+                res = await investigate_today_early_only(inv, on, args.min, args.max, lgs,
+                                                         upcoming_only=not args.include_started)
             print(render_today(res.reports))
             for s in res.skipped:
                 print(f"skipped: {s}")
@@ -95,6 +101,8 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--date"), t.add_argument("--min", type=int, default=8), t.add_argument("--max", type=int, default=16)
     t.add_argument("--leagues", help="comma-separated league codes in priority order")
     t.add_argument("--full", action="store_true", help="also print every full report")
+    t.add_argument("--early-only", action="store_true", help="skip API-Football; use only football-data prices")
+    t.add_argument("--include-started", action="store_true", help="early-only mode: include matches already kicked off")
     h = sub.add_parser("history", help="list past investigations")
     h.add_argument("--limit", type=int, default=50)
     sh = sub.add_parser("show", help="print a stored investigation")

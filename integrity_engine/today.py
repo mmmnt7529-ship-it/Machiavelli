@@ -199,3 +199,70 @@ def _timing_note(match: Match, f: dict, updated: datetime | None, early_at: date
                            collected_at=datetime.now().astimezone(), reliability=Reliability.MEDIUM,
                            verification=Verification.UNCONFIRMED,
                            note="Commercial odds feed aggregating listed bookmakers.")])
+
+
+async def investigate_today_early_only(inv: Investigator, on: date, min_n: int = 8, max_n: int = 16,
+                                       leagues: list[str] | None = None, upcoming_only: bool = True,
+                                       now: datetime | None = None) -> TodayResult:
+    """No API key needed: one early price snapshot per match from football-data.co.uk.
+
+    Price *movement* cannot be measured from a single snapshot, so this mode screens only
+    bookmaker disagreement, the exchange-vs-bookmaker gap and sporting context.
+    """
+    from datetime import timezone
+
+    fx_resp = await inv.http.get(f"{BASE}/fixtures.csv", ttl=3 * 3600)
+    header, *lines = fx_resp.text().splitlines()
+    rows_by_div: dict[str, list[str]] = {}
+    for line in lines:
+        rows_by_div.setdefault(line.split(",", 1)[0], []).append(line)
+    early_src = source_ref(fx_resp).model_copy(update={
+        "note": "Early prices for the current round (single snapshot; collection time = Last-Modified)."})
+    now = now or datetime.now(timezone.utc)
+    order = leagues or LEAGUE_PRIORITY
+    pools: dict[str, list[Match]] = {}
+    skipped: list[str] = []
+    for code in order:
+        if code not in rows_by_div or code not in LEAGUES:
+            continue
+        ms = [m for m in parse_csv(header + "\n" + "\n".join(rows_by_div[code]), get_league(code),
+                                   current_season_code(on), early_src) if m.date == on]
+        if upcoming_only:
+            # football-data kickoff times are UK local time; UTC == UK time from late October to late March
+            ms = [m for m in ms if m.kickoff and m.kickoff >= f"{now:%H:%M}"]
+        if ms:
+            pools[code] = sorted(ms, key=lambda m: m.kickoff or "")
+    total = sum(len(v) for v in pools.values())
+    if total < min_n:
+        raise MatchNotFound(f"only {total} matches available today with early prices (minimum {min_n})")
+    picked: list[Match] = []
+    while len(picked) < max_n and any(pools.values()):
+        for c in order:
+            if pools.get(c) and len(picked) < max_n:
+                picked.append(pools[c].pop(0))
+
+    from .models import Evidence, EvidenceKind
+    reports: list[InvestigationReport] = []
+    seasons: dict[str, list[Match]] = {}
+    for m in picked:
+        code = m.league_code
+        if code not in seasons:
+            try:
+                seasons[code] = await inv.load_season(code, current_season_code(on))
+            except SourceUnavailable as exc:
+                skipped.append(f"{m.label}: season baseline unavailable ({exc})")
+                seasons[code] = []
+        if not seasons[code]:
+            continue
+        season = [x for x in seasons[code] if x.match_id != m.match_id] + [m]
+        r = await inv.investigate_match(m, season, save=False)
+        r.evidence.insert(0, Evidence(
+            kind=EvidenceKind.CONTEXT, category="identification",
+            title=f"Pre-match screening from one price snapshot ({fx_resp.last_modified:%a %d %b %H:%M UTC})"
+            if fx_resp.last_modified else "Pre-match screening from one price snapshot",
+            detail="Only early prices were available (no second snapshot), so price movement before kickoff was "
+                   "NOT assessed. This screen checks bookmaker disagreement, the betting-exchange gap and "
+                   "sporting context only.", sources=[early_src]))
+        inv.store.save(r)
+        reports.append(r)
+    return TodayResult(reports, skipped, "")
