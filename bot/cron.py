@@ -261,7 +261,11 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     elif cmd == "/sendnow":
         await send(bot, chat.id, await daily_report(bot, state))
     elif cmd == "/invite":
-        await post_intro(bot, state, chat.id)
+        if private:
+            await send(bot, chat.id, "📢 اكتب <code>/invite</code> جوه <b>القناة أو الجروب نفسه</b> (كأنك بتنشر بوست)، "
+                                     "مش هنا في الخاص.\nوالبوت لازم يكون أدمن هناك.")
+        else:
+            await post_intro(bot, state, chat.id)
     elif cmd == "/announce" and private:
         # Re-post the bot's introduction in every group/channel it knows
         done = 0
@@ -581,7 +585,7 @@ async def engagement(bot: Bot, state: dict, today) -> None:
 
 
 async def post_intro(bot: Bot, state: dict, chat_id: int) -> None:
-    if chat_id not in state["channels"]:
+    if chat_id < 0 and chat_id not in state["channels"]:
         state["channels"].append(chat_id)
     text, kb = subscribe_post()
     with LOGO_PATH.open("rb") as f:
@@ -731,6 +735,7 @@ async def run() -> None:
         log.warning("TELEGRAM_BOT_TOKEN secret is not set yet — nothing to do")
         return
     state = load_state()
+    state["channels"] = [c for c in state["channels"] if c < 0]  # groups/channels only
     before = json.dumps(state, sort_keys=True)
     global BOT_USERNAME, STATE
     STATE = state
