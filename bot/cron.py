@@ -199,7 +199,7 @@ async def handle(bot: Bot, state: dict, msg) -> None:
             state["admins"].append(user.id)
             await send(bot, chat.id, "👑 بقيت أدمن البوت.\n\n"
                        "/stats لوحة الإحصائيات\n/broadcast نص — رسالة لكل المشتركين\n"
-                       "/sendnow ابعت التقرير دلوقتي\n/announce انشر تعريف البوت في الجروبات والقنوات\n/invite (جوه الجروب) رسالة اشتراك مثبتة")
+                       "/sendnow ابعت التقرير دلوقتي\n/announce نص — إعلان مثبت بإشعار في الجروبات + في الخاص للمشتركين\n/announce (من غير نص) انشر تعريف البوت في الجروبات\n/invite (جوه الجروب) رسالة اشتراك مثبتة")
         elif admin:
             await send(bot, chat.id, "👑 إنت أدمن بالفعل.")
         else:
@@ -267,7 +267,29 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         else:
             await post_intro(bot, state, chat.id)
     elif cmd == "/announce" and private:
-        # Re-post the bot's introduction in every group/channel it knows
+        # Keep the admin's formatting and line breaks, and escape stray < > &
+        parts = (msg.text_html or "").split(None, 1)
+        arg = parts[1].strip() if len(parts) > 1 else ""
+        if not arg and msg.reply_to_message:
+            arg = msg.reply_to_message.text_html or msg.reply_to_message.caption_html or ""
+        if arg:
+            # Custom announcement: pinned (with notification) in every group/channel + DM to subscribers
+            await send(bot, chat.id, f"⏳ بنشر الإعلان في {len(state['channels'])} جروب/قناة "
+                                     f"وببعته لـ {len(state['subscribers'])} مشترك...")
+            done = 0
+            for cid in list(state["channels"]):
+                try:
+                    await post_announcement(bot, cid, arg)
+                    done += 1
+                except Forbidden:
+                    state["channels"].remove(cid)
+                except TelegramError as e:
+                    log.warning("announce to %s failed: %s", cid, e)
+            sent, failed = await broadcast(bot, state, arg)
+            await send(bot, chat.id, f"📣 الإعلان اتثبت في {done} جروب/قناة\n"
+                                     f"✉️ اتبعت في الخاص: {sent} ✅ · {failed} ❌")
+            return
+        # No text: re-post the bot's introduction in every group/channel it knows
         done = 0
         for cid in list(state["channels"]):
             try:
@@ -592,6 +614,20 @@ async def post_intro(bot: Bot, state: dict, chat_id: int) -> None:
         sent = await bot.send_photo(chat_id, f, caption=text, parse_mode=ParseMode.HTML, reply_markup=kb)
     try:
         await sent.pin()
+    except TelegramError as e:
+        log.warning("pin failed in %s: %s", chat_id, e)
+
+
+async def post_announcement(bot: Bot, chat_id: int, text: str) -> None:
+    """Post an admin announcement with the subscribe button and pin it so every member is notified."""
+    rows = [[InlineKeyboardButton("✅ اشترك في البوت علشان يوصلك كل جديد في الخاص",
+                                  url=f"https://t.me/{BOT_USERNAME}?start=group")]]
+    if WEBSITE_URL:
+        rows.append([InlineKeyboardButton("🌐 ادخل الموقع", url=WEBSITE_URL)])
+    sent = await bot.send_message(chat_id, f"📣 {text}", parse_mode=ParseMode.HTML,
+                                  reply_markup=InlineKeyboardMarkup(rows), disable_web_page_preview=True)
+    try:
+        await sent.pin(disable_notification=False)
     except TelegramError as e:
         log.warning("pin failed in %s: %s", chat_id, e)
 
