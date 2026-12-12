@@ -1,0 +1,137 @@
+"""Auto-replies to common questions and daily engagement posts (polls, questions, tips)."""
+import random
+import re
+from datetime import date
+
+import yfinance as yf
+
+from .market import ALL_NAMES as WATCHLIST
+
+# ---------- auto-replies ----------
+
+# (keywords, reply). The first rule with any keyword in the message wins.
+SOCIAL = 4  # the first 4 rules are greetings/thanks: only answered when talking to the bot
+
+FAQ = [
+    (["السلام عليكم", "سلام عليكم"], "وعليكم السلام ورحمة الله 🌹 أهلًا بيك في ميكافيلي البورصة ♟️"),
+    (["صباح الخير", "صباح الفل", "صباحو"], "صباح الأرباح والفلوس 💰☀️"),
+    (["مساء الخير", "مساء الفل"], "مساء الخير والأخضر 🟢🌙"),
+    (["شكرا", "شكرًا", "متشكر", "تسلم", "ميرسي"], "العفو يا باشا 🙏 إحنا في الخدمة دايمًا"),
+    (["التقرير امتى", "التقرير إمتى", "بتبعت امتى", "بتبعتو امتى", "ميعاد التقرير", "الساعة كام"],
+     "📬 التقرير بيوصل كل يوم تداول (من الأحد للخميس) الساعة 3:30 العصر بعد قفلة السوق."),
+    (["اشترك ازاي", "اشترك إزاي", "ازاي اشترك", "إزاي أشترك", "عاوز اشترك", "عايز اشترك"],
+     "✅ ادخل على البوت ودوس Start، وهيوصلك التقرير كل يوم ببلاش."),
+    (["مواعيد البورصة", "البورصة بتفتح", "البورصة بتقفل", "مواعيد التداول"],
+     "🕙 البورصة المصرية بتفتح 10 الصبح وبتقفل 2:30 الضهر، من الأحد للخميس."),
+    (["اشتري ايه", "اشتري إيه", "اشتري اي", "انصحني", "توصية", "توصيات", "ادخل في ايه"],
+     "♟️ أنا مش بدي توصيات شراء أو بيع. بس ابعتلي «سعر» واسم السهم أو كوده (مثلًا: سعر COMI)، "
+     "وأقولك حركته. وقرارك دايمًا بإيدك."),
+    (["بتعمل ايه", "بتعمل إيه", "انت مين", "إنت مين", "انت ايه"],
+     "♟️ أنا ميكافيلي البورصة: ببعتلك كل يوم ملخص البورصة المصرية، وأعلى وأقل الأسهم.\n"
+     "اكتبلي «سعر» واسم أي سهم وأنا أقولك سعره."),
+]
+
+ARABIC_NAMES = {name: sym for sym, name in WATCHLIST.items()}
+EXTRA_NAMES = {
+    "التجاري": "COMI", "cib": "COMI", "طلعت": "TMGH", "الدخان": "EAST", "فوري": "FWRY",
+    "هيرميس": "HRHO", "السويدي": "SWDY", "المصرية للاتصالات": "ETEL", "وي": "ETEL",
+    "ابوقير": "ABUK", "أبوقير": "ABUK", "موبكو": "MFPC", "اوراسكوم": "ORAS", "أوراسكوم": "ORAS",
+    "بالم هيلز": "PHDC", "حديد عز": "ESRS", "عز": "ESRS", "جهينة": "JUFO", "القلعة": "CCAP",
+    "بلتون": "BTFH", "اعمار": "EMFD", "إعمار": "EMFD", "مدينة مصر": "MASR", "النساجون": "ORWE",
+    "سيدي كرير": "SKPC", "اي فاينانس": "EFIH", "إي فاينانس": "EFIH", "مصر الجديدة": "HELI",
+}
+
+PRICE_WORDS = ("سعر", "سهم", "price")
+
+
+def find_symbol(text: str) -> str | None:
+    m = re.search(r"\b([A-Za-z]{4})\b", text)
+    if m and m.group(1).upper() in WATCHLIST:
+        return m.group(1).upper()
+    if m and any(w in text for w in PRICE_WORDS):
+        return m.group(1).upper()  # any EGX code the user typed
+    low = text.lower()
+    for name, sym in sorted({**ARABIC_NAMES, **EXTRA_NAMES}.items(), key=lambda kv: -len(kv[0])):
+        if name.lower() in low:
+            return sym
+    return None
+
+
+def quote(sym: str) -> str:
+    try:
+        s = yf.Ticker(f"{sym}.CA").history(period="10d")["Close"].dropna()
+    except Exception:
+        s = None
+    if s is None or len(s) < 2:
+        return f"⚠️ مش لاقي بيانات للسهم {sym} دلوقتي. اتأكد من الكود (زي COMI أو TMGH)."
+    last, prev = float(s.iloc[-1]), float(s.iloc[-2])
+    pct = (last / prev - 1) * 100
+    icon = "🟢" if pct > 0 else "🔴" if pct < 0 else "⚪"
+    name = WATCHLIST.get(sym, sym)
+    return (f"{icon} <b>{name} ({sym})</b>\n"
+            f"💵 آخر سعر: {last:,.2f} ج.م\n📈 التغيير: {pct:+.2f}%\n🗓 {s.index[-1]:%Y-%m-%d}\n\n"
+            "<i>البيانات قد تتأخر، ومش توصية شراء أو بيع.</i>")
+
+
+def auto_reply(text: str, addressed: bool) -> str | None:
+    """Reply for a free-text message, or None to stay quiet.
+    `addressed`: private chat, a reply to the bot, or a mention — then we always answer."""
+    t = text.strip()
+    if any(w in t for w in PRICE_WORDS) or addressed:
+        sym = find_symbol(t)
+        if sym and (addressed or any(w in t for w in PRICE_WORDS)):
+            return quote(sym)
+    if any(k in t for k in ("مضاربة", "مضاربه", "مضاربات")):
+        return "SPEC"  # caller sends the speculation radar
+    for i, (keys, reply) in enumerate(FAQ):
+        if any(k in t for k in keys) and (addressed or i >= SOCIAL):
+            return reply
+    if addressed:
+        return ("♟️ مش فاهمك أوي 😅 جرّب:\n"
+                "• «سعر COMI» أو «سعر طلعت مصطفى»\n• /report تقرير النهارده\n• «مواعيد البورصة»")
+    return None
+
+
+# ---------- daily engagement ----------
+
+POLLS = [
+    ("📊 توقعك للبورصة المصرية النهارده؟", ["🟢 صاعدة", "🔴 هابطة", "⚪ عرضي"]),
+    ("💼 إيه أكتر قطاع شايفه هيكسب الفترة الجاية؟", ["🏦 البنوك", "🏗 العقارات", "🧪 الأسمدة والكيماويات", "💻 التكنولوجيا"]),
+    ("⏳ إنت مستثمر ولا مضارب؟", ["📈 مستثمر طويل المدى", "⚡ مضارب يومي", "🔀 الاتنين", "🐣 لسه ببدأ"]),
+    ("🎯 EGX30 هيقفل الأسبوع ده إزاي؟", ["🟢 فوق", "🔴 تحت", "⚪ زي ما هو"]),
+    ("💰 بتستثمر كام في المية من دخلك؟", ["أقل من 10%", "10–25%", "25–50%", "أكتر من 50%"]),
+    ("🧠 بتاخد قرارك إزاي؟", ["📊 تحليل فني", "📑 تحليل مالي", "👂 نصايح الناس", "🎲 إحساسي"]),
+    ("🏆 أحسن سهم في محفظتك من دول؟", ["COMI", "TMGH", "FWRY", "حاجة تانية"]),
+]
+
+QUESTIONS = [
+    "💬 إيه أكتر سهم كسبت منه في حياتك؟ احكيلنا 👇",
+    "💬 لو معاك 10,000 جنيه النهارده، هتحطهم في أنهي سهم ومتلاقيش؟ 👇",
+    "💬 إيه أكبر غلطة عملتها في البورصة واتعلمت منها؟ 👇",
+    "💬 رأيكم في السوق الأسبوع ده؟ متفائلين ولا قلقانين؟ 👇",
+    "💬 بتتابعوا البورصة منين؟ أبلكيشن، شاشة، ولا من الجروب هنا؟ 👇",
+    "💬 مين هنا لسه بيبدأ في البورصة؟ قولنا إيه اللي محيرك وإحنا نساعدك 👇",
+    "💬 إيه السهم اللي شايف إنه مظلوم وسعره أقل من قيمته؟ 👇",
+]
+
+TIPS = [
+    "🧠 <b>نصيحة ميكافيلي:</b> ما تحطش كل فلوسك في سهم واحد. وزّع على 4–6 أسهم من قطاعات مختلفة.",
+    "🧠 <b>نصيحة ميكافيلي:</b> حدد وقف الخسارة قبل ما تدخل الصفقة، مش بعد ما تخسر.",
+    "🧠 <b>نصيحة ميكافيلي:</b> السوق بيكافئ الصبر. أغلب المكسب بييجي من الاحتفاظ، مش من كتر البيع والشرا.",
+    "🧠 <b>نصيحة ميكافيلي:</b> ما تستثمرش فلوس هتحتاجها في خلال سنة.",
+    "🧠 <b>نصيحة ميكافيلي:</b> الشايعة بتطلع السهم يوم، والأرباح بتطلعه سنين. ركّز على أرباح الشركة.",
+    "🧠 <b>نصيحة ميكافيلي:</b> اقرا القوايم المالية للشركة قبل ما تشتري، حتى لو ملخص بسيط.",
+    "🧠 <b>نصيحة ميكافيلي:</b> الخوف والطمع أكبر أعداء المستثمر. خليك بخطة واضحة.",
+]
+
+
+def todays_engagement(day: date) -> tuple[tuple[str, list[str]], str]:
+    """Pick today's poll and (question or tip), rotating by date so it's stable within a day."""
+    n = day.toordinal()
+    poll = POLLS[n % len(POLLS)]
+    extra = QUESTIONS[n % len(QUESTIONS)] if n % 2 else TIPS[n % len(TIPS)]
+    return poll, extra
+
+
+def random_greeting() -> str:
+    return random.choice(["صباح الفل يا شباب ☀️", "صباح الأرباح 💰", "يوم أخضر إن شاء الله 🟢"])

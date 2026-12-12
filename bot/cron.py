@@ -27,7 +27,8 @@ from .config import (
     ADMIN_IDS, BOT_NAME, DAILY_TIME, GROUP_CHAT_ID, LOGO_PATH, TELEGRAM_BOT_TOKEN,
     TIMEZONE, WEBSITE_URL,
 )
-from .market import build_report
+from .market import build_report, build_spec_report
+from .engage import auto_reply, todays_engagement, random_greeting
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -35,6 +36,7 @@ log = logging.getLogger("cron")
 
 STATE_PATH = Path(__file__).resolve().parent.parent / "state" / "state.enc"
 TRADING_DAYS = {6, 0, 1, 2, 3}  # Python weekday(): Sun, Mon, Tue, Wed, Thu
+ENGAGE_TIME = "10:00"  # morning poll/question, at the EGX open (Cairo)
 SEND_DELAY = 0.05
 
 
@@ -62,7 +64,7 @@ def welcome() -> str:
         "📰 كل جديد أول بأول\n\n"
         f"{site}"
         "اشتراكك اتفعّل ✅ — هيوصلك التقرير كل يوم تداول.\n"
-        "/report تقرير النهارده · /stop إلغاء الاشتراك"
+        "/report تقرير النهارده · /mudarba أسهم المضاربة · /stop إلغاء الاشتراك"
     )
 
 
@@ -74,7 +76,7 @@ def _fernet() -> Fernet:
 
 
 def load_state() -> dict:
-    empty = {"offset": 0, "subscribers": [], "last_report": "", "admins": [], "channels": []}
+    empty = {"offset": 0, "subscribers": [], "last_report": "", "admins": [], "channels": [], "last_engage": ""}
     if not STATE_PATH.exists():
         return empty
     try:
@@ -92,7 +94,7 @@ def save_state(state: dict) -> None:
 
 # ---------- sending ----------
 
-async def send(bot: Bot, chat_id, text: str, photo: bool = False, markup=None) -> bool:
+async def send(bot: Bot, chat_id, text: str, photo: bool = False, markup=None, reply_to=None) -> bool:
     """Send one message; returns False if the user blocked the bot."""
     markup = markup or site_button()
     for _ in range(3):
@@ -102,7 +104,7 @@ async def send(bot: Bot, chat_id, text: str, photo: bool = False, markup=None) -
                     await bot.send_photo(chat_id, f, caption=text, parse_mode=ParseMode.HTML, reply_markup=markup)
             else:
                 await bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, reply_markup=markup,
-                                       disable_web_page_preview=True)
+                                       disable_web_page_preview=True, reply_to_message_id=reply_to)
             return True
         except RetryAfter as e:
             await asyncio.sleep(e.retry_after + 1)
@@ -137,7 +139,12 @@ async def daily_report(bot: Bot, state: dict) -> str:
 # ---------- commands ----------
 
 async def handle(bot: Bot, state: dict, msg) -> None:
-    if not msg.text or not msg.text.startswith("/"):
+    if msg.chat.type in ("group", "supergroup") and msg.chat.id not in state["channels"]:
+        state["channels"].append(msg.chat.id)  # remember groups the bot is in
+    if not msg.text:
+        return
+    if not msg.text.startswith("/"):
+        await chat_reply(bot, msg)
         return
     cmd = msg.text.split()[0].split("@")[0].lower()
     arg = msg.text.partition(" ")[2].strip()
@@ -178,6 +185,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await send(bot, chat.id, f"🌐 {WEBSITE_URL or 'https://t.me/' + BOT_USERNAME}")
     elif cmd == "/report":
         await send(bot, chat.id, await asyncio.to_thread(build_report, WEBSITE_URL))
+    elif cmd in ("/mudarba", "/spec"):
+        await send(bot, chat.id, await asyncio.to_thread(build_spec_report))
     elif cmd == "/myid":
         await send(bot, chat.id, f"User ID: <code>{user.id if user else '-'}</code>\nChat ID: <code>{chat.id}</code>")
     elif not admin:
@@ -225,6 +234,35 @@ def subscribe_post() -> tuple[str, InlineKeyboardMarkup]:
     if WEBSITE_URL:
         rows.append([InlineKeyboardButton("🌐 ادخل الموقع", url=WEBSITE_URL)])
     return text, InlineKeyboardMarkup(rows)
+
+
+async def chat_reply(bot: Bot, msg) -> None:
+    """Auto-reply to free text: always in private; in groups only for questions it knows,
+    replies to the bot, or mentions of the bot."""
+    private = msg.chat.type == "private"
+    to_bot = bool(msg.reply_to_message and msg.reply_to_message.from_user
+                  and msg.reply_to_message.from_user.username == BOT_USERNAME)
+    mentioned = f"@{BOT_USERNAME}".lower() in msg.text.lower()
+    reply = await asyncio.to_thread(auto_reply, msg.text, private or to_bot or mentioned)
+    if reply == "SPEC":
+        reply = await asyncio.to_thread(build_spec_report)
+    if reply:
+        await send(bot, msg.chat.id, reply, reply_to=None if private else msg.message_id)
+
+
+async def engagement(bot: Bot, state: dict, today) -> None:
+    """Morning post in every group/channel: greeting + poll, then a question or a tip."""
+    (question, options), extra = todays_engagement(today)
+    for cid in list(state["channels"]):
+        try:
+            await bot.send_message(cid, f"♟️ {random_greeting()}")
+            await bot.send_poll(cid, question, options, is_anonymous=True)
+            await bot.send_message(cid, extra, parse_mode=ParseMode.HTML)
+        except Forbidden:
+            state["channels"].remove(cid)
+        except TelegramError as e:
+            log.warning("engagement post to %s failed: %s", cid, e)
+        await asyncio.sleep(SEND_DELAY)
 
 
 async def post_intro(bot: Bot, state: dict, chat_id: int) -> None:
@@ -304,6 +342,11 @@ async def run() -> None:
 
         now = datetime.now(ZoneInfo(TIMEZONE))
         today = now.strftime("%Y-%m-%d")
+        if (now.weekday() in TRADING_DAYS and now.strftime("%H:%M") >= ENGAGE_TIME
+                and state["last_engage"] != today and state["channels"]):
+            await engagement(bot, state, now.date())
+            state["last_engage"] = today
+            log.info("engagement posted to %d chats", len(state["channels"]))
         if now.weekday() in TRADING_DAYS and now.strftime("%H:%M") >= DAILY_TIME and state["last_report"] != today:
             summary = await daily_report(bot, state)
             state["last_report"] = today
