@@ -156,7 +156,7 @@ async def handle(bot: Bot, state: dict, msg) -> None:
             state["admins"].append(user.id)
             await send(bot, chat.id, "👑 بقيت أدمن البوت.\n\n"
                        "/stats عدد المشتركين\n/broadcast نص — رسالة لكل المشتركين\n"
-                       "/sendnow ابعت التقرير دلوقتي\n/invite (جوه الجروب) رسالة اشتراك مثبتة")
+                       "/sendnow ابعت التقرير دلوقتي\n/announce انشر تعريف البوت في الجروبات والقنوات\n/invite (جوه الجروب) رسالة اشتراك مثبتة")
         elif admin:
             await send(bot, chat.id, "👑 إنت أدمن بالفعل.")
         else:
@@ -183,7 +183,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     elif not admin:
         return
     elif cmd == "/stats":
-        await send(bot, chat.id, f"👥 المشتركين النشطين: {len(state['subscribers'])}")
+        await send(bot, chat.id, f"👥 المشتركين النشطين: {len(state['subscribers'])}\n"
+                                 f"📢 جروبات وقنوات: {len(state['channels'])}")
     elif cmd == "/broadcast":
         if not arg and msg.reply_to_message:
             arg = msg.reply_to_message.text_html or msg.reply_to_message.caption_html or ""
@@ -195,31 +196,62 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     elif cmd == "/sendnow":
         await send(bot, chat.id, await daily_report(bot, state))
     elif cmd == "/invite":
-        text = (
-            f"<b>♟️ {BOT_NAME}</b>\n\n"
-            "إحنا كل يوم بنبعتلك كل حاجة عن البورصة المصرية في الخاص 📊\n"
-            + (f"🌐 موقعنا: {WEBSITE_URL}\n\n" if WEBSITE_URL else "\n") +
-            "اضغط «اشترك» وبعدين Start 👇"
-        )
-        with LOGO_PATH.open("rb") as f:
-            sent = await bot.send_photo(chat.id, f, caption=text, parse_mode=ParseMode.HTML, reply_markup=join)
-        try:
-            await sent.pin()
-        except TelegramError:
-            await send(bot, chat.id, "ثبّت الرسالة يدوي (البوت محتاج صلاحية Pin).")
+        await post_intro(bot, state, chat.id)
+    elif cmd == "/announce" and private:
+        # Re-post the bot's introduction in every group/channel it knows
+        done = 0
+        for cid in list(state["channels"]):
+            try:
+                await post_intro(bot, state, cid)
+                done += 1
+            except TelegramError as e:
+                log.warning("announce to %s failed: %s", cid, e)
+        await send(bot, chat.id, f"📣 اتنشر التعريف في {done} جروب/قناة"
+                   if done else "لسه ما أعرفش أي جروب أو قناة. ضيفني فيها كأدمن الأول.")
 
 
 def subscribe_post() -> tuple[str, InlineKeyboardMarkup]:
     text = (
-        f"<b>♟️ {BOT_NAME}</b>\n\n"
-        "إحنا كل يوم بنبعتلك كل حاجة عن البورصة المصرية في الخاص 📊\n\n"
+        f"<b>♟️ أنا {BOT_NAME}</b>\n\n"
+        "أنا بوت متخصص في البورصة المصرية، وكل يوم تداول هبعتلك في الخاص:\n"
+        "📊 ملخص السوق وحركة مؤشر EGX30\n"
+        "🚀 أعلى 5 أسهم ارتفاعًا\n"
+        "📉 أكتر 5 أسهم انخفاضًا\n"
+        "📰 كل جديد أول بأول\n\n"
         + (f"🌐 موقعنا: {WEBSITE_URL}\n\n" if WEBSITE_URL else "")
-        + "اضغط «اشترك» وبعدين Start 👇"
+        + "الاشتراك مجاني 🎁 اضغط «اشترك» وبعدين Start 👇"
     )
     rows = [[InlineKeyboardButton("✅ اشترك في التقرير اليومي", url=f"https://t.me/{BOT_USERNAME}?start=channel")]]
     if WEBSITE_URL:
         rows.append([InlineKeyboardButton("🌐 ادخل الموقع", url=WEBSITE_URL)])
     return text, InlineKeyboardMarkup(rows)
+
+
+async def post_intro(bot: Bot, state: dict, chat_id: int) -> None:
+    if chat_id not in state["channels"]:
+        state["channels"].append(chat_id)
+    text, kb = subscribe_post()
+    with LOGO_PATH.open("rb") as f:
+        sent = await bot.send_photo(chat_id, f, caption=text, parse_mode=ParseMode.HTML, reply_markup=kb)
+    try:
+        await sent.pin()
+    except TelegramError as e:
+        log.warning("pin failed in %s: %s", chat_id, e)
+
+
+async def on_membership(bot: Bot, state: dict, upd) -> None:
+    """Bot added to / removed from a group or channel."""
+    chat = upd.chat
+    if chat.type not in ("group", "supergroup", "channel"):
+        return
+    was_in = upd.old_chat_member.status in ("member", "administrator")
+    now_in = upd.new_chat_member.status in ("member", "administrator")
+    if now_in and not was_in:
+        await post_intro(bot, state, chat.id)
+    elif now_in and upd.new_chat_member.status == "administrator" and chat.id not in state["channels"]:
+        await post_intro(bot, state, chat.id)  # promoted to admin (channels add bots this way)
+    elif not now_in and chat.id in state["channels"]:
+        state["channels"].remove(chat.id)
 
 
 async def handle_channel(bot: Bot, state: dict, post) -> None:
@@ -229,14 +261,11 @@ async def handle_channel(bot: Bot, state: dict, post) -> None:
         state["channels"].append(post.chat.id)
     if (post.text or "").split("@")[0].strip().lower() != "/invite":
         return
-    text, kb = subscribe_post()
-    with LOGO_PATH.open("rb") as f:
-        sent = await bot.send_photo(post.chat.id, f, caption=text, parse_mode=ParseMode.HTML, reply_markup=kb)
     try:
         await post.delete()
-        await sent.pin()
     except TelegramError as e:
-        log.warning("channel delete/pin failed: %s", e)
+        log.warning("channel delete failed: %s", e)
+    await post_intro(bot, state, post.chat.id)
 
 
 async def run() -> None:
@@ -256,13 +285,11 @@ async def run() -> None:
                 break
             for u in updates:
                 state["offset"] = u.update_id + 1
-                if u.my_chat_member and u.my_chat_member.chat.type == "channel":
-                    cid = u.my_chat_member.chat.id
-                    if u.my_chat_member.new_chat_member.status == "administrator":
-                        if cid not in state["channels"]:
-                            state["channels"].append(cid)
-                    elif cid in state["channels"]:
-                        state["channels"].remove(cid)
+                if u.my_chat_member:
+                    try:
+                        await on_membership(bot, state, u.my_chat_member)
+                    except Exception:
+                        log.exception("failed handling membership %s", u.update_id)
                 if u.channel_post:
                     try:
                         await handle_channel(bot, state, u.channel_post)
