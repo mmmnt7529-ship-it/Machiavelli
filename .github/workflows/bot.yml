@@ -18,9 +18,11 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - name: Use latest state from main
+        run: git fetch origin main && git reset --hard origin/main
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -33,8 +35,10 @@ jobs:
           ADMIN_IDS: ${{ vars.ADMIN_IDS }}
           GROUP_CHAT_ID: ${{ vars.GROUP_CHAT_ID }}
           DAILY_TIME: ${{ vars.DAILY_TIME || '15:30' }}
+          RUN_MINUTES: "45"
         run: python -m bot.cron
       - name: Save state
+        if: always()
         run: |
           if [ -n "$(git status --porcelain state)" ]; then
             git config user.name "machiavelli-bot"

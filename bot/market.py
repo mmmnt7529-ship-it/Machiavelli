@@ -107,11 +107,22 @@ def speculation(stats: dict, n: int = 10) -> list[tuple[str, dict, str]]:
 
 
 def _line(sym: str, r: dict) -> str:
-    return f"{_arrow(r['pct'])} {escape(ALL_NAMES.get(sym, sym))} ({sym}) {r['last']:,.2f}  {r['pct']:+.2f}%"
+    return f"{_arrow(r['pct'])} <b>{sym}</b> {escape(ALL_NAMES.get(sym, sym))} · {r['last']:,.2f} · {r['pct']:+.2f}%"
+
+
+def _spec_line(sym: str, r: dict, tag: str) -> str:
+    return f"{tag.split()[0]} <b>{sym}</b> {escape(ALL_NAMES.get(sym, sym))} · {r['pct']:+.2f}% · حجم ×{r['vol_ratio']:.1f}"
+
+
+SPEC_LEGEND = "🚀 انطلاق بحجم · ⚠️ تصريف · 🔥 صاعد بقوة · 🧊 نازل بقوة · 👀 مراقبة"
 
 
 def build_report(website_url: str, data=None) -> str:
-    """HTML text of the daily report. `data` = (close, volume) can be injected for tests."""
+    return build_report_full(website_url, data)[0]
+
+
+def build_report_full(website_url: str, data=None) -> tuple[str, list[str]]:
+    """(HTML text, symbols worth a button). `data` = (close, volume) can be injected for tests."""
     if data is None:
         try:
             data = _fetch()
@@ -122,11 +133,15 @@ def build_report(website_url: str, data=None) -> str:
 
     lines = ["<b>♟️ ميكافيلي البورصة — تقرير اليوم</b>", ""]
     idx = stats.pop(INDEX, None)
+    main = {s: r for s, r in stats.items() if s in WATCHLIST}
+    featured: list[str] = []
     if idx:
         lines.append(f"📊 <b>EGX30:</b> {idx['last']:,.0f} نقطة {_arrow(idx['pct'])} {idx['pct']:+.2f}%")
-        lines.append(f"🗓 آخر إغلاق: {idx['date']}")
-
-    main = {s: r for s, r in stats.items() if s in WATCHLIST}
+    elif main:
+        avg = sum(r["pct"] for r in main.values()) / len(main)
+        lines.append(f"📊 <b>متوسط حركة السوق:</b> {_arrow(avg)} {avg:+.2f}%")
+    if main:
+        lines.append(f"🗓 آخر إغلاق: {max(r['date'] for r in main.values())}")
     if main:
         ranked = sorted(main.items(), key=lambda kv: kv[1]["pct"], reverse=True)
         up = sum(1 for r in main.values() if r["pct"] > 0)
@@ -134,41 +149,44 @@ def build_report(website_url: str, data=None) -> str:
         lines += ["", f"🔎 <b>تحليل {len(main)} سهم:</b> 🟢 {up} صاعد · 🔴 {down} هابط · ⚪ {len(main) - up - down} ثابت"]
         lines += ["", "🚀 <b>الأعلى ارتفاعًا:</b>"] + [_line(s, r) for s, r in ranked[:5]]
         lines += ["", "📉 <b>الأكثر انخفاضًا:</b>"] + [_line(s, r) for s, r in ranked[::-1][:5]]
+        featured += [s for s, _ in ranked[:5]] + [s for s, _ in ranked[::-1][:5]]
         hot = sorted(main.items(), key=lambda kv: kv[1]["traded"], reverse=True)[:3]
         lines += ["", "💰 <b>الأعلى سيولة:</b> " + " · ".join(escape(WATCHLIST[s]) for s, _ in hot)]
 
     spec = speculation(stats)
     if spec:
         lines += ["", "🎲 <b>رادار المضاربة — أكتر 10 أسهم عليها حركة:</b>"]
-        for sym, r, tag in spec:
-            lines.append(f"{_line(sym, r)}  📦 حجم ×{r['vol_ratio']:.1f}\n      ↳ {tag}")
+        lines += [_spec_line(sym, r, tag) for sym, r, tag in spec]
+        lines.append(f"<i>{SPEC_LEGEND}</i>")
+        featured += [sym for sym, _, _ in spec if sym not in featured]
 
     if not stats:
         lines += ["⚠️ بيانات السوق مش متاحة دلوقتي، هنبعتها أول ما توصل."]
 
     if website_url:
         lines += ["", f"🌐 كل التحليلات على موقعنا: {escape(website_url)}"]
-    lines += ["", "<i>البيانات من Yahoo Finance وقد تتأخر. أسهم المضاربة عالية المخاطرة، "
-              "وده محتوى تعليمي مش توصية شراء أو بيع.</i>"]
-    return "\n".join(lines)
+    lines += ["", "👇 <b>دوس على أي سهم تحت علشان تشوف تحليله وتقييمه</b>",
+              "<i>البيانات من Yahoo Finance وقد تتأخر. مش توصية شراء أو بيع.</i>"]
+    return "\n".join(lines), featured
 
 
-def build_spec_report() -> str:
-    """Speculation radar only (for the /mudarba command)."""
+def build_spec_report() -> tuple[str, list[str]]:
+    """Speculation radar only (for /mudarba): (HTML text, symbols)."""
     try:
         stats = analyze(*_fetch())
     except Exception:
         log.exception("market data fetch failed")
-        return "⚠️ بيانات السوق مش متاحة دلوقتي، جرّب كمان شوية."
+        return "⚠️ بيانات السوق مش متاحة دلوقتي، جرّب كمان شوية.", []
     stats.pop(INDEX, None)
     spec = speculation(stats)
     if not spec:
-        return "🎲 مفيش أسهم عليها حركة مضاربة واضحة النهارده."
+        return "🎲 مفيش أسهم عليها حركة مضاربة واضحة النهارده.", []
     lines = ["🎲 <b>رادار المضاربة — أكتر 10 أسهم عليها حركة:</b>", ""]
-    for sym, r, tag in spec:
-        lines.append(f"{_line(sym, r)}  📦 حجم ×{r['vol_ratio']:.1f}\n      ↳ {tag}")
-    lines += ["", "<i>أسهم المضاربة عالية المخاطرة. حدد وقف خسارة دايمًا. مش توصية.</i>"]
-    return "\n".join(lines)
+    lines += [_spec_line(sym, r, tag) for sym, r, tag in spec]
+    lines += ["", f"<i>{SPEC_LEGEND}</i>", "",
+              "👇 دوس على السهم علشان تشوف تحليله",
+              "<i>أسهم المضاربة عالية المخاطرة. حدد وقف خسارة دايمًا. مش توصية.</i>"]
+    return "\n".join(lines), [sym for sym, _, _ in spec]
 
 
 if __name__ == "__main__":  # quick manual check: python -m bot.market

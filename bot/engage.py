@@ -24,24 +24,24 @@ FAQ = [
     (["مواعيد البورصة", "البورصة بتفتح", "البورصة بتقفل", "مواعيد التداول"],
      "🕙 البورصة المصرية بتفتح 10 الصبح وبتقفل 2:30 الضهر، من الأحد للخميس."),
     (["اشتري ايه", "اشتري إيه", "اشتري اي", "انصحني", "توصية", "توصيات", "ادخل في ايه"],
-     "♟️ أنا مش بدي توصيات شراء أو بيع. بس ابعتلي «سعر» واسم السهم أو كوده (مثلًا: سعر COMI)، "
-     "وأقولك حركته. وقرارك دايمًا بإيدك."),
+     "♟️ أنا مش بدي توصيات شراء أو بيع، لكن بديك تقييم فني لأي سهم.\n"
+     "ابعتلي «تحليل» واسم السهم أو كوده (مثلًا: تحليل COMI)، أو اكتب /stocks واختار من القايمة."),
     (["بتعمل ايه", "بتعمل إيه", "انت مين", "إنت مين", "انت ايه"],
      "♟️ أنا ميكافيلي البورصة: ببعتلك كل يوم ملخص البورصة المصرية، وأعلى وأقل الأسهم.\n"
-     "اكتبلي «سعر» واسم أي سهم وأنا أقولك سعره."),
+     "اكتبلي «تحليل» واسم أي سهم، أو /stocks علشان تختار من القايمة."),
 ]
 
 ARABIC_NAMES = {name: sym for sym, name in WATCHLIST.items()}
 EXTRA_NAMES = {
     "التجاري": "COMI", "cib": "COMI", "طلعت": "TMGH", "الدخان": "EAST", "فوري": "FWRY",
-    "هيرميس": "HRHO", "السويدي": "SWDY", "المصرية للاتصالات": "ETEL", "وي": "ETEL",
+    "هيرميس": "HRHO", "السويدي": "SWDY", "المصرية للاتصالات": "ETEL", "وي ": "ETEL",
     "ابوقير": "ABUK", "أبوقير": "ABUK", "موبكو": "MFPC", "اوراسكوم": "ORAS", "أوراسكوم": "ORAS",
-    "بالم هيلز": "PHDC", "حديد عز": "ESRS", "عز": "ESRS", "جهينة": "JUFO", "القلعة": "CCAP",
+    "بالم هيلز": "PHDC", "حديد عز": "ESRS", "جهينة": "JUFO", "القلعة": "CCAP",
     "بلتون": "BTFH", "اعمار": "EMFD", "إعمار": "EMFD", "مدينة مصر": "MASR", "النساجون": "ORWE",
     "سيدي كرير": "SKPC", "اي فاينانس": "EFIH", "إي فاينانس": "EFIH", "مصر الجديدة": "HELI",
 }
 
-PRICE_WORDS = ("سعر", "سهم", "price")
+PRICE_WORDS = ("سعر", "سهم", "تحليل", "price")
 
 
 def find_symbol(text: str) -> str | None:
@@ -80,7 +80,7 @@ def auto_reply(text: str, addressed: bool) -> str | None:
     if any(w in t for w in PRICE_WORDS) or addressed:
         sym = find_symbol(t)
         if sym and (addressed or any(w in t for w in PRICE_WORDS)):
-            return quote(sym)
+            return f"A:{sym}"  # caller sends the analysis card with buttons
     if any(k in t for k in ("مضاربة", "مضاربه", "مضاربات")):
         return "SPEC"  # caller sends the speculation radar
     for i, (keys, reply) in enumerate(FAQ):
@@ -88,7 +88,7 @@ def auto_reply(text: str, addressed: bool) -> str | None:
             return reply
     if addressed:
         return ("♟️ مش فاهمك أوي 😅 جرّب:\n"
-                "• «سعر COMI» أو «سعر طلعت مصطفى»\n• /report تقرير النهارده\n• «مواعيد البورصة»")
+                "• «تحليل COMI» أو «سعر طلعت مصطفى»\n• /stocks كل الأسهم بالأزرار\n• /report تقرير النهارده")
     return None
 
 

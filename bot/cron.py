@@ -1,9 +1,8 @@
-"""Free-hosting mode: run once every few minutes from GitHub Actions.
+"""Free-hosting mode, run from GitHub Actions.
 
-Each run:
-  1. reads new messages sent to the bot (getUpdates) and answers commands,
-  2. on trading days, after DAILY_TIME (Cairo), sends the daily report once,
-  3. saves state (subscribers, update offset, last report date).
+Each run long-polls Telegram for RUN_MINUTES (so replies and buttons are instant),
+sends the daily report / morning engagement when due, then saves state and exits.
+The schedule starts the next run right after, so the bot is practically always on.
 
 The state file is committed to a public repo, so it is encrypted with a key
 derived from the bot token (which lives only in the GitHub secret).
@@ -13,6 +12,8 @@ import base64
 import hashlib
 import json
 import logging
+import os
+import time
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
@@ -27,7 +28,10 @@ from .config import (
     ADMIN_IDS, BOT_NAME, DAILY_TIME, GROUP_CHAT_ID, LOGO_PATH, TELEGRAM_BOT_TOKEN,
     TIMEZONE, WEBSITE_URL,
 )
-from .market import build_report, build_spec_report
+from .market import build_report_full, build_spec_report
+from .analysis import (
+    MENU_TEXT, SECTORS, analyze_stock, menu_keyboard, sector_keyboard, stock_keyboard, symbols_keyboard,
+)
 from .engage import auto_reply, todays_engagement, random_greeting
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.INFO)
@@ -38,6 +42,7 @@ STATE_PATH = Path(__file__).resolve().parent.parent / "state" / "state.enc"
 TRADING_DAYS = {6, 0, 1, 2, 3}  # Python weekday(): Sun, Mon, Tue, Wed, Thu
 ENGAGE_TIME = "10:00"  # morning poll/question, at the EGX open (Cairo)
 SEND_DELAY = 0.05
+RUN_MINUTES = float(os.environ.get("RUN_MINUTES", "45"))
 
 
 # Filled in at the start of run(): the website if set, otherwise the bot's own link
@@ -59,12 +64,12 @@ def welcome() -> str:
     return (
         f"<b>أهلًا بيك في {BOT_NAME} ♟️</b>\n\n"
         "إحنا كل يوم بنبعتلك كل حاجة عن البورصة المصرية:\n"
-        "📊 ملخص السوق ومؤشر EGX30\n"
-        "🚀 الأسهم الأعلى ارتفاعًا والأكثر انخفاضًا\n"
-        "📰 كل جديد أول بأول\n\n"
+        "📊 تحليل 50 سهم من أكبر أسهم السوق\n"
+        "🎲 رادار المضاربة: أكتر 10 أسهم عليها حركة\n"
+        "⚖️ تقييم فني لأي سهم بدوسة زرار\n\n"
         f"{site}"
-        "اشتراكك اتفعّل ✅ — هيوصلك التقرير كل يوم تداول.\n"
-        "/report تقرير النهارده · /mudarba أسهم المضاربة · /stop إلغاء الاشتراك"
+        "اشتراكك اتفعّل ✅ — هيوصلك التقرير كل يوم تداول.\n\n"
+        "👇 اختار من الأزرار، أو اكتب «تحليل» واسم السهم"
     )
 
 
@@ -116,10 +121,10 @@ async def send(bot: Bot, chat_id, text: str, photo: bool = False, markup=None, r
     return True
 
 
-async def broadcast(bot: Bot, state: dict, text: str) -> tuple[int, int]:
+async def broadcast(bot: Bot, state: dict, text: str, markup=None) -> tuple[int, int]:
     sent = failed = 0
     for chat_id in list(state["subscribers"]):
-        if await send(bot, chat_id, text):
+        if await send(bot, chat_id, text, markup=markup):
             sent += 1
         else:
             state["subscribers"].remove(chat_id)
@@ -129,10 +134,10 @@ async def broadcast(bot: Bot, state: dict, text: str) -> tuple[int, int]:
 
 
 async def daily_report(bot: Bot, state: dict) -> str:
-    text = await asyncio.to_thread(build_report, WEBSITE_URL)
-    sent, failed = await broadcast(bot, state, text)
+    text, syms = await asyncio.to_thread(build_report_full, WEBSITE_URL)
+    sent, failed = await broadcast(bot, state, text, symbols_keyboard(syms, True, BOT_USERNAME))
     for target in ([GROUP_CHAT_ID] if GROUP_CHAT_ID else []) + state["channels"]:
-        await send(bot, target, text)
+        await send(bot, target, text, markup=symbols_keyboard(syms, False, BOT_USERNAME))
     return f"📬 التقرير اليومي اتبعت: {sent} ✅ · {failed} ❌"
 
 
@@ -172,9 +177,15 @@ async def handle(bot: Bot, state: dict, msg) -> None:
 
     if cmd == "/start":
         if private:
-            if chat.id not in state["subscribers"]:
+            new = chat.id not in state["subscribers"]
+            if new:
                 state["subscribers"].append(chat.id)
-            await send(bot, chat.id, welcome(), photo=True)
+            if arg.startswith("a_"):  # deep link from a group/channel button
+                await show_stock(bot, chat.id, arg[2:])
+            elif arg == "menu":
+                await send(bot, chat.id, MENU_TEXT, markup=menu_keyboard(True, BOT_USERNAME))
+            else:
+                await send(bot, chat.id, welcome(), photo=True, markup=menu_keyboard(True, BOT_USERNAME))
         else:
             await send(bot, chat.id, "اشترك من هنا علشان يوصلك التقرير اليومي 👇", markup=join)
     elif cmd == "/stop" and private:
@@ -184,9 +195,13 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     elif cmd == "/site":
         await send(bot, chat.id, f"🌐 {WEBSITE_URL or 'https://t.me/' + BOT_USERNAME}")
     elif cmd == "/report":
-        await send(bot, chat.id, await asyncio.to_thread(build_report, WEBSITE_URL))
+        await send_report(bot, chat.id, private)
     elif cmd in ("/mudarba", "/spec"):
-        await send(bot, chat.id, await asyncio.to_thread(build_spec_report))
+        await send_spec(bot, chat.id, private)
+    elif cmd in ("/stocks", "/ashom", "/menu"):
+        await send(bot, chat.id, MENU_TEXT, markup=menu_keyboard(private, BOT_USERNAME))
+    elif cmd in ("/a", "/tahlil") and arg:
+        await show_stock(bot, chat.id, arg.split()[0])
     elif cmd == "/myid":
         await send(bot, chat.id, f"User ID: <code>{user.id if user else '-'}</code>\nChat ID: <code>{chat.id}</code>")
     elif not admin:
@@ -244,10 +259,59 @@ async def chat_reply(bot: Bot, msg) -> None:
                   and msg.reply_to_message.from_user.username == BOT_USERNAME)
     mentioned = f"@{BOT_USERNAME}".lower() in msg.text.lower()
     reply = await asyncio.to_thread(auto_reply, msg.text, private or to_bot or mentioned)
+    reply_to = None if private else msg.message_id
     if reply == "SPEC":
-        reply = await asyncio.to_thread(build_spec_report)
-    if reply:
-        await send(bot, msg.chat.id, reply, reply_to=None if private else msg.message_id)
+        await send_spec(bot, msg.chat.id, private, reply_to)
+    elif reply and reply.startswith("A:"):
+        await show_stock(bot, msg.chat.id, reply[2:], private, reply_to)
+    elif reply:
+        await send(bot, msg.chat.id, reply, reply_to=reply_to,
+                   markup=menu_keyboard(private, BOT_USERNAME) if private else None)
+
+
+async def show_stock(bot: Bot, chat_id, sym: str, private: bool = True, reply_to=None) -> None:
+    text = await asyncio.to_thread(analyze_stock, sym)
+    markup = stock_keyboard(sym.upper()) if private else menu_keyboard(False, BOT_USERNAME)
+    await send(bot, chat_id, text, markup=markup, reply_to=reply_to)
+
+
+async def send_report(bot: Bot, chat_id, private: bool) -> None:
+    text, syms = await asyncio.to_thread(build_report_full, WEBSITE_URL)
+    await send(bot, chat_id, text, markup=symbols_keyboard(syms, private, BOT_USERNAME))
+
+
+async def send_spec(bot: Bot, chat_id, private: bool, reply_to=None) -> None:
+    text, syms = await asyncio.to_thread(build_spec_report)
+    await send(bot, chat_id, text, markup=symbols_keyboard(syms, private, BOT_USERNAME), reply_to=reply_to)
+
+
+async def on_button(bot: Bot, q) -> None:
+    """Inline button presses (private chats)."""
+    data = q.data or ""
+    try:
+        await q.answer("⏳ ثانية واحدة..." if data.startswith(("a:", "spec", "report")) else None)
+    except TelegramError:
+        pass  # too old to answer; still handle it
+    chat_id = q.message.chat.id if q.message else q.from_user.id
+    if data == "m":
+        try:
+            await q.edit_message_text(MENU_TEXT, parse_mode=ParseMode.HTML, reply_markup=menu_keyboard(True, BOT_USERNAME))
+        except TelegramError:
+            await send(bot, chat_id, MENU_TEXT, markup=menu_keyboard(True, BOT_USERNAME))
+    elif data.startswith("s:"):
+        i = int(data[2:])
+        title = SECTORS[i][0]
+        text = f"{title}\n👇 دوس على السهم علشان تشوف تحليله"
+        try:
+            await q.edit_message_text(text, reply_markup=sector_keyboard(i))
+        except TelegramError:
+            await send(bot, chat_id, text, markup=sector_keyboard(i))
+    elif data.startswith("a:"):
+        await show_stock(bot, chat_id, data[2:])
+    elif data == "spec":
+        await send_spec(bot, chat_id, True)
+    elif data == "report":
+        await send_report(bot, chat_id, True)
 
 
 async def engagement(bot: Bot, state: dict, today) -> None:
@@ -306,6 +370,38 @@ async def handle_channel(bot: Bot, state: dict, post) -> None:
     await post_intro(bot, state, post.chat.id)
 
 
+async def process(bot: Bot, state: dict, u) -> None:
+    state["offset"] = u.update_id + 1
+    try:
+        if u.my_chat_member:
+            await on_membership(bot, state, u.my_chat_member)
+        if u.channel_post:
+            await handle_channel(bot, state, u.channel_post)
+        if u.message:
+            await handle(bot, state, u.message)
+        if u.callback_query:
+            await on_button(bot, u.callback_query)
+    except Exception:
+        log.exception("failed handling update %s", u.update_id)
+
+
+async def scheduled(bot: Bot, state: dict) -> None:
+    now = datetime.now(ZoneInfo(TIMEZONE))
+    today = now.strftime("%Y-%m-%d")
+    if now.weekday() not in TRADING_DAYS:
+        return
+    if now.strftime("%H:%M") >= ENGAGE_TIME and state["last_engage"] != today and state["channels"]:
+        state["last_engage"] = today
+        await engagement(bot, state, now.date())
+        log.info("engagement posted to %d chats", len(state["channels"]))
+    if now.strftime("%H:%M") >= DAILY_TIME and state["last_report"] != today:
+        state["last_report"] = today
+        summary = await daily_report(bot, state)
+        log.info(summary)
+        for admin in ADMIN_IDS | set(state["admins"]):
+            await send(bot, admin, summary)
+
+
 async def run() -> None:
     if not TELEGRAM_BOT_TOKEN:
         log.warning("TELEGRAM_BOT_TOKEN secret is not set yet — nothing to do")
@@ -313,46 +409,37 @@ async def run() -> None:
     state = load_state()
     before = json.dumps(state, sort_keys=True)
     global BOT_USERNAME
+    deadline = time.monotonic() + RUN_MINUTES * 60
     async with Bot(TELEGRAM_BOT_TOKEN) as bot:
         BOT_USERNAME = (await bot.get_me()).username
-        log.info("running as @%s", BOT_USERNAME)
+        log.info("running as @%s for %.0f min", BOT_USERNAME, RUN_MINUTES)
         await bot.delete_webhook()
+        handled = 0
         while True:
-            updates = await bot.get_updates(offset=state["offset"], timeout=0, allowed_updates=["message", "channel_post", "my_chat_member"])
-            if not updates:
-                break
+            left = deadline - time.monotonic()
+            try:
+                updates = await bot.get_updates(
+                    offset=state["offset"], timeout=int(max(0, min(25, left))),
+                    allowed_updates=["message", "channel_post", "my_chat_member", "callback_query"],
+                )
+            except TelegramError as e:
+                log.warning("getUpdates failed: %s", e)
+                await asyncio.sleep(3)
+                updates = []
             for u in updates:
-                state["offset"] = u.update_id + 1
-                if u.my_chat_member:
-                    try:
-                        await on_membership(bot, state, u.my_chat_member)
-                    except Exception:
-                        log.exception("failed handling membership %s", u.update_id)
-                if u.channel_post:
-                    try:
-                        await handle_channel(bot, state, u.channel_post)
-                    except Exception:
-                        log.exception("failed handling channel post %s", u.update_id)
-                if u.message:
-                    try:
-                        await handle(bot, state, u.message)
-                    except Exception:
-                        log.exception("failed handling update %s", u.update_id)
-        log.info("processed messages; subscribers=%d", len(state["subscribers"]))
-
-        now = datetime.now(ZoneInfo(TIMEZONE))
-        today = now.strftime("%Y-%m-%d")
-        if (now.weekday() in TRADING_DAYS and now.strftime("%H:%M") >= ENGAGE_TIME
-                and state["last_engage"] != today and state["channels"]):
-            await engagement(bot, state, now.date())
-            state["last_engage"] = today
-            log.info("engagement posted to %d chats", len(state["channels"]))
-        if now.weekday() in TRADING_DAYS and now.strftime("%H:%M") >= DAILY_TIME and state["last_report"] != today:
-            summary = await daily_report(bot, state)
-            state["last_report"] = today
-            log.info(summary)
-            for admin in ADMIN_IDS | set(state["admins"]):
-                await send(bot, admin, summary)
+                await process(bot, state, u)
+                handled += 1
+            try:
+                await scheduled(bot, state)
+            except Exception:
+                log.exception("scheduled job failed")
+            now_json = json.dumps(state, sort_keys=True)
+            if now_json != before:  # keep the file current in case the job is stopped
+                save_state(state)
+                before = now_json
+            if left <= 0 and not updates:
+                break
+        log.info("handled %d updates; subscribers=%d", handled, len(state["subscribers"]))
     state["subscribers"] = sorted(set(state["subscribers"]))
     if json.dumps(state, sort_keys=True) != before:
         save_state(state)
