@@ -32,6 +32,9 @@ from .market import build_report_full, build_spec_report
 from .analysis import (
     MENU_TEXT, SECTORS, analyze_stock, menu_keyboard, sector_keyboard, stock_keyboard, symbols_keyboard,
 )
+from . import features as F
+from . import personal as P
+from .analysis import get_history, metrics, chart_png
 from .engage import auto_reply, todays_engagement, random_greeting
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.INFO)
@@ -81,7 +84,7 @@ def _fernet() -> Fernet:
 
 
 def load_state() -> dict:
-    empty = {"offset": 0, "subscribers": [], "last_report": "", "admins": [], "channels": [], "last_engage": ""}
+    empty = {"offset": 0, "subscribers": [], "last_report": "", "admins": [], "channels": [], "last_engage": "", "users": {}, "alerts": [], "pf": {}, "moved": {}}
     if not STATE_PATH.exists():
         return empty
     try:
@@ -155,6 +158,10 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     arg = msg.text.partition(" ")[2].strip()
     chat, user = msg.chat, msg.from_user
     private = chat.type == "private"
+    if private and user:
+        u = F.user(state, user.id, user.first_name)
+        if await personal_command(bot, state, msg, cmd, arg, u):
+            return
     admins = ADMIN_IDS | set(state["admins"])
     admin = bool(user and user.id in admins)
     rows = [[InlineKeyboardButton("✅ اشترك في التقرير اليومي", url=f"https://t.me/{BOT_USERNAME}?start=group")]]
@@ -186,6 +193,10 @@ async def handle(bot: Bot, state: dict, msg) -> None:
                 await send(bot, chat.id, MENU_TEXT, markup=menu_keyboard(True, BOT_USERNAME))
             else:
                 await send(bot, chat.id, welcome(), photo=True, markup=menu_keyboard(True, BOT_USERNAME))
+                u = F.user(state, user.id, user.first_name)
+                if not u["type"]:
+                    text, kb = F.profile_question(u)
+                    await send(bot, chat.id, text, markup=kb)
         else:
             await send(bot, chat.id, "اشترك من هنا علشان يوصلك التقرير اليومي 👇", markup=join)
     elif cmd == "/stop" and private:
@@ -258,6 +269,10 @@ async def chat_reply(bot: Bot, msg) -> None:
     to_bot = bool(msg.reply_to_message and msg.reply_to_message.from_user
                   and msg.reply_to_message.from_user.username == BOT_USERNAME)
     mentioned = f"@{BOT_USERNAME}".lower() in msg.text.lower()
+    if private and msg.from_user:
+        u = F.user(STATE, msg.from_user.id, msg.from_user.first_name)
+        if await personal_text(bot, STATE, msg, u):
+            return
     reply = await asyncio.to_thread(auto_reply, msg.text, private or to_bot or mentioned)
     reply_to = None if private else msg.message_id
     if reply == "SPEC":
@@ -269,9 +284,177 @@ async def chat_reply(bot: Bot, msg) -> None:
                    markup=menu_keyboard(private, BOT_USERNAME) if private else None)
 
 
+def quick_menu() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("⭐ متابعاتي", callback_data="wl"), InlineKeyboardButton("💼 محفظتي", callback_data="pf"),
+         InlineKeyboardButton("🔔 تنبيهاتي", callback_data="als")],
+        [InlineKeyboardButton("📋 كل الأسهم", callback_data="m")],
+    ])
+
+
+STATE: dict = {}  # the live state (set in run) for handlers that don't get it passed
+
+
+async def personal_command(bot: Bot, state: dict, msg, cmd: str, arg: str, u: dict) -> bool:
+    cid = msg.chat.id
+    menu = quick_menu()
+    if cmd in ("/help", "/commands"):
+        await send(bot, cid, F.HELP, markup=menu)
+    elif cmd == "/learn":
+        await send(bot, cid, F.GLOSSARY, markup=menu)
+    elif cmd == "/profile":
+        text, kb = F.profile_question(u)
+        await send(bot, cid, text, markup=kb)
+    elif cmd == "/watch":
+        if arg:
+            await send(bot, cid, F.toggle_watch(u, arg.split()[0].upper()), markup=menu)
+        else:
+            await send_watch(bot, cid, u)
+    elif cmd in ("/portfolio", "/pf"):
+        await send_portfolio(bot, state, cid)
+    elif cmd == "/alerts":
+        await send_alerts(bot, state, cid)
+    elif cmd == "/alert":
+        p = P.parse_alert(arg)
+        await send(bot, cid, await asyncio.to_thread(P.add_alert, state, cid, *p) if p
+                   else "اكتب كده: <code>/alert COMI 90</code>", markup=menu)
+    elif cmd == "/buy":
+        p = P.parse_buy(arg)
+        await send(bot, cid, P.buy(state, cid, *p) if p else "اكتب كده: <code>/buy COMI 100 85</code>\n(الكود، الكمية، سعر الشرا)", markup=menu)
+    elif cmd == "/sell":
+        p = P.parse_sell(arg)
+        await send(bot, cid, P.sell(state, cid, *p) if p else "اكتب كده: <code>/sell COMI</code>", markup=menu)
+    elif cmd == "/compare":
+        syms = [w.upper() for w in arg.replace("و", " ").split() if w.isascii() and w.isalpha()]
+        if len(syms) >= 2:
+            await send(bot, cid, await asyncio.to_thread(F.compare, syms[0], syms[1]), markup=menu)
+        else:
+            await send(bot, cid, "اكتب كده: <code>قارن COMI و CIEB</code>", markup=menu)
+    else:
+        return False
+    return True
+
+
+async def personal_text(bot: Bot, state: dict, msg, u: dict) -> bool:
+    """Natural-language personal requests in private chat."""
+    t, cid = msg.text.strip(), msg.chat.id
+    menu = quick_menu()
+    if t.startswith(("نبهني", "نبّهني", "ذكرني")):
+        p = P.parse_alert(t)
+        await send(bot, cid, await asyncio.to_thread(P.add_alert, state, cid, *p) if p
+                   else "اكتب الكود والسعر، مثلًا: <code>نبهني COMI 90</code>", markup=menu)
+    elif t.startswith(("اشتريت", "شريت")):
+        p = P.parse_buy(t)
+        await send(bot, cid, P.buy(state, cid, *p) if p
+                   else "اكتب كده: <code>اشتريت 100 COMI ب 85</code>", markup=menu)
+    elif t.startswith(("بعت", "بيعت")):
+        p = P.parse_sell(t)
+        await send(bot, cid, P.sell(state, cid, *p) if p else "اكتب كده: <code>بعت COMI</code>", markup=menu)
+    elif t.startswith("قارن"):
+        syms = [w.upper() for w in t.replace("و", " ").split() if w.isascii() and w.isalpha()]
+        await send(bot, cid, await asyncio.to_thread(F.compare, syms[0], syms[1]) if len(syms) >= 2
+                   else "اكتب كده: <code>قارن COMI و CIEB</code>", markup=menu)
+    elif t.startswith("تابع"):
+        syms = [w.upper() for w in t.split() if w.isascii() and w.isalpha()]
+        await send(bot, cid, F.toggle_watch(u, syms[0]) if syms else "اكتب كده: <code>تابع COMI</code>", markup=menu)
+    elif t in ("محفظتي", "المحفظة", "محفظه"):
+        await send_portfolio(bot, state, cid)
+    elif t in ("تنبيهاتي", "التنبيهات"):
+        await send_alerts(bot, state, cid)
+    elif t in ("متابعاتي", "أسهمي", "اسهمي", "المتابعة"):
+        await send_watch(bot, cid, u)
+    elif t in ("مساعدة", "الأوامر", "الاوامر", "help"):
+        await send(bot, cid, F.HELP, markup=menu)
+    else:
+        return False
+    return True
+
+
+async def send_watch(bot: Bot, cid: int, u: dict) -> None:
+    text = await asyncio.to_thread(F.watch_text, u)
+    markup = symbols_keyboard(u["watch"], True, BOT_USERNAME) if u["watch"] else menu_keyboard(True, BOT_USERNAME)
+    await send(bot, cid, text, markup=markup)
+
+
+async def send_portfolio(bot: Bot, state: dict, cid: int) -> None:
+    text = await asyncio.to_thread(P.portfolio_text, state, cid)
+    if not text:
+        text = ("💼 <b>محفظتك فاضية.</b>\n\nسجل الأسهم اللي معاك وأنا أحسبلك المكسب والخسارة كل يوم:\n"
+                "<code>اشتريت 100 COMI ب 85</code>")
+        await send(bot, cid, text, markup=menu_keyboard(True, BOT_USERNAME))
+        return
+    syms = sorted(state["pf"].get(str(cid), {}))
+    await send(bot, cid, text, markup=symbols_keyboard(syms, True, BOT_USERNAME))
+
+
+async def send_alerts(bot: Bot, state: dict, cid: int) -> None:
+    text, btns = P.list_alerts(state, cid)
+    rows = [[InlineKeyboardButton(label, callback_data=f"da:{i}")] for i, label in btns]
+    rows.append([InlineKeyboardButton("📋 كل الأسهم", callback_data="m")])
+    await send(bot, cid, text, markup=InlineKeyboardMarkup(rows))
+
+
+async def personal_button(bot: Bot, state: dict, q, data: str, cid: int) -> None:
+    u = F.user(state, q.from_user.id, q.from_user.first_name)
+    if data.startswith("w:"):
+        sym = data[2:]
+        msg = F.toggle_watch(u, sym)
+        try:
+            await q.answer(msg)
+            await q.edit_message_reply_markup(F.card_keyboard(sym, u, None))
+        except TelegramError:
+            await send(bot, cid, msg)
+    elif data.startswith("al:"):
+        _, sym, price = data.split(":")
+        text = await asyncio.to_thread(P.add_alert, state, cid, sym, float(price))
+        try:
+            await q.answer("🔔 اتعمل التنبيه")
+        except TelegramError:
+            pass
+        await send(bot, cid, text, markup=quick_menu())
+    elif data.startswith("da:"):
+        i = int(data[3:])
+        if 0 <= i < len(state["alerts"]) and state["alerts"][i]["uid"] == cid:
+            a = state["alerts"].pop(i)
+            try:
+                await q.answer(f"🗑 اتمسح تنبيه {a['sym']}")
+            except TelegramError:
+                pass
+        await send_alerts(bot, state, cid)
+    elif data.startswith("p:"):
+        await send(bot, cid, F.profile_set(u, data[2:]), markup=menu_keyboard(True, BOT_USERNAME))
+    elif data == "g":
+        await send(bot, cid, F.GLOSSARY, markup=quick_menu())
+    elif data == "h":
+        await send(bot, cid, F.HELP, markup=menu_keyboard(True, BOT_USERNAME))
+    elif data == "wl":
+        await send_watch(bot, cid, u)
+    elif data == "pf":
+        await send_portfolio(bot, state, cid)
+    elif data == "als":
+        await send_alerts(bot, state, cid)
+
+
 async def show_stock(bot: Bot, chat_id, sym: str, private: bool = True, reply_to=None) -> None:
-    text = await asyncio.to_thread(analyze_stock, sym)
-    markup = stock_keyboard(sym.upper()) if private else menu_keyboard(False, BOT_USERNAME)
+    sym = sym.upper()
+    hist = await asyncio.to_thread(get_history, sym)
+    if hist is None:
+        await send(bot, chat_id, f"⚠️ مش لاقي بيانات للسهم {sym}. اتأكد من الكود (زي COMI أو TMGH).",
+                   markup=menu_keyboard(private, BOT_USERNAME), reply_to=reply_to)
+        return
+    text = await asyncio.to_thread(analyze_stock, sym, hist)
+    png = await asyncio.to_thread(chart_png, sym, hist)
+    if png:
+        try:
+            await bot.send_photo(chat_id, png, caption=f"📈 {sym} — آخر 6 شهور", reply_to_message_id=reply_to)
+        except TelegramError as e:
+            log.warning("chart send failed: %s", e)
+    if private:
+        u = F.user(STATE, chat_id)
+        markup = F.card_keyboard(sym, u, metrics(hist))
+    else:
+        markup = InlineKeyboardMarkup([[InlineKeyboardButton(
+            "⭐ تابع السهم ونبهني", url=f"https://t.me/{BOT_USERNAME}?start=a_{sym}")]])
     await send(bot, chat_id, text, markup=markup, reply_to=reply_to)
 
 
@@ -289,7 +472,8 @@ async def on_button(bot: Bot, q) -> None:
     """Inline button presses (private chats)."""
     data = q.data or ""
     try:
-        await q.answer("⏳ ثانية واحدة..." if data.startswith(("a:", "spec", "report")) else None)
+        if not data.startswith(("w:", "al:", "da:")):  # these answer with their own toast
+            await q.answer("⏳ ثانية واحدة..." if data.startswith(("a:", "spec", "report")) else None)
     except TelegramError:
         pass  # too old to answer; still handle it
     chat_id = q.message.chat.id if q.message else q.from_user.id
@@ -312,6 +496,8 @@ async def on_button(bot: Bot, q) -> None:
         await send_spec(bot, chat_id, True)
     elif data == "report":
         await send_report(bot, chat_id, True)
+    else:
+        await personal_button(bot, STATE, q, data, chat_id)
 
 
 async def engagement(bot: Bot, state: dict, today) -> None:
@@ -394,12 +580,57 @@ async def scheduled(bot: Bot, state: dict) -> None:
         state["last_engage"] = today
         await engagement(bot, state, now.date())
         log.info("engagement posted to %d chats", len(state["channels"]))
-    if now.strftime("%H:%M") >= DAILY_TIME and state["last_report"] != today:
+    hm = now.strftime("%H:%M")
+    global LAST_CHECK
+    if "10:05" <= hm <= "15:00" and time.monotonic() - LAST_CHECK > CHECK_EVERY:
+        LAST_CHECK = time.monotonic()
+        await intraday(bot, state, today)
+    if hm >= DAILY_TIME and state["last_report"] != today:
         state["last_report"] = today
         summary = await daily_report(bot, state)
         log.info(summary)
+        await intraday(bot, state, today)
+        sent = await personal_summaries(bot, state)
         for admin in ADMIN_IDS | set(state["admins"]):
-            await send(bot, admin, summary)
+            await send(bot, admin, summary + f"\n👤 ملخصات شخصية: {sent}")
+
+
+LAST_CHECK = 0.0
+CHECK_EVERY = 300  # seconds between intraday alert checks
+
+
+async def intraday(bot: Bot, state: dict, today: str) -> None:
+    """Fire price alerts and big-move heads-ups for watched/held stocks."""
+    for uid, text in await asyncio.to_thread(P.due_alerts, state):
+        await send(bot, uid, text, markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔔 تنبيهاتي", callback_data="als")]]))
+    syms = F.personal_symbols(state)
+    if not syms:
+        return
+    ch = await asyncio.to_thread(P.day_changes, syms)
+    for uid, text in F.big_moves(state, ch, today):
+        await send(bot, uid, text, markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔍 شوف التحليل", callback_data=f"a:{text.split('(')[1].split(')')[0]}")]]))
+
+
+async def personal_summaries(bot: Bot, state: dict) -> int:
+    """After the daily report: a personal note for each subscriber (portfolio, watchlist, alerts, tips),
+    and the speculation radar for traders."""
+    ch = await asyncio.to_thread(P.day_changes, F.personal_symbols(state)) if F.personal_symbols(state) else {}
+    spec = None
+    sent = 0
+    for uid in list(state["subscribers"]):
+        u = state["users"].get(str(uid))
+        if not u:
+            continue
+        text = F.personal_summary(state, uid, ch)
+        if text:
+            await send(bot, uid, text, markup=menu_keyboard(True, BOT_USERNAME))
+            sent += 1
+        if u.get("type") == "trd":
+            if spec is None:
+                spec = await asyncio.to_thread(build_spec_report)
+            await send(bot, uid, spec[0], markup=symbols_keyboard(spec[1], True, BOT_USERNAME))
+        await asyncio.sleep(SEND_DELAY)
+    return sent
 
 
 async def run() -> None:
@@ -408,7 +639,8 @@ async def run() -> None:
         return
     state = load_state()
     before = json.dumps(state, sort_keys=True)
-    global BOT_USERNAME
+    global BOT_USERNAME, STATE
+    STATE = state
     deadline = time.monotonic() + RUN_MINUTES * 60
     async with Bot(TELEGRAM_BOT_TOKEN) as bot:
         BOT_USERNAME = (await bot.get_me()).username

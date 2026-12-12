@@ -20,12 +20,115 @@ SECTORS = [
 ]
 
 
+def get_history(sym: str):
+    """~1 year of daily OHLCV for an EGX symbol, or None."""
+    try:
+        h = yf.Ticker(f"{sym.upper()}.CA").history(period="1y", auto_adjust=False)
+        return h if h is not None and len(h["Close"].dropna()) >= 30 else None
+    except Exception:
+        log.exception("history fetch failed for %s", sym)
+        return None
+
+
 def _rsi(close, n: int = 14) -> float:
     d = close.diff()
     up = d.clip(lower=0).ewm(alpha=1 / n, adjust=False).mean()
     down = (-d.clip(upper=0)).ewm(alpha=1 / n, adjust=False).mean()
-    rs = up.iloc[-1] / down.iloc[-1] if down.iloc[-1] else float("inf")
-    return 100 - 100 / (1 + rs)
+    return float(100 - 100 / (1 + up.iloc[-1] / down.iloc[-1])) if down.iloc[-1] else 100.0
+
+
+def metrics(hist) -> dict:
+    """All the numbers behind the analysis card and the score."""
+    c = hist["Close"].dropna()
+    h = hist["High"].reindex(c.index).fillna(c) if "High" in hist else c
+    l = hist["Low"].reindex(c.index).fillna(c) if "Low" in hist else c
+    v = hist["Volume"].reindex(c.index).fillna(0)
+    last, prev = float(c.iloc[-1]), float(c.iloc[-2])
+    n = len(c)
+    tr = (h - l).combine((h - c.shift()).abs(), max).combine((l - c.shift()).abs(), max)
+    ema12, ema26 = c.ewm(span=12, adjust=False).mean(), c.ewm(span=26, adjust=False).mean()
+    macd = ema12 - ema26
+    sig = macd.ewm(span=9, adjust=False).mean()
+    sma20 = c.rolling(20).mean()
+    std20 = c.rolling(20).std()
+    vbase = float(v.iloc[-21:-1].mean())
+    return {
+        "last": last, "date": c.index[-1].strftime("%Y-%m-%d"),
+        "chg": (last / prev - 1) * 100,
+        "r5": (last / float(c.iloc[-6]) - 1) * 100,
+        "r20": (last / float(c.iloc[-21]) - 1) * 100,
+        "r60": (last / float(c.iloc[-61]) - 1) * 100 if n > 61 else None,
+        "sma20": float(sma20.iloc[-1]), "sma50": float(c.iloc[-50:].mean()),
+        "sma200": float(c.iloc[-200:].mean()) if n >= 200 else None,
+        "rsi": _rsi(c),
+        "macd": float(macd.iloc[-1]), "macd_sig": float(sig.iloc[-1]),
+        "macd_cross": (macd.iloc[-1] > sig.iloc[-1]) != (macd.iloc[-2] > sig.iloc[-2]),
+        "bb_up": float(sma20.iloc[-1] + 2 * std20.iloc[-1]), "bb_low": float(sma20.iloc[-1] - 2 * std20.iloc[-1]),
+        "atr": float(tr.iloc[-14:].mean()),
+        "hi20": float(h.iloc[-20:].max()), "lo20": float(l.iloc[-20:].min()),
+        "hi52": float(h.max()), "lo52": float(l.min()),
+        "vratio": float(v.iloc[-1]) / vbase if vbase else 0.0,
+        "traded_m": float((v.iloc[-20:] * c.iloc[-20:]).mean()) / 1e6,
+    }
+
+
+def score(m: dict) -> tuple[int, list[str], list[str]]:
+    """0–100 technical score with reasons for and against."""
+    pts, plus, minus = 50, [], []
+
+    def add(n, good, text):
+        nonlocal pts
+        pts += n
+        (plus if good else minus).append(text)
+
+    last = m["last"]
+    add(8, True, "السعر فوق متوسط 20 يوم") if last > m["sma20"] else add(-8, False, "السعر تحت متوسط 20 يوم")
+    add(8, True, "متوسط 20 فوق متوسط 50 (اتجاه قصير صاعد)") if m["sma20"] > m["sma50"] else add(-8, False, "متوسط 20 تحت متوسط 50 (اتجاه قصير هابط)")
+    if m["sma200"]:
+        add(8, True, "فوق متوسط 200 يوم (اتجاه طويل صاعد)") if last > m["sma200"] else add(-8, False, "تحت متوسط 200 يوم (اتجاه طويل هابط)")
+    rsi = m["rsi"]
+    if rsi > 75:
+        add(-8, False, f"تشبع شرائي RSI {rsi:.0f} — احتمال تصحيح")
+    elif rsi >= 55:
+        add(6, True, f"زخم قوي RSI {rsi:.0f}")
+    elif rsi < 30:
+        add(4, True, f"تشبع بيعي RSI {rsi:.0f} — ممكن ارتداد")
+    elif rsi < 45:
+        add(-5, False, f"زخم ضعيف RSI {rsi:.0f}")
+    if m["macd"] > m["macd_sig"]:
+        add(7, True, "MACD إيجابي" + (" — تقاطع صاعد جديد 🔔" if m["macd_cross"] else ""))
+    else:
+        add(-7, False, "MACD سلبي" + (" — تقاطع هابط جديد 🔔" if m["macd_cross"] else ""))
+    if last > m["bb_up"]:
+        add(-4, False, "السعر فوق حد بولنجر العلوي (ممتد)")
+    elif last < m["bb_low"]:
+        add(3, True, "السعر تحت حد بولنجر السفلي (رخيص فنيًا)")
+    if m["vratio"] >= 1.5:
+        add(6, True, f"حجم عالي ×{m['vratio']:.1f} مع صعود") if m["chg"] > 0 else add(-6, False, f"حجم عالي ×{m['vratio']:.1f} مع هبوط")
+    if m["r20"] > 5:
+        add(5, True, f"كسبان {m['r20']:+.1f}% في شهر")
+    elif m["r20"] < -5:
+        add(-5, False, f"خسران {m['r20']:.1f}% في شهر")
+    if m["traded_m"] < 2:
+        add(-6, False, f"سيولة ضعيفة (متوسط {m['traded_m']:.1f} مليون ج يوميًا)")
+    return max(0, min(100, round(pts))), plus, minus
+
+
+def verdict(sc: int) -> str:
+    if sc >= 70:
+        return "🟢🟢 إيجابي قوي"
+    if sc >= 57:
+        return "🟢 إيجابي"
+    if sc >= 44:
+        return "🟡 محايد — استنى تأكيد"
+    if sc >= 30:
+        return "🔴 سلبي"
+    return "🔴🔴 سلبي قوي — الاتجاه هابط"
+
+
+def _bar(sc: int) -> str:
+    full = round(sc / 10)
+    return "█" * full + "░" * (10 - full)
 
 
 def analyze_stock(sym: str, hist=None) -> str:
@@ -33,77 +136,103 @@ def analyze_stock(sym: str, hist=None) -> str:
     sym = sym.upper()
     name = ALL_NAMES.get(sym, sym)
     if hist is None:
-        try:
-            hist = yf.Ticker(f"{sym}.CA").history(period="6mo", auto_adjust=False)
-        except Exception:
-            log.exception("history fetch failed for %s", sym)
-            hist = None
-    if hist is None or hist.empty or len(hist["Close"].dropna()) < 30:
+        hist = get_history(sym)
+    if hist is None or len(hist["Close"].dropna()) < 30:
         return f"⚠️ مش لاقي بيانات كفاية للسهم {escape(sym)}. اتأكد من الكود (زي COMI أو TMGH)."
-
-    c, v = hist["Close"].dropna(), hist["Volume"].fillna(0)
-    last, prev = float(c.iloc[-1]), float(c.iloc[-2])
-    chg = (last / prev - 1) * 100
-    r5 = (last / float(c.iloc[-6]) - 1) * 100
-    r20 = (last / float(c.iloc[-21]) - 1) * 100
-    sma20, sma50 = float(c.iloc[-20:].mean()), float(c.iloc[-50:].mean())
-    rsi = _rsi(c)
-    hi20, lo20 = float(c.iloc[-20:].max()), float(c.iloc[-20:].min())
-    vbase = float(v.iloc[-21:-1].mean())
-    vratio = float(v.iloc[-1]) / vbase if vbase else 0.0
-
-    score, plus, minus = 0, [], []
-    if last > sma20:
-        score += 1; plus.append("السعر فوق متوسط 20 يوم")
-    else:
-        score -= 1; minus.append("السعر تحت متوسط 20 يوم")
-    if sma20 > sma50:
-        score += 1; plus.append("الاتجاه القصير أقوى من المتوسط (20 فوق 50)")
-    else:
-        score -= 1; minus.append("الاتجاه العام ضعيف (20 تحت 50)")
-    if 50 <= rsi <= 70:
-        score += 1; plus.append(f"زخم إيجابي (RSI {rsi:.0f})")
-    elif rsi > 75:
-        score -= 1; minus.append(f"تشبع شرائي (RSI {rsi:.0f}) — احتمال تصحيح")
-    elif rsi < 30:
-        plus.append(f"تشبع بيعي (RSI {rsi:.0f}) — ممكن ارتداد")
-    else:
-        minus.append(f"زخم ضعيف (RSI {rsi:.0f})")
-    if vratio >= 1.5:
-        if chg > 0:
-            score += 1; plus.append(f"حجم تداول عالي مع صعود (×{vratio:.1f})")
-        else:
-            score -= 1; minus.append(f"حجم تداول عالي مع هبوط (×{vratio:.1f})")
-    if r20 > 5:
-        score += 1; plus.append(f"كسبان {r20:+.1f}% في شهر")
-    elif r20 < -5:
-        score -= 1; minus.append(f"خسران {r20:.1f}% في شهر")
-
-    if score >= 3:
-        verdict = "🟢 إيجابي — الاتجاه صاعد"
-    elif score <= -2:
-        verdict = "🔴 سلبي — الأفضل الانتظار"
-    else:
-        verdict = "🟡 محايد — مراقبة لحد ما يأكد اتجاه"
-    stop = lo20 * 0.98
-
-    icon = "🟢" if chg > 0 else "🔴" if chg < 0 else "⚪"
+    m = metrics(hist)
+    sc, plus, minus = score(m)
+    last, atr = m["last"], m["atr"]
+    stop = max(last - 2 * atr, m["lo20"] * 0.98) if m["lo20"] < last else last - 2 * atr
+    t1, t2 = last + 1.5 * atr, last + 3 * atr
+    rr = (t2 - last) / (last - stop) if last > stop else 0
+    icon = "🟢" if m["chg"] > 0 else "🔴" if m["chg"] < 0 else "⚪"
+    r60 = f" · 3 شهور: {m['r60']:+.1f}%" if m["r60"] is not None else ""
     lines = [
-        f"♟️ <b>{escape(name)} ({sym})</b>",
-        f"🗓 {c.index[-1]:%Y-%m-%d}",
+        f"♟️ <b>{escape(name)} ({sym})</b>  🗓 {m['date']}",
         "",
-        f"💵 السعر: <b>{last:,.2f}</b> ج.م  {icon} {chg:+.2f}%",
-        f"📅 أسبوع: {r5:+.1f}%  ·  شهر: {r20:+.1f}%",
-        f"📦 الحجم: ×{vratio:.1f} من المتوسط",
+        f"💵 <b>{last:,.2f}</b> ج.م  {icon} {m['chg']:+.2f}%",
+        f"📅 أسبوع: {m['r5']:+.1f}% · شهر: {m['r20']:+.1f}%{r60}",
+        f"📏 أعلى/أقل سنة: {m['hi52']:,.2f} / {m['lo52']:,.2f}",
+        f"📦 الحجم: ×{m['vratio']:.1f} · السيولة: {m['traded_m']:,.1f} مليون ج/يوم",
         "",
-        f"🧱 دعم: {lo20:,.2f}   🎯 مقاومة: {hi20:,.2f}",
-        f"🛑 وقف خسارة مقترح: {stop:,.2f}",
+        f"⚖️ <b>التقييم: {verdict(sc)}</b>",
+        f"<code>{_bar(sc)}</code> <b>{sc}/100</b>",
         "",
-        f"⚖️ <b>التقييم الفني: {verdict}</b>",
+        "🎯 <b>خطة فنية:</b>" if sc >= 44 else "🎯 <b>لو حصل ارتداد:</b>",
+        f"🧱 دعم: {m['lo20']:,.2f}  ·  مقاومة: {m['hi20']:,.2f}",
+        f"🎯 هدف 1: {t1:,.2f}  ·  هدف 2: {t2:,.2f}",
+        f"🛑 وقف خسارة: {stop:,.2f}  ·  عائد/مخاطرة: 1:{rr:.1f}",
+        "",
+        "📊 <b>المؤشرات:</b>",
+        f"RSI {m['rsi']:.0f} · متوسط20 {m['sma20']:,.2f} · متوسط50 {m['sma50']:,.2f}"
+        + (f" · متوسط200 {m['sma200']:,.2f}" if m["sma200"] else ""),
+        "",
     ]
-    lines += [f"✅ {p}" for p in plus] + [f"⚠️ {m}" for m in minus]
+    lines += [f"✅ {p}" for p in plus] + [f"⚠️ {x}" for x in minus]
     lines += ["", "<i>قراءة فنية آلية من بيانات يومية، مش توصية شراء أو بيع.</i>"]
     return "\n".join(lines)
+
+
+def chart_png(sym: str, hist) -> bytes | None:
+    """Dark price chart: 6 months close + SMA20/50 + support/resistance + volume."""
+    try:
+        import io
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+
+        d = hist.dropna(subset=["Close"]).iloc[-130:]
+        c, v = d["Close"], d["Volume"].fillna(0)
+        full = hist["Close"].dropna()
+        s20, s50 = full.rolling(20).mean().reindex(d.index), full.rolling(50).mean().reindex(d.index)
+        lo, hi = float(d["Low"].iloc[-20:].min()), float(d["High"].iloc[-20:].max())
+        fig, (ax, axv) = plt.subplots(2, 1, figsize=(8, 4.6), dpi=130, sharex=True,
+                                      gridspec_kw={"height_ratios": [3.2, 1]}, facecolor="#0b0f14")
+        for a in (ax, axv):
+            a.set_facecolor("#0b0f14")
+            a.tick_params(colors="#9aa4ae", labelsize=8)
+            for sp in a.spines.values():
+                sp.set_color("#22303c")
+            a.grid(color="#16202a", linewidth=0.6)
+        up = c.iloc[-1] >= c.iloc[0]
+        ax.plot(c.index, c, color="#22c55e" if up else "#ef4444", linewidth=1.8, label="Price")
+        ax.fill_between(c.index, c, c.min() * 0.98, color="#22c55e" if up else "#ef4444", alpha=0.08)
+        ax.plot(s20.index, s20, color="#f5c542", linewidth=1, label="SMA20")
+        ax.plot(s50.index, s50, color="#60a5fa", linewidth=1, label="SMA50")
+        ax.axhline(lo, color="#22c55e", linestyle="--", linewidth=0.8, alpha=0.7)
+        ax.axhline(hi, color="#ef4444", linestyle="--", linewidth=0.8, alpha=0.7)
+        ax.text(c.index[0], lo, f" support {lo:,.2f}", color="#22c55e", fontsize=7, va="bottom")
+        ax.text(c.index[0], hi, f" resistance {hi:,.2f}", color="#ef4444", fontsize=7, va="bottom")
+        ax.set_title(f"{sym}  {c.iloc[-1]:,.2f} EGP", color="white", fontsize=12, loc="left", fontweight="bold")
+        ax.text(1, 1.02, "Machiavelli El-Borsa", transform=ax.transAxes, ha="right", color="#9aa4ae", fontsize=8)
+        ax.legend(facecolor="#0b0f14", edgecolor="#22303c", labelcolor="#cfd6dd", fontsize=7, loc="upper left")
+        colors = ["#22c55e" if x >= y else "#ef4444" for x, y in zip(c, c.shift().fillna(c))]
+        axv.bar(v.index, v, color=colors, width=0.8)
+        axv.set_yticks([])
+        fig.tight_layout()
+        buf = io.BytesIO()
+        fig.savefig(buf, format="png", facecolor=fig.get_facecolor())
+        plt.close(fig)
+        return buf.getvalue()
+    except Exception:
+        log.exception("chart failed for %s", sym)
+        return None
+
+
+def stock_card(sym: str) -> tuple[str, bytes | None]:
+    """Analysis text + chart image (fetches data once)."""
+    hist = get_history(sym)
+    text = analyze_stock(sym, hist) if hist is not None else analyze_stock(sym, hist=_EMPTY)
+    return text, (chart_png(sym.upper(), hist) if hist is not None else None)
+
+
+class _Empty:
+    def __getitem__(self, k):
+        import pandas as pd
+        return pd.Series(dtype=float)
+
+
+_EMPTY = _Empty()
 
 
 # ---------- keyboards ----------
@@ -126,6 +255,11 @@ def menu_keyboard(private: bool, bot_username: str) -> InlineKeyboardMarkup:
     rows = [[InlineKeyboardButton(title, callback_data=f"s:{i}")] for i, (title, _) in enumerate(SECTORS)]
     rows.append([InlineKeyboardButton("🎲 رادار المضاربة", callback_data="spec"),
                  InlineKeyboardButton("📊 تقرير النهارده", callback_data="report")])
+    rows.append([InlineKeyboardButton("⭐ متابعاتي", callback_data="wl"),
+                 InlineKeyboardButton("💼 محفظتي", callback_data="pf"),
+                 InlineKeyboardButton("🔔 تنبيهاتي", callback_data="als")])
+    rows.append([InlineKeyboardButton("📚 شرح المؤشرات", callback_data="g"),
+                 InlineKeyboardButton("❓ كل الأوامر", callback_data="h")])
     return InlineKeyboardMarkup(rows)
 
 
