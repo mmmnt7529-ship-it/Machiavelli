@@ -149,7 +149,10 @@ def bookmaker_divergence(match: Match, baseline: Baseline) -> list[Evidence]:
               f"({100 * dc.outlier_deviation:.1f} pp from the others' median).")
     if pos:
         detail += f" Spread is {_describe_pos(pos, match)}."
-    if de:
+    same_panel = de is not None and (
+        {b for b in book_prices(match.odds, "1X2", Phase.EARLY) if b not in AGGREGATE_BOOKS}
+        == {b for b in book_prices(match.odds, "1X2", Phase.CLOSING) if b not in AGGREGATE_BOOKS})
+    if de and same_panel:
         change = dc.max_spread - de.max_spread
         cpos = baseline.position("dispersion_change", change)
         if cpos and cpos.robust_z >= 3.5 and cpos.percentile >= 99:

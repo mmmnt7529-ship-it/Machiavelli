@@ -36,6 +36,7 @@ class ApiFootball:
 
     def __init__(self, http: HttpClient, api_key: str | None):
         self.http, self.key = http, api_key
+        self.known_fixtures: dict[str, int] = {}   # match_id -> API-Football fixture id (skips a lookup)
 
     def _headers(self) -> dict:
         return {"x-apisports-key": self.key or ""}
@@ -55,6 +56,11 @@ class ApiFootball:
         if not league.api_football_id:
             return ProviderResult(self.name, Status.UNAVAILABLE, message="league not mapped to API-Football")
         try:
+            if match.match_id in self.known_fixtures:
+                fid = self.known_fixtures[match.match_id]
+                inj = await self._get("injuries", {"fixture": fid})
+                lineups = await self._get("fixtures/lineups", {"fixture": fid})
+                return self._evidence(fid, inj, lineups)
             # query the whole season (cached, shared with the results feed) and filter locally:
             # the free plan refuses `date` queries outside a few days around today
             fx = await self._get("fixtures", {"league": league.api_football_id, "season": _season_year(match)})
@@ -74,7 +80,9 @@ class ApiFootball:
             lineups = await self._get("fixtures/lineups", {"fixture": fid})
         except SourceUnavailable as exc:
             return ProviderResult(self.name, Status.UNAVAILABLE, message=str(exc))
+        return self._evidence(fid, inj, lineups)
 
+    def _evidence(self, fid: int, inj: dict, lineups: dict) -> ProviderResult:
         src = SourceRef(name="API-Football", url=f"{API}/injuries?fixture={fid}", collected_at=inj["_fetched_at"],
                         reliability=Reliability.MEDIUM, verification=Verification.UNCONFIRMED,
                         note="Commercial data feed; player availability as reported by clubs/media.")

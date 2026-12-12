@@ -181,3 +181,19 @@ async def test_record_live_snapshots_and_phases(http, tmp_path):
 async def test_live_odds_not_configured(http, tmp_path):
     res = await TheOddsApi(http, None, Store(tmp_path / "s.sqlite3")).record("E0")
     assert res.status == Status.NOT_CONFIGURED
+
+
+def test_parse_api_football_odds():
+    from integrity_engine.today import current_season_code, parse_api_odds
+    payload = {"response": [{"fixture": {"id": 7}, "update": "2026-12-12T12:28:40+00:00", "bookmakers": [
+        {"name": "Bet365", "bets": [
+            {"name": "Match Winner", "values": [{"value": "Home", "odd": "3.20"}, {"value": "Draw", "odd": "3.40"},
+                                                {"value": "Away", "odd": "2.20"}]},
+            {"name": "Goals Over/Under", "values": [{"value": "Over 2.5", "odd": "1.80"}, {"value": "Under 2.5", "odd": "2.00"},
+                                                    {"value": "Over 3.5", "odd": "3.00"}]}]}]}]}
+    quotes, updated = parse_api_odds(payload)
+    got = {(q.market, q.selection): q.price for q in quotes}
+    assert got == {("1X2", "H"): 3.2, ("1X2", "D"): 3.4, ("1X2", "A"): 2.2, ("OU2.5", "over"): 1.8, ("OU2.5", "under"): 2.0}
+    assert all(q.phase == Phase.CLOSING and q.observed_at == updated for q in quotes)
+    assert updated.hour == 12
+    assert current_season_code(date(2026, 12, 12)) == "2627" and current_season_code(date(2027, 3, 1)) == "2627"

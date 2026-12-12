@@ -1,0 +1,60 @@
+MATCH: Fulham vs Brentford
+Competition: England Premier League 2627 | Date: 2026-12-12 | Result: not final when data was collected
+
+INTEGRITY RISK SCORE: 0/100  (No significant anomaly detected)
+Score breakdown: no scoring indicators
+
+EVIDENCE:
+
+Confirmed findings:
+- None. No verified official decision or investigation concerning this match was found in the sources queried.
+
+Unusual indicators:
+- None.
+
+Normal sporting explanations:
+- The early snapshot predates lineups and late team news
+    football-data.co.uk collects early prices roughly two days before kickoff; confirmed lineups (about one hour before kickoff), injury news and weather routinely move prices in that window. Movement is judged against the league norm, which already contains this ordinary information flow.
+
+Context (measured, within normal range):
+- Price snapshots: early Fri 11 Dec 13:07 UTC -> latest pre-match Sat 12 Dec 12:28 UTC
+    Match status when collected: Second Half (60'). The latest snapshot predates kickoff. At collection (about 16:20 UTC) the match was in the second half at 0-2; the final result was not available, so outcome-alignment checks were not run.
+    source: API-Football <https://v3.football.api-sports.io/odds?fixture=1557511> | published: 2026-12-12 12:28 UTC | collected: 2026-12-12 16:23 UTC | reliability: medium | status: unconfirmed
+- Fulham vs Brentford, England Premier League 2627, 2026-12-12
+    Kickoff 15:00 UTC (UK time). Referee: Chris Kavanagh.
+    source: football-data.co.uk <https://football-data.co.uk/fixtures.csv> | published: 2026-12-11 13:07 UTC | collected: 2026-12-12 16:22 UTC | reliability: high | status: verified
+- 1X2 price movement within normal range
+    Margin-free 1X2 probabilities, early snapshot -> close (2 bookmaker(s) quoted at both times: Bet365, BetVictor): home win 31.4% -> 30.2% (-1.1 pp); draw 26.9% -> 27.2% (+0.3 pp); away win 41.8% -> 42.6% (+0.8 pp). Largest shift (home win) is larger than 25.7% of 140 other England Premier League 2627 matches (robust z = -0.6; league median 0.098).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/fixtures.csv> | published: 2026-12-11 13:07 UTC | collected: 2026-12-12 16:22 UTC | reliability: medium | status: derived
+- Over/under 2.5 movement within normal range
+    Over 2.5 goals probability 54.8% -> 52.6% (-2.2 pp; 1 bookmaker(s) quoted at both times: Bet365). Movement is larger than 57.9% of 140 other England Premier League 2627 matches (robust z = 0.2; league median 0.074).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/fixtures.csv> | published: 2026-12-11 13:07 UTC | collected: 2026-12-12 16:22 UTC | reliability: medium | status: derived
+- Bookmaker prices broadly consistent
+    At close, 9 bookmakers disagreed by up to 2.6 probability points on the home win; the most divergent book was Betano (1.4 pp from the others' median). Spread is larger than 72.1% of 140 other England Premier League 2627 matches (robust z = 0.6; league median 0.021).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/fixtures.csv> | published: 2026-12-11 13:07 UTC | collected: 2026-12-12 16:22 UTC | reliability: medium | status: derived
+- Brentford: 1 other match(es) this season with a top-1% price movement
+    Matches: E0-2627-20260822-brentford-tottenham. Recurrence can reflect volatile team news (injury crises, managerial change, rotation for other competitions) and is not evidence against the club.
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/fixtures.csv> | published: 2026-12-11 13:07 UTC | collected: 2026-12-12 16:22 UTC | reliability: medium | status: derived
+- Pre-match table and form
+    Fulham: position 16, 13 pts from 14, last five DDLDD (4 pts). Brentford: position 6, 22 pts from 14, last five LWWDD (8 pts).
+    source: Engine calculation on football-data.co.uk <https://football-data.co.uk/fixtures.csv> | published: 2026-12-11 13:07 UTC | collected: 2026-12-12 16:22 UTC | reliability: medium | status: derived
+
+Missing information:
+- No true opening prices
+    The earliest available price is a fixed pre-match snapshot, not the market's opening line; moves before that snapshot are invisible.
+- No betting volumes / liquidity data
+    No licensed source of matched volumes (e.g. exchange or regulator data) is connected. Volume anomalies cannot be assessed.
+- No in-play prices
+    In-play market behaviour cannot be assessed for this match.
+- GDELT news search: not configured
+    This source was not queried, so its absence of findings is not evidence of absence.
+- API-Football (injuries, lineups): not configured
+    This source was not queried, so its absence of findings is not evidence of absence.
+
+VERDICT: No significant evidence
+CONFIDENCE LEVEL: Medium (data coverage 60/100)
+
+Connectors: curated integrity registry: connected, nothing found for this match; GDELT news search: not configured; API-Football (injuries, lineups): unavailable (account suspended); football-data.co.uk (results, stats, odds): connected; The Odds API (live odds snapshots): not applicable (historical match; prices from football-data.co.uk); API-Football (latest pre-match odds): snapshot of fixture 1557511 collected before the account was suspended
+Report generated: 2026-12-12 16:23 UTC | id d92e48987f2b
+
+NOTE: A high integrity risk score does NOT prove that a match was fixed. It means the available data contains statistical irregularities that may deserve expert review. Unusual betting patterns very often have legitimate causes (team news, weather, motivation, informed but lawful betting). No team, player, referee or official is accused of wrongdoing by this report.

@@ -32,7 +32,7 @@ def render_text(r: InvestigationReport) -> str:
     L: list[str] = []
     L.append(f"MATCH: {m.home} vs {m.away}")
     L.append(f"Competition: {m.league_name} {m.season} | Date: {m.date}"
-             + (f" | Result: {m.home_goals}-{m.away_goals}" if m.played else " | Not yet played"))
+             + (f" | Result: {m.home_goals}-{m.away_goals}" if m.played else " | Result: not final when data was collected"))
     L.append("")
     L.append(f"INTEGRITY RISK SCORE: {r.score}/100  ({r.band})")
     L.append("Score breakdown: " + (", ".join(f"{b.category} {b.points:+.0f}"
@@ -74,4 +74,19 @@ def render_scan(reports: list[InvestigationReport]) -> str:
         m = r.match
         res = f"{m.home_goals}-{m.away_goals}" if m.played else "-"
         L.append(f"{i:>4} | {m.date} | {(m.home + ' ' + res + ' ' + m.away)[:39]:<39} | {r.score:>5} | {r.band}")
+    return "\n".join(L)
+
+
+def render_today(reports: list[InvestigationReport]) -> str:
+    from .analysis.odds import movement
+
+    L = [f"{'#':>2} | League | KO (UTC) | Match                                  | Status  | Move (pp)        | Score | Verdict",
+         "-" * 120]
+    for i, r in enumerate(sorted(reports, key=lambda x: -x.score), 1):
+        m = r.match
+        mv = movement(m.odds, "1X2")
+        move = (f"{max(mv.pct_points.values(), key=abs):+5.1f} {'HDA'[['H','D','A'].index(mv.shortened)]}" if mv else "n/a")
+        status = f"{m.home_goals}-{m.away_goals} FT" if m.played else "pending"
+        L.append(f"{i:>2} | {m.league_code:<6} | {(m.kickoff or '')[:5]:<8} | {(m.home + ' v ' + m.away)[:38]:<38} | "
+                 f"{status:<7} | {move:<16} | {r.score:>5} | {r.verdict.value} ({r.confidence.value})")
     return "\n".join(L)

@@ -41,6 +41,9 @@ BOOKMAKERS = {
     "1XB": "1xBet",
     "CL": "Coral",
     "BV": "BetVictor",
+    "BFD": "Betfred",
+    "PP": "Paddy Power",
+    "SKB": "Sky Bet",
 }
 # columns that are aggregates over many books, not a single bookmaker
 AGGREGATES = {"Avg": "Market average", "Max": "Market maximum", "BbAv": "Market average", "BbMx": "Market maximum"}

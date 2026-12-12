@@ -19,7 +19,7 @@ from datetime import date
 from .config import Settings
 from .investigator import Investigator, MatchNotFound
 from .net.http import SourceUnavailable
-from .report import render_scan, render_text
+from .report import render_scan, render_text, render_today
 from .sources.leagues import LEAGUES
 
 
@@ -45,6 +45,17 @@ async def _run(args: argparse.Namespace) -> int:
             r = await inv.investigate_live(args.league, args.home, args.away, date.fromisoformat(args.date),
                                            args.reference_season)
             print(render_text(r))
+        elif args.cmd == "today":
+            from .today import investigate_today
+            on = date.fromisoformat(args.date) if args.date else date.today()
+            res = await investigate_today(inv, on, args.min, args.max,
+                                          args.leagues.split(",") if args.leagues else None)
+            print(render_today(res.reports))
+            for s in res.skipped:
+                print(f"skipped: {s}")
+            if args.full:
+                for r in res.reports:
+                    print("\n" + "=" * 100 + "\n" + render_text(r))
         elif args.cmd == "history":
             for row in inv.store.list(args.limit):
                 print(f"{row['created_at'][:19]}  {row['id']}  {row['league']} {row['match_date']}  "
@@ -80,6 +91,10 @@ def main(argv: list[str] | None = None) -> int:
     lv = sub.add_parser("live", help="investigate a match from recorded live snapshots")
     lv.add_argument("league"), lv.add_argument("home"), lv.add_argument("away"), lv.add_argument("date")
     lv.add_argument("--reference-season", default="2425")
+    t = sub.add_parser("today", help="investigate today's matches (early vs latest pre-match prices)")
+    t.add_argument("--date"), t.add_argument("--min", type=int, default=8), t.add_argument("--max", type=int, default=16)
+    t.add_argument("--leagues", help="comma-separated league codes in priority order")
+    t.add_argument("--full", action="store_true", help="also print every full report")
     h = sub.add_parser("history", help="list past investigations")
     h.add_argument("--limit", type=int, default=50)
     sh = sub.add_parser("show", help="print a stored investigation")
