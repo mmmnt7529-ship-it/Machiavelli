@@ -15,6 +15,7 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -26,7 +27,6 @@ from .config import (
     ADMIN_IDS, BOT_NAME, DAILY_TIME, GROUP_CHAT_ID, LOGO_PATH, TELEGRAM_BOT_TOKEN,
     TIMEZONE, WEBSITE_URL,
 )
-from .main import WELCOME, site_button
 from .market import build_report
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.INFO)
@@ -38,6 +38,34 @@ TRADING_DAYS = {6, 0, 1, 2, 3}  # Python weekday(): Sun, Mon, Tue, Wed, Thu
 SEND_DELAY = 0.05
 
 
+# Filled in at the start of run(): the website if set, otherwise the bot's own link
+LINK = WEBSITE_URL
+BOT_USERNAME = ""
+
+
+def site_button() -> InlineKeyboardMarkup:
+    if WEBSITE_URL:
+        return InlineKeyboardMarkup([[InlineKeyboardButton("🌐 ادخل الموقع", url=WEBSITE_URL)]])
+    share = "https://t.me/share/url?" + urlencode(
+        {"url": f"https://t.me/{BOT_USERNAME}", "text": "ميكافيلي البورصة — تقرير البورصة المصرية كل يوم"}
+    )
+    return InlineKeyboardMarkup([[InlineKeyboardButton("📢 شارك البوت مع أصحابك", url=share)]])
+
+
+def welcome() -> str:
+    site = f"🌐 موقعنا: {WEBSITE_URL}\n\n" if WEBSITE_URL else ""
+    return (
+        f"<b>أهلًا بيك في {BOT_NAME} ♟️</b>\n\n"
+        "إحنا كل يوم بنبعتلك كل حاجة عن البورصة المصرية:\n"
+        "📊 ملخص السوق ومؤشر EGX30\n"
+        "🚀 الأسهم الأعلى ارتفاعًا والأكثر انخفاضًا\n"
+        "📰 كل جديد أول بأول\n\n"
+        f"{site}"
+        "اشتراكك اتفعّل ✅ — هيوصلك التقرير كل يوم تداول.\n"
+        "/report تقرير النهارده · /stop إلغاء الاشتراك"
+    )
+
+
 # ---------- encrypted state ----------
 
 def _fernet() -> Fernet:
@@ -46,7 +74,7 @@ def _fernet() -> Fernet:
 
 
 def load_state() -> dict:
-    empty = {"offset": 0, "subscribers": [], "last_report": ""}
+    empty = {"offset": 0, "subscribers": [], "last_report": "", "admins": []}
     if not STATE_PATH.exists():
         return empty
     try:
@@ -115,18 +143,31 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     arg = msg.text.partition(" ")[2].strip()
     chat, user = msg.chat, msg.from_user
     private = chat.type == "private"
-    admin = bool(user and user.id in ADMIN_IDS)
-    me = await bot.get_me()
-    join = InlineKeyboardMarkup(
-        [[InlineKeyboardButton("✅ اشترك في التقرير اليومي", url=f"https://t.me/{me.username}?start=group")],
-         [InlineKeyboardButton("🌐 ادخل الموقع", url=WEBSITE_URL)]]
-    )
+    admins = ADMIN_IDS | set(state["admins"])
+    admin = bool(user and user.id in admins)
+    rows = [[InlineKeyboardButton("✅ اشترك في التقرير اليومي", url=f"https://t.me/{BOT_USERNAME}?start=group")]]
+    if WEBSITE_URL:
+        rows.append([InlineKeyboardButton("🌐 ادخل الموقع", url=WEBSITE_URL)])
+    join = InlineKeyboardMarkup(rows)
+
+    if cmd == "/admin" and private and user:
+        # First person to send /admin becomes the admin (only while no admin exists)
+        if not admins:
+            state["admins"].append(user.id)
+            await send(bot, chat.id, "👑 بقيت أدمن البوت.\n\n"
+                       "/stats عدد المشتركين\n/broadcast نص — رسالة لكل المشتركين\n"
+                       "/sendnow ابعت التقرير دلوقتي\n/invite (جوه الجروب) رسالة اشتراك مثبتة")
+        elif admin:
+            await send(bot, chat.id, "👑 إنت أدمن بالفعل.")
+        else:
+            await send(bot, chat.id, "البوت ليه أدمن بالفعل.")
+        return
 
     if cmd == "/start":
         if private:
             if chat.id not in state["subscribers"]:
                 state["subscribers"].append(chat.id)
-            await send(bot, chat.id, WELCOME, photo=True)
+            await send(bot, chat.id, welcome(), photo=True)
         else:
             await send(bot, chat.id, "اشترك من هنا علشان يوصلك التقرير اليومي 👇", markup=join)
     elif cmd == "/stop" and private:
@@ -134,7 +175,7 @@ async def handle(bot: Bot, state: dict, msg) -> None:
             state["subscribers"].remove(chat.id)
         await send(bot, chat.id, "تم إلغاء اشتراكك. تقدر ترجع في أي وقت بـ /start 👋")
     elif cmd == "/site":
-        await send(bot, chat.id, f"🌐 {WEBSITE_URL}")
+        await send(bot, chat.id, f"🌐 {WEBSITE_URL or 'https://t.me/' + BOT_USERNAME}")
     elif cmd == "/report":
         await send(bot, chat.id, await asyncio.to_thread(build_report, WEBSITE_URL))
     elif cmd == "/myid":
@@ -157,7 +198,7 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         text = (
             f"<b>♟️ {BOT_NAME}</b>\n\n"
             "إحنا كل يوم بنبعتلك كل حاجة عن البورصة المصرية في الخاص 📊\n"
-            f"🌐 موقعنا: {WEBSITE_URL}\n\n"
+            + (f"🌐 موقعنا: {WEBSITE_URL}\n\n" if WEBSITE_URL else "\n") +
             "اضغط «اشترك» وبعدين Start 👇"
         )
         with LOGO_PATH.open("rb") as f:
@@ -174,7 +215,9 @@ async def run() -> None:
         return
     state = load_state()
     before = json.dumps(state, sort_keys=True)
+    global BOT_USERNAME
     async with Bot(TELEGRAM_BOT_TOKEN) as bot:
+        BOT_USERNAME = (await bot.get_me()).username
         await bot.delete_webhook()
         while True:
             updates = await bot.get_updates(offset=state["offset"], timeout=0, allowed_updates=["message"])
@@ -195,7 +238,7 @@ async def run() -> None:
             summary = await daily_report(bot, state)
             state["last_report"] = today
             log.info(summary)
-            for admin in ADMIN_IDS:
+            for admin in ADMIN_IDS | set(state["admins"]):
                 await send(bot, admin, summary)
     state["subscribers"] = sorted(set(state["subscribers"]))
     if json.dumps(state, sort_keys=True) != before:

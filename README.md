@@ -26,7 +26,8 @@
 
 1. في الريبو: **Settings ← Secrets and variables ← Actions**
 2. تبويب **Secrets**: اضغط New repository secret، والاسم `TELEGRAM_BOT_TOKEN`، والقيمة التوكن.
-3. تبويب **Variables**: ضيف `WEBSITE_URL` و`ADMIN_IDS`، و`GROUP_CHAT_ID` لو عاوز (اختياري).
+3. (اختياري) تبويب **Variables**: `WEBSITE_URL` و`GROUP_CHAT_ID`. من غير موقع، الزرار بيبقى «شارك البوت».
+   الأدمن: ابعت `/admin` للبوت، وأول واحد يبعتها بيبقى الأدمن.
 4. **Actions ← Machiavelli bot ← Run workflow** علشان تشغله أول مرة.
 
 بيانات المشتركين بتتحفظ مشفّرة في `state/state.enc`.

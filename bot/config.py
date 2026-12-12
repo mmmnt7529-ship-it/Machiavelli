@@ -8,7 +8,7 @@ BOT_NAME = "ميكافيلي البورصة"
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 
 # Website link shown in every message
-WEBSITE_URL = os.environ.get("WEBSITE_URL", "https://example.com")
+WEBSITE_URL = (os.environ.get("WEBSITE_URL") or "").strip()  # optional
 
 # Comma-separated Telegram user IDs allowed to use admin commands
 ADMIN_IDS = {

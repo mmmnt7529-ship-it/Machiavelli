@@ -98,9 +98,9 @@ def build_report(website_url: str, close=None) -> str:
     else:
         lines += ["", "⚠️ بيانات السوق مش متاحة دلوقتي، هنبعتها أول ما توصل."]
 
+    if website_url:
+        lines += ["", f"🌐 كل التحليلات والتوصيات على موقعنا: {escape(website_url)}"]
     lines += [
-        "",
-        f"🌐 كل التحليلات والتوصيات على موقعنا: {escape(website_url)}",
         "",
         "<i>البيانات من Yahoo Finance وقد تتأخر. ده محتوى تعليمي مش توصية شراء أو بيع.</i>",
     ]
