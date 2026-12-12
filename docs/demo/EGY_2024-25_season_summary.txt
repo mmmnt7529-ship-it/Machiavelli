@@ -1,0 +1,23 @@
+Egyptian Premier League 2024-25 - integrity scan (source: API-Football, collected 2026-12-12 16:18 UTC)
+Matches analysed: 225  (first 2024-10-30, last 2025-05-31)
+Verdicts: {'Insufficient data': 225}
+Risk scores: {0: 225}  data coverage: {5: 225}
+
+Why: no historical bookmaker odds exist for this competition in any connected source (API-Football keeps odds
+only for a few days around each fixture; football-data.co.uk does not cover Egypt). The odds-movement and
+bookmaker-divergence indicators therefore could not run, so no integrity conclusion is possible.
+
+Most surprising results under a results-only Elo model (teams with >=5 prior matches; flag threshold 12%):
+  19.1%  2025-05-07  El Gouna FC 0-1 Future FC
+  20.9%  2025-02-02  Ceramica Cleopatra 0-1 Smouha SC
+  21.4%  2025-03-12  Pyramids FC 0-0 AL Masry
+  21.4%  2025-02-22  AL Masry 0-0 Ismaily SC
+  21.7%  2025-05-29  Masr 0-0 Smouha SC
+  22.0%  2025-03-04  Masr 2-2 Ismaily SC
+  22.2%  2025-03-13  El Geish 0-1 Ismaily SC
+  22.3%  2025-05-04  Pharco 3-2 Pyramids FC
+  22.3%  2025-02-17  Ceramica Cleopatra 2-2 Enppi
+  22.8%  2025-05-25  El Geish 1-1 Ghazl El Mehalla
+
+None of 179 rated results fell below the 12% threshold: no statistically extreme results.
+Surprising results are normal in football and are not evidence of manipulation.

@@ -28,7 +28,7 @@ from .sources.football_data_uk import FootballDataUK
 from .sources.integrity_reports import CuratedReports, GdeltNews
 from .sources.leagues import get_league, normalise_season
 from .sources.live_odds import TheOddsApi, event_key, series_as_phases
-from .sources.team_news import ApiFootball
+from .sources.team_news import ApiFootball, ApiFootballResults
 from .storage import Store
 
 
@@ -95,12 +95,16 @@ class Investigator:
         self.curated = CuratedReports(settings.curated_reports_path)
         self.news = GdeltNews(self.http, settings.enable_gdelt)
         self.team_news = ApiFootball(self.http, settings.api_football_key)
+        self.results_feed = ApiFootballResults(self.http, settings.api_football_key)
         self.live = TheOddsApi(self.http, settings.odds_api_key, self.store)
 
     async def aclose(self) -> None:
         await self.http.aclose()
 
     async def load_season(self, league: str, season: str) -> list[Match]:
+        lg = get_league(league)
+        if lg.source == "api-football":
+            return await self.results_feed.season(lg, season)
         return await self.history.season(league, season, current=_is_current(season))
 
     # --- entry points -----------------------------------------------------------------------
@@ -142,12 +146,16 @@ class Investigator:
             self._safe(self.team_news.lookup(match), self.team_news.name),
         )
         statuses = {r.provider: r.status.value for r in (curated_res, news_res, team_res)}
-        statuses["football-data.co.uk (results, stats, odds)"] = "connected"
+        if league.source == "api-football":
+            statuses["API-Football (results)"] = "connected"
+            statuses["Historical odds (any source)"] = "not available for this competition"
+        else:
+            statuses["football-data.co.uk (results, stats, odds)"] = "connected"
         statuses[self.live.name] = ("connected" if live else
                                     "not applicable (historical match; prices from football-data.co.uk)")
 
         baseline = full_baseline.without(match.match_id)
-        ctx = None if live else build_context(match, clean_season, league.relegation_places)
+        ctx = None if live else build_context(match, clean_season, league.relegation_places, league.split_format)
 
         evidence: list[Evidence] = []
         if match.source:
@@ -168,6 +176,7 @@ class Investigator:
         evidence += ind.bookmaker_divergence(match, baseline)
         evidence += ind.outcome_alignment(match, facts)
         evidence += ind.statistical_checks(match, facts)
+        evidence += ind.result_improbability(match, clean_season, has_odds=facts.get("move_1x2") is not None)
         evidence += ind.historical_patterns(match, baseline)
         evidence += team_res.evidence
         evidence += ind.sporting_explanations(match, ctx, facts, team_res.evidence)

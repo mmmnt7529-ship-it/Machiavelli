@@ -133,7 +133,7 @@ async def test_api_football_not_configured(http):
 async def test_api_football_injuries_and_lineups(http):
     base = "https://v3.football.api-sports.io"
     respx.get(f"{base}/fixtures").mock(return_value=httpx.Response(200, json={"errors": [], "response": [
-        {"fixture": {"id": 99}, "teams": {"home": {"name": "Alpha"}, "away": {"name": "Beta"}}}]}))
+        {"fixture": {"id": 99, "date": "2024-05-01T14:00:00+00:00"}, "teams": {"home": {"name": "Alpha"}, "away": {"name": "Beta"}}}]}))
     respx.get(f"{base}/injuries").mock(return_value=httpx.Response(200, json={"errors": [], "response": [
         {"team": {"name": "Alpha"}, "player": {"name": "P One", "type": "Missing Fixture", "reason": "Knee"}}]}))
     respx.get(f"{base}/fixtures/lineups").mock(return_value=httpx.Response(200, json={"errors": [], "response": [

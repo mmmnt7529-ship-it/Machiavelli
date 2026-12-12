@@ -7,6 +7,7 @@ provider is not connected the report says so and confidence is reduced.
 from __future__ import annotations
 
 import re
+from datetime import timedelta
 import unicodedata
 
 from ..models import Evidence, EvidenceKind, Match, Reliability, SourceRef, Verification
@@ -54,11 +55,14 @@ class ApiFootball:
         if not league.api_football_id:
             return ProviderResult(self.name, Status.UNAVAILABLE, message="league not mapped to API-Football")
         try:
-            fx = await self._get("fixtures", {"league": league.api_football_id, "season": _season_year(match),
-                                              "date": match.date.isoformat()})
+            # query the whole season (cached, shared with the results feed) and filter locally:
+            # the free plan refuses `date` queries outside a few days around today
+            fx = await self._get("fixtures", {"league": league.api_football_id, "season": _season_year(match)})
             fixture = None
             for f in fx.get("response", []):
                 teams = f.get("teams", {})
+                if f.get("fixture", {}).get("date", "")[:10] not in {match.date.isoformat(), (match.date + timedelta(days=1)).isoformat(), (match.date - timedelta(days=1)).isoformat()}:
+                    continue
                 if {_norm(teams.get("home", {}).get("name", "")), _norm(teams.get("away", {}).get("name", ""))} == \
                         {_norm(match.home), _norm(match.away)}:
                     fixture = f
@@ -94,3 +98,58 @@ class ApiFootball:
                 detail=", ".join(filter(None, xi)), sources=[src.model_copy(update={"url": f"{API}/fixtures/lineups?fixture={fid}"})],
             ))
         return ProviderResult(self.name, Status.OK, evidence, data={"fixture_id": fid, "injuries": by_team})
+
+
+class ApiFootballResults:
+    """League-season results from API-Football, for competitions football-data.co.uk does not cover.
+
+    Provides fixtures, scores and referees only. API-Football keeps bookmaker odds for just a
+    few days around each fixture, so historical odds are NOT available from this feed.
+    """
+
+    name = "API-Football (results)"
+
+    def __init__(self, http: HttpClient, api_key: str | None):
+        self.http, self.key = http, api_key
+
+    async def season(self, league, season: str) -> list[Match]:
+        from datetime import datetime as _dt
+
+        from ..models import Match as _Match
+
+        if not self.key:
+            raise SourceUnavailable("API_FOOTBALL_KEY is not set; it is required for this competition")
+        year = int(season[:4]) if season[:4].isdigit() else int(season)
+        url = f"{API}/fixtures"
+        resp = await self.http.get(url, params={"league": league.api_football_id, "season": year},
+                                   headers={"x-apisports-key": self.key}, ttl=30 * 86400,
+                                   cache_key_params={"league": league.api_football_id, "season": year})
+        data = resp.json()
+        if data.get("errors"):
+            raise SourceUnavailable(f"API-Football: {data['errors']}")
+        src = SourceRef(name="API-Football", url=f"{url}?league={league.api_football_id}&season={year}",
+                        collected_at=resp.fetched_at, published_at=resp.last_modified,
+                        reliability=Reliability.MEDIUM, verification=Verification.UNCONFIRMED,
+                        note="Commercial results feed; not cross-checked against the national federation. "
+                             "No historical odds.")
+        out = []
+        for f in data.get("response", []):
+            fx, teams, goals = f["fixture"], f["teams"], f["goals"]
+            kick = _dt.fromisoformat(fx["date"])
+            finished = fx["status"]["short"] in {"FT", "AET", "PEN"}
+            ht = (f.get("score") or {}).get("halftime") or {}
+            home, away = teams["home"]["name"], teams["away"]["name"]
+            out.append(_Match(
+                match_id=f"{league.code}-{year}-{kick:%Y%m%d}-{_slug(home)}-{_slug(away)}",
+                league_code=league.code, league_name=f"{league.country} {league.name}", season=str(year),
+                date=kick.date(), kickoff=f"{kick:%H:%M} UTC", home=home, away=away,
+                home_goals=goals["home"] if finished else None, away_goals=goals["away"] if finished else None,
+                ht_home_goals=ht.get("home") if finished else None, ht_away_goals=ht.get("away") if finished else None,
+                referee=fx.get("referee") or None, source=src,
+            ))
+        out.sort(key=lambda m: (m.date, m.kickoff or ""))
+        return out
+
+
+def _slug(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")

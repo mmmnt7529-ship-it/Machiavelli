@@ -72,6 +72,7 @@ size, stats, team news, report sources, in-play data): ≥75 High, ≥50 Medium,
 | Curated integrity registry `data/integrity_reports.json` | Connected, **ships empty** | Add only records checked against the primary source (schema in the file). |
 | API-Football | Implemented, needs `API_FOOTBALL_KEY` | Injuries, suspensions, lineups. |
 | The Odds API | Implemented, needs `ODDS_API_KEY` | `record-live` stores timestamped snapshots; the first one is called "first observed", never "opening". Snapshots after kickoff are stored as in-play. |
+| API-Football results feed | **Connected** (key held as a proxy secret; free plan: seasons 2022-2024, 100 requests/day) | Results for competitions football-data.co.uk lacks (Egypt `EGY`, Saudi Arabia `KSA`). **No historical odds**, so those matches get *Insufficient data*; a results-only Elo model flags extreme upsets (weak signal, ≤3 points). |
 | GDELT DOC 2.0 | Implemented, off by default (`ENABLE_GDELT=true`) | Keyword hits only: low reliability, unconfirmed, at most 1 point each. |
 | Betting volumes | **Not available** | No licensed volume or exchange-liquidity source is connected, and every report says so. |
 
@@ -121,6 +122,8 @@ Brazilian Série A 2023.
 | Real Madrid 0-0 Betis (SP1) | 38 | No significant evidence | The season's largest 1X2 move toward Real, a Bet365 outlier, and a move that was *not* toward the result. It was a dead rubber (title already clinched), which explains rotation. |
 | Kasimpasa 2-1 Besiktas (T1) | 40 | Further investigation required | The season's largest 1X2 move and largest AH line move, toward the early outsider that won, and against the side with more at stake. Team news was not connected; schedule congestion or rotation by Besiktas should be checked first. |
 | Palmeiras v Fluminense (BRA) | 0 | Insufficient data | Closing odds only, so no movement analysis was possible. Coverage 13/100. |
+
+| Egyptian Premier League 2024-25 (225 matches) | 0 | Insufficient data (all) | No historical odds exist in any connected source. The most surprising result under the Elo model, El Gouna 0-1 Future, had a 19% chance, so nothing was extreme. See `EGY_2024-25_season_summary.txt`. |
 
 No match in these samples reached the 60+ bands. That is expected for top-flight leagues without
 corroborating official reports.

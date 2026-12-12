@@ -15,6 +15,8 @@ class League:
     odds_api_key: str | None = None   # The Odds API sport key
     api_football_id: int | None = None
     extra_format: bool = False   # football-data "new/" single-file format (closing odds only)
+    source: str = "football-data"   # "football-data" | "api-football" (results only, no historical odds)
+    split_format: bool = False      # season splits into championship/relegation groups
 
 
 LEAGUES: dict[str, League] = {
@@ -47,6 +49,9 @@ LEAGUES: dict[str, League] = {
         League("SWE", "Allsvenskan", "Sweden", 16, 2, "soccer_sweden_allsvenskan", 113, extra_format=True),
         League("NOR", "Eliteserien", "Norway", 16, 2, "soccer_norway_eliteserien", 103, extra_format=True),
         League("CHN", "Super League", "China", 16, 2, "soccer_china_superleague", 169, extra_format=True),
+        # results via API-Football only: no historical odds exist for these competitions in any connected source
+        League("EGY", "Premier League", "Egypt", 18, 0, None, 233, source="api-football", split_format=True),
+        League("KSA", "Pro League", "Saudi Arabia", 18, 3, "soccer_saudi_arabia_pro_league", 307, source="api-football"),
     ]
 }
 
@@ -61,7 +66,7 @@ def get_league(code: str) -> League:
 def normalise_season(season: str) -> str:
     """Accept '2023-24', '2023/2024', '2324' -> '2324'. Extra leagues use a year, e.g. '2023'."""
     s = season.strip().replace("/", "-")
-    if len(s) == 4 and s.isdigit():  # already a code ('2324') or a calendar year ('2023')
+    if len(s) == 4 and s.isdigit():  # already a code ('2324') or a calendar year ('2024')
         return s
     if "-" in s:
         a, b = s.split("-", 1)

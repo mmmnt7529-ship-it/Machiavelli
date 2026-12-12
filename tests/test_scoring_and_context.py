@@ -91,3 +91,25 @@ def test_context_uses_only_prior_results_and_detects_clinched_title():
     assert ctx.home.played == 5                       # the match itself is not counted
     assert ctx.away.last5 == ["W"] * 5
     assert "title already secured" in ctx.stakes["A"]
+
+
+def test_elo_flags_only_strong_upsets_and_only_scores_without_odds():
+    from datetime import timedelta
+    from integrity_engine.analysis.indicators import result_improbability
+    from integrity_engine.analysis.strength import outcome_probs
+    p = outcome_probs(1500, 1500)
+    assert abs(sum(p.values()) - 1) < 1e-9 and p["H"] > p["A"]
+    # SYNTHETIC: "Strong" beats "Weak" ten times, then loses 0-4 at home
+    ms = []
+    for i in range(10):
+        h, a = ("Strong", "Weak") if i % 2 == 0 else ("Weak", "Strong")
+        hg, ag = (3, 0) if h == "Strong" else (0, 3)
+        ms.append(_m(i, h, a, hg, ag, date(2024, 1, 1) + timedelta(days=i)))
+    upset = _m(99, "Strong", "Weak", 0, 4, date(2024, 2, 1))
+    ms.append(upset)
+    ev = result_improbability(upset, ms, has_odds=False)
+    flagged = [e for e in ev if e.kind == EvidenceKind.UNUSUAL_INDICATOR]
+    assert flagged and flagged[0].points == 3.0
+    assert any(e.kind == EvidenceKind.SPORTING_EXPLANATION for e in ev)
+    with_odds = result_improbability(upset, ms, has_odds=True)
+    assert all(e.points == 0 for e in with_odds)

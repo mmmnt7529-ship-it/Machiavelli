@@ -31,7 +31,8 @@ class MatchContext:
     stakes: dict[str, str] = field(default_factory=dict)  # team -> description of what is at stake
 
 
-def build_context(match: Match, season_matches: list[Match], relegation_places: int = 3) -> MatchContext:
+def build_context(match: Match, season_matches: list[Match], relegation_places: int = 3,
+                  split_format: bool = False) -> MatchContext:
     prior = [m for m in season_matches if m.played and (m.date, m.kickoff or "") < (match.date, match.kickoff or "")]
     teams = sorted({m.home for m in season_matches} | {m.away for m in season_matches})
     table: dict[str, TeamContext] = {t: TeamContext(t) for t in teams}
@@ -54,6 +55,8 @@ def build_context(match: Match, season_matches: list[Match], relegation_places: 
     home, away = table.get(match.home, TeamContext(match.home)), table.get(match.away, TeamContext(match.away))
     frac = (home.played + away.played) / (2 * games_per_team) if games_per_team else 0.0
     ctx = MatchContext(home, away, n, frac)
+    if split_format:
+        return ctx   # championship/relegation split: the double round-robin stakes model does not apply
     if games_per_team and frac >= 0.8:
         for t in (home, away):
             ctx.stakes[t.team] = _stakes(t, ranked, relegation_places)

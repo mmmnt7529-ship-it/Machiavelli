@@ -380,3 +380,34 @@ def missing_information(match: Match, statuses: dict[str, str], facts: dict) -> 
             miss.append((f"{provider}: {status}", "This source was not queried, so its absence of findings is not "
                          "evidence of absence."))
     return [Evidence(kind=EvidenceKind.MISSING_INFORMATION, category="data_coverage", title=t, detail=d) for t, d in miss]
+
+
+def result_improbability(match: Match, season: list[Match], has_odds: bool) -> list[Evidence]:
+    """Elo-based surprise check. Only scores (weakly) when no betting odds exist for the match."""
+    from .strength import outcome_probs, pre_match_ratings
+
+    if not match.played:
+        return []
+    ratings, played = pre_match_ratings(match, season)
+    if played.get(match.home, 0) < 5 or played.get(match.away, 0) < 5:
+        return []
+    probs = outcome_probs(ratings.get(match.home, 1500.0), ratings.get(match.away, 1500.0))
+    p = probs[match.result]
+    src = [derived_source(match, "Elo ratings from earlier results this season")]
+    detail = (f"Elo model before kickoff: {match.home} {ratings[match.home]:.0f}, {match.away} {ratings[match.away]:.0f}; "
+              f"home {100 * probs['H']:.0f}% / draw {100 * probs['D']:.0f}% / away {100 * probs['A']:.0f}%. "
+              f"Actual result ({match.home_goals}-{match.away_goals}) had an estimated {100 * p:.0f}% chance. "
+              "Results-only model: it ignores injuries, lineups and motivation and is much less accurate than a "
+              "betting market.")
+    if p < 0.12:
+        margin = abs(match.home_goals - match.away_goals)
+        pts = 0.0 if has_odds else (3.0 if margin >= 3 else 2.0)
+        return [Evidence(kind=EvidenceKind.UNUSUAL_INDICATOR if pts else EvidenceKind.CONTEXT, category="statistical",
+                         title="Result strongly against pre-match team strength", detail=detail, points=pts,
+                         sources=src, metrics={"elo_prob": round(p, 3)}),
+                Evidence(kind=EvidenceKind.SPORTING_EXPLANATION, category="statistical",
+                         title="Upsets are a normal part of football",
+                         detail="Results the model rates below 12% happen in a sizeable share of matches in any "
+                                "season. On its own a surprising result is not evidence of manipulation.")]
+    return [Evidence(kind=EvidenceKind.CONTEXT, category="statistical", title="Result consistent with team strength",
+                     detail=detail, sources=src, metrics={"elo_prob": round(p, 3)})]

@@ -1,0 +1,59 @@
+MATCH: Al Ahly vs Zamalek SC
+Competition: Egypt Premier League 2024 | Date: 2025-02-22 | Result: 1-1
+
+INTEGRITY RISK SCORE: 0/100  (No significant anomaly detected)
+Score breakdown: no scoring indicators
+
+EVIDENCE:
+
+Confirmed findings:
+- None. No verified official decision or investigation concerning this match was found in the sources queried.
+
+Unusual indicators:
+- None.
+
+Normal sporting explanations:
+- None.
+
+Context (measured, within normal range):
+- Al Ahly vs Zamalek SC, Egypt Premier League 2024, 2025-02-22
+    Final score 1-1 (HT 0-0). Kickoff 17:00 UTC (UK time). Referee: E. Eskås.
+    source: API-Football <https://v3.football.api-sports.io/fixtures?league=233&season=2024> | published: not stated by source | collected: 2026-12-12 16:18 UTC | reliability: medium | status: unconfirmed
+- Result consistent with team strength
+    Elo model before kickoff: Al Ahly 1651, Zamalek SC 1581; home 51% / draw 24% / away 24%. Actual result (1-1) had an estimated 24% chance. Results-only model: it ignores injuries, lineups and motivation and is much less accurate than a betting market.
+    source: Engine calculation on API-Football <https://v3.football.api-sports.io/fixtures?league=233&season=2024> | published: not stated by source | collected: 2026-12-12 16:18 UTC | reliability: medium | status: derived
+- Al Ahly starting XI (4-2-3-1)
+    Mohamed El Shenawy, Akram Tawfik, A. Dari, Rami Rabia, Ahmed Koka, Ahmed Reda, Marwan Attia, Mohamed Abdallah, Emam Ashour, Hussein El Shahat, N. Gradišar
+    source: API-Football <https://v3.football.api-sports.io/fixtures/lineups?fixture=1312508> | published: not stated by source | collected: 2026-12-12 16:19 UTC | reliability: medium | status: unconfirmed
+- Zamalek SC starting XI (5-3-2)
+    Mohamed Awad, Omar Gaber, S. Moussaddaq, Mahmoud Hamdi El Wensh, Hossam Abdelmaguid, M. Bentayg, Zizo, Mohamed Shehata, Nabil Emad Dunga, Abdalla El Said, S. Jaziri
+    source: API-Football <https://v3.football.api-sports.io/fixtures/lineups?fixture=1312508> | published: not stated by source | collected: 2026-12-12 16:19 UTC | reliability: medium | status: unconfirmed
+- Pre-match table and form
+    Al Ahly: position 2, 32 pts from 14, last five DWWWW (13 pts). Zamalek SC: position 3, 27 pts from 14, last five WLWWD (10 pts).
+    source: Engine calculation on API-Football <https://v3.football.api-sports.io/fixtures?league=233&season=2024> | published: not stated by source | collected: 2026-12-12 16:18 UTC | reliability: medium | status: derived
+
+Missing information:
+- Early-vs-closing 1X2 prices unavailable
+    Movement analysis (the strongest market indicator) could not be performed.
+- No over/under early-vs-closing prices
+    Goals-market movement not assessed.
+- Fewer than three bookmakers at close
+    Only 0 individual books available; cross-bookmaker comparison is weak or impossible.
+- No true opening prices
+    The earliest available price is a fixed pre-match snapshot, not the market's opening line; moves before that snapshot are invisible.
+- No betting volumes / liquidity data
+    No licensed source of matched volumes (e.g. exchange or regulator data) is connected. Volume anomalies cannot be assessed.
+- No in-play prices
+    In-play market behaviour cannot be assessed for this match.
+- GDELT news search: not configured
+    This source was not queried, so its absence of findings is not evidence of absence.
+- Historical odds (any source): not available for this competition
+    This source was not queried, so its absence of findings is not evidence of absence.
+
+VERDICT: Insufficient data
+CONFIDENCE LEVEL: Low (data coverage 20/100)
+
+Connectors: curated integrity registry: connected, nothing found for this match; GDELT news search: not configured; API-Football (injuries, lineups): connected; API-Football (results): connected; Historical odds (any source): not available for this competition; The Odds API (live odds snapshots): not applicable (historical match; prices from football-data.co.uk)
+Report generated: 2026-12-12 16:19 UTC | id 9d38de196976
+
+NOTE: A high integrity risk score does NOT prove that a match was fixed. It means the available data contains statistical irregularities that may deserve expert review. Unusual betting patterns very often have legitimate causes (team news, weather, motivation, informed but lawful betting). No team, player, referee or official is accused of wrongdoing by this report.
