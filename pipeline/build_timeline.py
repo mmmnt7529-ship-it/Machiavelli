@@ -3,7 +3,7 @@
 usage: python3 build_timeline.py <episode_dir> <work_dir>
 work_dir must contain vo/<id>.mp3 + vo/<id>.json (from tts.py) and sfx/*.mp3
 """
-import json, os, subprocess, sys
+import json, os, re, subprocess, sys
 import numpy as np
 
 FPS = 30
@@ -40,6 +40,38 @@ SCENE_SFX = {
     "quote": [("riser", 0.0, -14)],
     "outro": [("ding", 6.5, -10)],
 }
+SCENE_SFX = {**SCENE_SFX, **S.get("scene_sfx", {})}
+SCENE_SFX["title"] = [("swoosh", -0.9, -6), ("stamp", -0.35, -3)] if S.get("music") == "synth" else SCENE_SFX["title"]
+
+
+def sfx_path(name):
+    for ext in (".wav", ".mp3"):
+        if os.path.exists(f"{work}/sfx/{name}{ext}"):
+            return f"{work}/sfx/{name}{ext}"
+    raise FileNotFoundError(name)
+
+
+NORM = lambda w: re.sub(r"[^\w%]", "", w).replace("أ", "ا").replace("إ", "ا").replace("ة", "ه").replace("ى", "ي")
+
+
+def script_words(text, stt_words):
+    """Caption words = the script's own spelling, timed by mapping char-position onto the STT word timeline."""
+    sw = re.sub(r"\[[^\]]*\]", "", text).split()
+    if not stt_words:
+        return []
+    # STT cumulative char timeline: (frac_start, t_start), (frac_end, t_end)
+    lens = np.array([max(1, len(NORM(w["text"]))) for w in stt_words], float)
+    c = np.concatenate([[0], np.cumsum(lens)]) / lens.sum()
+    xs, ts = [], []
+    for i, w in enumerate(stt_words):
+        xs += [c[i], c[i + 1]]; ts += [w["start"], w["end"]]
+    ml = np.array([max(1, len(NORM(w))) for w in sw], float)
+    m = np.concatenate([[0], np.cumsum(ml)]) / ml.sum()
+    out = []
+    for i, w in enumerate(sw):
+        a, b = np.interp(m[i] + 1e-4, xs, ts), np.interp(m[i + 1] - 1e-4, xs, ts)
+        out.append({"text": w, "start": float(a), "end": float(max(b, a + .08)), "type": "word"})
+    return out
 
 t = 0.6
 segs, cues = [], []
@@ -49,11 +81,25 @@ for s in S["segments"]:
     mp3 = f"{work}/vo/{s['id']}.mp3"
     d = dur(mp3)
     stt = json.load(open(f"{work}/vo/{s['id']}.json"))
-    words = [{"w": w["text"], "s": round(t + w["start"], 3), "e": round(t + w["end"], 3)}
-             for w in stt["words"] if w["type"] == "word"]
+    sttw = [w for w in stt["words"] if w["type"] == "word"]
+    if S.get("captions") == "script":
+        sttw = script_words(s["vo"], sttw)
+    words = [{"w": w["text"], "s": round(t + w["start"], 3), "e": round(t + w["end"], 3)} for w in sttw]
     segs.append({**s, "start": round(t, 3), "dur": round(d, 3), "words": words})
     for name, off, g in SCENE_SFX.get(s["scene"], []):
         cues.append({"name": name, "t": round(max(0, t + off), 3), "gain": g})
+    # word-synced cues: [name, "regex" or seconds, gain dB, extra offset]
+    for c in s.get("sfx", []):
+        name, at, g = c[0], c[1], c[2]
+        off = c[3] if len(c) > 3 else 0
+        if isinstance(at, str):
+            hit = next((w for w in words if re.search(at, w["w"])), None)
+            if not hit:
+                print("WARN no word", s["id"], at); continue
+            tt = hit["s"] + off
+        else:
+            tt = t + at
+        cues.append({"name": name, "t": round(max(0, tt), 3), "gain": g})
     t += d + GAP
 total = t + 1.2
 
@@ -93,16 +139,23 @@ filt.append(f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0[vo]")
 k = len(segs)
 sl = []
 for j, c in enumerate(cues):
-    inputs += ["-i", f"{work}/sfx/{c['name']}.mp3"]
+    inputs += ["-i", sfx_path(c["name"])]
     ms = int(c["t"] * 1000)
     filt.append(f"[{k + j}:a]aresample=44100,aformat=channel_layouts=stereo,volume={c['gain']}dB,adelay={ms}|{ms}[x{j}]")
     sl.append(f"[x{j}]")
 k += len(cues)
-# music bed: alternate two 22s beds with crossfades, looped to length
-inputs += ["-stream_loop", "-1", "-i", f"{work}/sfx/bed1.mp3"]
-filt.append(f"[{k}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:{total:.2f},volume=-17dB,afade=t=in:d=2,afade=t=out:st={total - 2.5:.2f}:d=2.5[bed]")
+if S.get("music") == "synth":
+    # original soundtrack composed to this timeline
+    subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "music.py"), work], check=True)
+    inputs += ["-i", f"{work}/music.wav"]
+    filt.append(f"[{k}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:{total:.2f},volume={S.get('music_db', -12)}dB[bed]")
+    duck = "threshold=0.02:ratio=7:attack=15:release=350:makeup=1"
+else:
+    inputs += ["-stream_loop", "-1", "-i", f"{work}/sfx/bed1.mp3"]
+    filt.append(f"[{k}:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:{total:.2f},volume=-17dB,afade=t=in:d=2,afade=t=out:st={total - 2.5:.2f}:d=2.5[bed]")
+    duck = "threshold=0.03:ratio=6:attack=20:release=400"
 filt.append("[vo]asplit=2[vo1][vo2]")
-filt.append("[bed][vo2]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[bedd]")
+filt.append(f"[bed][vo2]sidechaincompress={duck}[bedd]")
 filt.append(f"[vo1]{''.join(sl)}[bedd]amix=inputs={2 + len(sl)}:normalize=0,alimiter=limit=0.95,loudnorm=I=-14:TP=-1.5:LRA=11[out]")
 subprocess.run(["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filt), "-map", "[out]",
                 "-ar", "48000", "-c:a", "aac", "-b:a", "192k", f"{work}/mix.m4a"], check=True)

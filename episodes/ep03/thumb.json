@@ -1,0 +1,6 @@
+{
+ "bg": "linear-gradient(180deg,#0f8fbf 0%,#0a4f8a 45%,#04203f 100%)",
+ "face": "smirk",
+ "pose": "point",
+ "html": "\n<div style=\"position:absolute;left:760px;top:330px;transform:rotate(-6deg)\" id=\"W\">__WHALE__</div>\n<div style=\"position:absolute;left:640px;top:690px;transform:rotate(-4deg)\">__FISH__</div>\n<div class=\"chip\" style=\"position:absolute;left:600px;top:560px;font-size:64px;background:#ff3b4a;color:#fff;transform:rotate(-6deg)\">انت! 😱</div>\n<div style=\"position:absolute;right:50px;top:30px;text-align:right;z-index:6\">\n  <div class=\"rk\" style=\"font-size:250px;line-height:1.05;color:#ffd21f;-webkit-text-stroke:16px #111;text-shadow:0 14px 0 #111\">فخ الحيتان</div>\n</div>\n<div style=\"position:absolute;right:70px;top:330px;z-index:6;font-family:Lalezar;font-size:96px;padding:0 34px;border-radius:24px;background:#fff;border:9px solid #111;box-shadow:12px 12px 0 #111;transform:rotate(3deg)\">3 حيل 🔒</div>"
+}

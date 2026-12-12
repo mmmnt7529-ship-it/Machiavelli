@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path');
 const work = process.argv[2], workers = +(process.argv[3] || 4), only = process.argv[4];
 const tl = JSON.parse(fs.readFileSync(path.join(work, 'timeline.json')));
 const total = Math.ceil(tl.total * tl.fps);
-const page_url = 'file://' + path.join(__dirname, 'stage.html');
+const page_url = 'file://' + path.join(__dirname, process.env.STAGE || 'stage.html');  // STAGE=stage_v2.html for ep02
 
 async function newPage(browser) {
   const p = await browser.newPage({ viewport: { width: 1920, height: 1080 } });

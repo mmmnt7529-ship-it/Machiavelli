@@ -7,7 +7,7 @@ const tl = JSON.parse(fs.readFileSync(path.join(work, 'timeline.json')));
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
-  await p.goto('file://' + path.join(__dirname, 'stage.html'));
+  await p.goto('file://' + path.join(__dirname, 'stage_v2.html'));
   await p.evaluate(t => window.setup(t), tl); await p.evaluate(() => document.fonts.ready);
   await p.evaluate(() => window.renderAt(60));
   await p.evaluate(c => {
