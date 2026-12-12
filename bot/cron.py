@@ -74,7 +74,7 @@ def _fernet() -> Fernet:
 
 
 def load_state() -> dict:
-    empty = {"offset": 0, "subscribers": [], "last_report": "", "admins": []}
+    empty = {"offset": 0, "subscribers": [], "last_report": "", "admins": [], "channels": []}
     if not STATE_PATH.exists():
         return empty
     try:
@@ -129,8 +129,8 @@ async def broadcast(bot: Bot, state: dict, text: str) -> tuple[int, int]:
 async def daily_report(bot: Bot, state: dict) -> str:
     text = await asyncio.to_thread(build_report, WEBSITE_URL)
     sent, failed = await broadcast(bot, state, text)
-    if GROUP_CHAT_ID:
-        await send(bot, GROUP_CHAT_ID, text)
+    for target in ([GROUP_CHAT_ID] if GROUP_CHAT_ID else []) + state["channels"]:
+        await send(bot, target, text)
     return f"📬 التقرير اليومي اتبعت: {sent} ✅ · {failed} ❌"
 
 
@@ -209,6 +209,36 @@ async def handle(bot: Bot, state: dict, msg) -> None:
             await send(bot, chat.id, "ثبّت الرسالة يدوي (البوت محتاج صلاحية Pin).")
 
 
+def subscribe_post() -> tuple[str, InlineKeyboardMarkup]:
+    text = (
+        f"<b>♟️ {BOT_NAME}</b>\n\n"
+        "إحنا كل يوم بنبعتلك كل حاجة عن البورصة المصرية في الخاص 📊\n\n"
+        + (f"🌐 موقعنا: {WEBSITE_URL}\n\n" if WEBSITE_URL else "")
+        + "اضغط «اشترك» وبعدين Start 👇"
+    )
+    rows = [[InlineKeyboardButton("✅ اشترك في التقرير اليومي", url=f"https://t.me/{BOT_USERNAME}?start=channel")]]
+    if WEBSITE_URL:
+        rows.append([InlineKeyboardButton("🌐 ادخل الموقع", url=WEBSITE_URL)])
+    return text, InlineKeyboardMarkup(rows)
+
+
+async def handle_channel(bot: Bot, state: dict, post) -> None:
+    """Posts in a channel can only come from its admins. The bot remembers the
+    channel (daily report goes there too); /invite posts a pinned subscribe message."""
+    if post.chat.id not in state["channels"]:
+        state["channels"].append(post.chat.id)
+    if (post.text or "").split("@")[0].strip().lower() != "/invite":
+        return
+    text, kb = subscribe_post()
+    with LOGO_PATH.open("rb") as f:
+        sent = await bot.send_photo(post.chat.id, f, caption=text, parse_mode=ParseMode.HTML, reply_markup=kb)
+    try:
+        await post.delete()
+        await sent.pin()
+    except TelegramError as e:
+        log.warning("channel delete/pin failed: %s", e)
+
+
 async def run() -> None:
     if not TELEGRAM_BOT_TOKEN:
         log.warning("TELEGRAM_BOT_TOKEN secret is not set yet — nothing to do")
@@ -221,11 +251,23 @@ async def run() -> None:
         log.info("running as @%s", BOT_USERNAME)
         await bot.delete_webhook()
         while True:
-            updates = await bot.get_updates(offset=state["offset"], timeout=0, allowed_updates=["message"])
+            updates = await bot.get_updates(offset=state["offset"], timeout=0, allowed_updates=["message", "channel_post", "my_chat_member"])
             if not updates:
                 break
             for u in updates:
                 state["offset"] = u.update_id + 1
+                if u.my_chat_member and u.my_chat_member.chat.type == "channel":
+                    cid = u.my_chat_member.chat.id
+                    if u.my_chat_member.new_chat_member.status == "administrator":
+                        if cid not in state["channels"]:
+                            state["channels"].append(cid)
+                    elif cid in state["channels"]:
+                        state["channels"].remove(cid)
+                if u.channel_post:
+                    try:
+                        await handle_channel(bot, state, u.channel_post)
+                    except Exception:
+                        log.exception("failed handling channel post %s", u.update_id)
                 if u.message:
                     try:
                         await handle(bot, state, u.message)
