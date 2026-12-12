@@ -170,7 +170,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
 
 async def run() -> None:
     if not TELEGRAM_BOT_TOKEN:
-        raise SystemExit("TELEGRAM_BOT_TOKEN is not set")
+        log.warning("TELEGRAM_BOT_TOKEN secret is not set yet — nothing to do")
+        return
     state = load_state()
     before = json.dumps(state, sort_keys=True)
     async with Bot(TELEGRAM_BOT_TOKEN) as bot:
