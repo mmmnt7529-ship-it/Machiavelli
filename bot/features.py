@@ -198,7 +198,16 @@ def personal_symbols(state: dict) -> list[str]:
 
 
 def big_moves(state: dict, ch: dict, today: str) -> list[tuple[int, str]]:
-    """Heads-up when a watched/held stock moves more than BIG_MOVE% today (once per stock per day)."""
+    """Heads-up when a watched/held stock moves more than BIG_MOVE% today (once per stock per day).
+    Each move is double-checked (once per stock per run) before anyone is told."""
+    from .personal import confirm_move
+    seen: dict = {}
+
+    def confirm(sym, p, pct):
+        if sym not in seen:
+            seen[sym] = confirm_move(sym, p, pct)
+        return seen[sym]
+
     if state["moved"].get("date") != today:
         state["moved"] = {"date": today, "keys": []}
     out = []
@@ -209,7 +218,7 @@ def big_moves(state: dict, ch: dict, today: str) -> list[tuple[int, str]]:
                 continue
             p, pct = ch[sym]
             key = f"{uid_s}:{sym}"
-            if abs(pct) >= BIG_MOVE and key not in state["moved"]["keys"]:
+            if abs(pct) >= BIG_MOVE and key not in state["moved"]["keys"] and confirm(sym, p, pct):
                 state["moved"]["keys"].append(key)
                 why = "في محفظتك" if sym in held else "بتتابعه"
                 icon = "🚀" if pct > 0 else "⚠️"

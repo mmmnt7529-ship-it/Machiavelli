@@ -78,11 +78,23 @@ def due_alerts(state: dict) -> list[tuple[int, str]]:
     """Check all alerts; remove the triggered ones and return (uid, message)."""
     if not state["alerts"]:
         return []
+    from .market import second_look, PRICE_TOL
     now = prices([a["sym"] for a in state["alerts"]])
-    fired, keep = [], []
+    fired, keep, checked = [], [], {}
+
+    def crossed(a, p):
+        return p is not None and (p >= a["price"] if a["dir"] == "up" else p <= a["price"])
+
     for a in state["alerts"]:
         p = now.get(a["sym"])
-        hit = p is not None and (p >= a["price"] if a["dir"] == "up" else p <= a["price"])
+        hit = crossed(a, p)
+        if hit:  # confirm with a second, separate fetch before alerting anyone
+            if a["sym"] not in checked:
+                checked[a["sym"]] = second_look(a["sym"])
+            c = checked[a["sym"]]
+            hit = bool(c and abs(c[0] - p) <= PRICE_TOL * p and crossed(a, c[0]))
+            if not hit:
+                log.warning("alert %s %s held back: second check didn't confirm", a["sym"], a["price"])
         if hit:
             word = "وصل" if a["dir"] == "up" else "نزل لـ"
             fired.append((a["uid"], f"🚨 <b>تنبيه!</b>\n\n{escape(display(a['sym']))} ({a['sym']}) "
@@ -209,3 +221,9 @@ def day_changes(symbols: list[str]) -> dict[str, tuple[float, float]]:
         if len(s) >= 2 and s.iloc[-2]:
             out[str(col).removesuffix(".CA")] = (float(s.iloc[-1]), (float(s.iloc[-1]) / float(s.iloc[-2]) - 1) * 100)
     return out
+
+
+def confirm_move(sym: str, last: float, pct: float) -> bool:
+    """A big-move heads-up goes out only if a second, separate fetch shows the same numbers."""
+    from .market import MAX_DAY_MOVE, agrees, second_look
+    return abs(pct) <= MAX_DAY_MOVE and agrees(last, pct, None, second_look(sym))

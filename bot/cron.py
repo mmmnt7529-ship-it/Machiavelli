@@ -853,7 +853,7 @@ async def intraday(bot: Bot, state: dict, today: str) -> None:
     if not syms:
         return
     ch = await asyncio.to_thread(P.day_changes, syms)
-    for uid, text in F.big_moves(state, ch, today):
+    for uid, text in await asyncio.to_thread(F.big_moves, state, ch, today):
         await send(bot, uid, text, markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔍 شوف التحليل", callback_data=f"a:{text.split('(')[1].split(')')[0]}")]]))
 
 
