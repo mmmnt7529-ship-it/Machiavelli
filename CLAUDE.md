@@ -15,6 +15,8 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - **Shipping:** the bot runs from `main` via `.github/workflows/bot.yml` (back-to-back ~45 min runs).
   Develop on the session branch, test with mocked data (Yahoo is blocked in the cloud sandbox),
   then merge into `main` — the owner has asked for features to go live right away.
+- **Never delete or reset bot data** (`state/state.enc`: subscribers, users, portfolios, alerts, calls).
+  Code changes must keep every existing state key.
 - Never cancel a running bot run without the owner's OK (state is saved, but ask first).
 
 ## What the bot does in groups (keep this list current)

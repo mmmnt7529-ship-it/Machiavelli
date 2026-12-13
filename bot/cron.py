@@ -937,6 +937,14 @@ async def announce_follow_once(bot: Bot, state: dict) -> None:
                                f"✉️ اتبعتت في الخاص: {sent} ✅ · {failed} ❌")
 
 
+async def startup_jobs(bot: Bot, state: dict) -> None:
+    for job in (apologize_once, correct_once, announce_follow_once):
+        try:
+            await job(bot, state)
+        except Exception:
+            log.exception("%s failed", job.__name__)
+
+
 async def apologize_once(bot: Bot, state: dict) -> None:
     """One-time apology to early subscribers who haven't used the new version yet."""
     if state.get("sorry_sent"):
@@ -1086,18 +1094,9 @@ async def run() -> None:
         BOT_USERNAME = (await bot.get_me()).username
         log.info("running as @%s for %.0f min", BOT_USERNAME, RUN_MINUTES)
         await bot.delete_webhook()
-        try:
-            await apologize_once(bot, state)
-        except Exception:
-            log.exception("apology failed")
-        try:
-            await correct_once(bot, state)
-        except Exception:
-            log.exception("correction failed")
-        try:
-            await announce_follow_once(bot, state)
-        except Exception:
-            log.exception("follow announcement failed")
+        # One-time posts/broadcasts run in the background, so the bot answers
+        # messages (and the admin) right away instead of after thousands of DMs.
+        startup = asyncio.create_task(startup_jobs(bot, state))
         handled = 0
         last_push, dirty = time.monotonic(), False
         while True:
@@ -1128,6 +1127,8 @@ async def run() -> None:
                 last_push, dirty = time.monotonic(), False
             if left <= 0 and not updates:
                 break
+        if not startup.done():
+            await startup
         log.info("handled %d updates; subscribers=%d", handled, len(state["subscribers"]))
     state["subscribers"] = sorted(set(state["subscribers"]))
     save_state(state)
