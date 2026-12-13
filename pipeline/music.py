@@ -97,7 +97,8 @@ TK = [tek(1), tek(.6)]; HC, HO = hat(), hat(True)
 
 # ---------------- arrangement ----------------
 ENERGY = {"spike": 1, "ocean": 2, "char": 3, "title": 0, "accum": 1, "lens": 1, "breakout": 3, "wick": 2,
-          "rumor": 2, "paradox": 1, "law": 2, "quiz": 1, "quote": 0, "outro": 3}
+          "rumor": 2, "paradox": 1, "law": 2, "quiz": 1, "quote": 0, "outro": 3,
+          "flash": 3, "tagline": 3, "idx": 2, "movers": 3, "fx": 1, "bullets": 2, "next": 1, "outro2": 3}
 segs = TL["segments"]
 def level_at(t):
     for s in segs:
