@@ -114,7 +114,7 @@ STOCKS: dict[str, tuple[str, str, list[str]]] = {
     # ---- food & consumer ----
     "JUFO": ("جهينة للصناعات الغذائية", "Juhayna Food", ["جهينة", "جهينه", "juhayna"]),
     "EFID": ("إيديتا للصناعات الغذائية", "Edita Food", ["ايديتا", "اديتا", "edita"]),
-    "OLFI": ("عبور لاند", "Obour Land", ["عبور لاند", "عبورلاند", "obour"]),
+    "OLFI": ("عبور لاند", "Obour Land", ["عبور لاند", "عبورلاند", "obour", "العبور"]),
     "POUL": ("القاهرة للدواجن", "Cairo Poultry", ["القاهرة للدواجن"]),
     "SUGR": ("الدلتا للسكر", "Delta Sugar", ["الدلتا للسكر", "دلتا للسكر", "السكر"]),
     "EPCO": ("مصر للدواجن", "Egypt for Poultry", ["مصر للدواجن"]),
@@ -229,6 +229,34 @@ def resolve(text: str) -> tuple[str | None, bool]:
 
 def display(sym: str) -> str:
     return NAMES.get(sym, sym)
+
+
+# Names that are also everyday words, places or people: in group chat they only count
+# as a stock when the message clearly talks about stocks (see engage.group_mention).
+AMBIGUOUS = {norm(a) for a in [
+    "amer", "arabia", "contact", "dice", "icon", "macro", "porto", "prime", "raya", "eastern", "utopia",
+    "البركة", "التجاري", "التعمير", "الجونة", "الجوهرة", "الحاويات", "الخليجي", "الدخان", "السكر", "الشرقية",
+    "الشمس", "القلعة", "الكابلات", "الكويتية", "المتحد", "المنتجعات", "الالومنيوم", "حليج", "سبيد", "طاقة",
+    "عامر", "فيصل", "قلعة", "ماكرو", "بالم", "زهراء", "راية", "طلعت", "كريدي", "هليوبوليس", "heliopolis",
+    "مصر الجديدة", "مدينة نصر", "مدينه نصر", "مدينة مصر", "قناة السويس", "بنك القناة", "ايكون", "دايس",
+    "سيرا", "غبور", "كابو", "العبور", "talaat", "طاقه", "سويدي", "اجواء", "برايم", "بورتو", "يوتوبيا",
+    "ايسترن", "كونتكت", "ارابيا", "عامر جروب", "الكريدي", "المصرية الكويتية", "التعمير والاسكان",
+    "القاهرة للاسكان", "المتحدة للاسكان", "الشمس للاسكان", "ماريديف", "سبينالكس",
+]}
+
+
+def find_mention(text: str) -> tuple[str, str] | None:
+    """(symbol, matched alias) for a stock named exactly in `text` (no fuzzy guesses).
+    A Latin ticker only counts when typed in capitals (COMI), so English words don't match."""
+    for w in re.findall(r"\b[A-Z]{3,5}\b", text):
+        if w in STOCKS:
+            return w, w
+    joined = " ".join(_words(text))
+    best = None
+    for alias, sym in ALIASES.items():
+        if f" {alias} " in f" {joined} " and (best is None or len(alias) > len(best[1])):
+            best = (sym, alias)
+    return best
 
 
 def suggest(text: str, limit: int = 6) -> list[str]:

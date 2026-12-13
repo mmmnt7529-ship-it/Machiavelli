@@ -38,7 +38,7 @@ from . import features as F
 from . import calls as CALLS
 from . import personal as P
 from .analysis import get_history, metrics, chart_png
-from .engage import auto_reply, todays_engagement, random_greeting
+from .engage import auto_reply, group_mention, todays_engagement, random_greeting
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -342,6 +342,11 @@ async def chat_reply(bot: Bot, msg) -> None:
         u = F.user(STATE, msg.from_user.id, msg.from_user.first_name)
         if await personal_text(bot, STATE, msg, u):
             return
+    if not (private or to_bot or mentioned) and "تحليل" not in msg.text:
+        sym = group_mention(msg.text)
+        if sym:
+            await mention_reply(bot, msg, sym)
+            return
     reply = await asyncio.to_thread(auto_reply, msg.text, private or to_bot or mentioned)
     reply_to = None if private else msg.message_id
     if reply == "SPEC":
@@ -356,6 +361,55 @@ async def chat_reply(bot: Bot, msg) -> None:
     elif reply:
         await send(bot, msg.chat.id, reply, reply_to=reply_to,
                    markup=menu_keyboard(private, BOT_USERNAME) if private else None)
+
+
+MENTION_SEEN: dict = {}   # (chat, symbol) -> last reply time
+MENTION_LAST: dict = {}   # chat -> last reply time
+MENTION_SAME = 15 * 60    # same stock in the same group: at most once per 15 minutes
+MENTION_GAP = 20          # any stock in the same group: at most once per 20 seconds
+
+
+def quick_card(sym: str, hist) -> str | None:
+    """Short card for a stock someone mentioned in a group; None if the price isn't confirmed."""
+    from .analysis import score, trade_plan, verdict
+    from .market import agrees, second_look
+    from .symbols import display
+    m = metrics(hist)
+    if not agrees(m["last"], m["chg"], None, second_look(sym)):
+        log.warning("quick card for %s skipped: price not confirmed", sym)
+        return None
+    sc = score(m)[0]
+    stop, t1, _ = trade_plan(m)
+    icon = "🟢" if m["chg"] > 0 else "🔴" if m["chg"] < 0 else "⚪"
+    lines = [f"♟️ <b>{display(sym)} ({sym})</b>  🗓 {m['date']}",
+             f"💵 <b>{m['last']:,.2f}</b> ج.م  {icon} {m['chg']:+.2f}%",
+             f"⚖️ التقييم: <b>{verdict(sc)}</b> ({sc}/100)",
+             f"🧱 دعم: {m['lo20']:,.2f} · مقاومة: {m['hi20']:,.2f}"]
+    if sc >= 44:
+        lines.append(f"🎯 هدف: {t1:,.2f} · 🛑 وقف خسارة: {stop:,.2f}")
+    else:
+        lines.append("⏳ الاتجاه ضعيف دلوقتي، الأفضل تستنى إشارة ارتداد")
+    lines.append("<i>قراءة فنية آلية، مش توصية شراء أو بيع.</i>")
+    return "\n".join(lines)
+
+
+async def mention_reply(bot: Bot, msg, sym: str) -> None:
+    """Someone talked about a stock in a group: reply with a short card (rate-limited)."""
+    now, chat = time.monotonic(), msg.chat.id
+    if now - MENTION_SEEN.get((chat, sym), -1e9) < MENTION_SAME or now - MENTION_LAST.get(chat, -1e9) < MENTION_GAP:
+        return
+    MENTION_SEEN[(chat, sym)] = MENTION_LAST[chat] = now
+    hist = await asyncio.to_thread(get_history, sym)
+    if hist is None:
+        return
+    text = await asyncio.to_thread(quick_card, sym, hist)
+    if not text:
+        return
+    kb = InlineKeyboardMarkup([[InlineKeyboardButton("📊 التحليل الكامل بالرسم والأهداف",
+                                                     url=f"https://t.me/{BOT_USERNAME}?start=a_{sym}")]])
+    await send(bot, chat, text, markup=kb, reply_to=msg.message_id)
+    STATE.setdefault("hits", {})[sym] = STATE.get("hits", {}).get(sym, 0) + 1
+    CALLS.record(STATE, sym, hist, datetime.now(ZoneInfo(TIMEZONE)).strftime("%Y-%m-%d"))
 
 
 def quick_menu() -> InlineKeyboardMarkup:

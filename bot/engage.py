@@ -97,6 +97,28 @@ def auto_reply(text: str, addressed: bool) -> str | None:
     return None
 
 
+# ---------- stocks mentioned in group chat ----------
+
+STOCK_TALK = ("سهم", "اسهم", "أسهم", "سعر", "تحليل", "رأيك", "رايك", "رأيكم", "رايكم", "داخل", "دخلت",
+              "اشتريت", "شريت", "بعت", "بيعت", "شاري", "ماسك", "معاه", "معايا", "هيطلع", "هينزل", "طالع",
+              "نازل", "صاعد", "هابط", "هدف", "مستهدف", "دعم", "مقاوم", "اخبار", "أخبار", "عامل ايه",
+              "عامل إيه", "ينفع", "كويس", "وقف", "تجميع", "تصريف", "؟", "?", "البورصة", "البورصه")
+
+
+def group_mention(text: str) -> str | None:
+    """Symbol of a stock that a group message talks about, or None.
+    Distinctive names (جهينة، فوري، بلتون) count on their own; names that are also everyday
+    words or places (الشمس، العبور، التجاري، مصر الجديدة) need stock talk in the same message."""
+    from .symbols import AMBIGUOUS, find_mention
+    hit = find_mention(text)
+    if not hit:
+        return None
+    sym, alias = hit
+    if alias in AMBIGUOUS and not any(k in text for k in STOCK_TALK):
+        return None
+    return sym
+
+
 # ---------- daily engagement ----------
 
 POLLS = [
