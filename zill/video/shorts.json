@@ -1,0 +1,184 @@
+{
+ "S1_no_brand": {
+  "title": "This ad has no brand. Can you guess it? #shorts",
+  "scenes": [
+   {
+    "s": "hook",
+    "t": "This ad has<br>no brand<span class='dot'>.</span>",
+    "say": "This ad has no brand."
+   },
+   {
+    "s": "hook",
+    "t": "Yet<span class='dot'>.</span>",
+    "fs": 260,
+    "say": "Yet."
+   },
+   {
+    "s": "clue",
+    "n": "1",
+    "t": "It has walked<br>*more miles* than you.",
+    "say": "Clue one. It has walked more miles than you."
+   },
+   {
+    "s": "clue",
+    "n": "2",
+    "t": "It was made to run.<br>It ended up *everywhere*.",
+    "say": "Clue two. It was made to run. It ended up everywhere."
+   },
+   {
+    "s": "clue",
+    "n": "3",
+    "t": "You are probably<br>*wearing one* right now.",
+    "say": "Clue three. You are probably wearing one right now."
+   },
+   {
+    "s": "reveal",
+    "e": "👟",
+    "a": "SNEAKER",
+    "t": "But *which brand*?<br>Comment your guess.",
+    "say": "It's a sneaker. But which brand? Comment your guess."
+   },
+   {
+    "s": "cta",
+    "t": "Brands: next time,<br>*your name* is in the box.",
+    "say": "Brands. Next time, your name is in the box."
+   }
+  ]
+ },
+ "S2_you_didnt_skip": {
+  "title": "You didn't skip this ad. Here's why. #shorts",
+  "scenes": [
+   {
+    "s": "hook",
+    "t": "You didn't<br>skip this ad<span class='dot'>.</span>",
+    "say": "You didn't skip this ad."
+   },
+   {
+    "s": "hook",
+    "t": "Because you<br>don't know<br>*who paid* for it<span class='dot'>.</span>",
+    "fs": 130,
+    "say": "Because you don't know who paid for it."
+   },
+   {
+    "s": "clue",
+    "n": "1",
+    "t": "It lives *in your ears*.",
+    "say": "Clue one. It lives in your ears."
+   },
+   {
+    "s": "clue",
+    "n": "2",
+    "t": "It makes the world<br>*go quiet*.",
+    "say": "Clue two. It makes the world go quiet."
+   },
+   {
+    "s": "clue",
+    "n": "3",
+    "t": "The gym, the train,<br>the plane. *Always there*.",
+    "say": "Clue three. The gym, the train, the plane. Always there."
+   },
+   {
+    "s": "reveal",
+    "e": "🎧",
+    "a": "HEADPHONES",
+    "t": "Which brand?<br>*First right guess wins.*",
+    "say": "Headphones. Which brand? The first right guess wins."
+   },
+   {
+    "s": "cta",
+    "t": "Every second you guess,<br>you think about *the brand*.",
+    "say": "Every second you guess, you think about the brand. That's the trick."
+   }
+  ]
+ },
+ "S3_every_second": {
+  "title": "The most watched 10 seconds of any ad. #shorts",
+  "scenes": [
+   {
+    "s": "hook",
+    "t": "A brand<br>paid me<br>to *hide* its name<span class='dot'>.</span>",
+    "fs": 140,
+    "say": "A brand paid me to hide its name."
+   },
+   {
+    "s": "brand",
+    "t": "Sounds crazy?<br>Watch what happens.",
+    "say": "Sounds crazy? Watch what happens."
+   },
+   {
+    "s": "clue",
+    "n": "1",
+    "t": "It tells you something<br>you *already know*.",
+    "say": "Clue one. It tells you something you already know."
+   },
+   {
+    "s": "clue",
+    "n": "2",
+    "t": "Yet you check it<br>*a hundred times* a day.",
+    "say": "Clue two. Yet you check it a hundred times a day."
+   },
+   {
+    "s": "clue",
+    "n": "3",
+    "t": "It lives *on your wrist*.",
+    "say": "Clue three. It lives on your wrist."
+   },
+   {
+    "s": "reveal",
+    "e": "⌚",
+    "a": "WATCH",
+    "t": "Now you're thinking<br>of *a name*. Aren't you?",
+    "say": "A watch. Now you're thinking of a name. Aren't you?"
+   },
+   {
+    "s": "cta",
+    "t": "That name<br>could be *yours*.",
+    "say": "That name could be yours."
+   }
+  ]
+ },
+ "S4_footballers": {
+  "title": "To every footballer watching this. #shorts",
+  "scenes": [
+   {
+    "s": "hook",
+    "a": "AN OPEN LETTER",
+    "t": "To every<br>*footballer*<br>watching this<span class='dot'>.</span>",
+    "fs": 140,
+    "say": "To every footballer watching this."
+   },
+   {
+    "s": "hook",
+    "t": "Your fans know<br>your boots, your number,<br>your *celebration*<span class='dot'>.</span>",
+    "fs": 100,
+    "say": "Your fans know your boots. Your number. Your celebration."
+   },
+   {
+    "s": "clue",
+    "n": "1",
+    "a": "Nº ??",
+    "t": "Give them<br>*three clues*.",
+    "say": "Give them three clues."
+   },
+   {
+    "s": "reveal",
+    "e": "👕",
+    "a": "YOU.",
+    "t": "They'll find you<br>*in seconds*.",
+    "say": "They'll find you in seconds.",
+    "p": "THE PLAYER IS"
+   },
+   {
+    "s": "hook",
+    "t": "And your sponsor gets<br>the ad *nobody skips*<span class='dot'>.</span>",
+    "fs": 110,
+    "say": "And your sponsor gets the ad nobody skips."
+   },
+   {
+    "s": "cta",
+    "t": "Players & agents:<br>*the box is open*.",
+    "say": "Players and agents. The box is open."
+   }
+  ]
+ }
+}

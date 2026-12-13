@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Bodoni;src:url(fonts/BodoniModa-210.ttf);font-weight:900}
+@font-face{font-family:Bodoni;src:url(fonts/BodoniModa-80.ttf);font-weight:400}
+@font-face{font-family:Mont;src:url(fonts/Montserrat-100.ttf);font-weight:500}
+@font-face{font-family:Mont;src:url(fonts/Montserrat-200.ttf);font-weight:700}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#000}
+.st{position:relative;width:1080px;height:1920px;overflow:hidden;color:#f5f2ec;
+ background:radial-gradient(ellipse 60% 45% at 50% 30%,rgba(255,255,255,.10),transparent 70%),linear-gradient(180deg,#0c0c0c,#030303)}
+.beam{position:absolute;left:50%;top:0;width:1300px;height:1500px;transform:translateX(-50%);background:linear-gradient(180deg,rgba(255,255,255,.07),transparent 80%);clip-path:polygon(42% 0,58% 0,100% 100%,0 100%)}
+.grain{position:absolute;inset:0;opacity:.09;mix-blend-mode:screen;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+.wm{font-family:Bodoni;font-weight:900;line-height:.85}
+.dot{color:#d3121b}
+em{font-style:normal;color:#d3121b}
+.top{position:absolute;top:150px;left:0;right:0;text-align:center;font-family:Mont;font-weight:700;font-size:34px;letter-spacing:14px;color:#9a948a}
+.top b{color:#d3121b}
+.mid{position:absolute;left:70px;right:70px;text-align:center}
+.cap{position:absolute;left:60px;right:60px;bottom:330px;text-align:center;font-family:Mont;font-weight:700;font-size:62px;line-height:1.18;text-shadow:0 4px 24px #000}
+.cap em{font-style:normal;color:#d3121b}
+.box{position:absolute;left:50%;top:760px;width:560px;height:440px;transform:translateX(-50%)}
+.box .f{position:absolute;inset:0;background:linear-gradient(180deg,#1b1b1b,#0b0b0b);box-shadow:0 50px 90px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.12)}
+.box .t{position:absolute;left:0;right:0;top:-110px;height:110px;background:linear-gradient(180deg,#2a2a2a,#1a1a1a);clip-path:polygon(8% 0,92% 0,100% 100%,0 100%)}
+.box .rib{position:absolute;left:47%;width:6%;top:-110px;bottom:0;background:#d3121b}
+.box .rib2{position:absolute;top:44%;height:26px;left:0;right:0;background:#d3121b}
+.box .tag{position:absolute;right:-60px;top:-40px;background:#f5f2ec;color:#111;font-family:Bodoni;font-weight:900;font-size:44px;padding:16px 26px;transform:rotate(8deg);box-shadow:0 10px 30px rgba(0,0,0,.6)}
+.sil{position:absolute;left:50%;top:560px;transform:translateX(-50%);font-size:560px;line-height:1;font-family:"Noto Color Emoji";filter:brightness(0) drop-shadow(0 0 2px rgba(255,255,255,.9)) drop-shadow(0 0 30px rgba(255,255,255,.35))}
+.ans{position:absolute;left:0;right:0;top:1260px;text-align:center;font-family:Mont;font-weight:700;font-size:40px;letter-spacing:12px;color:#9a948a}
+.ans b{display:block;font-family:Bodoni;font-weight:900;font-size:120px;letter-spacing:0;color:#f5f2ec;margin-top:14px}
+.redact{display:inline-block;background:#f5f2ec;height:.8em;vertical-align:-.05em;width:var(--w,5em)}
+</style></head><body>
+<div id="r"></div>
+<script>
+const q=new URLSearchParams(location.search), pre=q.has('p')?q.get('p'):"IT'S A", s=q.get('s'), t=q.get('t')||'', a=q.get('a')||'', e=q.get('e')||'', n=q.get('n')||'';
+const L=x=>x.replace(/\*(.+?)\*/g,'<em>$1</em>');
+let h='<div class="st"><div class="beam"></div>';
+if(s==='hook'){ h+=`<div class="top">${a||'ZILL<b>.</b> FILES'}</div>
+  <div class="mid wm" style="top:50%;transform:translateY(-55%);font-size:${q.get('fs')||150}px">${L(t)}</div>`}
+if(s==='clue'){ h+=`<div class="top">CLUE <b>${n}</b> / 3</div>
+  <div class="box"><div class="t"></div><div class="f"></div><div class="rib"></div><div class="rib2"></div><div class="tag">${a||'???'}</div></div>
+  <div class="cap">${L(t)}</div>`}
+if(s==='reveal'){ h+=`<div class="top">THE ANSWER</div><div class="sil">${e}</div>
+  <div class="ans">${pre}<b>${a}</b></div><div class="cap" style="bottom:250px;font-size:54px">${L(t)}</div>`}
+if(s==='brand'){ h+=`<div class="top">SPONSORED BY</div>
+  <div class="mid" style="top:700px"><span class="redact" style="--w:7em;font-size:120px"></span></div>
+  <div class="cap" style="bottom:600px">${L(t)}</div>`}
+if(s==='cta'){ h+=`<div class="mid" style="top:560px"><div class="wm" style="font-size:250px">ZILL<span class="dot">.</span></div>
+  <div style="font-family:Mont;font-weight:500;font-size:34px;letter-spacing:12px;color:#cfc9bf;margin-top:40px">SOMEONE SENT ME A BOX</div></div>
+  <div class="cap" style="bottom:520px;font-size:58px">${L(t)}</div>
+  <div style="position:absolute;left:0;right:0;bottom:330px;text-align:center;font-family:Mont;font-weight:700;font-size:44px;color:#f5f2ec">thezillfiles@gmail.com</div>`}
+h+='<div class="grain"></div></div>';
+document.getElementById('r').innerHTML=h;
+document.fonts.ready.then(()=>document.body.dataset.ready=1);
+</script></body></html>
