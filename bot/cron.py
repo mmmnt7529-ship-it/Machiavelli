@@ -14,6 +14,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -174,6 +175,8 @@ async def daily_report(bot: Bot, state: dict) -> str:
 async def handle(bot: Bot, state: dict, msg) -> None:
     if msg.chat.type in ("group", "supergroup") and msg.chat.id not in state["channels"]:
         state["channels"].append(msg.chat.id)  # remember groups the bot is in
+    if msg.chat.type in ("group", "supergroup") and await block_spam(bot, state, msg):
+        return
     if msg.new_chat_members and msg.chat.type in ("group", "supergroup"):
         await welcome_members(bot, state, msg)
         return
@@ -610,6 +613,66 @@ async def engagement(bot: Bot, state: dict, today) -> None:
         except TelegramError as e:
             log.warning("engagement post to %s failed: %s", cid, e)
         await asyncio.sleep(SEND_DELAY)
+
+
+SPAM_LINK = re.compile(r"(https?://|www\.|t\.me/|telegram\.me/|telegram\.dog/|\bwa\.me/|chat\.whatsapp\.com)", re.I)
+ADMIN_CACHE: dict[int, tuple[float, set[int]]] = {}
+ADMIN_TTL = 600  # seconds to trust a group's admin list
+
+
+async def group_admins(bot: Bot, chat_id: int) -> set[int]:
+    hit = ADMIN_CACHE.get(chat_id)
+    if hit and time.monotonic() - hit[0] < ADMIN_TTL:
+        return hit[1]
+    try:
+        ids = {m.user.id for m in await bot.get_chat_administrators(chat_id)}
+    except TelegramError as e:
+        log.warning("admin list for %s failed: %s", chat_id, e)
+        ids = hit[1] if hit else set()
+    ADMIN_CACHE[chat_id] = (time.monotonic(), ids)
+    return ids
+
+
+def looks_like_spam(msg) -> bool:
+    """Links, invite links or posts forwarded from channels/other chats."""
+    if msg.forward_origin and msg.forward_origin.type in ("channel", "chat"):
+        return True
+    text = msg.text or msg.caption or ""
+    if SPAM_LINK.search(text):
+        return True
+    ents = list(msg.entities or []) + list(msg.caption_entities or [])
+    return any(e.type in ("url", "text_link") for e in ents)
+
+
+async def block_spam(bot: Bot, state: dict, msg) -> bool:
+    """Delete links/ads from non-admins in groups, with one short warning. True if deleted."""
+    if msg.sender_chat and msg.sender_chat.id == msg.chat.id:
+        return False  # posted anonymously as the group itself = an admin
+    user = msg.from_user
+    if not user or user.is_bot or not looks_like_spam(msg):
+        return False
+    if user.id in (ADMIN_IDS | set(state["admins"])) or user.id in await group_admins(bot, msg.chat.id):
+        return False
+    try:
+        await msg.delete()
+    except TelegramError as e:
+        log.warning("spam delete in %s failed: %s", msg.chat.id, e)
+        return False
+    warns = state.setdefault("spam_warns", {})
+    old = warns.get(str(msg.chat.id))
+    try:
+        sent = await bot.send_message(
+            msg.chat.id, f"🚫 يا {escape(user.first_name or 'صديقنا')}، ممنوع اللينكات والإعلانات في الجروب. "
+                         "رسالتك اتمسحت 🙏", parse_mode=ParseMode.HTML)
+        warns[str(msg.chat.id)] = sent.message_id
+    except TelegramError:
+        pass
+    if old:
+        try:
+            await bot.delete_message(msg.chat.id, old)
+        except TelegramError:
+            pass
+    return True
 
 
 async def welcome_members(bot: Bot, state: dict, msg) -> None:
