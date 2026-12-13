@@ -270,6 +270,9 @@ async def handle(bot: Bot, state: dict, msg) -> None:
             return
         sent, failed = await broadcast(bot, state, arg)
         await send(bot, chat.id, f"✅ اتبعت: {sent} · ❌ فشل: {failed}")
+    elif cmd == "/deep" and private:
+        await send(bot, chat.id, "⏳ بحضّر التحليل العميق لأكتر الأسهم المطلوبة وبراجع الأرقام...")
+        await send(bot, chat.id, await post_deep(bot, state))
     elif cmd == "/sendnow":
         await send(bot, chat.id, await daily_report(bot, state))
     elif cmd == "/invite":
@@ -950,8 +953,68 @@ async def announce_follow_once(bot: Bot, state: dict) -> None:
                                f"✉️ اتبعتت في الخاص: {sent} ✅ · {failed} ❌")
 
 
+def top_requested(state: dict, n: int = 7) -> list[str]:
+    hits = state.get("hits", {})
+    return [s for s, _ in sorted(hits.items(), key=lambda kv: kv[1], reverse=True)[:n]]
+
+
+def build_deep_post(syms: list[str]) -> tuple[list[str], list[str]]:
+    """(messages, symbols that made it). A stock is left out if its numbers can't be confirmed."""
+    from . import deep as D
+    from .market import PRICE_TOL, PCT_TOL, cairo_today, second_look
+    blocks, done = [], []
+    for sym in syms:
+        hist = get_history(sym)
+        if hist is None or len(hist["Close"].dropna()) < 61:
+            continue
+        try:
+            x = D.deep(hist)
+        except Exception:
+            log.exception("deep analysis failed for %s", sym)
+            continue
+        m = x["m"]
+        a, b = second_look(sym), second_look(sym)  # two separate requests
+        if not a or not b or abs(a[0] - b[0]) > PRICE_TOL * a[0]:
+            log.warning("deep: %s skipped, price not confirmed", sym)
+            continue
+        live = None
+        if a[2] == cairo_today() and m["date"] < a[2] and abs(a[1] - b[1]) <= PCT_TOL:
+            live = (a[0], a[1])
+        elif a[2] != m["date"] or abs(a[0] - m["last"]) > PRICE_TOL * m["last"]:
+            log.warning("deep: %s skipped, history and price disagree", sym)
+            continue
+        blocks.append(D.block(sym, x, live))
+        done.append(sym)
+    if not blocks:
+        return [], []
+    return D.split_messages([D.HEADER] + blocks + [D.FOOTER]), done
+
+
+async def post_deep(bot: Bot, state: dict) -> str:
+    syms = top_requested(state)
+    msgs, done = await asyncio.to_thread(build_deep_post, syms)
+    if not msgs:
+        return "⚠️ ما قدرتش أأكد أرقام الأسهم دلوقتي، ما نزلتش حاجة."
+    for cid in list(state["channels"]):
+        for i, text in enumerate(msgs):
+            markup = symbols_keyboard(done, False, BOT_USERNAME) if i == len(msgs) - 1 else None
+            if not await send(bot, cid, text, markup=markup or site_button()):
+                break
+            await asyncio.sleep(SEND_DELAY)
+    return f"🔬 التحليل العميق نزل في {len(state['channels'])} جروب/قناة: {', '.join(done)}"
+
+
+async def deep_once(bot: Bot, state: dict) -> None:
+    if state.get("deep_20261213"):
+        return
+    state["deep_20261213"] = True
+    summary = await post_deep(bot, state)
+    for admin in ADMIN_IDS | set(state["admins"]):
+        await send(bot, admin, summary + "\n\nتقدر تنزله تاني في أي وقت بـ /deep")
+
+
 async def startup_jobs(bot: Bot, state: dict) -> None:
-    for job in (apologize_once, correct_once, announce_follow_once):
+    for job in (apologize_once, correct_once, announce_follow_once, deep_once):
         try:
             await job(bot, state)
         except Exception:

@@ -28,4 +28,6 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - Private follow-ups: anyone who asked about a stock (3 days) gets one DM if it moves ±4% today or
   hits a target (max 3/day/person, mute button, skips people who already watch/hold it).
+- 🔬 Deep analysis of the most-requested stocks (ADX, regression, Stochastic, Sharpe, OBV, pivots,
+  Fibonacci…): posted once on 2026-12-13, and on demand with /deep (admin, private).
 - 15:30 daily report · Thursday 15:45 weekly wrap.
