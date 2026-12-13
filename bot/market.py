@@ -312,5 +312,43 @@ def build_pulse(weekly: bool = False) -> tuple[str, list[str]]:
     return "\n".join(lines), featured
 
 
+SESSION_MINUTES = 270  # EGX session 10:00–14:30
+
+
+def build_watch(minutes_in: float, exclude: set[str]) -> tuple[str, list[str]]:
+    """Live 'eyes on' list during the session: stocks rising now on unusually heavy volume.
+    Today's volume is partial, so it is compared with the share of the day that has passed.
+    Every number is double-checked; nothing is posted if nothing qualifies."""
+    try:
+        stats = fresh(analyze(*_fetch()))
+    except Exception:
+        log.exception("market data fetch failed")
+        return "", []
+    stats.pop(INDEX, None)
+    part = max(min(minutes_in / SESSION_MINUTES, 1.0), 0.2)
+    picks = []
+    for sym, r in stats.items():
+        if sym in exclude or r["traded"] < MIN_TRADED_EGP:
+            continue
+        pace = r["vol_ratio"] / part  # >1 = trading faster than a normal day
+        if 1.0 <= r["pct"] <= 8.0 and pace >= 1.8 and r["ret5"] <= 25:
+            picks.append((pace * (1 + r["pct"] / 3), sym, pace))
+    picks.sort(reverse=True)
+    pace_of = {sym: pace for _, sym, pace in picks}
+    syms = confirmed(stats, [sym for _, sym, _ in picks], 5, {})
+    if not syms:
+        return "", []
+    lines = ["👀 <b>أسهم عليها العين دلوقتي — لايف من الجلسة</b>", "",
+             "أسهم طالعة وعليها سيولة أعلى من العادي النهارده:", ""]
+    for sym in syms:
+        r = stats[sym]
+        lines.append(f"🟢 <b>{sym}</b> {escape(ALL_NAMES.get(sym, sym))} · {r['last']:,.2f} · {r['pct']:+.2f}% · "
+                     f"سيولة ×{pace_of[sym]:.1f}")
+    lines += ["", "👇 دوس على السهم تشوف تحليله والأهداف ووقف الخسارة",
+              "<i>متابعة لحركة السوق، مش توصية شراء. الحركة ممكن تكمل أو ترجع، "
+              "وحدد وقف خسارة دايمًا. الأسعار قد تتأخر 15 دقيقة.</i>"]
+    return "\n".join(lines), syms
+
+
 if __name__ == "__main__":  # quick manual check: python -m bot.market
     print(build_report(""))
