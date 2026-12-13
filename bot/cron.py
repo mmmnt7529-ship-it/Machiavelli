@@ -30,7 +30,7 @@ from .config import (
     ADMIN_IDS, BOT_NAME, DAILY_TIME, GROUP_CHAT_ID, LOGO_PATH, TELEGRAM_BOT_TOKEN,
     TIMEZONE, WEBSITE_URL,
 )
-from .market import build_pulse, build_report_full, build_spec_report
+from .market import build_pulse, build_report_full, build_spec_report, build_watch
 from .analysis import (
     MENU_TEXT, SECTORS, analyze_stock, menu_keyboard, sector_keyboard, stock_keyboard, symbols_keyboard,
 )
@@ -48,6 +48,7 @@ STATE_PATH = Path(__file__).resolve().parent.parent / "state" / "state.enc"
 TRADING_DAYS = {6, 0, 1, 2, 3}  # Python weekday(): Sun, Mon, Tue, Wed, Thu
 ENGAGE_TIME = "10:00"  # morning poll/question, at the EGX open (Cairo)
 PULSE_TIME = "12:30"   # midday market pulse in groups
+WATCH_SLOTS = ("10:30", "11:30", "12:45", "13:45")  # live 'eyes on' radar during the session
 WEEKLY_TIME = "15:45"  # Thursday weekly wrap in groups (after the daily report)
 SEND_DELAY = 0.05
 RUN_MINUTES = float(os.environ.get("RUN_MINUTES", "45"))
@@ -704,6 +705,27 @@ async def welcome_members(bot: Bot, state: dict, msg) -> None:
             pass
 
 
+async def live_watch(bot: Bot, state: dict, now) -> None:
+    """Post stocks rising on heavy volume right now; each stock once a day.
+    Positive ones are tracked so a reached target gets announced later."""
+    minutes_in = (now.hour - 10) * 60 + now.minute
+    w = state["watch"]
+    text, syms = await asyncio.to_thread(build_watch, minutes_in, set(w["syms"]))
+    if not text:
+        log.info("live watch: nothing qualified")
+        return
+    w["syms"] += syms
+    for cid in list(state["channels"]):
+        if not await send(bot, cid, text, markup=symbols_keyboard(syms, False, BOT_USERNAME)):
+            state["channels"].remove(cid)
+        await asyncio.sleep(SEND_DELAY)
+    today = now.strftime("%Y-%m-%d")
+    for sym in syms:
+        hist = await asyncio.to_thread(get_history, sym)
+        if hist is not None:
+            CALLS.record(state, sym, hist, today)
+
+
 async def group_pulse(bot: Bot, state: dict, weekly: bool) -> None:
     text, syms = await asyncio.to_thread(build_pulse, weekly)
     if not text:
@@ -822,6 +844,14 @@ async def scheduled(bot: Bot, state: dict) -> None:
         await engagement(bot, state, now.date())
         log.info("engagement posted to %d chats", len(state["channels"]))
     hm = now.strftime("%H:%M")
+    slot = max((s for s in WATCH_SLOTS if s <= hm), default=None)
+    w = state.setdefault("watch", {})
+    if w.get("date") != today:
+        w.clear()
+        w.update(date=today, slots=[], syms=[])
+    if slot and hm <= "14:20" and slot not in w["slots"] and state["channels"]:
+        w["slots"].append(slot)
+        await live_watch(bot, state, now)
     if PULSE_TIME <= hm <= "14:30" and state.get("last_pulse") != today and state["channels"]:
         state["last_pulse"] = today
         await group_pulse(bot, state, weekly=False)
