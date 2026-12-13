@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Bodoni;src:url(fonts/BodoniModa-210.ttf);font-weight:900}
+@font-face{font-family:Bodoni;src:url(fonts/BodoniModa-80.ttf);font-weight:400}
+@font-face{font-family:Mont;src:url(fonts/Montserrat-100.ttf);font-weight:500}
+@font-face{font-family:Mont;src:url(fonts/Montserrat-200.ttf);font-weight:700}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#000}
+.st{position:relative;overflow:hidden;background:#050505;color:#f5f2ec}
+.grain{position:absolute;inset:0;opacity:.09;mix-blend-mode:screen;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+.wm{font-family:Bodoni;font-weight:900;line-height:.8;letter-spacing:-.01em;white-space:nowrap}
+.dot{color:#d3121b}
+.sub{font-family:Mont;font-weight:500;text-transform:uppercase;color:#cfc9bf}
+</style></head><body>
+<div id="r"></div>
+<script>
+const v=new URLSearchParams(location.search).get('v')||'avatar', r=document.getElementById('r');
+const views={
+avatar:`<div class="st" style="width:800px;height:800px;background:radial-gradient(circle at 50% 42%,#1c1c1c,#050505 70%)">
+  <div class="wm" style="position:absolute;left:50%;top:50%;transform:translate(-55%,-53%);font-size:430px">Z<span class="dot">.</span></div>
+  <div class="grain"></div></div>`,
+avatar_red:`<div class="st" style="width:800px;height:800px;background:#c8101a">
+  <div class="wm" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-53%);font-size:460px;color:#fff">Z</div>
+  <div class="grain"></div></div>`,
+banner:`<div class="st" style="width:2560px;height:1440px;background:
+   radial-gradient(ellipse 34% 62% at 50% 0%,rgba(255,255,255,.13),transparent 70%),
+   linear-gradient(180deg,#0b0b0b,#030303)">
+  <div style="position:absolute;left:50%;top:0;width:1500px;height:1440px;transform:translateX(-50%);background:linear-gradient(180deg,rgba(255,255,255,.06),transparent 75%);clip-path:polygon(40% 0,60% 0,100% 100%,0 100%)"></div>
+  <!-- desktop-only edges: file numbers -->
+  <div class="sub" style="position:absolute;left:150px;top:50%;transform:translateY(-50%) rotate(180deg);writing-mode:vertical-rl;white-space:nowrap;font-size:26px;letter-spacing:14px;color:#5a5650">File Nº 000 — The archive is open</div>
+  <div class="sub" style="position:absolute;right:150px;top:50%;transform:translateY(-50%);writing-mode:vertical-rl;white-space:nowrap;font-size:26px;letter-spacing:14px;color:#5a5650">Est. 2026 — No face. No name.</div>
+  <div class="wm" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:1500px;color:transparent;-webkit-text-stroke:2px rgba(255,255,255,.05)">Z</div>
+  <!-- safe area 1546x423 -->
+  <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:1546px;height:423px;display:flex;flex-direction:column;align-items:center;justify-content:center">
+    <div class="wm" style="font-size:300px;letter-spacing:.04em;margin-right:-.04em">ZILL<span class="dot">.</span></div>
+    <div style="display:flex;align-items:center;gap:34px;margin-top:44px">
+      <span style="width:140px;height:2px;background:#d3121b"></span>
+      <span class="sub" style="font-size:34px;letter-spacing:16px;margin-right:-16px">Someone sent me a box</span>
+      <span style="width:140px;height:2px;background:#d3121b"></span></div>
+  </div>
+  <div class="sub" style="position:absolute;left:0;right:0;top:calc(50% + 260px);text-align:center;font-size:24px;letter-spacing:12px;color:#8a857c;font-weight:700">New file every Friday</div>
+  <div class="grain"></div></div>`,
+wordmark:`<div class="st" style="width:2000px;height:1000px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#f5f2ec;color:#050505">
+  <div class="wm" style="font-size:340px;letter-spacing:.04em">ZILL<span class="dot">.</span></div>
+  <div class="sub" style="color:#333;font-size:36px;letter-spacing:18px;margin-top:50px">Someone sent me a box</div></div>`
+};
+r.innerHTML=views[v];
+document.fonts.ready.then(()=>document.body.dataset.ready=1);
+</script></body></html>
