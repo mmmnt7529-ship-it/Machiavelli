@@ -45,7 +45,6 @@ SPEC_EXTRA = {
 ALL_NAMES = {**WATCHLIST, **SPEC_EXTRA}
 
 MIN_TRADED_EGP = 2_000_000  # ignore illiquid names in the speculation radar
-MAX_SANE_MOVE = 25.0        # bigger daily moves are usually unadjusted splits/bonus shares
 
 
 def _fetch():
@@ -57,6 +56,72 @@ def _fetch():
 
 def _arrow(pct: float) -> str:
     return "🟢" if pct > 0 else "🔴" if pct < 0 else "⚪"
+
+
+# ---------- number checks: nothing is posted unless it passes ----------
+
+MAX_DAY_MOVE = 20.0   # EGX daily price limits: a bigger "move" is bad data (split/bonus/glitch)
+PRICE_TOL = 0.01      # the second fetch must agree within 1% on the price
+PCT_TOL = 0.3         # ... and within 0.3 percentage points on the day's change
+
+
+def second_look(sym: str) -> tuple[float, float, str] | None:
+    """Re-fetch one symbol through a separate request: (last, % change, date) or None."""
+    ticker = sym if sym.startswith("^") or sym.endswith(".CA") else f"{sym}.CA"
+    try:
+        c = yf.Ticker(ticker).history(period="10d", auto_adjust=False)["Close"].dropna()
+    except Exception:
+        log.warning("second look failed for %s", sym)
+        return None
+    if len(c) < 2 or not float(c.iloc[-2]):
+        return None
+    last, prev = float(c.iloc[-1]), float(c.iloc[-2])
+    return last, (last / prev - 1) * 100, c.index[-1].strftime("%Y-%m-%d")
+
+
+def agrees(last: float, pct: float, date: str | None, check) -> bool:
+    if check is None:
+        return False
+    l2, p2, d2 = check
+    if date and d2 != date:
+        return False
+    return abs(l2 - last) <= PRICE_TOL * max(abs(last), 1e-9) and abs(p2 - pct) <= PCT_TOL
+
+
+def sane(r: dict) -> bool:
+    return r["last"] > 0 and abs(r["pct"]) <= MAX_DAY_MOVE and r["last"] == r["last"]
+
+
+def confirmed(stats: dict, ordered: list[str], n: int, cache: dict) -> list[str]:
+    """First n symbols from `ordered` whose numbers are confirmed by a second, separate fetch."""
+    out, tries = [], 0
+    for sym in ordered:
+        if len(out) >= n or tries >= n + 8:
+            break
+        r = stats[sym]
+        if not sane(r):
+            continue
+        if sym not in cache:
+            tries += 1
+            cache[sym] = agrees(r["last"], r["pct"], r["date"], second_look(sym))
+            if not cache[sym]:
+                log.warning("dropped %s: numbers didn't match on the second check", sym)
+        if cache[sym]:
+            out.append(sym)
+    return out
+
+
+def fresh(stats: dict) -> dict:
+    """Keep only sane rows from the latest trading day (a stock that didn't trade
+    today must not show yesterday's move as today's)."""
+    rows = {s: r for s, r in stats.items() if s != INDEX and sane(r)}
+    if not rows:
+        return {}
+    latest = max(r["date"] for r in rows.values())
+    out = {s: r for s, r in rows.items() if r["date"] == latest}
+    if INDEX in stats and stats[INDEX]["date"] == latest and sane(stats[INDEX]):
+        out[INDEX] = stats[INDEX]
+    return out
 
 
 def analyze(close, volume) -> dict:
@@ -86,7 +151,7 @@ def speculation(stats: dict, n: int = 10) -> list[tuple[str, dict, str]]:
     """Top-n names with unusual volume and movement, labelled by what it looks like."""
     picks = []
     for sym, r in stats.items():
-        if sym == INDEX or r["traded"] < MIN_TRADED_EGP or abs(r["pct"]) > MAX_SANE_MOVE:
+        if sym == INDEX or r["traded"] < MIN_TRADED_EGP or not sane(r):
             continue
         if r["vol_ratio"] < 1.3 and abs(r["pct"]) < 4:
             continue
@@ -129,10 +194,13 @@ def build_report_full(website_url: str, data=None) -> tuple[str, list[str]]:
         except Exception:
             log.exception("market data fetch failed")
             data = None
-    stats = analyze(*data) if data is not None and not data[0].empty else {}
+    stats = fresh(analyze(*data)) if data is not None and not data[0].empty else {}
+    cache: dict = {}
 
     lines = ["<b>♟️ ميكافيلي البورصة — تقرير اليوم</b>", ""]
     idx = stats.pop(INDEX, None)
+    if idx and not confirmed({INDEX: idx}, [INDEX], 1, cache):
+        idx = None
     main = {s: r for s, r in stats.items() if s in WATCHLIST}
     featured: list[str] = []
     if idx:
@@ -147,13 +215,19 @@ def build_report_full(website_url: str, data=None) -> tuple[str, list[str]]:
         up = sum(1 for r in main.values() if r["pct"] > 0)
         down = sum(1 for r in main.values() if r["pct"] < 0)
         lines += ["", f"🔎 <b>تحليل {len(main)} سهم:</b> 🟢 {up} صاعد · 🔴 {down} هابط · ⚪ {len(main) - up - down} ثابت"]
-        lines += ["", "🚀 <b>الأعلى ارتفاعًا:</b>"] + [_line(s, r) for s, r in ranked[:5]]
-        lines += ["", "📉 <b>الأكثر انخفاضًا:</b>"] + [_line(s, r) for s, r in ranked[::-1][:5]]
-        featured += [s for s, _ in ranked[:5]] + [s for s, _ in ranked[::-1][:5]]
+        top = confirmed(main, [s for s, r in ranked if r["pct"] > 0], 5, cache)
+        low = confirmed(main, [s for s, r in ranked[::-1] if r["pct"] < 0], 5, cache)
+        if top:
+            lines += ["", "🚀 <b>الأعلى ارتفاعًا:</b>"] + [_line(s, main[s]) for s in top]
+        if low:
+            lines += ["", "📉 <b>الأكثر انخفاضًا:</b>"] + [_line(s, main[s]) for s in low]
+        featured += top + low
         hot = sorted(main.items(), key=lambda kv: kv[1]["traded"], reverse=True)[:3]
         lines += ["", "💰 <b>الأعلى سيولة:</b> " + " · ".join(escape(WATCHLIST[s]) for s, _ in hot)]
 
-    spec = speculation(stats)
+    spec = speculation(stats, 18)
+    ok = set(confirmed(stats, [sym for sym, _, _ in spec], 10, cache))
+    spec = [x for x in spec if x[0] in ok][:10]
     if spec:
         lines += ["", "🎲 <b>رادار المضاربة — أكتر 10 أسهم عليها حركة:</b>"]
         lines += [_spec_line(sym, r, tag) for sym, r, tag in spec]
@@ -173,12 +247,14 @@ def build_report_full(website_url: str, data=None) -> tuple[str, list[str]]:
 def build_spec_report() -> tuple[str, list[str]]:
     """Speculation radar only (for /mudarba): (HTML text, symbols)."""
     try:
-        stats = analyze(*_fetch())
+        stats = fresh(analyze(*_fetch()))
     except Exception:
         log.exception("market data fetch failed")
         return "⚠️ بيانات السوق مش متاحة دلوقتي، جرّب كمان شوية.", []
     stats.pop(INDEX, None)
-    spec = speculation(stats)
+    spec = speculation(stats, 18)
+    ok = set(confirmed(stats, [sym for sym, _, _ in spec], 10, {}))
+    spec = [x for x in spec if x[0] in ok][:10]
     if not spec:
         return "🎲 مفيش أسهم عليها حركة مضاربة واضحة النهارده.", []
     lines = ["🎲 <b>رادار المضاربة — أكتر 10 أسهم عليها حركة:</b>", ""]
@@ -192,16 +268,25 @@ def build_spec_report() -> tuple[str, list[str]]:
 def build_pulse(weekly: bool = False) -> tuple[str, list[str]]:
     """Short group post: midday market pulse, or (weekly=True) the week's wrap by 5-session return."""
     try:
-        stats = analyze(*_fetch())
+        stats = fresh(analyze(*_fetch()))
     except Exception:
         log.exception("market data fetch failed")
         return "", []
+    cache: dict = {}
     idx = stats.pop(INDEX, None)
+    if idx and not confirmed({INDEX: idx}, [INDEX], 1, cache):
+        idx = None
     main = {s: r for s, r in stats.items() if s in WATCHLIST}
     if not main:
         return "", []
     key = "ret5" if weekly else "pct"
+    if weekly:  # a 5-session move above 50% is bad data, not a real week
+        main = {s: r for s, r in main.items() if abs(r["ret5"]) <= 50}
     ranked = sorted(main.items(), key=lambda kv: kv[1][key], reverse=True)
+    top = confirmed(main, [s for s, r in ranked if r[key] > 0], 3, cache)
+    low = confirmed(main, [s for s, r in ranked[::-1] if r[key] < 0], 3, cache)
+    if not top and not low:
+        return "", []
     if weekly:
         lines = ["<b>📅 ميكافيلي البورصة — حصاد الأسبوع</b>", ""]
         if idx:
@@ -217,11 +302,13 @@ def build_pulse(weekly: bool = False) -> tuple[str, list[str]]:
     def row(s, r):
         return f"{_arrow(r[key])} <b>{s}</b> {escape(WATCHLIST[s])} · {r[key]:+.2f}%"
 
-    lines += ["", "🚀 <b>الأعلى:</b>"] + [row(s, r) for s, r in ranked[:3]]
-    lines += ["", "📉 <b>الأقل:</b>"] + [row(s, r) for s, r in ranked[::-1][:3]]
+    if top:
+        lines += ["", "🚀 <b>الأعلى:</b>"] + [row(s, main[s]) for s in top]
+    if low:
+        lines += ["", "📉 <b>الأقل:</b>"] + [row(s, main[s]) for s in low]
     lines += ["", "💬 " + ("إيه أحسن صفقة عملتها الأسبوع ده؟ 👇" if weekly else "إنتوا داخلين في إيه النهارده؟ 👇"),
               "<i>البيانات قد تتأخر 15 دقيقة. مش توصية شراء أو بيع.</i>"]
-    featured = [s for s, _ in ranked[:3]] + [s for s, _ in ranked[::-1][:3]]
+    featured = top + low
     return "\n".join(lines), featured
 
 
