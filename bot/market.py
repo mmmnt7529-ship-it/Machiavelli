@@ -101,6 +101,9 @@ TV_INDEX_URL = "https://scanner.tradingview.com/global/scan"
 TV_TOL = 0.01  # TradingView and Yahoo must agree within 1%
 
 
+from datetime import date, timedelta  # noqa: E402
+
+
 def tv_snapshot() -> dict[str, tuple[float, float, float, float]]:
     """symbol -> (price, % change, change in EGP, volume) from TradingView (15-min delayed).
     EGX30 comes back under INDEX. Empty dict on any error."""
@@ -140,12 +143,13 @@ def reconcile(stats: dict, tv: dict, day: str) -> dict:
             continue
         price, chg, chg_abs, vol = t
         prev_tv = price - chg_abs
-        if r["date"] == day:
-            ok = abs(price - r["last"]) <= TV_TOL * r["last"]
-        elif r["date"] < day:
-            ok = vol > 0 and abs(prev_tv - r["last"]) <= TV_TOL * r["last"]
-        else:
-            ok = False
+        # Yahoo's EGX bar dates can be shifted by a day (time zones), so match on prices, not
+        # labels: Yahoo's last close is either today's close (= TradingView's price) or the
+        # previous session's (= TradingView's previous close). Stale Yahoo data (> 6 days) never counts.
+        recent = r["date"] >= (date.fromisoformat(day) - timedelta(days=6)).isoformat()
+        same_day = abs(price - r["last"]) <= TV_TOL * r["last"]
+        one_behind = abs(prev_tv - r["last"]) <= TV_TOL * r["last"]
+        ok = recent and vol > 0 and (same_day or one_behind)
         if ok and abs(chg) <= MAX_DAY_MOVE and price > 0:
             base = r["traded"] / r["last"] if r["last"] else 0
             out[sym] = dict(r, last=price, pct=chg, date=day, reconciled=True,
