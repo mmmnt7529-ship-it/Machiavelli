@@ -58,8 +58,10 @@ def deep(hist) -> dict:
     obv = (np.sign(c.diff().fillna(0)) * v).cumsum()
     ob = obv.iloc[-20:].values
     obv_slope = np.polyfit(np.arange(len(ob)), ob, 1)[0] / max(float(v.iloc[-20:].mean()), 1)
-    # levels
-    H, L, C = float(h.iloc[-1]), float(l.iloc[-1]), float(c.iloc[-1])
+    # levels: pivots come from the last COMPLETED session (not today's running bar)
+    from .market import cairo_today
+    j = -2 if c.index[-1].strftime("%Y-%m-%d") == cairo_today() and len(c) > 2 else -1
+    H, L, C = float(h.iloc[j]), float(l.iloc[j]), float(c.iloc[j])
     piv = (H + L + C) / 3
     sw_hi, sw_lo = float(h.iloc[-60:].max()), float(l.iloc[-60:].min())
     bb_w = m["bb_up"] - m["bb_low"]
@@ -71,11 +73,17 @@ def deep(hist) -> dict:
         k=float(k.iloc[-1]), d=float(d.iloc[-1]),
         trend_yr=(math.exp(slope * 252) - 1) * 100, r2=float(r2),
         vol=vol, sharpe=sharpe, mdd=mdd, obv=float(obv_slope),
-        pb=(C - m["bb_low"]) / bb_w if bb_w else 0.5,
+        pb=(m["last"] - m["bb_low"]) / bb_w if bb_w else 0.5,
         pivot=piv, r1=2 * piv - L, s1=2 * piv - H,
         fib382=sw_hi - 0.382 * (sw_hi - sw_lo), fib618=sw_hi - 0.618 * (sw_hi - sw_lo),
         atr_pct=m["atr"] / C * 100,
     )
+
+
+def complete(x: dict) -> bool:
+    """False if any number came out NaN/inf (flat or illiquid stock): then don't post it."""
+    vals = [v for k, v in x.items() if isinstance(v, float)] + [v for v in x["m"].values() if isinstance(v, float)]
+    return all(math.isfinite(v) for v in vals)
 
 
 def _trend_word(x: dict) -> str:
@@ -89,14 +97,16 @@ def _trend_word(x: dict) -> str:
 def block(sym: str, x: dict, live: tuple[float, float] | None) -> str:
     m = x["m"]
     price, chg = live if live else (m["last"], m["chg"])
-    when = "لايف" if live else f"إقفال {m['date']}"
+    from .market import cairo_today
+    when = "لايف" if live or m["date"] == cairo_today() else f"إقفال {m['date']}"
     icon = "🟢" if chg > 0 else "🔴" if chg < 0 else "⚪"
     rr = (x["t2"] - m["last"]) / (m["last"] - x["stop"]) if m["last"] > x["stop"] else 0
     sma200 = f" · م200 {m['sma200']:,.2f}" if m["sma200"] else ""
     lines = [
         f"♟️ <b>{escape(display(sym))} ({sym})</b>",
         f"💵 <b>{price:,.2f}</b> {icon} {chg:+.2f}% ({when})",
-        f"⚖️ <b>{verdict(x['score'])}</b> — {x['score']}/100 · {_trend_word(x)}",
+        f"⚖️ <b>{verdict(x['score'])}</b> — {x['score']}/100 · {_trend_word(x)}"
+        + (f" <i>(المؤشرات على إقفال {m['date']})</i>" if live else ""),
         f"📐 ADX {x['adx']:.0f} (+DI {x['pdi']:.0f} / −DI {x['mdi']:.0f}) · انحدار 60 جلسة "
         f"{x['trend_yr']:+.0f}%/سنة (R² {x['r2']:.2f})",
         f"⚡ RSI {m['rsi']:.0f} · ستوكاستك {x['k']:.0f}/{x['d']:.0f} · MACD "
