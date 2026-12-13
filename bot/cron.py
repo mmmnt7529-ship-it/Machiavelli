@@ -8,6 +8,7 @@ The state file is committed to a public repo, so it is encrypted with a key
 derived from the bot token (which lives only in the GitHub secret).
 """
 import asyncio
+from html import escape
 import base64
 import hashlib
 import json
@@ -28,7 +29,7 @@ from .config import (
     ADMIN_IDS, BOT_NAME, DAILY_TIME, GROUP_CHAT_ID, LOGO_PATH, TELEGRAM_BOT_TOKEN,
     TIMEZONE, WEBSITE_URL,
 )
-from .market import build_report_full, build_spec_report
+from .market import build_pulse, build_report_full, build_spec_report
 from .analysis import (
     MENU_TEXT, SECTORS, analyze_stock, menu_keyboard, sector_keyboard, stock_keyboard, symbols_keyboard,
 )
@@ -44,6 +45,8 @@ log = logging.getLogger("cron")
 STATE_PATH = Path(__file__).resolve().parent.parent / "state" / "state.enc"
 TRADING_DAYS = {6, 0, 1, 2, 3}  # Python weekday(): Sun, Mon, Tue, Wed, Thu
 ENGAGE_TIME = "10:00"  # morning poll/question, at the EGX open (Cairo)
+PULSE_TIME = "12:30"   # midday market pulse in groups
+WEEKLY_TIME = "15:45"  # Thursday weekly wrap in groups (after the daily report)
 SEND_DELAY = 0.05
 RUN_MINUTES = float(os.environ.get("RUN_MINUTES", "45"))
 PUSH_EVERY = 120  # seconds between state pushes to GitHub
@@ -171,6 +174,9 @@ async def daily_report(bot: Bot, state: dict) -> str:
 async def handle(bot: Bot, state: dict, msg) -> None:
     if msg.chat.type in ("group", "supergroup") and msg.chat.id not in state["channels"]:
         state["channels"].append(msg.chat.id)  # remember groups the bot is in
+    if msg.new_chat_members and msg.chat.type in ("group", "supergroup"):
+        await welcome_members(bot, state, msg)
+        return
     if not msg.text:
         return
     if not msg.text.startswith("/"):
@@ -606,6 +612,43 @@ async def engagement(bot: Bot, state: dict, today) -> None:
         await asyncio.sleep(SEND_DELAY)
 
 
+async def welcome_members(bot: Bot, state: dict, msg) -> None:
+    """Greet people who join a group, with the subscribe button. Only the latest
+    welcome is kept in each group so big groups don't fill up with them."""
+    people = [m for m in msg.new_chat_members if not m.is_bot]
+    if not people:
+        return
+    names = "، ".join(escape(m.first_name or "صديقنا") for m in people[:5])
+    text = (f"👋 أهلًا بيك يا {names} في الجروب ♟️\n\n"
+            "أنا بوت الجروب، اكتبلي اسم أي سهم (زي «جهينة» أو «COMI») وأنا أحللهولك.\n"
+            "واشترك علشان يوصلك تقرير البورصة كل يوم في الخاص ببلاش 👇")
+    kb = InlineKeyboardMarkup([[InlineKeyboardButton("✅ اشترك في التقرير اليومي",
+                                                     url=f"https://t.me/{BOT_USERNAME}?start=group")]])
+    last = state.setdefault("welcomes", {})
+    old = last.get(str(msg.chat.id))
+    try:
+        sent = await bot.send_message(msg.chat.id, text, parse_mode=ParseMode.HTML, reply_markup=kb)
+    except TelegramError as e:
+        log.warning("welcome in %s failed: %s", msg.chat.id, e)
+        return
+    last[str(msg.chat.id)] = sent.message_id
+    if old:
+        try:
+            await bot.delete_message(msg.chat.id, old)
+        except TelegramError:
+            pass
+
+
+async def group_pulse(bot: Bot, state: dict, weekly: bool) -> None:
+    text, syms = await asyncio.to_thread(build_pulse, weekly)
+    if not text:
+        return
+    for cid in list(state["channels"]):
+        if not await send(bot, cid, text, markup=symbols_keyboard(syms, False, BOT_USERNAME)):
+            state["channels"].remove(cid)
+        await asyncio.sleep(SEND_DELAY)
+
+
 async def post_intro(bot: Bot, state: dict, chat_id: int) -> None:
     if chat_id < 0 and chat_id not in state["channels"]:
         state["channels"].append(chat_id)
@@ -714,6 +757,13 @@ async def scheduled(bot: Bot, state: dict) -> None:
         await engagement(bot, state, now.date())
         log.info("engagement posted to %d chats", len(state["channels"]))
     hm = now.strftime("%H:%M")
+    if PULSE_TIME <= hm <= "14:30" and state.get("last_pulse") != today and state["channels"]:
+        state["last_pulse"] = today
+        await group_pulse(bot, state, weekly=False)
+    if (now.weekday() == 3 and hm >= WEEKLY_TIME and state.get("last_weekly") != today
+            and state["channels"]):
+        state["last_weekly"] = today
+        await group_pulse(bot, state, weekly=True)
     global LAST_CHECK
     if "10:05" <= hm <= "15:00" and time.monotonic() - LAST_CHECK > CHECK_EVERY:
         LAST_CHECK = time.monotonic()
