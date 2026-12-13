@@ -895,6 +895,48 @@ async def correct_once(bot: Bot, state: dict) -> None:
         await send(bot, admin, "✅ رسالة التصحيح اتبعتت في الجروبات:\n\n" + CORRECTION)
 
 
+def follow_text() -> str:
+    link = f"https://t.me/{BOT_USERNAME}"
+    return (
+        "♟️ <b>رسالة مهمة لكل أعضاء الجروب</b>\n\n"
+        "الجروب ده معمول علشانك إنت، مش علشاننا.\n"
+        "البوت بقى شغال معاك طول الجلسة، لايف:\n\n"
+        "🚀 أول ما سهم يطلع +3% بنبلغك على طول\n"
+        "👀 رادار الأسهم اللي عليها سيولة وحركة النهارده\n"
+        "🎯 لما سهم البوت قال عليه إيجابي يحقق هدفه، بنعلن فورًا "
+        "(وبنعرض سجل البوت بصراحة: الصح والغلط)\n"
+        "💬 اكتب اسم أي سهم في الجروب والبوت يرد عليك بالسعر والدعم والمقاومة\n\n"
+        "📬 والأهم: اشترك في البوت علشان يوصلك التقرير اليومي في الخاص، "
+        "وتقدر تعمل محفظتك وتنبيهات على الأسهم اللي تهمك.\n\n"
+        f"🤖 <b>لينك البوت:</b> {link}\n"
+        "ادخل عليه ودوس <b>Start</b> 👆\n\n"
+        "تابع علشان فلوسك تبقى قدام عينك 💰\n"
+        "<i>كل اللي بننشره متابعة وقراءة فنية، مش توصية شراء أو بيع.</i>"
+    )
+
+
+async def announce_follow_once(bot: Bot, state: dict) -> None:
+    """One-time owner announcement: pinned with a notification in every group, and DM'd to subscribers."""
+    if state.get("announce_follow_20261213") or not BOT_USERNAME:
+        return
+    state["announce_follow_20261213"] = True
+    text = follow_text()
+    done = 0
+    for cid in list(state["channels"]):
+        try:
+            await post_announcement(bot, cid, text)
+            done += 1
+        except Forbidden:
+            state["channels"].remove(cid)
+        except TelegramError as e:
+            log.warning("follow announce to %s failed: %s", cid, e)
+    sent, failed = await broadcast(bot, state, text, markup=InlineKeyboardMarkup(
+        [[InlineKeyboardButton("📋 كل الأسهم", callback_data="m")]]))
+    for admin in ADMIN_IDS | set(state["admins"]):
+        await send(bot, admin, f"📣 رسالة «تابع علشانك» اتثبتت في {done} جروب/قناة\n"
+                               f"✉️ اتبعتت في الخاص: {sent} ✅ · {failed} ❌")
+
+
 async def apologize_once(bot: Bot, state: dict) -> None:
     """One-time apology to early subscribers who haven't used the new version yet."""
     if state.get("sorry_sent"):
@@ -1052,6 +1094,10 @@ async def run() -> None:
             await correct_once(bot, state)
         except Exception:
             log.exception("correction failed")
+        try:
+            await announce_follow_once(bot, state)
+        except Exception:
+            log.exception("follow announcement failed")
         handled = 0
         last_push, dirty = time.monotonic(), False
         while True:
