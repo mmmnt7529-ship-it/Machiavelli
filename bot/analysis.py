@@ -144,6 +144,13 @@ def _bar(sc: int) -> str:
     return "█" * full + "░" * (10 - full)
 
 
+def trade_plan(m: dict) -> tuple[float, float, float]:
+    """(stop, target 1, target 2) shown on the card, from ATR and the 20-day low."""
+    last, atr = m["last"], m["atr"]
+    stop = max(last - 2 * atr, m["lo20"] * 0.98) if m["lo20"] < last else last - 2 * atr
+    return stop, last + 1.5 * atr, last + 3 * atr
+
+
 def analyze_stock(sym: str, hist=None) -> str:
     """HTML analysis card for one stock. `hist` (OHLCV DataFrame) can be injected for tests."""
     sym = sym.upper()
@@ -154,9 +161,8 @@ def analyze_stock(sym: str, hist=None) -> str:
         return f"⚠️ مش لاقي بيانات كفاية للسهم {escape(sym)}. اتأكد من الكود (زي COMI أو TMGH)."
     m = metrics(hist)
     sc, plus, minus = score(m)
-    last, atr = m["last"], m["atr"]
-    stop = max(last - 2 * atr, m["lo20"] * 0.98) if m["lo20"] < last else last - 2 * atr
-    t1, t2 = last + 1.5 * atr, last + 3 * atr
+    last = m["last"]
+    stop, t1, t2 = trade_plan(m)
     rr = (t2 - last) / (last - stop) if last > stop else 0
     icon = "🟢" if m["chg"] > 0 else "🔴" if m["chg"] < 0 else "⚪"
     r60 = f" · 3 شهور: {m['r60']:+.1f}%" if m["r60"] is not None else ""
