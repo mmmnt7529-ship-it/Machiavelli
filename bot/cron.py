@@ -165,12 +165,29 @@ async def broadcast(bot: Bot, state: dict, text: str, markup=None) -> tuple[int,
     return sent, failed
 
 
-async def daily_report(bot: Bot, state: dict) -> str:
-    text, syms = await asyncio.to_thread(build_report_full, WEBSITE_URL)
+async def daily_report(bot: Bot, state: dict, today: str) -> str | None:
+    """Private daily report to subscribers, from the official closes only. None = not published yet."""
+    text, syms = await asyncio.to_thread(build_report_full, WEBSITE_URL, None, today)
+    if not text:
+        return None
     sent, failed = await broadcast(bot, state, text, symbols_keyboard(syms, True, BOT_USERNAME))
-    for target in ([GROUP_CHAT_ID] if GROUP_CHAT_ID else []) + state["channels"]:
-        await send(bot, target, text, markup=symbols_keyboard(syms, False, BOT_USERNAME))
     return f"📬 التقرير اليومي اتبعت: {sent} ✅ · {failed} ❌"
+
+
+async def session_wrap(bot: Bot, state: dict, today: str) -> bool:
+    """End-of-session post in the groups. False = official closes not published yet."""
+    from .market import build_wrap
+    calls = state.get("calls", {})
+    hits = [x["sym"] for x in calls.get("open", []) + calls.get("closed", []) if x.get("hit_date") == today]
+    alerted = list(state.get("movers", {}).get("done", {})) if state.get("movers", {}).get("date") == today else []
+    radar = state.get("watch", {}).get("syms", []) if state.get("watch", {}).get("date") == today else []
+    text, syms = await asyncio.to_thread(build_wrap, today, alerted, radar, hits, CALLS.record_text(state))
+    if not text:
+        return False
+    for target in ([GROUP_CHAT_ID] if GROUP_CHAT_ID else []) + list(state["channels"]):
+        await send(bot, target, text, markup=symbols_keyboard(syms, False, BOT_USERNAME))
+        await asyncio.sleep(SEND_DELAY)
+    return True
 
 
 # ---------- commands ----------
@@ -274,7 +291,9 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await send(bot, chat.id, "⏳ بحضّر التحليل العميق لأكتر الأسهم المطلوبة وبراجع الأرقام...")
         await send(bot, chat.id, await post_deep(bot, state))
     elif cmd == "/sendnow":
-        await send(bot, chat.id, await daily_report(bot, state))
+        today = datetime.now(ZoneInfo(TIMEZONE)).strftime("%Y-%m-%d")
+        await send(bot, chat.id, await daily_report(bot, state, today)
+                   or "⏳ أسعار الإقفال الرسمية للنهارده لسه ما نزلتش. هبعته أول ما تنزل.")
     elif cmd == "/invite":
         if private:
             await send(bot, chat.id, "📢 اكتب <code>/invite</code> جوه <b>القناة أو الجروب نفسه</b> (كأنك بتنشر بوست)، "
@@ -1085,24 +1104,43 @@ async def scheduled(bot: Bot, state: dict) -> None:
         state["last_pulse"] = today
         await group_pulse(bot, state, weekly=False)
     if (now.weekday() == 3 and hm >= WEEKLY_TIME and state.get("last_weekly") != today
-            and state["channels"]):
+            and state.get("last_wrap") == today and state["channels"]):  # after the official closes
         state["last_weekly"] = today
         await group_pulse(bot, state, weekly=True)
     global LAST_CHECK
     if "10:05" <= hm <= "15:00" and time.monotonic() - LAST_CHECK > CHECK_EVERY:
         LAST_CHECK = time.monotonic()
         await intraday(bot, state, today)
-    if hm >= DAILY_TIME and state["last_report"] != today:
+    # After the close: wait for the OFFICIAL closes (after the closing auction) before posting
+    # anything; check every 10 minutes from WRAP_FROM, give up (and tell the admin) at WRAP_UNTIL.
+    global LAST_FINAL
+    if (hm >= WRAP_FROM and state["last_report"] != today and hm < WRAP_UNTIL
+            and time.monotonic() - LAST_FINAL > FINAL_EVERY):
+        LAST_FINAL = time.monotonic()
+        if state.get("last_wrap") != today and await session_wrap(bot, state, today):
+            state["last_wrap"] = today
+            for admin in ADMIN_IDS | set(state["admins"]):
+                await send(bot, admin, "🔔 حصاد الجلسة نزل في الجروبات بأسعار الإقفال الرسمية")
+        if state.get("last_wrap") == today and hm >= DAILY_TIME:
+            summary = await daily_report(bot, state, today)
+            if summary:
+                state["last_report"] = today
+                log.info(summary)
+                sent = await personal_summaries(bot, state)
+                for admin in ADMIN_IDS | set(state["admins"]):
+                    await send(bot, admin, summary + f"\n👤 ملخصات شخصية: {sent}")
+    if hm >= WRAP_UNTIL and state["last_report"] != today:
         state["last_report"] = today
-        summary = await daily_report(bot, state)
-        log.info(summary)
-        await intraday(bot, state, today)
-        sent = await personal_summaries(bot, state)
         for admin in ADMIN_IDS | set(state["admins"]):
-            await send(bot, admin, summary + f"\n👤 ملخصات شخصية: {sent}")
+            await send(bot, admin, "⚠️ أسعار الإقفال الرسمية للنهارده ما نزلتش لحد دلوقتي، "
+                                   "فما بعتش حصاد الجلسة ولا التقرير اليومي علشان ما نبعتش أرقام غلط.")
 
 
-LAST_CHECK = 0.0
+LAST_CHECK = -1e9  # "long ago", so the first check runs right away
+LAST_FINAL = -1e9
+FINAL_EVERY = 600     # seconds between checks for the official closes
+WRAP_FROM = "14:50"   # after the 14:30 close and the closing auction
+WRAP_UNTIL = "20:00"
 CHECK_EVERY = 300  # seconds between intraday alert checks
 
 
