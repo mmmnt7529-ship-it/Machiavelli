@@ -1016,8 +1016,31 @@ async def deep_once(bot: Bot, state: dict) -> None:
         await send(bot, admin, summary + "\n\nتقدر تنزله تاني في أي وقت بـ /deep")
 
 
+async def type_reminder_once(bot: Bot, state: dict) -> None:
+    """One-time nudge to subscribers who never picked investor/trader/beginner."""
+    if state.get("type_reminder_20261213"):
+        return
+    state["type_reminder_20261213"] = True
+    targets = [uid for uid in list(state["subscribers"])
+               if uid > 0 and not (state["users"].get(str(uid)) or {}).get("type")]
+    sent = 0
+    for uid in targets:
+        u = state["users"].get(str(uid)) or {"name": ""}
+        text, kb = F.profile_question(u)
+        text = ("♟️ <b>سؤال واحد بس، وبعدها مش هسألك تاني</b>\n\n"
+                "علشان أبعتلك اللي يناسبك إنت:\n"
+                "⚡ المضارب: رادار المضاربة والأسهم اللي عليها حركة\n"
+                "📈 المستثمر: ملخص هادي ونظرة على المدى الطويل\n"
+                "🐣 المبتدئ: شرح بسيط ونصايح خطوة بخطوة\n\n" + text)
+        if await send(bot, uid, text, markup=kb):
+            sent += 1
+        await asyncio.sleep(SEND_DELAY)
+    for admin in ADMIN_IDS | set(state["admins"]):
+        await send(bot, admin, f"❓ سؤال «إنت مستثمر ولا مضارب» اتبعت لـ {sent} من {len(targets)} مشترك")
+
+
 async def startup_jobs(bot: Bot, state: dict) -> None:
-    for job in (apologize_once, correct_once, announce_follow_once, deep_once):
+    for job in (apologize_once, correct_once, announce_follow_once, deep_once, type_reminder_once):
         try:
             await job(bot, state)
         except Exception:
