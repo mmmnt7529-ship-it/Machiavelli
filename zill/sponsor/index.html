@@ -113,7 +113,7 @@ footer{padding:40px 20px;text-align:center;color:var(--mute);font-size:14px;bord
 <section id="brief"><div class="wrap">
  <div class="kicker">Send a box</div>
  <h2>Tell us what's inside.</h2>
- <p style="color:var(--mute);max-width:40em">Fill this in and you get a ready-to-send message. Copy it and email it to us.</p>
+ <p style="color:var(--mute);max-width:40em">Fill this in and you get a ready-to-send message. Copy it and email it to <b style="color:var(--ink)">thezillfiles@gmail.com</b>.</p>
  <form id="f">
   <label>Brand<input id="b" required autocomplete="organization"></label>
   <label>Your name and role<input id="n" required autocomplete="name"></label>
@@ -132,7 +132,7 @@ footer{padding:40px 20px;text-align:center;color:var(--mute);font-size:14px;bord
 
 <script>
 {
-const EMAIL=''; // business email goes here
+const EMAIL='thezillfiles@gmail.com'; // business email
 const $=id=>document.getElementById(id);
 const mail=$('mail');
 if(EMAIL){mail.innerHTML='Send it to: <a href="mailto:'+EMAIL+'">'+EMAIL+'</a>'}else{mail.textContent='Business email coming soon. Message us on YouTube in the meantime.'}

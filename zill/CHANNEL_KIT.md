@@ -20,8 +20,8 @@ The price is a riddle. Solve it, and you pay less.
 
 New file every Friday. Bring a pen.
 
-Brands, want your product inside the box? → [LINK TO SPONSOR PAGE]
-Business: [BUSINESS EMAIL]
+Brands, want your product inside the box? → https://claude.ai/artifact/WWZ1fMVCjn5iPNskhAFyiB (share it publicly first)
+Business: thezillfiles@gmail.com
 
 Sponsored files are clearly marked as paid promotion.
 ```
@@ -51,8 +51,8 @@ Answer in the comments. Don't spoil it for others. Use || spoiler || style.
 
 FILE 001 arrives Friday.
 
-Brands → put your product inside the box: [LINK TO SPONSOR PAGE]
-Business: [BUSINESS EMAIL]
+Brands → put your product inside the box: https://claude.ai/artifact/WWZ1fMVCjn5iPNskhAFyiB (share it publicly first)
+Business: thezillfiles@gmail.com
 
 #mystery #mysterybox #unboxing #puzzle #zill
 ```
