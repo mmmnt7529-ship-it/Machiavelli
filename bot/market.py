@@ -65,11 +65,27 @@ PRICE_TOL = 0.01      # the second fetch must agree within 1% on the price
 PCT_TOL = 0.3         # ... and within 0.3 percentage points on the day's change
 
 
+def _today_bars(series):
+    """The part of an intraday series that belongs to today's Cairo session."""
+    idx = series.index
+    if getattr(idx, "tz", None) is not None:
+        idx = idx.tz_convert("Africa/Cairo")
+    mask = [d.strftime("%Y-%m-%d") == cairo_today() for d in idx]
+    return series[mask]
+
+
 def second_look(sym: str) -> tuple[float, float, str] | None:
-    """Re-fetch one symbol through a separate request: (last, % change, date) or None."""
+    """Re-fetch one symbol through a separate request: (last, % change, date) or None.
+    If the daily bar isn't from today yet, today's 5-minute bars are used for the price."""
     ticker = sym if sym.startswith("^") or sym.endswith(".CA") else f"{sym}.CA"
     try:
-        c = yf.Ticker(ticker).history(period="10d", auto_adjust=False)["Close"].dropna()
+        t = yf.Ticker(ticker)
+        c = t.history(period="10d", auto_adjust=False)["Close"].dropna()
+        if len(c) and c.index[-1].strftime("%Y-%m-%d") < cairo_today():
+            live = _today_bars(t.history(period="1d", interval="5m", auto_adjust=False)["Close"].dropna())
+            if len(live):
+                last, prev = float(live.iloc[-1]), float(c.iloc[-1])
+                return (last, (last / prev - 1) * 100, cairo_today()) if prev else None
     except Exception:
         log.warning("second look failed for %s", sym)
         return None
@@ -77,6 +93,36 @@ def second_look(sym: str) -> tuple[float, float, str] | None:
         return None
     last, prev = float(c.iloc[-1]), float(c.iloc[-2])
     return last, (last / prev - 1) * 100, c.index[-1].strftime("%Y-%m-%d")
+
+
+def with_live(stats: dict, symbols: list[str]) -> dict:
+    """If Yahoo's daily bars are still yesterday's, patch in today's price from 5-minute bars
+    (today's change is then measured from the last daily close). Rows without today's bars
+    keep their old date, so fresh(live=True) drops them."""
+    today = cairo_today()
+    if not stats or max(r["date"] for r in stats.values()) == today:
+        return stats
+    try:
+        data = yf.download([f"{s}.CA" if not s.startswith("^") else s for s in symbols], period="1d",
+                           interval="5m", progress=False, auto_adjust=False, group_by="column", threads=True)
+        close, vol = data["Close"], data["Volume"]
+    except Exception:
+        log.exception("intraday fetch failed")
+        return stats
+    for col in getattr(close, "columns", []):
+        sym = str(col).removesuffix(".CA")
+        r = stats.get(sym)
+        bars = _today_bars(close[col].dropna())
+        if r is None or not len(bars) or r["date"] >= today:
+            continue
+        prev, last = r["last"], float(bars.iloc[-1])
+        if not prev:
+            continue
+        v = float(_today_bars(vol[col].fillna(0)).sum()) if col in vol.columns else 0.0
+        base = r["traded"] / prev if prev else 0  # ~average daily shares
+        stats[sym] = dict(r, last=last, pct=(last / prev - 1) * 100, date=today,
+                          vol_ratio=(v / base) if base else 0.0)
+    return stats
 
 
 def agrees(last: float, pct: float, date: str | None, check) -> bool:
@@ -279,7 +325,8 @@ def build_spec_report() -> tuple[str, list[str]]:
 def build_pulse(weekly: bool = False) -> tuple[str, list[str]]:
     """Short group post: midday market pulse, or (weekly=True) the week's wrap by 5-session return."""
     try:
-        stats = fresh(analyze(*_fetch()), live=not weekly)
+        raw = analyze(*_fetch())
+        stats = fresh(raw if weekly else with_live(raw, [INDEX] + list(ALL_NAMES)), live=not weekly)
     except Exception:
         log.exception("market data fetch failed")
         return "", []
@@ -331,7 +378,7 @@ def build_watch(minutes_in: float, exclude: set[str]) -> tuple[str, list[str]]:
     Today's volume is partial, so it is compared with the share of the day that has passed.
     Every number is double-checked; nothing is posted if nothing qualifies."""
     try:
-        stats = fresh(analyze(*_fetch()), live=True)
+        stats = fresh(with_live(analyze(*_fetch()), [INDEX] + list(ALL_NAMES)), live=True)
     except Exception:
         log.exception("market data fetch failed")
         return "", []
@@ -370,7 +417,7 @@ def rising_now(done: dict) -> list[tuple[str, dict, float]]:
     try:
         data = yf.download([INDEX] + [f"{s}.CA" for s in ALL_NAMES], period="1mo", interval="1d",
                            progress=False, auto_adjust=False, group_by="column", threads=True)
-        stats = fresh(analyze(data["Close"], data["Volume"]), live=True)
+        stats = fresh(with_live(analyze(data["Close"], data["Volume"]), [INDEX] + list(ALL_NAMES)), live=True)
     except Exception:
         log.exception("live movers fetch failed")
         return []

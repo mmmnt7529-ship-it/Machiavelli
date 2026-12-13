@@ -872,6 +872,29 @@ SORRY = (
 )
 
 
+CORRECTION = (
+    "⚠️ <b>تصحيح مهم</b>\n\n"
+    "رسالة «🚀 صعود لايف» اللي نزلت النهارده الصبح كانت أرقامها <b>غلط</b>: "
+    "كانت أسعار إقفال الجلسة اللي فاتت، مش أسعار جلسة النهارده.\n"
+    "مثلًا إم إم جروب (MTIE) كان النهارده حوالي 7.17 (+4.8%)، مش 6.84 زي ما اتكتب.\n\n"
+    "حقكم علينا 🙏 الغلطة اتصلحت، والبوت دلوقتي ما بينزلش أي رقم لايف إلا لو اتأكد إنه من جلسة "
+    "النهارده ومراجَع مرتين. ولو مش متأكد، مش هينزل حاجة.\n\n"
+    "<i>أي أسعار من البوت ممكن تتأخر لحد 15 دقيقة، ومش توصية شراء أو بيع.</i>"
+)
+
+
+async def correct_once(bot: Bot, state: dict) -> None:
+    """One-time correction in every group for the stale 'live' post of 2026-12-13."""
+    if state.get("correction_20261213"):
+        return
+    state["correction_20261213"] = True
+    for cid in list(state["channels"]):
+        await send(bot, cid, CORRECTION)
+        await asyncio.sleep(SEND_DELAY)
+    for admin in ADMIN_IDS | set(state["admins"]):
+        await send(bot, admin, "✅ رسالة التصحيح اتبعتت في الجروبات:\n\n" + CORRECTION)
+
+
 async def apologize_once(bot: Bot, state: dict) -> None:
     """One-time apology to early subscribers who haven't used the new version yet."""
     if state.get("sorry_sent"):
@@ -1025,6 +1048,10 @@ async def run() -> None:
             await apologize_once(bot, state)
         except Exception:
             log.exception("apology failed")
+        try:
+            await correct_once(bot, state)
+        except Exception:
+            log.exception("correction failed")
         handled = 0
         last_push, dirty = time.monotonic(), False
         while True:
