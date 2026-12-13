@@ -1052,8 +1052,25 @@ async def type_reminder_once(bot: Bot, state: dict) -> None:
         await send(bot, admin, f"❓ سؤال «إنت مستثمر ولا مضارب» اتبعت لـ {sent} من {len(targets)} مشترك")
 
 
+async def oneoff_posts(bot: Bot, state: dict) -> None:
+    """Hand-written group posts from bot/oneoff.py, each sent once."""
+    from .oneoff import POSTS
+    done = state.setdefault("oneoff_done", [])
+    for key, text in POSTS.items():
+        if key in done:
+            continue
+        done.append(key)
+        n = 0
+        for cid in list(state["channels"]):
+            if await send(bot, cid, text):
+                n += 1
+            await asyncio.sleep(SEND_DELAY)
+        for admin in ADMIN_IDS | set(state["admins"]):
+            await send(bot, admin, f"🧭 رسالة «حصاد اليوم وخريطة بكرة» نزلت في {n} جروب/قناة")
+
+
 async def startup_jobs(bot: Bot, state: dict) -> None:
-    for job in (apologize_once, correct_once, announce_follow_once, deep_once, type_reminder_once):
+    for job in (apologize_once, correct_once, announce_follow_once, deep_once, type_reminder_once, oneoff_posts):
         try:
             await job(bot, state)
         except Exception:
