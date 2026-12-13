@@ -94,11 +94,13 @@ def check(state: dict, prices: dict, second_look, tol: float) -> list[tuple[str,
             continue
         if x["hit"] < 2 and p >= x["t2"] and (q := ok(x["sym"], p)) and q >= x["t2"]:
             x["hit"] = 2
+            x["hit_date"] = today.isoformat()
             out.append((x["sym"], _msg(state, x, 2, q)))
             close(x, "t2")
             continue
         if x["hit"] < 1 and p >= x["t1"] and (q := ok(x["sym"], p)) and q >= x["t1"]:
             x["hit"] = 1
+            x["hit_date"] = today.isoformat()
             out.append((x["sym"], _msg(state, x, 1, q)))
         if x["hit"] == 0 and p <= x["stop"] and (q := ok(x["sym"], p)) and q <= x["stop"]:
             close(x, "stop")

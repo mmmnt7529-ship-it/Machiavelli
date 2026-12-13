@@ -243,15 +243,27 @@ def build_report(website_url: str, data=None) -> str:
     return build_report_full(website_url, data)[0]
 
 
-def build_report_full(website_url: str, data=None) -> tuple[str, list[str]]:
-    """(HTML text, symbols worth a button). `data` = (close, volume) can be injected for tests."""
+def final_ready(stats: dict, day: str) -> bool:
+    """True when the official daily close for `day` is in: most of the main stocks have a daily
+    bar dated `day` (the closing auction is done and Yahoo has published the closes)."""
+    rows = [r for s, r in stats.items() if s in WATCHLIST]
+    return bool(rows) and sum(r["date"] == day for r in rows) >= 0.8 * len(rows)
+
+
+def build_report_full(website_url: str, data=None, require_date: str | None = None) -> tuple[str, list[str]]:
+    """(HTML text, symbols worth a button). `data` = (close, volume) can be injected for tests.
+    With require_date, returns ("", []) unless the official closes for that day are published."""
     if data is None:
         try:
             data = _fetch()
         except Exception:
             log.exception("market data fetch failed")
             data = None
-    stats = fresh(analyze(*data)) if data is not None and not data[0].empty else {}
+    raw = analyze(*data) if data is not None and not data[0].empty else {}
+    if require_date and not final_ready(raw, require_date):
+        log.info("final closes for %s not published yet", require_date)
+        return "", []
+    stats = fresh(raw)
     cache: dict = {}
 
     lines = ["<b>♟️ ميكافيلي البورصة — تقرير اليوم</b>", ""]
@@ -459,6 +471,49 @@ def live_changes(symbols: list[str]) -> dict[str, tuple[float, float]]:
         log.exception("live changes fetch failed")
         return {}
     return {s: (r["last"], r["pct"]) for s, r in stats.items() if s != INDEX}
+
+
+
+def build_wrap(day: str, alerted: list[str], radar: list[str], hits: list[str], record: str) -> tuple[str, list[str]]:
+    """End-of-session group post, from the official closes only (after the closing auction).
+    Returns ("", []) until those closes are published. Every listed number is double-checked."""
+    try:
+        raw = analyze(*_fetch())
+    except Exception:
+        log.exception("market data fetch failed")
+        return "", []
+    if not final_ready(raw, day):
+        return "", []
+    stats = {s: r for s, r in fresh(raw).items() if r["date"] == day}
+    cache: dict = {}
+    idx = stats.pop(INDEX, None)
+    if idx and not confirmed({INDEX: idx}, [INDEX], 1, cache):
+        idx = None
+    main = {s: r for s, r in stats.items() if s in WATCHLIST}
+    ranked = sorted(main.items(), key=lambda kv: kv[1]["pct"], reverse=True)
+    top = confirmed(main, [s for s, r in ranked if r["pct"] > 0], 5, cache)
+    low = confirmed(main, [s for s, r in ranked[::-1] if r["pct"] < 0], 5, cache)
+    up = sum(1 for r in main.values() if r["pct"] > 0)
+    down = sum(1 for r in main.values() if r["pct"] < 0)
+    lines = [f"🔔 <b>حصاد الجلسة — {day}</b>", "<i>بأسعار الإقفال الرسمية بعد المزاد</i>", ""]
+    if idx:
+        lines.append(f"📊 <b>EGX30:</b> {idx['last']:,.0f} نقطة {_arrow(idx['pct'])} {idx['pct']:+.2f}%")
+    lines.append(f"🔎 {len(main)} سهم: 🟢 {up} صاعد · 🔴 {down} هابط · ⚪ {len(main) - up - down} ثابت")
+    if top:
+        lines += ["", "🚀 <b>الأعلى ارتفاعًا:</b>"] + [_line(s, main[s]) for s in top]
+    if low:
+        lines += ["", "📉 <b>الأكثر انخفاضًا:</b>"] + [_line(s, main[s]) for s in low]
+    told = [s for s in dict.fromkeys(alerted + radar) if s in stats]
+    ok = confirmed(stats, told, len(told), cache) if told else []
+    if ok:
+        lines += ["", "📣 <b>الأسهم اللي نبهنا عليها لايف النهارده — قفلت إزاي:</b>"]
+        lines += [_line(s, stats[s]) for s in ok]
+    if hits:
+        lines += ["", "🎯 <b>أهداف اتحققت النهارده:</b> " + " · ".join(hits)]
+    if record:
+        lines += ["", record]
+    lines += ["", "👇 دوس على أي سهم تشوف تحليله", "<i>مش توصية شراء أو بيع.</i>"]
+    return "\n".join(lines), list(dict.fromkeys(top + low + ok))
 
 
 if __name__ == "__main__":  # quick manual check: python -m bot.market
