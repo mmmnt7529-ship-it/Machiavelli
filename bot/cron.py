@@ -35,6 +35,7 @@ from .analysis import (
     MENU_TEXT, SECTORS, analyze_stock, menu_keyboard, sector_keyboard, stock_keyboard, symbols_keyboard,
 )
 from . import features as F
+from . import calls as CALLS
 from . import personal as P
 from .analysis import get_history, metrics, chart_png
 from .engage import auto_reply, todays_engagement, random_greeting
@@ -539,6 +540,7 @@ async def show_stock(bot: Bot, chat_id, sym: str, private: bool = True, reply_to
                    markup=menu_keyboard(private, BOT_USERNAME), reply_to=reply_to)
         return
     STATE.setdefault("hits", {})[sym] = STATE.get("hits", {}).get(sym, 0) + 1
+    CALLS.record(STATE, sym, hist, datetime.now(ZoneInfo(TIMEZONE)).strftime("%Y-%m-%d"))
     text = await asyncio.to_thread(analyze_stock, sym, hist)
     png = await asyncio.to_thread(chart_png, sym, hist)
     if png:
@@ -849,12 +851,30 @@ async def intraday(bot: Bot, state: dict, today: str) -> None:
     """Fire price alerts and big-move heads-ups for watched/held stocks."""
     for uid, text in await asyncio.to_thread(P.due_alerts, state):
         await send(bot, uid, text, markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔔 تنبيهاتي", callback_data="als")]]))
+    await target_hits(bot, state)
     syms = F.personal_symbols(state)
     if not syms:
         return
     ch = await asyncio.to_thread(P.day_changes, syms)
     for uid, text in await asyncio.to_thread(F.big_moves, state, ch, today):
         await send(bot, uid, text, markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔍 شوف التحليل", callback_data=f"a:{text.split('(')[1].split(')')[0]}")]]))
+
+
+async def target_hits(bot: Bot, state: dict) -> None:
+    """Announce in every group when a stock the bot rated positive reaches its target."""
+    open_calls = state.get("calls", {}).get("open", [])
+    if not open_calls:
+        return
+    from .market import PRICE_TOL, second_look
+    now = await asyncio.to_thread(P.prices, [x["sym"] for x in open_calls])
+    msgs = await asyncio.to_thread(CALLS.check, state, now, second_look, PRICE_TOL)
+    for text in msgs:
+        for cid in list(state["channels"]):
+            if not await send(bot, cid, text):
+                state["channels"].remove(cid)
+            await asyncio.sleep(SEND_DELAY)
+        for admin in ADMIN_IDS | set(state["admins"]):
+            await send(bot, admin, text)
 
 
 async def personal_summaries(bot: Bot, state: dict) -> int:
