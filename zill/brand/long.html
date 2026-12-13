@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Bodoni;src:url(fonts/BodoniModa-210.ttf);font-weight:900}
+@font-face{font-family:Mont;src:url(fonts/Montserrat-100.ttf);font-weight:500}
+@font-face{font-family:Mont;src:url(fonts/Montserrat-200.ttf);font-weight:700}
+@font-face{font-family:Elite;src:url(fonts/SpecialElite-80.ttf)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#000}
+.st{position:relative;width:1920px;height:1080px;overflow:hidden;color:#f5f2ec;
+ background:radial-gradient(ellipse 45% 60% at 50% 25%,rgba(255,255,255,.10),transparent 70%),linear-gradient(180deg,#0c0c0c,#030303)}
+.beam{position:absolute;left:50%;top:0;width:1500px;height:1080px;transform:translateX(-50%);background:linear-gradient(180deg,rgba(255,255,255,.065),transparent 85%);clip-path:polygon(43% 0,57% 0,100% 100%,0 100%)}
+.grain{position:absolute;inset:0;opacity:.09;mix-blend-mode:screen;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+.wm{font-family:Bodoni;font-weight:900;line-height:.9}
+.dot,em{font-style:normal;color:#d3121b}
+.top{position:absolute;top:60px;left:80px;font-family:Mont;font-weight:700;font-size:26px;letter-spacing:10px;color:#8f897f}
+.top b{color:#d3121b}
+.chap{position:absolute;top:60px;right:80px;font-family:Mont;font-weight:700;font-size:22px;letter-spacing:6px;color:#5d5850}
+.cap{position:absolute;left:160px;right:160px;bottom:90px;text-align:center;font-family:Mont;font-weight:700;font-size:52px;line-height:1.2;text-shadow:0 4px 24px #000}
+.c{position:absolute;left:0;right:0;text-align:center}
+.box{position:absolute;width:var(--w);height:calc(var(--w)*.75)}
+.box .f{position:absolute;inset:0;background:linear-gradient(180deg,#1d1d1d,#0b0b0b);box-shadow:0 40px 80px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.12)}
+.box .t{position:absolute;left:0;right:0;top:-18%;height:18%;background:linear-gradient(180deg,#2c2c2c,#1a1a1a);clip-path:polygon(7% 0,93% 0,100% 100%,0 100%)}
+.box .r1{position:absolute;left:47%;width:6%;top:-18%;bottom:0;background:#d3121b}
+.box .r2{position:absolute;top:44%;height:6%;left:0;right:0;background:#d3121b}
+.box .tag{position:absolute;right:-8%;top:-12%;background:#f5f2ec;color:#111;font-family:Bodoni;font-weight:900;padding:.3em .55em;transform:rotate(8deg);box-shadow:0 10px 30px rgba(0,0,0,.6);font-size:calc(var(--w)*.075)}
+.box .tag small{display:block;font-family:Elite;font-size:.62em;color:#d3121b;text-align:right;margin-top:.2em}
+.box.open .t{transform:translateY(-60%) rotate(-12deg)}
+.box.open .f::after{content:"";position:absolute;left:10%;right:10%;top:-40%;height:60%;background:radial-gradient(ellipse at 50% 100%,rgba(211,18,27,.75),transparent 70%);filter:blur(10px)}
+.sil{position:absolute;left:50%;transform:translateX(-50%);line-height:1;font-family:"Noto Color Emoji";filter:brightness(0) drop-shadow(0 0 2px rgba(255,255,255,.9)) drop-shadow(0 0 30px rgba(255,255,255,.35))}
+.redact{display:inline-block;background:#f5f2ec;height:.8em;vertical-align:-.05em}
+.note{position:absolute;left:50%;top:180px;width:1000px;transform:translateX(-50%) rotate(-1.5deg);background:#ece4d2;color:#1d1710;font-family:Elite;font-size:46px;line-height:1.5;padding:60px 70px;box-shadow:0 30px 70px rgba(0,0,0,.8)}
+.note .from{font-size:26px;color:#8a1010;margin-bottom:22px;letter-spacing:4px}
+.ring{position:absolute;border:8px solid #d3121b;border-radius:50%}
+.arrow{position:absolute;height:10px;background:#d3121b;transform-origin:left center}
+</style></head><body>
+<div id="r"></div>
+<script>
+const q=new URLSearchParams(location.search), g=k=>q.get(k)||'';
+const s=g('s'), t=g('t'), n=g('n'), a=g('a'), e=g('e'), L=x=>x.replace(/\*(.+?)\*/g,'<em>$1</em>');
+const box=(w,x,y,tag='',small='',cls='')=>`<div class="box ${cls}" style="--w:${w}px;left:${x}px;top:${y}px"><div class="t"></div><div class="f"></div><div class="r1"></div><div class="r2"></div>${tag?`<div class="tag">${tag}${small?`<small>${small}</small>`:''}</div>`:''}</div>`;
+let h='<div class="st"><div class="beam"></div>';
+const chap=g('ch'); if(chap) h+=`<div class="chap">${chap}</div>`;
+const V={
+ hook(){h+=`<div class="c wm" style="top:50%;transform:translateY(-52%);font-size:${g('fs')||130}px">${L(t)}</div>`},
+ row(){ // seven boxes
+  let x=110; for(let i=1;i<=7;i++){h+=box(200,x,520,'0'+i,'',i==7&&g('open')?'open':'');x+=245}
+  h+=`<div class="c wm" style="top:170px;font-size:${g('fs')||110}px">${L(t)}</div>`;
+  if(a) h+=`<div class="cap">${L(a)}</div>`},
+ title(){h+=`<div class="top">FILE 001 · BOX <b>${n}</b> / 07</div>`+box(520,700,330,n);
+  h+=`<div class="c wm" style="bottom:90px;font-size:90px">Box ${n}</div>`},
+ clue(){h+=`<div class="top">BOX <b>${n}</b> · CLUE ${g('k')} / 3</div>`+box(460,730,230,n,g('letter')?g('letter'):'');
+  h+=`<div class="cap">${L(t)}</div>`},
+ count(){h+=`<div class="top">BOX <b>${n}</b></div><div class="c" style="top:200px;font-family:Mont;font-weight:700;font-size:40px;letter-spacing:16px;color:#9a948a">PAUSE &amp; GUESS</div>
+  <div class="c wm" style="top:330px;font-size:420px">${g('k')}</div>`},
+ reveal(){h+=`<div class="top">BOX <b>${n}</b> · THE ANSWER</div><div class="sil" style="top:170px;font-size:400px">${e}</div>
+  <div class="c wm" style="top:640px;font-size:120px">${a}<span class="dot">.</span></div><div class="cap">${L(t)}</div>`},
+ slot(){h+=`<div class="top">BOX <b>${n}</b> · SPONSOR SLOT</div><div class="c" style="top:300px;font-family:Mont;font-weight:700;font-size:34px;letter-spacing:14px;color:#9a948a">THIS BOX COULD HAVE BEEN SENT BY</div>
+  <div class="c" style="top:390px"><span class="redact" style="width:9em;font-size:130px"></span></div><div class="cap">${L(t)}</div>`},
+ note(){h+=`<div class="note"><div class="from">${a||'FOUND INSIDE THE BOX'}</div>${L(t)}</div>`},
+ letter(){h+=`<div class="top">BOX <b>${n}</b> · LOOK CLOSER</div>`+box(460,420,300,n,g('letter'));
+  h+=`<div class="ring" style="left:820px;top:200px;width:150px;height:150px"></div>
+  <div style="position:absolute;left:1180px;top:170px;width:520px;height:520px;border-radius:50%;border:8px solid #d3121b;background:#f5f2ec;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.8)">
+   <div style="position:absolute;left:60px;top:70px;font-family:Bodoni;font-weight:900;font-size:200px;color:#111">${n}</div>
+   <div style="position:absolute;right:90px;bottom:40px;font-family:Elite;font-size:190px;color:#d3121b">${g('letter')}</div></div>
+  <div class="arrow" style="left:970px;top:290px;width:215px;transform:rotate(8deg)"></div><div class="cap">${L(t)}</div>`},
+ empty(){h+=`<div class="top">BOX <b>07</b> / 07</div>`+box(620,650,330,'07','','open');h+=`<div class="cap">${L(t)}</div>`},
+ end(){h+=`<div class="c" style="top:120px"><div class="wm" style="font-size:150px">ZILL<span class="dot">.</span></div><div style="font-family:Mont;font-weight:500;font-size:28px;letter-spacing:12px;color:#cfc9bf;margin-top:24px">SOMEONE SENT ME A BOX</div></div>
+  <div style="position:absolute;left:180px;top:470px;width:760px;height:428px;border:2px dashed #333"></div>
+  <div style="position:absolute;right:300px;top:520px;width:330px;height:330px;border-radius:50%;border:2px dashed #333"></div>
+  <div class="c" style="bottom:60px;font-family:Mont;font-weight:700;font-size:34px">Brands &amp; famous people: <em>thezillfiles@gmail.com</em></div>`},
+ // ---- thumbnails 1280x720 ----
+ thA(){
+  let x=40; for(let i=1;i<=7;i++){h+=box(150,x,430,'',  '',i==7?'open':'');x+=176}
+  h+=`<div style="position:absolute;left:50px;top:60px;font-family:Mont;font-weight:700;font-size:118px;line-height:.95;letter-spacing:-2px">7 BOXES.<br><span style="color:#d3121b">1 IS EMPTY.</span></div>`},
+ thB(){
+  h+=box(430,90,250,'O3','?');
+  h+=`<div class="ring" style="left:440px;top:150px;width:170px;height:170px"></div><div class="arrow" style="left:620px;top:220px;width:200px;transform:rotate(-14deg)"></div>
+  <div style="position:absolute;right:50px;top:110px;text-align:right;font-family:Mont;font-weight:700;font-size:104px;line-height:.95">I HID<br>A WORD<br><span style="color:#d3121b">HERE.</span></div>`},
+ thC(){
+  h+=`<div style="position:absolute;left:60px;top:90px;font-family:Mont;font-weight:700;font-size:56px;letter-spacing:6px;color:#bbb">THIS BOX WAS SENT BY</div>
+  <div style="position:absolute;left:60px;top:180px"><span class="redact" style="width:6.2em;font-size:170px"></span></div>
+  <div style="position:absolute;left:60px;bottom:90px;font-family:Bodoni;font-weight:900;font-size:120px">Guess who<span class="dot">.</span></div>`;
+  h+=box(260,940,380,'??')},
+};
+(V[s]||V.hook)();
+h+='<div class="grain"></div></div>';
+document.getElementById('r').innerHTML=h;
+if(s.startsWith('th')){const st=document.querySelector('.st');st.style.width='1280px';st.style.height='720px'}
+document.fonts.ready.then(()=>document.body.dataset.ready=1);
+</script></body></html>
