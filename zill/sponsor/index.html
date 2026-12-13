@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ZILL for brands</title>
+<meta name="claude:search" content="A dark, candle-lit sponsor page for ZILL, a faceless mystery-box YouTube channel. Brands read how a hidden-brand sponsored episode works, compare three ad formats, and fill in a short brief that turns into a ready-to-send message. Looks like a case file under a desk lamp, with wax seals and typewriter type. Also a media kit or rate card.">
+<link rel="artifact-thumbnail" href="thumb.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Special+Elite&family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0907;--bg2:#15100b;--ink:#efe4cb;--mute:#b5a688;--gold:#c9a45c;--wax:#a3241d;--paper:#e8dcc0;--line:#2e241a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+a{color:var(--gold)}
+h1,h2,h3{font-family:Cinzel,Georgia,serif;font-weight:700;line-height:1.08;margin:0}
+h1{font-size:clamp(36px,6vw,58px)}h2{font-size:clamp(28px,4vw,42px)}h3{font-size:21px}
+.type{font-family:"Special Elite",Courier,monospace}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+nav{display:flex;align-items:center;justify-content:space-between;padding:18px 20px;max-width:1240px;margin:0 auto}
+nav .brand{display:flex;align-items:center;gap:12px;font-family:Cinzel;font-weight:700;font-size:24px;letter-spacing:8px;color:var(--ink);text-decoration:none}
+nav .brand img{width:40px;height:40px;border-radius:50%}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 24px;border-radius:2px;font-weight:600;text-decoration:none;border:1px solid var(--gold);color:var(--ink);background:transparent;font-size:16px;cursor:pointer;font-family:Inter}
+.btn.main{background:var(--wax);border-color:var(--wax);color:#fff}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.hero{background:radial-gradient(ellipse 60% 70% at 70% 30%,rgba(255,190,110,.18),transparent 70%),var(--bg)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:center;padding-top:30px;padding-bottom:70px}
+.hero p.lead{font-size:18px;color:var(--mute);max-width:34em;margin:20px 0 28px}
+.hero .acts{display:flex;gap:12px;flex-wrap:wrap}
+.shot{position:relative;margin:0}
+.shot img{width:100%;display:block;box-shadow:0 30px 80px rgba(0,0,0,.7);border:1px solid var(--line)}
+.shot figcaption{font-family:"Special Elite";color:var(--mute);font-size:14px;margin-top:10px}
+section{padding:80px 0;border-top:1px solid var(--line)}
+section.alt{background:var(--bg2)}
+.kicker{font-family:"Special Elite";color:var(--gold);font-size:17px;margin-bottom:10px}
+.why{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px;margin-top:40px}
+.why div{border-left:2px solid var(--wax);padding-left:20px}
+.why p{color:var(--mute);margin:10px 0 0}
+.steps{list-style:none;padding:0;margin:44px 0 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.steps li{background:#1d160f;padding:22px 18px;position:relative}
+.steps li b{display:block;font-family:Cinzel;font-size:30px;color:var(--gold)}
+.steps li span{display:block;font-weight:600;margin:6px 0}
+.steps li small{color:var(--mute);font-size:14px;line-height:1.5;display:block}
+.pk{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:40px}
+.card{background:var(--paper);color:#24190e;padding:28px;transform:rotate(var(--r,0deg));box-shadow:0 18px 40px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.card h3{color:#24190e}
+.card .type{color:var(--wax);font-size:15px;margin-bottom:6px}
+.card ul{padding-left:18px;margin:14px 0 0;font-size:15px}
+.card.feat{outline:3px solid var(--wax)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px;align-items:center}
+.split p{color:var(--mute)}
+.honest{font-family:"Special Elite";font-size:15px;color:var(--mute);margin-top:26px}
+form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:30px}
+label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--mute)}
+label.full{grid-column:1/-1}
+input,select,textarea{font:16px Inter,sans-serif;background:#1d160f;color:var(--ink);border:1px solid #3d3023;padding:12px;border-radius:2px;min-height:46px}
+textarea{min-height:110px;resize:vertical}
+.out{grid-column:1/-1;display:none}
+.out pre{white-space:pre-wrap;background:var(--paper);color:#24190e;padding:20px;font-family:"Special Elite",monospace;font-size:15px;margin:0 0 12px;max-height:340px;overflow:auto}
+.mail{font-family:"Special Elite";font-size:18px;margin-top:14px}
+footer{padding:40px 20px;text-align:center;color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
+@media(max-width:900px){.hero .wrap,.split{grid-template-columns:minmax(0,1fr)}.why,.pk{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.card{transform:none}}
+@media(max-width:560px){form{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:minmax(0,1fr)}nav .btn{padding:0 14px}}
+</style></head><body>
+<nav><a class="brand" href="#top"><img src="seal.jpg" alt="ZILL wax seal">ZILL</a><a class="btn main" href="#brief">Send a box</a></nav>
+
+<header class="hero" id="top"><div class="wrap">
+ <div>
+  <div class="kicker">For brands</div>
+  <h1>Your product, inside the box.</h1>
+  <p class="lead">ZILL is a faceless mystery channel. Every week a sealed box arrives. When a brand sends it, the name stays hidden until the final minute, and the audience races to guess who it is.</p>
+  <div class="acts"><a class="btn main" href="#brief">Book a sealed file</a><a class="btn" href="#formats">See the formats</a></div>
+ </div>
+ <figure class="shot"><img src="guess.jpg" alt="Episode frame: a sealed box under a desk lamp with a label reading 'This box was sent by' and the brand name blacked out"><figcaption>From File 000. The brand stays blacked out until the reveal.</figcaption></figure>
+</div></header>
+
+<section><div class="wrap">
+ <div class="kicker">Why a hidden brand works</div>
+ <h2>Viewers go looking for you.</h2>
+ <div class="why">
+  <div><h3>The guess is the ad</h3><p>To win, viewers have to think about your product: what it does, who makes it, why it's here. Every guess in the comments is someone typing a brand name.</p></div>
+  <div><h3>The reveal is the clip</h3><p>The moment the seal breaks and your name appears is the part that gets cut into Shorts and shared. It's a punchline, not an interruption.</p></div>
+  <div><h3>A winner, on camera</h3><p>The first correct guess wins what's inside. Your product ends up with a real fan, and that fan is announced in the next file.</p></div>
+ </div>
+</div></section>
+
+<section class="alt"><div class="wrap">
+ <div class="kicker">How a sponsored file runs</div>
+ <h2>Five steps, about two weeks.</h2>
+ <ol class="steps">
+  <li><b>1</b><span>Brief</span><small>You tell us the product, the one thing people should remember, and what can't be said.</small></li>
+  <li><b>2</b><span>The mystery</span><small>We write the file: three clues that point to you without saying your name.</small></li>
+  <li><b>3</b><span>Approval</span><small>You see the script and the clues before anything is filmed.</small></li>
+  <li><b>4</b><span>Release</span><small>The file goes out marked as paid promotion. The guessing runs until the reveal.</small></li>
+  <li><b>5</b><span>Winner and report</span><small>We name the winner, ship the product, and send you views, comments and guesses.</small></li>
+ </ol>
+</div></section>
+
+<section id="formats"><div class="wrap">
+ <div class="kicker">Formats</div>
+ <h2>Three ways into the archive.</h2>
+ <div class="pk">
+  <div class="card feat" style="--r:-1deg"><div class="type">Most asked for</div><h3>The Sealed File</h3><p>A full episode built around your box. Brand hidden, three clues, live guessing, on-camera reveal.</p><ul><li>One main video (6–10 min)</li><li>3 Shorts: clue, guess, reveal</li><li>Pinned comment with your link after the reveal</li><li>Winner giveaway handled by us</li></ul></div>
+  <div class="card" style="--r:.8deg"><div class="type">For launches</div><h3>The Riddle Drop</h3><p>A co-branded limited run: numbered units, 48 hours, and a price that is a riddle. Solving it gives the discount code.</p><ul><li>Drop announced inside a file</li><li>Riddle written around your product</li><li>Countdown Short</li><li>Codes track every sale back to us</li></ul></div>
+  <div class="card" style="--r:-.6deg"><div class="type">Entry point</div><h3>The Clue</h3><p>Your product hides inside another file as one of its clues. The sharpest viewers spot it, and the answer is revealed at the end.</p><ul><li>15–30 s placement</li><li>1 Short</li><li>Name in the description</li></ul></div>
+ </div>
+ <p class="honest">Rates are set per brief. Founding-sponsor slots are open while the channel launches. Every sponsored file is disclosed as paid promotion on YouTube; only the brand's name is kept secret until the reveal.</p>
+</div></section>
+
+<section class="alt"><div class="wrap split">
+ <figure class="shot"><img src="drop.jpg" alt="Episode frame: a tag for item 7 of 50 priced as a riddle, beside a 47:59:59 countdown"><figcaption>The Riddle Drop, as it looks in an episode.</figcaption></figure>
+ <div><div class="kicker">The persona</div><h2>No face. No name. All attention on the box.</h2><p>ZILL never appears on camera. There is a desk, a lamp, a pair of hands and a voice. With nobody to look at, the audience looks at what's on the table, and that's your product.</p><p>A new file goes out every Friday, with Shorts through the week.</p></div>
+</div></section>
+
+<section id="brief"><div class="wrap">
+ <div class="kicker">Send a box</div>
+ <h2>Tell us what's inside.</h2>
+ <p style="color:var(--mute);max-width:40em">Fill this in and you get a ready-to-send message. Copy it and email it to us.</p>
+ <form id="f">
+  <label>Brand<input id="b" required autocomplete="organization"></label>
+  <label>Your name and role<input id="n" required autocomplete="name"></label>
+  <label>Product to put in the box<input id="p" required></label>
+  <label>Format<select id="t"><option>The Sealed File</option><option>The Riddle Drop</option><option>The Clue</option><option>Not sure yet</option></select></label>
+  <label>Budget range<select id="m"><option>Let's discuss</option><option>Under $1,000</option><option>$1,000 – $5,000</option><option>$5,000 – $15,000</option><option>$15,000+</option></select></label>
+  <label>Ideal release month<input id="d" type="month"></label>
+  <label class="full">The one thing viewers should remember<textarea id="k"></textarea></label>
+  <div class="full" style="grid-column:1/-1"><button class="btn main" type="submit">Write my message</button></div>
+  <div class="out" id="o"><pre id="msg"></pre><button class="btn" type="button" id="cp">Copy message</button> <span id="st" class="type" style="margin-left:10px;color:var(--mute)"></span>
+   <div class="mail" id="mail"></div></div>
+ </form>
+</div></section>
+
+<footer><span class="type">ZILL · someone sent me a box.</span></footer>
+
+<script>
+{
+const EMAIL=''; // business email goes here
+const $=id=>document.getElementById(id);
+const mail=$('mail');
+if(EMAIL){mail.innerHTML='Send it to: <a href="mailto:'+EMAIL+'">'+EMAIL+'</a>'}else{mail.textContent='Business email coming soon. Message us on YouTube in the meantime.'}
+$('f').addEventListener('submit',e=>{
+ e.preventDefault();
+ const v=id=>$(id).value.trim();
+ const d=v('d')?new Date(v('d')+'-01T12:00').toLocaleString('en',{month:'long',year:'numeric'}):'Flexible';
+ $('msg').textContent=`Subject: A box for ZILL from ${v('b')}
+
+Hi ZILL,
+
+I'm ${v('n')} from ${v('b')}. We'd like to send you a box.
+
+Product: ${v('p')}
+Format: ${v('t')}
+Budget: ${v('m')}
+Release: ${d}
+
+What viewers should remember:
+${v('k')||'(to discuss)'}
+
+Looking forward to it.`;
+ $('o').style.display='block';$('o').scrollIntoView({behavior:'smooth',block:'nearest'});
+});
+$('cp').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('msg').textContent);$('st').textContent='Copied.'}catch(err){$('st').textContent='Select the text and copy it.'}});
+}
+</script>
+</body></html>

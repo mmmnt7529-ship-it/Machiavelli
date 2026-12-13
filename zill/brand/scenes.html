@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Cinzel;src:url(fonts/Cinzel-80.ttf);font-weight:400}
+@font-face{font-family:Cinzel;src:url(fonts/Cinzel-200.ttf);font-weight:700}
+@font-face{font-family:Elite;src:url(fonts/SpecialElite-80.ttf)}
+@font-face{font-family:Bebas;src:url(fonts/BebasNeue-80.ttf)}
+@font-face{font-family:Inter;src:url(fonts/Inter-50.ttf);font-weight:300}
+@font-face{font-family:Inter;src:url(fonts/Inter-100.ttf);font-weight:500}
+@font-face{font-family:Inter;src:url(fonts/Inter-200.ttf);font-weight:700}
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--gold:#c9a45c;--wax:#7a1414;--ink:#0b0907;--paper:#e8dcc0}
+body{background:#000;overflow:hidden}
+.stage{position:relative;width:1920px;height:1080px;overflow:hidden;background:var(--ink);font-family:Inter;color:var(--paper)}
+/* lamp light + grain */
+.light{position:absolute;inset:0;background:radial-gradient(ellipse 55% 60% at 50% 30%,rgba(255,196,120,.33),rgba(255,160,80,.08) 45%,transparent 70%)}
+.cone{position:absolute;left:50%;top:-40px;width:1300px;height:900px;transform:translateX(-50%);background:linear-gradient(180deg,rgba(255,210,140,.16),rgba(255,190,110,0));clip-path:polygon(44% 0,56% 0,100% 100%,0 100%);filter:blur(18px)}
+.table{position:absolute;left:0;right:0;bottom:0;height:42%;background:linear-gradient(180deg,#2a1a0f,#140c06 60%,#070402);}
+.table::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 45% 70% at 50% 0%,rgba(255,190,110,.35),transparent 70%)}
+.grain{position:absolute;inset:-50%;opacity:.16;mix-blend-mode:overlay;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+.wood{position:absolute;inset:0;opacity:.25;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='2600' height='600'><filter id='w'><feTurbulence type='fractalNoise' baseFrequency='.004 .09' numOctaves='4'/><feColorMatrix values='0 0 0 0 .5  0 0 0 0 .3  0 0 0 0 .15  0 0 0 1.2 -.2'/></filter><rect width='100%' height='100%' filter='url(%23w)'/></svg>");background-size:2600px 600px}
+.vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.85) 100%)}
+.cap{z-index:5;position:absolute;left:0;right:0;bottom:70px;text-align:center;font-family:Elite;font-size:46px;letter-spacing:1px;color:#f1e6cc;text-shadow:0 2px 14px #000,0 0 2px #000;padding:0 160px;line-height:1.35}
+.tag{z-index:5;position:absolute;top:56px;left:70px;font-family:Elite;font-size:28px;color:var(--gold);letter-spacing:6px;text-shadow:0 0 12px rgba(0,0,0,.9)}
+.tag b{color:#d23b2e}
+/* box */
+.box{position:absolute;left:50%;transform:translateX(-50%)}
+.box .front{position:absolute;inset:0;background:linear-gradient(180deg,#8c6a43,#6e5233 60%,#4e3a24);box-shadow:inset 0 0 60px rgba(0,0,0,.55),0 40px 60px rgba(0,0,0,.8)}
+.box .top{position:absolute;left:0;right:0;height:26%;top:-26%;background:linear-gradient(180deg,#b48a59,#94713f);transform-origin:bottom;clip-path:polygon(8% 0,92% 0,100% 100%,0 100%)}
+.box .tape{position:absolute;left:46%;width:8%;top:-26%;bottom:0;background:rgba(40,25,10,.45)}
+.box .twine1,.box .twine2{position:absolute;background:#2b1a0b;opacity:.75}
+.label{position:absolute;background:var(--paper);color:#2a1d10;font-family:Elite;padding:18px 22px;transform:rotate(-3deg);box-shadow:0 6px 14px rgba(0,0,0,.5)}
+.label div{font-size:22px;line-height:1.5}
+.seal{position:absolute;border-radius:50%;background:radial-gradient(circle at 35% 30%,#b4302a,#7a1414 55%,#3d0808);box-shadow:0 6px 14px rgba(0,0,0,.6),inset 0 0 14px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;font-family:Cinzel;font-weight:700;color:rgba(30,0,0,.55);text-shadow:1px 1px 0 rgba(255,120,110,.35)}
+.seal::after{content:"";position:absolute;inset:9%;border-radius:50%;border:3px solid rgba(30,0,0,.35)}
+.figure{position:absolute;left:50%;bottom:0;transform:translateX(-50%)}
+.stamp{position:absolute;font-family:Bebas;color:#c0392b;border:6px solid #c0392b;padding:6px 26px;letter-spacing:6px;opacity:.85;transform:rotate(-8deg);mix-blend-mode:screen}
+.redact{display:inline-block;background:#050505;color:transparent;border-radius:3px}
+.hidden{display:none}
+</style></head>
+<body>
+<div id="root"></div>
+<template id="base">
+  <div class="stage"><div class="light"></div><div class="cone"></div><div class="table"><div class="wood"></div></div><div class="slot"></div><div class="vig"></div><div class="grain"></div></div>
+</template>
+<script>
+const q=new URLSearchParams(location.search), scene=q.get('s')||'lamp', cap=q.get('c')||'';
+const root=document.getElementById('root');
+root.appendChild(document.getElementById('base').content.cloneNode(true));
+const st=root.querySelector('.stage'), slot=root.querySelector('.slot');
+const add=h=>slot.insertAdjacentHTML('beforeend',h);
+function seal(size,x,y,letter='Z'){const id='s'+Math.random().toString(36).slice(2,7);
+ return `<svg class="sealsvg" width="${size}" height="${size}" viewBox="0 0 200 200" style="position:absolute;left:${x}px;top:${y}px;overflow:visible;filter:drop-shadow(0 ${size*.04}px ${size*.06}px rgba(0,0,0,.7))">
+ <defs><filter id="${id}w"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="16"/></filter>
+ <radialGradient id="${id}g" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#c4382f"/><stop offset=".55" stop-color="#8a1a16"/><stop offset="1" stop-color="#3a0605"/></radialGradient>
+ <radialGradient id="${id}i" cx="60%" cy="65%" r="60%"><stop offset="0" stop-color="#6e1210"/><stop offset="1" stop-color="#9c2620"/></radialGradient>
+ <filter id="${id}e"><feGaussianBlur stdDeviation="1"/></filter></defs>
+ <circle cx="100" cy="100" r="88" fill="url(#${id}g)" filter="url(#${id}w)"/>
+ <circle cx="100" cy="100" r="62" fill="url(#${id}i)" stroke="#4a0a08" stroke-width="3"/>
+ <circle cx="100" cy="100" r="62" fill="none" stroke="rgba(255,140,120,.35)" stroke-width="1.5" transform="translate(-1.5,-1.5)"/>
+ <text x="100" y="128" text-anchor="middle" font-family="Cinzel" font-weight="700" font-size="82" fill="rgba(255,150,130,.35)" transform="translate(-2,-2)">${letter}</text>
+ <text x="100" y="128" text-anchor="middle" font-family="Cinzel" font-weight="700" font-size="82" fill="#3d0706">${letter}</text>
+ <ellipse cx="72" cy="58" rx="22" ry="9" fill="rgba(255,220,200,.18)" transform="rotate(-30 72 58)" filter="url(#${id}e)"/></svg>`}
+function box(w,h,bottom,label=true,sealOn=true){
+  return `<div class="box" style="width:${w}px;height:${h}px;bottom:${bottom}px">
+   <div class="top"></div><div class="front"></div><div class="tape"></div>
+   <div class="twine1" style="left:0;right:0;top:48%;height:5px"></div>
+   ${label?`<div class="label" style="left:7%;top:16%"><div>TO: <b>ZILL</b></div><div>FROM: <span class="redact">xxxxxxxxx</span></div><div>CONTENTS: ???</div></div>`:''}
+   ${sealOn?seal(w*.22,w*.66,h*.30):''}
+  </div>`}
+const tag=t=>add(`<div class="tag">${t}</div>`);
+const S={
+ lamp(){ tag('FILE <b>000</b> · ARCHIVE OPEN') },
+ box(){ tag('FILE <b>000</b>'); add(box(560,380,170)) },
+ contents(){ tag('FILE <b>000</b>'); add(box(560,380,170,false,false));
+   add(`<div style="position:absolute;left:50%;top:250px;transform:translateX(-50%);font-family:Cinzel;font-size:260px;color:rgba(255,210,140,.9);text-shadow:0 0 60px rgba(255,180,90,.8)">?</div>`)},
+ figure(){ tag('WHO IS ZILL?');
+   st.querySelector('.light').style.background='radial-gradient(ellipse 34% 50% at 50% 40%,rgba(255,196,120,.6),rgba(255,160,80,.12) 50%,transparent 75%)';
+   add(`<svg class="figure" width="1100" height="860" viewBox="0 0 1100 860" style="filter:drop-shadow(0 0 30px rgba(255,170,90,.35))"><defs>
+   <linearGradient id="hood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b130c"/><stop offset=".5" stop-color="#070504"/><stop offset="1" stop-color="#000"/></linearGradient>
+   <radialGradient id="face" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#0a0705"/></radialGradient></defs>
+   <path d="M550 40 C470 60 395 140 380 250 C370 330 385 400 420 450 C260 500 150 600 110 860 L990 860 C950 600 840 500 680 450 C715 400 730 330 720 250 C705 140 630 60 550 40 Z" fill="url(#hood)" stroke="rgba(255,190,110,.45)" stroke-width="2.5"/>
+   <path d="M550 150 C480 160 445 230 445 300 C445 370 490 430 550 440 C610 430 655 370 655 300 C655 230 620 160 550 150 Z" fill="url(#face)"/>
+   <path d="M550 40 C520 90 520 120 550 150 C580 120 580 90 550 40Z" fill="rgba(255,190,110,.08)"/></svg>`)},
+ rules(){ tag('THE RULES');
+   add(`<div class="label" style="left:50%;top:150px;transform:translateX(-50%) rotate(-1.5deg);width:900px;padding:46px 60px">
+   <div style="font-size:40px;border-bottom:2px solid #2a1d10;padding-bottom:12px;margin-bottom:18px">HOUSE RULES — ZILL</div>
+   <div style="font-size:34px;line-height:1.7">1. No face. Ever.<br>2. Never name the sender.<br>3. <u>Watch the hands.</u> &nbsp;Watch the clues.</div></div>`);
+   add(`<div class="stamp" style="right:420px;top:560px;font-size:64px">CONFIDENTIAL</div>`)},
+ guess(){ tag('SPONSORED FILE · <b>BRAND HIDDEN</b>'); add(box(520,340,170,false,true));
+   add(`<div class="label" style="left:50%;top:170px;transform:translateX(-50%) rotate(-2deg);padding:30px 46px;text-align:center">
+   <div style="font-size:30px">THIS BOX WAS SENT BY</div>
+   <div style="font-size:54px;margin-top:8px"><span class="redact">xxxxxxxxxxx</span></div>
+   <div style="font-size:26px;margin-top:10px;color:#7a1414">GUESS IT FIRST → WIN WHAT'S INSIDE</div></div>`)},
+ drop(){ tag('ZILL DROP · <b>LIMITED</b>');
+   add(`<div class="label" style="left:330px;top:230px;width:520px;transform:rotate(-4deg);padding:34px">
+     <div style="font-size:30px">ITEM Nº <b>07</b> / 50</div><div style="font-size:26px;margin-top:12px">PRICE:</div>
+     <div style="font-size:40px;color:#7a1414">"I have keys but open no locks."</div></div>
+     <div style="position:absolute;right:300px;top:260px;text-align:center">
+     <div style="font-family:Bebas;font-size:200px;color:#f1e6cc;letter-spacing:6px;text-shadow:0 0 40px rgba(255,170,90,.5)">47:59:59</div>
+     <div style="font-family:Elite;font-size:30px;color:var(--gold);letter-spacing:8px">THEN IT'S GONE</div></div>`)},
+ archive(){ tag('THE ARCHIVE');
+   let h='<div style="position:absolute;left:50%;top:150px;transform:translateX(-50%);display:grid;grid-template-columns:repeat(6,190px);gap:26px">';
+   for(let i=1;i<=18;i++){const lit=i==1;h+=`<div style="height:130px;background:${lit?'#d7c79f':'#2a2118'};color:${lit?'#2a1d10':'#5d4c38'};font-family:Elite;font-size:28px;display:flex;align-items:flex-end;padding:14px;box-shadow:0 8px 20px rgba(0,0,0,.6);${lit?'box-shadow:0 0 50px rgba(255,190,110,.6)':''}">FILE ${String(i).padStart(3,'0')}</div>`}
+   add(h+'</div>')},
+ logo(){ st.querySelector('.table').style.display='none';
+   add(`<div style="position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);text-align:center">
+     ${seal(260,0,0).replace('position:absolute;left:0px;top:0px','position:relative;display:block;margin:0 auto 40px')}
+     <div style="font-family:Cinzel;font-weight:700;font-size:170px;letter-spacing:40px;color:#efe2c4;margin-right:-40px">ZILL</div>
+     <div style="font-family:Elite;font-size:38px;color:var(--gold);letter-spacing:4px;margin-top:6px">someone sent me a box.</div></div>`)},
+ endcard(){ st.querySelector('.table').style.display='none';
+   add(`<div style="position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);text-align:center;width:1500px">
+     <div style="font-family:Elite;color:var(--gold);font-size:34px;letter-spacing:8px">FILE 001 ARRIVES FRIDAY</div>
+     <div style="font-family:Cinzel;font-weight:700;font-size:96px;color:#efe2c4;margin:30px 0">Bring a pen.</div>
+     <div style="display:inline-block;border:2px solid var(--gold);padding:22px 40px;font-family:Inter;font-weight:500;font-size:32px;color:#efe2c4;letter-spacing:2px">BRANDS — want your product inside the box? <span style="color:var(--gold)">Link below ↓</span></div></div>`)},
+ // ---------- channel art ----------
+ avatar(){ st.style.width='800px';st.style.height='800px';st.querySelector('.table').style.display='none';st.querySelector('.cone').style.display='none';
+   st.querySelector('.light').style.background='radial-gradient(circle at 50% 45%,rgba(255,196,120,.35),transparent 65%)';
+   add(seal(520,140,130))},
+ banner(){ st.style.width='2560px';st.style.height='1440px';st.querySelector('.table').style.height='38%';
+   st.querySelector('.cone').style.width='1800px';
+   add(`<div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:1546px;height:423px;display:flex;align-items:center;justify-content:center;gap:60px">
+     ${seal(230,0,0).replace('position:absolute;left:0px;top:0px','position:relative;flex:none')}
+     <div><div style="font-family:Cinzel;font-weight:700;font-size:168px;letter-spacing:34px;color:#efe2c4;line-height:1">ZILL</div>
+     <div style="font-family:Elite;font-size:40px;color:var(--gold);letter-spacing:3px;margin-top:18px">someone sent me a box. &nbsp;·&nbsp; new file every friday</div></div></div>`)},
+ thumb(){ st.style.width='1280px';st.style.height='720px';
+   st.querySelector('.cone').style.width='900px';
+   add(`<div style="position:absolute;left:-200px;right:0;bottom:0;height:100%">${box(430,300,110)}</div>
+     <div style="position:absolute;right:60px;top:110px;text-align:right">
+     <div style="font-family:Bebas;font-size:150px;line-height:.9;color:#fff;text-shadow:0 6px 30px #000">WHO SENT<br>THIS?</div></div>
+     <div class="stamp" style="right:90px;bottom:120px;font-size:70px">FILE 000</div>`)},
+};
+(S[scene]||S.lamp)();
+if(cap) add(`<div class="cap">${cap}</div>`);
+document.fonts.ready.then(()=>document.body.dataset.ready=1);
+</script></body></html>
