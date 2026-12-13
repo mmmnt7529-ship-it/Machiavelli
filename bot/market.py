@@ -189,5 +189,41 @@ def build_spec_report() -> tuple[str, list[str]]:
     return "\n".join(lines), [sym for sym, _, _ in spec]
 
 
+def build_pulse(weekly: bool = False) -> tuple[str, list[str]]:
+    """Short group post: midday market pulse, or (weekly=True) the week's wrap by 5-session return."""
+    try:
+        stats = analyze(*_fetch())
+    except Exception:
+        log.exception("market data fetch failed")
+        return "", []
+    idx = stats.pop(INDEX, None)
+    main = {s: r for s, r in stats.items() if s in WATCHLIST}
+    if not main:
+        return "", []
+    key = "ret5" if weekly else "pct"
+    ranked = sorted(main.items(), key=lambda kv: kv[1][key], reverse=True)
+    if weekly:
+        lines = ["<b>📅 ميكافيلي البورصة — حصاد الأسبوع</b>", ""]
+        if idx:
+            lines.append(f"📊 <b>EGX30 في الأسبوع:</b> {_arrow(idx['ret5'])} {idx['ret5']:+.2f}%")
+    else:
+        lines = ["<b>⏱ نبض السوق — نص الجلسة</b>", ""]
+        if idx:
+            lines.append(f"📊 <b>EGX30:</b> {idx['last']:,.0f} نقطة {_arrow(idx['pct'])} {idx['pct']:+.2f}%")
+    up = sum(1 for r in main.values() if r[key] > 0)
+    down = sum(1 for r in main.values() if r[key] < 0)
+    lines.append(f"🟢 {up} صاعد · 🔴 {down} هابط")
+
+    def row(s, r):
+        return f"{_arrow(r[key])} <b>{s}</b> {escape(WATCHLIST[s])} · {r[key]:+.2f}%"
+
+    lines += ["", "🚀 <b>الأعلى:</b>"] + [row(s, r) for s, r in ranked[:3]]
+    lines += ["", "📉 <b>الأقل:</b>"] + [row(s, r) for s, r in ranked[::-1][:3]]
+    lines += ["", "💬 " + ("إيه أحسن صفقة عملتها الأسبوع ده؟ 👇" if weekly else "إنتوا داخلين في إيه النهارده؟ 👇"),
+              "<i>البيانات قد تتأخر 15 دقيقة. مش توصية شراء أو بيع.</i>"]
+    featured = [s for s, _ in ranked[:3]] + [s for s, _ in ranked[::-1][:3]]
+    return "\n".join(lines), featured
+
+
 if __name__ == "__main__":  # quick manual check: python -m bot.market
     print(build_report(""))
