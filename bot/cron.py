@@ -972,6 +972,9 @@ def build_deep_post(syms: list[str]) -> tuple[list[str], list[str]]:
         except Exception:
             log.exception("deep analysis failed for %s", sym)
             continue
+        if not D.complete(x):
+            log.warning("deep: %s skipped, incomplete numbers", sym)
+            continue
         m = x["m"]
         a, b = second_look(sym), second_look(sym)  # two separate requests
         if not a or not b or abs(a[0] - b[0]) > PRICE_TOL * a[0]:
