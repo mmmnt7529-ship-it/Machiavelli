@@ -111,13 +111,24 @@ def confirmed(stats: dict, ordered: list[str], n: int, cache: dict) -> list[str]
     return out
 
 
-def fresh(stats: dict) -> dict:
+def cairo_today() -> str:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    return datetime.now(ZoneInfo("Africa/Cairo")).strftime("%Y-%m-%d")
+
+
+def fresh(stats: dict, live: bool = False) -> dict:
     """Keep only sane rows from the latest trading day (a stock that didn't trade
-    today must not show yesterday's move as today's)."""
+    today must not show yesterday's move as today's). With live=True the data must be
+    from today's session, otherwise nothing is returned: an old close must never be
+    posted as a live move."""
     rows = {s: r for s, r in stats.items() if s != INDEX and sane(r)}
     if not rows:
         return {}
     latest = max(r["date"] for r in rows.values())
+    if live and latest != cairo_today():
+        log.warning("live data is from %s, not today: nothing will be posted", latest)
+        return {}
     out = {s: r for s, r in rows.items() if r["date"] == latest}
     if INDEX in stats and stats[INDEX]["date"] == latest and sane(stats[INDEX]):
         out[INDEX] = stats[INDEX]
@@ -268,7 +279,7 @@ def build_spec_report() -> tuple[str, list[str]]:
 def build_pulse(weekly: bool = False) -> tuple[str, list[str]]:
     """Short group post: midday market pulse, or (weekly=True) the week's wrap by 5-session return."""
     try:
-        stats = fresh(analyze(*_fetch()))
+        stats = fresh(analyze(*_fetch()), live=not weekly)
     except Exception:
         log.exception("market data fetch failed")
         return "", []
@@ -320,7 +331,7 @@ def build_watch(minutes_in: float, exclude: set[str]) -> tuple[str, list[str]]:
     Today's volume is partial, so it is compared with the share of the day that has passed.
     Every number is double-checked; nothing is posted if nothing qualifies."""
     try:
-        stats = fresh(analyze(*_fetch()))
+        stats = fresh(analyze(*_fetch()), live=True)
     except Exception:
         log.exception("market data fetch failed")
         return "", []
@@ -359,7 +370,7 @@ def rising_now(done: dict) -> list[tuple[str, dict, float]]:
     try:
         data = yf.download([INDEX] + [f"{s}.CA" for s in ALL_NAMES], period="1mo", interval="1d",
                            progress=False, auto_adjust=False, group_by="column", threads=True)
-        stats = fresh(analyze(data["Close"], data["Volume"]))
+        stats = fresh(analyze(data["Close"], data["Volume"]), live=True)
     except Exception:
         log.exception("live movers fetch failed")
         return []

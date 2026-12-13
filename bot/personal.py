@@ -214,11 +214,13 @@ def day_changes(symbols: list[str]) -> dict[str, tuple[float, float]]:
     except Exception:
         log.exception("change fetch failed")
         return {}
+    from .market import cairo_today
+    today = cairo_today()  # "moving today" must use today's bar, never the last close
     cols = data.columns if hasattr(data, "columns") else [syms[0]]
     out = {}
     for col in cols:
         s = (data[col] if hasattr(data, "columns") else data).dropna()
-        if len(s) >= 2 and s.iloc[-2]:
+        if len(s) >= 2 and s.iloc[-2] and s.index[-1].strftime("%Y-%m-%d") == today:
             out[str(col).removesuffix(".CA")] = (float(s.iloc[-1]), (float(s.iloc[-1]) / float(s.iloc[-2]) - 1) * 100)
     return out
 
