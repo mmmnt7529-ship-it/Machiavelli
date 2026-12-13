@@ -12,6 +12,7 @@ from html import escape
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
+from .symbols import px
 from .symbols import display
 
 INTEREST_DAYS = 3
@@ -90,7 +91,7 @@ def asked_when(state: dict, uid: int, sym: str, today: str) -> str:
 def move_text(sym: str, price: float, pct: float, when: str) -> str:
     icon, word = ("🚀", "طالع") if pct > 0 else ("⚠️", "نازل")
     return (f"{icon} <b>السهم اللي سألت عليه {when} بيتحرك جامد دلوقتي</b>\n\n"
-            f"♟️ <b>{escape(display(sym))} ({sym})</b> {word} <b>{pct:+.2f}%</b> ← {price:,.2f}\n\n"
+            f"♟️ <b>{escape(display(sym))} ({sym})</b> {word} <b>{pct:+.2f}%</b> ← {px(price)}\n\n"
             "<i>الأسعار قد تتأخر 15 دقيقة. مش توصية شراء أو بيع.</i>")
 
 

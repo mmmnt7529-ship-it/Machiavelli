@@ -1,4 +1,5 @@
 """Daily EGX report: 50 main stocks + a 10-stock speculation radar (Yahoo Finance data)."""
+from .symbols import px
 import logging
 from html import escape
 
@@ -95,6 +96,63 @@ def second_look(sym: str) -> tuple[float, float, str] | None:
     return last, (last / prev - 1) * 100, c.index[-1].strftime("%Y-%m-%d")
 
 
+TV_URL = "https://scanner.tradingview.com/egypt/scan"
+TV_INDEX_URL = "https://scanner.tradingview.com/global/scan"
+TV_TOL = 0.01  # TradingView and Yahoo must agree within 1%
+
+
+def tv_snapshot() -> dict[str, tuple[float, float, float, float]]:
+    """symbol -> (price, % change, change in EGP, volume) from TradingView (15-min delayed).
+    EGX30 comes back under INDEX. Empty dict on any error."""
+    import requests
+    out = {}
+    try:
+        r = requests.post(TV_URL, timeout=20, json={
+            "columns": ["name", "close", "change", "change_abs", "volume"], "range": [0, 2000]})
+        r.raise_for_status()
+        for row in r.json().get("data", []):
+            name, close, chg, chg_abs, vol = row["d"]
+            if close and chg is not None and chg_abs is not None:
+                out[str(name).upper()] = (float(close), float(chg), float(chg_abs), float(vol or 0))
+        r = requests.post(TV_INDEX_URL, timeout=20, json={
+            "symbols": {"tickers": ["EGX:EGX30"]}, "columns": ["name", "close", "change", "change_abs", "volume"]})
+        r.raise_for_status()
+        for row in r.json().get("data", []):
+            _, close, chg, chg_abs, vol = row["d"]
+            if close and chg is not None and chg_abs is not None:
+                out[INDEX] = (float(close), float(chg), float(chg_abs), float(vol or 0))
+    except Exception:
+        log.exception("TradingView fetch failed")
+        return {}
+    return out
+
+
+def reconcile(stats: dict, tv: dict, day: str) -> dict:
+    """Today's numbers confirmed by two independent sources (Yahoo + TradingView).
+    - Yahoo already has today's bar: its close must match TradingView's within 1%.
+    - Yahoo still shows the previous session: its close must match TradingView's previous close
+      (price - change) within 1%, which proves TradingView's price is today's.
+    Returns rows dated `day` (with reconciled=True) only for stocks that pass."""
+    out = {}
+    for sym, r in stats.items():
+        t = tv.get(sym)
+        if not t or not r["last"]:
+            continue
+        price, chg, chg_abs, vol = t
+        prev_tv = price - chg_abs
+        if r["date"] == day:
+            ok = abs(price - r["last"]) <= TV_TOL * r["last"]
+        elif r["date"] < day:
+            ok = vol > 0 and abs(prev_tv - r["last"]) <= TV_TOL * r["last"]
+        else:
+            ok = False
+        if ok and abs(chg) <= MAX_DAY_MOVE and price > 0:
+            base = r["traded"] / r["last"] if r["last"] else 0
+            out[sym] = dict(r, last=price, pct=chg, date=day, reconciled=True,
+                            vol_ratio=(vol / base) if base else r.get("vol_ratio", 0.0))
+    return out
+
+
 def with_live(stats: dict, symbols: list[str]) -> dict:
     """If Yahoo's daily bars are still yesterday's, patch in today's price from 5-minute bars
     (today's change is then measured from the last daily close). Rows without today's bars
@@ -102,6 +160,10 @@ def with_live(stats: dict, symbols: list[str]) -> dict:
     today = cairo_today()
     if not stats or max(r["date"] for r in stats.values()) == today:
         return stats
+    tv = tv_snapshot()
+    rec = reconcile(stats, tv, today) if tv else {}
+    if len(rec) >= 0.5 * len([s for s in stats if s in WATCHLIST]):
+        return {**stats, **rec}  # unreconciled rows keep yesterday's date and get dropped by fresh(live=True)
     try:
         data = yf.download([f"{s}.CA" if not s.startswith("^") else s for s in symbols], period="1d",
                            interval="5m", progress=False, auto_adjust=False, group_by="column", threads=True)
@@ -146,6 +208,9 @@ def confirmed(stats: dict, ordered: list[str], n: int, cache: dict) -> list[str]
             break
         r = stats[sym]
         if not sane(r):
+            continue
+        if r.get("reconciled"):  # Yahoo and TradingView already agreed on it
+            out.append(sym)
             continue
         if sym not in cache:
             tries += 1
@@ -229,7 +294,7 @@ def speculation(stats: dict, n: int = 10) -> list[tuple[str, dict, str]]:
 
 
 def _line(sym: str, r: dict) -> str:
-    return f"{_arrow(r['pct'])} <b>{sym}</b> {escape(ALL_NAMES.get(sym, sym))} · {r['last']:,.2f} · {r['pct']:+.2f}%"
+    return f"{_arrow(r['pct'])} <b>{sym}</b> {escape(ALL_NAMES.get(sym, sym))} · {px(r['last'])} · {r['pct']:+.2f}%"
 
 
 def _spec_line(sym: str, r: dict, tag: str) -> str:
@@ -241,6 +306,14 @@ SPEC_LEGEND = "🚀 انطلاق بحجم · ⚠️ تصريف · 🔥 صاعد 
 
 def build_report(website_url: str, data=None) -> str:
     return build_report_full(website_url, data)[0]
+
+
+def final_stats(raw: dict, day: str) -> dict:
+    """Official-close rows for `day`: Yahoo's own bars if it has them, otherwise TradingView's
+    closes reconciled against Yahoo. Rows that can't be confirmed are left out."""
+    tv = tv_snapshot()
+    rec = reconcile(raw, tv, day) if tv else {}
+    return {**{s: r for s, r in raw.items() if r["date"] == day}, **rec}
 
 
 def final_ready(stats: dict, day: str) -> bool:
@@ -260,9 +333,11 @@ def build_report_full(website_url: str, data=None, require_date: str | None = No
             log.exception("market data fetch failed")
             data = None
     raw = analyze(*data) if data is not None and not data[0].empty else {}
-    if require_date and not final_ready(raw, require_date):
-        log.info("final closes for %s not published yet", require_date)
-        return "", []
+    if require_date:
+        raw = final_stats(raw, require_date)
+        if not final_ready(raw, require_date):
+            log.info("final closes for %s not confirmed yet", require_date)
+            return "", []
     stats = fresh(raw)
     cache: dict = {}
 
@@ -412,7 +487,7 @@ def build_watch(minutes_in: float, exclude: set[str]) -> tuple[str, list[str]]:
              "أسهم طالعة وعليها سيولة أعلى من العادي النهارده:", ""]
     for sym in syms:
         r = stats[sym]
-        lines.append(f"🟢 <b>{sym}</b> {escape(ALL_NAMES.get(sym, sym))} · {r['last']:,.2f} · {r['pct']:+.2f}% · "
+        lines.append(f"🟢 <b>{sym}</b> {escape(ALL_NAMES.get(sym, sym))} · {px(r['last'])} · {r['pct']:+.2f}% · "
                      f"سيولة ×{pace_of[sym]:.1f}")
     lines += ["", "👇 دوس على السهم تشوف تحليله والأهداف ووقف الخسارة",
               "<i>متابعة لحركة السوق، مش توصية شراء. الحركة ممكن تكمل أو ترجع، "
@@ -450,7 +525,7 @@ def rising_text(items: list[tuple[str, dict, float]]) -> str:
     lines = ["🚀 <b>صعود لايف دلوقتي من الجلسة</b>", ""]
     for sym, r, step in items:
         fire = "🔥" if step >= RISE_LEVELS[-1] else "🟢"
-        lines.append(f"{fire} <b>{sym}</b> {escape(ALL_NAMES.get(sym, sym))} · {r['last']:,.2f} · <b>{r['pct']:+.2f}%</b>")
+        lines.append(f"{fire} <b>{sym}</b> {escape(ALL_NAMES.get(sym, sym))} · {px(r['last'])} · <b>{r['pct']:+.2f}%</b>")
     lines += ["", "👇 دوس على السهم تشوف تحليله والدعم والمقاومة",
               "<i>متابعة لحظية لحركة السوق، مش توصية شراء. الأسعار قد تتأخر 15 دقيقة.</i>"]
     return "\n".join(lines)
@@ -482,7 +557,9 @@ def build_wrap(day: str, alerted: list[str], radar: list[str], hits: list[str], 
     except Exception:
         log.exception("market data fetch failed")
         return "", []
+    raw = final_stats(raw, day)
     if not final_ready(raw, day):
+        log.info("final closes for %s not confirmed yet", day)
         return "", []
     stats = {s: r for s, r in fresh(raw).items() if r["date"] == day}
     cache: dict = {}

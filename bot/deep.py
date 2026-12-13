@@ -14,6 +14,7 @@ from html import escape
 
 import numpy as np
 
+from .symbols import px
 from .analysis import metrics, score, trade_plan, verdict
 from .symbols import display
 
@@ -104,7 +105,7 @@ def block(sym: str, x: dict, live: tuple[float, float] | None) -> str:
     sma200 = f" · م200 {m['sma200']:,.2f}" if m["sma200"] else ""
     lines = [
         f"♟️ <b>{escape(display(sym))} ({sym})</b>",
-        f"💵 <b>{price:,.2f}</b> {icon} {chg:+.2f}% ({when})",
+        f"💵 <b>{px(price)}</b> {icon} {chg:+.2f}% ({when})",
         f"⚖️ <b>{verdict(x['score'])}</b> — {x['score']}/100 · {_trend_word(x)}"
         + (f" <i>(المؤشرات على إقفال {m['date']})</i>" if live else ""),
         f"📐 ADX {x['adx']:.0f} (+DI {x['pdi']:.0f} / −DI {x['mdi']:.0f}) · انحدار 60 جلسة "
@@ -117,7 +118,7 @@ def block(sym: str, x: dict, live: tuple[float, float] | None) -> str:
         f"🧱 بيفوت {x['pivot']:,.2f} · R1 {x['r1']:,.2f} · S1 {x['s1']:,.2f} · فيبو 38/62: {x['fib382']:,.2f} / {x['fib618']:,.2f}",
     ]
     if x["score"] >= 44:
-        lines.append(f"🎯 هدف1 {x['t1']:,.2f} · هدف2 {x['t2']:,.2f} · 🛑 وقف {x['stop']:,.2f} · عائد/مخاطرة 1:{rr:.1f}")
+        lines.append(f"🎯 هدف1 {px(x['t1'])} · هدف2 {px(x['t2'])} · 🛑 وقف {px(x['stop'])} · عائد/مخاطرة 1:{rr:.1f}")
     else:
         lines.append(f"⏳ الاتجاه ضعيف: مفيش خطة شراء دلوقتي. أول إشارة تحسن: إغلاق فوق متوسط 20 ({m['sma20']:,.2f})")
     return "\n".join(lines)

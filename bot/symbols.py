@@ -227,6 +227,11 @@ def resolve(text: str) -> tuple[str | None, bool]:
     return None, False
 
 
+def px(v: float) -> str:
+    """Price as the exchange shows it: 3 decimals under 1 EGP (0.315), else 2 (6.87, 1,234.50)."""
+    return f"{v:,.3f}" if abs(v) < 1 else f"{v:,.2f}"
+
+
 def display(sym: str) -> str:
     return NAMES.get(sym, sym)
 

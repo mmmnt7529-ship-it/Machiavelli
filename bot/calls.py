@@ -10,6 +10,7 @@ import logging
 from datetime import date, datetime
 from html import escape
 
+from .symbols import px
 from .analysis import metrics, score, trade_plan
 from .symbols import display
 
@@ -58,11 +59,11 @@ def _msg(state: dict, x: dict, which: int, price: float) -> str:
     title = "تم تحقيق الهدف الأول" if which == 1 else "تم تحقيق الهدف التاني 🔥"
     lines = [f"🎯 <b>{title} ✅</b>", "",
              f"♟️ <b>{escape(display(x['sym']))} ({x['sym']})</b>",
-             f"البوت قال عليه 🟢 إيجابي {when} عند <b>{x['entry']:,.2f}</b>",
-             f"🎯 الهدف {'الأول' if which == 1 else 'التاني'}: {target:,.2f} ✅",
-             f"💵 السعر دلوقتي: <b>{price:,.2f}</b> ({gain:+.2f}%)"]
+             f"البوت قال عليه 🟢 إيجابي {when} عند <b>{px(x['entry'])}</b>",
+             f"🎯 الهدف {'الأول' if which == 1 else 'التاني'}: {px(target)} ✅",
+             f"💵 السعر دلوقتي: <b>{px(price)}</b> ({gain:+.2f}%)"]
     if which == 1:
-        lines.append(f"⏭ الهدف التاني: {x['t2']:,.2f}")
+        lines.append(f"⏭ الهدف التاني: {px(x['t2'])}")
     rec = record_text(state)
     if rec:
         lines += ["", rec]

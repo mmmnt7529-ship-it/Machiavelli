@@ -5,6 +5,7 @@ from html import escape
 
 import yfinance as yf
 
+from .symbols import px
 from .symbols import display
 
 log = logging.getLogger(__name__)
@@ -54,7 +55,7 @@ def add_alert(state: dict, uid: int, sym: str, target: float) -> str:
     direction = "up" if target > now else "down"
     state["alerts"].append({"uid": uid, "sym": sym, "price": target, "dir": direction})
     arrow = "⬆️ يطلع لـ" if direction == "up" else "⬇️ ينزل لـ"
-    return (f"🔔 تمام! هبعتلك أول ما <b>{escape(display(sym))} ({sym})</b> {arrow} {target:,.2f}\n"
+    return (f"🔔 تمام! هبعتلك أول ما <b>{escape(display(sym))} ({sym})</b> {arrow} {px(target)}\n"
             f"السعر دلوقتي: {now:,.2f}\n\nشوف كل تنبيهاتك: /alerts")
 
 
@@ -98,7 +99,7 @@ def due_alerts(state: dict) -> list[tuple[int, str]]:
         if hit:
             word = "وصل" if a["dir"] == "up" else "نزل لـ"
             fired.append((a["uid"], f"🚨 <b>تنبيه!</b>\n\n{escape(display(a['sym']))} ({a['sym']}) "
-                                    f"{word} {a['price']:,.2f}\n💵 السعر دلوقتي: <b>{p:,.2f}</b>"))
+                                    f"{word} {px(a['price'])}\n💵 السعر دلوقتي: <b>{px(p)}</b>"))
         else:
             keep.append(a)
     state["alerts"] = keep
@@ -114,7 +115,7 @@ def buy(state: dict, uid: int, sym: str, qty: float, price: float) -> str:
     q0, p0 = pf.get(sym, [0, 0])
     q = q0 + qty
     pf[sym] = [q, (q0 * p0 + qty * price) / q]
-    return (f"✅ اتضاف لمحفظتك: {qty:,.0f} سهم {escape(display(sym))} ({sym}) بسعر {price:,.2f}\n"
+    return (f"✅ اتضاف لمحفظتك: {qty:,.0f} سهم {escape(display(sym))} ({sym}) بسعر {px(price)}\n"
             f"متوسط سعرك دلوقتي: {pf[sym][1]:,.2f} · الكمية: {q:,.0f}\n\nشوف محفظتك: /portfolio")
 
 
@@ -149,7 +150,7 @@ def portfolio_text(state: dict, uid: int) -> str | None:
         pl = val - cost
         pct = pl / cost * 100 if cost else 0
         icon = "🟢" if pl > 0 else "🔴" if pl < 0 else "⚪"
-        lines.append(f"{icon} <b>{sym}</b> {q:,.0f} سهم · شراء {avg:,.2f} ← {p:,.2f}\n"
+        lines.append(f"{icon} <b>{sym}</b> {q:,.0f} سهم · شراء {px(avg)} ← {px(p)}\n"
                      f"      ربح/خسارة: {pl:+,.0f} ج ({pct:+.1f}%)")
     tot = value_t - cost_t
     pct = tot / cost_t * 100 if cost_t else 0

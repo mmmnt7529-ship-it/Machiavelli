@@ -5,6 +5,7 @@ from html import escape
 import yfinance as yf
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
+from .symbols import px
 from .market import SPEC_EXTRA, WATCHLIST
 from .symbols import display
 
@@ -180,7 +181,7 @@ def analyze_stock(sym: str, hist=None) -> str:
         "🎯 <b>خطة فنية:</b>" if sc >= 44 else "🎯 <b>لو حصل ارتداد:</b>",
         f"🧱 دعم: {m['lo20']:,.2f}  ·  مقاومة: {m['hi20']:,.2f}",
         f"🎯 هدف 1: {t1:,.2f}  ·  هدف 2: {t2:,.2f}",
-        f"🛑 وقف خسارة: {stop:,.2f}  ·  عائد/مخاطرة: 1:{rr:.1f}",
+        f"🛑 وقف خسارة: {px(stop)}  ·  عائد/مخاطرة: 1:{rr:.1f}",
         "",
         "📊 <b>المؤشرات:</b>",
         f"RSI {m['rsi']:.0f} · متوسط20 {m['sma20']:,.2f} · متوسط50 {m['sma50']:,.2f}"

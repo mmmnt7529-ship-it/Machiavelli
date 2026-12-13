@@ -26,6 +26,7 @@ from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 from telegram.error import Forbidden, RetryAfter, TelegramError
 
+from .symbols import px
 from .config import (
     ADMIN_IDS, BOT_NAME, DAILY_TIME, GROUP_CHAT_ID, LOGO_PATH, TELEGRAM_BOT_TOKEN,
     TIMEZONE, WEBSITE_URL,
@@ -406,11 +407,11 @@ def quick_card(sym: str, hist) -> str | None:
     stop, t1, _ = trade_plan(m)
     icon = "🟢" if m["chg"] > 0 else "🔴" if m["chg"] < 0 else "⚪"
     lines = [f"♟️ <b>{display(sym)} ({sym})</b>  🗓 {m['date']}",
-             f"💵 <b>{m['last']:,.2f}</b> ج.م  {icon} {m['chg']:+.2f}%",
+             f"💵 <b>{px(m['last'])}</b> ج.م  {icon} {m['chg']:+.2f}%",
              f"⚖️ التقييم: <b>{verdict(sc)}</b> ({sc}/100)",
              f"🧱 دعم: {m['lo20']:,.2f} · مقاومة: {m['hi20']:,.2f}"]
     if sc >= 44:
-        lines.append(f"🎯 هدف: {t1:,.2f} · 🛑 وقف خسارة: {stop:,.2f}")
+        lines.append(f"🎯 هدف: {px(t1)} · 🛑 وقف خسارة: {px(stop)}")
     else:
         lines.append("⏳ الاتجاه ضعيف دلوقتي، الأفضل تستنى إشارة ارتداد")
     lines.append("<i>قراءة فنية آلية، مش توصية شراء أو بيع.</i>")

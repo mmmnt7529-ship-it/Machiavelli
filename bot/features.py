@@ -6,6 +6,7 @@ from html import escape
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
+from .symbols import px
 from .analysis import get_history, metrics, score, verdict
 from .symbols import display
 from .personal import day_changes, portfolio_text
@@ -79,7 +80,7 @@ def watch_text(u: dict) -> str:
         if sym in ch:
             p, pct = ch[sym]
             icon = "🟢" if pct > 0 else "🔴" if pct < 0 else "⚪"
-            lines.append(f"{icon} <b>{sym}</b> {escape(display(sym))} · {p:,.2f} · {pct:+.2f}%")
+            lines.append(f"{icon} <b>{sym}</b> {escape(display(sym))} · {px(p)} · {pct:+.2f}%")
         else:
             lines.append(f"⚪ <b>{sym}</b> — مفيش بيانات")
     lines += ["", "👇 دوس على السهم علشان تشوف تحليله"]
@@ -95,8 +96,8 @@ def card_keyboard(sym: str, u: dict, m: dict | None) -> InlineKeyboardMarkup:
     if m:  # one-tap alerts at meaningful levels
         lv = [("🔔 المقاومة", m["hi20"]), ("🔔 الدعم", m["lo20"]),
               ("🔔 +5%", m["last"] * 1.05), ("🔔 -5%", m["last"] * 0.95)]
-        rows.append([InlineKeyboardButton(f"{t} {p:,.2f}", callback_data=f"al:{sym}:{p:.2f}") for t, p in lv[:2]])
-        rows.append([InlineKeyboardButton(f"{t} {p:,.2f}", callback_data=f"al:{sym}:{p:.2f}") for t, p in lv[2:]])
+        rows.append([InlineKeyboardButton(f"{t} {px(p)}", callback_data=f"al:{sym}:{p:.2f}") for t, p in lv[:2]])
+        rows.append([InlineKeyboardButton(f"{t} {px(p)}", callback_data=f"al:{sym}:{p:.2f}") for t, p in lv[2:]])
     rows.append([InlineKeyboardButton("❓ يعني إيه المؤشرات دي", callback_data="g"),
                  InlineKeyboardButton("📋 كل الأسهم", callback_data="m")])
     return InlineKeyboardMarkup(rows)
@@ -169,7 +170,7 @@ def personal_summary(state: dict, uid: int, ch: dict) -> str | None:
             parts += ["", "⭐ <b>أسهمك المتابعة النهارده:</b>"]
             for s, (p, pct) in movers:
                 icon = "🟢" if pct > 0 else "🔴" if pct < 0 else "⚪"
-                parts.append(f"{icon} {s} {p:,.2f} ({pct:+.2f}%)")
+                parts.append(f"{icon} {s} {px(p)} ({pct:+.2f}%)")
             best = movers[0]
             parts.append(f"\n🔎 أكتر سهم اتحرك: <b>{best[0]}</b> {best[1][1]:+.2f}%")
     alerts = [a for a in state["alerts"] if a["uid"] == uid]
@@ -223,7 +224,7 @@ def big_moves(state: dict, ch: dict, today: str) -> list[tuple[int, str]]:
                 why = "في محفظتك" if sym in held else "بتتابعه"
                 icon = "🚀" if pct > 0 else "⚠️"
                 out.append((int(uid_s), f"{icon} <b>{escape(display(sym))} ({sym})</b> بيتحرك جامد النهارده "
-                                        f"<b>{pct:+.2f}%</b> ← {p:,.2f}\n(السهم ده {why})"))
+                                        f"<b>{pct:+.2f}%</b> ← {px(p)}\n(السهم ده {why})"))
     return out
 
 
