@@ -70,8 +70,8 @@ def _msg(state: dict, x: dict, which: int, price: float) -> str:
     return "\n".join(lines)
 
 
-def check(state: dict, prices: dict, second_look, tol: float) -> list[str]:
-    """Update open calls with current prices; return announcements for confirmed target hits."""
+def check(state: dict, prices: dict, second_look, tol: float) -> list[tuple[str, str]]:
+    """Update open calls with current prices; return (symbol, announcement) for confirmed target hits."""
     c = _calls(state)
     out, keep, today = [], [], date.today()
     confirmed: dict = {}
@@ -94,12 +94,12 @@ def check(state: dict, prices: dict, second_look, tol: float) -> list[str]:
             continue
         if x["hit"] < 2 and p >= x["t2"] and (q := ok(x["sym"], p)) and q >= x["t2"]:
             x["hit"] = 2
-            out.append(_msg(state, x, 2, q))
+            out.append((x["sym"], _msg(state, x, 2, q)))
             close(x, "t2")
             continue
         if x["hit"] < 1 and p >= x["t1"] and (q := ok(x["sym"], p)) and q >= x["t1"]:
             x["hit"] = 1
-            out.append(_msg(state, x, 1, q))
+            out.append((x["sym"], _msg(state, x, 1, q)))
         if x["hit"] == 0 and p <= x["stop"] and (q := ok(x["sym"], p)) and q <= x["stop"]:
             close(x, "stop")
             continue

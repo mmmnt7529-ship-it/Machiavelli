@@ -444,5 +444,22 @@ def rising_text(items: list[tuple[str, dict, float]]) -> str:
     return "\n".join(lines)
 
 
+
+def live_changes(symbols: list[str]) -> dict[str, tuple[float, float]]:
+    """symbol -> (price, % change) from today's session only (5-minute bars if the daily
+    bar is still yesterday's). Empty if Yahoo has nothing from today."""
+    syms = sorted(set(symbols))
+    if not syms:
+        return {}
+    try:
+        data = yf.download([f"{s}.CA" for s in syms], period="1mo", interval="1d", progress=False,
+                           auto_adjust=False, group_by="column", threads=True)
+        stats = fresh(with_live(analyze(data["Close"], data["Volume"]), syms), live=True)
+    except Exception:
+        log.exception("live changes fetch failed")
+        return {}
+    return {s: (r["last"], r["pct"]) for s, r in stats.items() if s != INDEX}
+
+
 if __name__ == "__main__":  # quick manual check: python -m bot.market
     print(build_report(""))

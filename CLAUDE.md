@@ -26,4 +26,6 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - Live risers: every ~5 min, a stock crossing +3% then +6% is posted (once per step per day).
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
+- Private follow-ups: anyone who asked about a stock (3 days) gets one DM if it moves ±4% today or
+  hits a target (max 3/day/person, mute button, skips people who already watch/hold it).
 - 15:30 daily report · Thursday 15:45 weekly wrap.

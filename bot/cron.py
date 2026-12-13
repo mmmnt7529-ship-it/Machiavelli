@@ -36,6 +36,7 @@ from .analysis import (
 )
 from . import features as F
 from . import calls as CALLS
+from . import interest as INT
 from . import personal as P
 from .analysis import get_history, metrics, chart_png
 from .engage import auto_reply, group_mention, todays_engagement, random_greeting
@@ -253,7 +254,7 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         from .symbols import resolve
         sym, exact = resolve(arg)
         if sym:
-            await show_stock(bot, chat.id, sym, private, fuzzy=not exact)
+            await show_stock(bot, chat.id, sym, private, fuzzy=not exact, asker=user.id if user else None)
     elif cmd == "/myid":
         await send(bot, chat.id, f"User ID: <code>{user.id if user else '-'}</code>\nChat ID: <code>{chat.id}</code>")
     elif not admin:
@@ -353,7 +354,8 @@ async def chat_reply(bot: Bot, msg) -> None:
         await send_spec(bot, msg.chat.id, private, reply_to)
     elif reply and reply.startswith(("A:", "A~:")):
         fuzzy = reply.startswith("A~:")
-        await show_stock(bot, msg.chat.id, reply.split(":", 1)[1], private, reply_to, fuzzy=fuzzy)
+        await show_stock(bot, msg.chat.id, reply.split(":", 1)[1], private, reply_to, fuzzy=fuzzy,
+                         asker=msg.from_user.id if msg.from_user else None)
     elif reply and reply.startswith("S:"):
         syms = reply[2:].split(",")
         await send(bot, msg.chat.id, "🤔 <b>تقصد أنهي سهم؟</b>", reply_to=reply_to,
@@ -399,6 +401,8 @@ async def mention_reply(bot: Bot, msg, sym: str) -> None:
     if now - MENTION_SEEN.get((chat, sym), -1e9) < MENTION_SAME or now - MENTION_LAST.get(chat, -1e9) < MENTION_GAP:
         return
     MENTION_SEEN[(chat, sym)] = MENTION_LAST[chat] = now
+    if msg.from_user:
+        INT.remember(STATE, msg.from_user.id, sym, datetime.now(ZoneInfo(TIMEZONE)).strftime("%Y-%m-%d"))
     hist = await asyncio.to_thread(get_history, sym)
     if hist is None:
         return
@@ -582,8 +586,10 @@ async def personal_button(bot: Bot, state: dict, q, data: str, cid: int) -> None
             pass
 
 
-async def show_stock(bot: Bot, chat_id, sym: str, private: bool = True, reply_to=None, fuzzy: bool = False) -> None:
+async def show_stock(bot: Bot, chat_id, sym: str, private: bool = True, reply_to=None, fuzzy: bool = False,
+                     asker: int | None = None) -> None:
     sym = sym.upper()
+    INT.remember(STATE, asker or (chat_id if private else 0), sym, datetime.now(ZoneInfo(TIMEZONE)).strftime("%Y-%m-%d"))
     if fuzzy:
         from .symbols import display
         await send(bot, chat_id, f"🔎 افتكرتك تقصد <b>{display(sym)} ({sym})</b>", reply_to=reply_to,
@@ -626,7 +632,7 @@ async def on_button(bot: Bot, q) -> None:
     """Inline button presses (private chats)."""
     data = q.data or ""
     try:
-        if not data.startswith(("w:", "al:", "da:")):  # these answer with their own toast
+        if not data.startswith(("w:", "al:", "da:", "im:")):  # these answer with their own toast
             await q.answer("⏳ ثانية واحدة..." if data.startswith(("a:", "spec", "report")) else None)
     except TelegramError:
         pass  # too old to answer; still handle it
@@ -649,6 +655,13 @@ async def on_button(bot: Bot, q) -> None:
             await send(bot, chat_id, text, markup=sector_keyboard(i))
     elif data.startswith("a:"):
         await show_stock(bot, chat_id, data[2:])
+    elif data.startswith("im:"):
+        INT.mute(STATE, q.from_user.id, data[3:])
+        try:
+            await q.answer("🔕 تمام، مش هبعتلك عن السهم ده تاني")
+            await q.edit_message_reply_markup(None)
+        except TelegramError:
+            pass
     elif data == "spec":
         await send_spec(bot, chat_id, True)
     elif data == "report":
@@ -1010,12 +1023,32 @@ async def intraday(bot: Bot, state: dict, today: str) -> None:
         await send(bot, uid, text, markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔔 تنبيهاتي", callback_data="als")]]))
     await target_hits(bot, state)
     await live_risers(bot, state, today)
+    await interest_moves(bot, state, today)
     syms = F.personal_symbols(state)
     if not syms:
         return
     ch = await asyncio.to_thread(P.day_changes, syms)
     for uid, text in await asyncio.to_thread(F.big_moves, state, ch, today):
         await send(bot, uid, text, markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔍 شوف التحليل", callback_data=f"a:{text.split('(')[1].split(')')[0]}")]]))
+
+
+async def interest_moves(bot: Bot, state: dict, today: str) -> None:
+    """Private heads-up for people who asked about a stock that is now moving BIG_MOVE%."""
+    INT.prune(state, today)
+    syms = INT.symbols(state)
+    if not syms:
+        return
+    from .market import live_changes
+    ch = await asyncio.to_thread(live_changes, syms)  # today's session only
+    for sym, (price, pct) in ch.items():
+        if abs(pct) < INT.BIG_MOVE:
+            continue
+        if not await asyncio.to_thread(P.confirm_move, sym, price, pct):
+            continue
+        for uid in INT.targets(state, sym, "move"):
+            await send(bot, uid, INT.move_text(sym, price, pct, INT.asked_when(state, uid, sym, today)),
+                       markup=INT.keyboard(sym))
+            await asyncio.sleep(SEND_DELAY)
 
 
 async def live_risers(bot: Bot, state: dict, today: str) -> None:
@@ -1049,7 +1082,12 @@ async def target_hits(bot: Bot, state: dict) -> None:
     from .market import PRICE_TOL, second_look
     now = await asyncio.to_thread(P.prices, [x["sym"] for x in open_calls])
     msgs = await asyncio.to_thread(CALLS.check, state, now, second_look, PRICE_TOL)
-    for text in msgs:
+    today = datetime.now(ZoneInfo(TIMEZONE)).strftime("%Y-%m-%d")
+    for sym, text in msgs:
+        for uid in INT.targets(state, sym, "target"):
+            await send(bot, uid, INT.target_text(sym, INT.asked_when(state, uid, sym, today), text),
+                       markup=INT.keyboard(sym))
+            await asyncio.sleep(SEND_DELAY)
         for cid in list(state["channels"]):
             if not await send(bot, cid, text):
                 state["channels"].remove(cid)
