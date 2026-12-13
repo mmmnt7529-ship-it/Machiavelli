@@ -400,7 +400,7 @@ def quick_card(sym: str, hist) -> str | None:
     from .market import agrees, second_look
     from .symbols import display
     m = metrics(hist)
-    if not agrees(m["last"], m["chg"], None, second_look(sym)):
+    if not hist.attrs.get("confirmed"):
         log.warning("quick card for %s skipped: price not confirmed", sym)
         return None
     sc = score(m)[0]
@@ -995,17 +995,10 @@ def build_deep_post(syms: list[str]) -> tuple[list[str], list[str]]:
         if not D.complete(x):
             log.warning("deep: %s skipped, incomplete numbers", sym)
             continue
-        m = x["m"]
-        a, b = second_look(sym), second_look(sym)  # two separate requests
-        if not a or not b or abs(a[0] - b[0]) > PRICE_TOL * a[0]:
+        if not hist.attrs.get("confirmed"):  # Yahoo and TradingView must agree on the last bar
             log.warning("deep: %s skipped, price not confirmed", sym)
             continue
         live = None
-        if a[2] == cairo_today() and m["date"] < a[2] and abs(a[1] - b[1]) <= PCT_TOL:
-            live = (a[0], a[1])
-        elif a[2] != m["date"] or abs(a[0] - m["last"]) > PRICE_TOL * m["last"]:
-            log.warning("deep: %s skipped, history and price disagree", sym)
-            continue
         blocks.append(D.block(sym, x, live))
         done.append(sym)
     if not blocks:

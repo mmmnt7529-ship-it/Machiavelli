@@ -99,7 +99,13 @@ def block(sym: str, x: dict, live: tuple[float, float] | None) -> str:
     m = x["m"]
     price, chg = live if live else (m["last"], m["chg"])
     from .market import cairo_today
-    when = "لايف" if live or m["date"] == cairo_today() else f"إقفال {m['date']}"
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    after_close = datetime.now(ZoneInfo("Africa/Cairo")).strftime("%H:%M") >= "14:30"
+    if m["date"] == cairo_today():
+        when = "إقفال النهارده" if after_close else "لايف"
+    else:
+        when = f"إقفال {m['date']}"
     icon = "🟢" if chg > 0 else "🔴" if chg < 0 else "⚪"
     rr = (x["t2"] - m["last"]) / (m["last"] - x["stop"]) if m["last"] > x["stop"] else 0
     sma200 = f" · م200 {m['sma200']:,.2f}" if m["sma200"] else ""
