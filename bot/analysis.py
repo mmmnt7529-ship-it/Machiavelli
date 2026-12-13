@@ -38,7 +38,10 @@ def get_history(sym: str):
     """~1 year of daily OHLCV for an EGX symbol, or None."""
     try:
         h = yf.Ticker(f"{sym.upper()}.CA").history(period="1y", auto_adjust=False)
-        return h if h is not None and len(h["Close"].dropna()) >= 30 else None
+        if h is None or len(h["Close"].dropna()) < 30:
+            return None
+        from .market import patch_today
+        return patch_today(h, sym)  # today's bar from TradingView, only if it agrees with Yahoo
     except Exception:
         log.exception("history fetch failed for %s", sym)
         return None
@@ -189,6 +192,8 @@ def analyze_stock(sym: str, hist=None) -> str:
         "",
     ]
     lines += [f"✅ {p}" for p in plus] + [f"⚠️ {x}" for x in minus]
+    if getattr(hist, "attrs", {}).get("stale"):
+        lines[0:0] = [f"⚠️ <b>ما قدرتش أأكد سعر النهارده.</b> الأرقام دي على آخر إقفال متاح ({m['date']}).", ""]
     lines += ["", "<i>قراءة فنية آلية من بيانات يومية، مش توصية شراء أو بيع.</i>"]
     return "\n".join(lines)
 

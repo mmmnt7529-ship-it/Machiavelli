@@ -130,6 +130,56 @@ def tv_snapshot() -> dict[str, tuple[float, float, float, float]]:
     return out
 
 
+def tv_quote(sym: str) -> dict | None:
+    """Today's OHLCV for one stock from TradingView (15-min delayed), or None."""
+    import requests
+    try:
+        r = requests.post(TV_INDEX_URL, timeout=15, json={
+            "symbols": {"tickers": [f"EGX:{sym.upper()}"]},
+            "columns": ["open", "high", "low", "close", "change", "change_abs", "volume"]})
+        r.raise_for_status()
+        data = r.json().get("data", [])
+        if not data:
+            return None
+        o, h, l, c, chg, chg_abs, v = data[0]["d"]
+        if not c or chg_abs is None:
+            return None
+        return {"open": float(o or c), "high": float(h or c), "low": float(l or c), "close": float(c),
+                "pct": float(chg), "prev": float(c) - float(chg_abs), "volume": float(v or 0)}
+    except Exception:
+        log.warning("TradingView quote failed for %s", sym)
+        return None
+
+
+def patch_today(hist, sym: str):
+    """Bring Yahoo's daily history up to today with TradingView's bar, only when the two agree.
+    Sets hist.attrs["confirmed"] = True when the last bar is confirmed by both sources,
+    and hist.attrs["stale"] = True when today's price couldn't be confirmed."""
+    import pandas as pd
+    hist = hist.copy()
+    q = tv_quote(sym)
+    last = float(hist["Close"].dropna().iloc[-1])
+    hist.attrs["confirmed"] = hist.attrs["stale"] = False
+    if not q or not last:
+        hist.attrs["stale"] = True
+        return hist
+    if abs(q["close"] - last) <= TV_TOL * last:          # Yahoo already has today's close
+        hist.attrs["confirmed"] = True
+        return hist
+    if abs(q["prev"] - last) <= TV_TOL * last and q["volume"] > 0:   # Yahoo is one session behind
+        day = pd.Timestamp(cairo_today())
+        if hist.index.tz is not None:
+            day = day.tz_localize(hist.index.tz)
+        row = {"Open": q["open"], "High": q["high"], "Low": q["low"], "Close": q["close"], "Volume": q["volume"]}
+        hist = pd.concat([hist, pd.DataFrame([{c: row.get(c, float("nan")) for c in hist.columns}], index=[day])])
+        hist.attrs["confirmed"] = True
+        hist.attrs["stale"] = False
+        return hist
+    log.warning("%s: Yahoo %.3f vs TradingView %.3f/%.3f don't match", sym, last, q["close"], q["prev"])
+    hist.attrs["stale"] = True
+    return hist
+
+
 def reconcile(stats: dict, tv: dict, day: str) -> dict:
     """Today's numbers confirmed by two independent sources (Yahoo + TradingView).
     - Yahoo already has today's bar: its close must match TradingView's within 1%.
