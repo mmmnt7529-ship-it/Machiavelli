@@ -1,0 +1,25 @@
+# Machiavelli Borsa bot — working rules
+
+The owner runs a large Egyptian-stock Telegram group with this bot. Follow these every session:
+
+- **Talk to the owner in Egyptian Arabic, always.** Never reply in English.
+- **The group comes first.** Anything useful for members (live moves, targets hit, replies to stock
+  talk) should reach the group as it happens, during the session (Sun–Thu, 10:00–14:30 Cairo).
+- **Numbers must be right.** Nothing is posted or alerted unless it passes `market.sane`/`fresh`
+  and matches a second, separate fetch (`market.confirmed` / `second_look`). If unsure, post nothing.
+- **Honest track record.** Target-hit posts show the bot's full record (misses included). Every
+  market post says it is not a buy/sell recommendation.
+- **Don't flood the group.** Each stock once per day per alert type; rate limits on replies.
+- **Shipping:** the bot runs from `main` via `.github/workflows/bot.yml` (back-to-back ~45 min runs).
+  Develop on the session branch, test with mocked data (Yahoo is blocked in the cloud sandbox),
+  then merge into `main` — the owner has asked for features to go live right away.
+- Never cancel a running bot run without the owner's OK (state is saved, but ask first).
+
+## What the bot does in groups (keep this list current)
+- Welcome new members (keeps only the latest welcome).
+- Anti-spam: deletes links / invite links / channel forwards from non-admins.
+- 10:00 poll + tip · live "eyes on" radar 10:30/11:30/12:45/13:45 · 12:30 market pulse.
+- Live risers: every ~5 min, a stock crossing +3% then +6% is posted (once per step per day).
+- 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
+- Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
+- 15:30 daily report · Thursday 15:45 weekly wrap.

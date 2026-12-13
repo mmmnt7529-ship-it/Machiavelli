@@ -350,5 +350,41 @@ def build_watch(minutes_in: float, exclude: set[str]) -> tuple[str, list[str]]:
     return "\n".join(lines), syms
 
 
+RISE_LEVELS = (3.0, 6.0)  # announce a stock live when it first crosses +3%, then again at +6%
+
+
+def rising_now(done: dict) -> list[tuple[str, dict, float]]:
+    """Stocks crossing a RISE_LEVELS step today that weren't announced at that step yet.
+    `done` maps symbol -> highest step already announced. Numbers are double-checked."""
+    try:
+        data = yf.download([INDEX] + [f"{s}.CA" for s in ALL_NAMES], period="1mo", interval="1d",
+                           progress=False, auto_adjust=False, group_by="column", threads=True)
+        stats = fresh(analyze(data["Close"], data["Volume"]))
+    except Exception:
+        log.exception("live movers fetch failed")
+        return []
+    stats.pop(INDEX, None)
+    cands = []
+    for sym, r in stats.items():
+        if r["traded"] < MIN_TRADED_EGP:
+            continue
+        step = max((lv for lv in RISE_LEVELS if r["pct"] >= lv), default=None)
+        if step and step > done.get(sym, 0):
+            cands.append((r["pct"], sym, step))
+    cands.sort(reverse=True)
+    ok = set(confirmed(stats, [sym for _, sym, _ in cands], 6, {}))
+    return [(sym, stats[sym], step) for _, sym, step in cands if sym in ok]
+
+
+def rising_text(items: list[tuple[str, dict, float]]) -> str:
+    lines = ["🚀 <b>صعود لايف دلوقتي من الجلسة</b>", ""]
+    for sym, r, step in items:
+        fire = "🔥" if step >= RISE_LEVELS[-1] else "🟢"
+        lines.append(f"{fire} <b>{sym}</b> {escape(ALL_NAMES.get(sym, sym))} · {r['last']:,.2f} · <b>{r['pct']:+.2f}%</b>")
+    lines += ["", "👇 دوس على السهم تشوف تحليله والدعم والمقاومة",
+              "<i>متابعة لحظية لحركة السوق، مش توصية شراء. الأسعار قد تتأخر 15 دقيقة.</i>"]
+    return "\n".join(lines)
+
+
 if __name__ == "__main__":  # quick manual check: python -m bot.market
     print(build_report(""))

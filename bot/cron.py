@@ -936,12 +936,36 @@ async def intraday(bot: Bot, state: dict, today: str) -> None:
     for uid, text in await asyncio.to_thread(P.due_alerts, state):
         await send(bot, uid, text, markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔔 تنبيهاتي", callback_data="als")]]))
     await target_hits(bot, state)
+    await live_risers(bot, state, today)
     syms = F.personal_symbols(state)
     if not syms:
         return
     ch = await asyncio.to_thread(P.day_changes, syms)
     for uid, text in await asyncio.to_thread(F.big_moves, state, ch, today):
         await send(bot, uid, text, markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔍 شوف التحليل", callback_data=f"a:{text.split('(')[1].split(')')[0]}")]]))
+
+
+async def live_risers(bot: Bot, state: dict, today: str) -> None:
+    """Every few minutes in the session: tell the groups as soon as a stock crosses +3% / +6%."""
+    hm = datetime.now(ZoneInfo(TIMEZONE)).strftime("%H:%M")
+    if not state["channels"] or not ("10:05" <= hm <= "14:35"):
+        return  # live = during the session only
+    from .market import rising_now, rising_text
+    mv = state.setdefault("movers", {})
+    if mv.get("date") != today:
+        mv.clear()
+        mv.update(date=today, done={})
+    items = await asyncio.to_thread(rising_now, mv["done"])
+    if not items:
+        return
+    for sym, _, step in items:
+        mv["done"][sym] = step
+    text = rising_text(items)
+    syms = [sym for sym, _, _ in items]
+    for cid in list(state["channels"]):
+        if not await send(bot, cid, text, markup=symbols_keyboard(syms, False, BOT_USERNAME)):
+            state["channels"].remove(cid)
+        await asyncio.sleep(SEND_DELAY)
 
 
 async def target_hits(bot: Bot, state: dict) -> None:
