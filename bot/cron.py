@@ -28,6 +28,7 @@ from telegram.error import Forbidden, RetryAfter, TelegramError
 
 from .symbols import px
 from . import mika as M
+from . import optin as EM
 from .config import (
     ADMIN_IDS, BOT_NAME, DAILY_TIME, GROUP_CHAT_ID, LOGO_PATH, TELEGRAM_BOT_TOKEN,
     TIMEZONE, WEBSITE_URL,
@@ -257,7 +258,7 @@ async def handle(bot: Bot, state: dict, msg) -> None:
             state["admins"].append(user.id)
             await send(bot, chat.id, "👑 بقيت أدمن البوت.\n\n"
                        "/stats لوحة الإحصائيات\n/broadcast نص — رسالة لكل المشتركين\n"
-                       "/sendnow ابعت التقرير دلوقتي\n/pre معاينة تقرير ما قبل الجلسة (ليك بس)\n/announce نص — إعلان مثبت بإشعار في الجروبات + في الخاص للمشتركين\n/announce (من غير نص) انشر تعريف البوت في الجروبات\n/invite (جوه الجروب) رسالة اشتراك مثبتة")
+                       "/sendnow ابعت التقرير دلوقتي\n/pre معاينة تقرير ما قبل الجلسة (ليك بس)\n/emails ملف إيميلات اللي وافقوا (ليك بس)\n/announce نص — إعلان مثبت بإشعار في الجروبات + في الخاص للمشتركين\n/announce (من غير نص) انشر تعريف البوت في الجروبات\n/invite (جوه الجروب) رسالة اشتراك مثبتة")
         elif admin:
             await send(bot, chat.id, "👑 إنت أدمن بالفعل.")
         else:
@@ -278,6 +279,9 @@ async def handle(bot: Bot, state: dict, msg) -> None:
             elif arg == "key":
                 text, kb = M.key_text(state, BOT_USERNAME, user.id)
                 await send(bot, chat.id, text, markup=kb)
+            elif arg == "email":
+                text, kb = EM.menu(state, user.id)
+                await send(bot, chat.id, text, markup=kb)
             else:
                 await send(bot, chat.id, welcome(), photo=True, markup=menu_keyboard(True, BOT_USERNAME))
                 u = F.user(state, user.id, user.first_name)
@@ -290,6 +294,11 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         from . import news as N
         items = await asyncio.to_thread(N.latest, 72)
         await send(bot, chat.id, N.digest_text(items))
+    elif cmd in ("/email", "/mail") and private and user:
+        text, kb = EM.menu(state, user.id)
+        await send(bot, chat.id, text, markup=kb)
+    elif cmd == "/noemail" and private and user:
+        await send(bot, chat.id, EM.remove(state, user.id))
     elif cmd in ("/key", "/mika") and private and user:
         text, kb = M.key_text(state, BOT_USERNAME, user.id)
         await send(bot, chat.id, text, markup=kb)
@@ -321,6 +330,17 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     elif cmd in ("/stats", "/insights", "/panel"):
         await send(bot, chat.id, F.insights(state), markup=InlineKeyboardMarkup(
             [[InlineKeyboardButton("🔄 تحديث", callback_data="ins")]]))
+    elif cmd == "/emails" and private:
+        # Admin only: the opt-in list as a CSV file, in this private chat only
+        n = EM.count(state)
+        if not n:
+            await send(bot, chat.id, "📧 لسه محدش سجل إيميله. الزرار في قايمة البوت: «📧 استلم التقرير على الإيميل».")
+            return
+        from telegram import InputFile
+        name = f"machiavelli_emails_{datetime.now(ZoneInfo(TIMEZONE)).strftime('%Y-%m-%d')}.csv"
+        await bot.send_document(chat.id, InputFile(EM.export_csv(state), filename=name),
+                                caption=f"📧 {n} مشترك وافقوا يستلموا على الإيميل.\n"
+                                        "دي بيانات شخصية: ما تنشرهاش ولا تديها لحد، وابعتلهم بس اللي وافقوا عليه.")
     elif cmd == "/broadcast":
         if not arg and msg.reply_to_message:
             arg = msg.reply_to_message.text_html or msg.reply_to_message.caption_html or ""
@@ -441,6 +461,11 @@ async def chat_reply(bot: Bot, msg) -> None:
     if private and msg.from_user:
         if msg.chat.id not in STATE["subscribers"] and msg.chat.id not in STATE.get("stopped", []):
             STATE["subscribers"].append(msg.chat.id)
+        if EM.waiting(STATE, msg.from_user.id) and ("@" in msg.text or msg.text.strip().lower() in EM.CANCEL):
+            # they pressed "agree" and typed their email (anything else is handled as usual)
+            reply, done = EM.take(STATE, msg.from_user.id, msg.text, msg.from_user.full_name)
+            await send(bot, msg.chat.id, reply, markup=menu_keyboard(True, BOT_USERNAME) if done else None)
+            return
         u = F.user(STATE, msg.from_user.id, msg.from_user.first_name)
         if await personal_text(bot, STATE, msg, u):
             return
@@ -754,6 +779,13 @@ async def on_button(bot: Bot, q) -> None:
     elif data == "key":
         text, kb = M.key_text(STATE, BOT_USERNAME, q.from_user.id)
         await send(bot, chat_id, text, markup=kb)
+    elif data == "em":
+        text, kb = EM.menu(STATE, q.from_user.id)
+        await send(bot, chat_id, text, markup=kb)
+    elif data == "em:new":
+        await send(bot, chat_id, EM.ask(STATE, q.from_user.id))
+    elif data == "em:del":
+        await send(bot, chat_id, EM.remove(STATE, q.from_user.id), markup=menu_keyboard(True, BOT_USERNAME))
     elif data.startswith("s:"):
         i = int(data[2:])
         title = SECTORS[i][0]
