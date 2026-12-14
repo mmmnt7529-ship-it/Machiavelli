@@ -943,6 +943,8 @@ async def process(bot: Bot, state: dict, u) -> None:
     try:
         if u.my_chat_member:
             await on_membership(bot, state, u.my_chat_member)
+        if u.chat_join_request:
+            await on_join_request(bot, state, u.chat_join_request)
         if u.channel_post:
             await handle_channel(bot, state, u.channel_post)
         if u.message:
@@ -1028,6 +1030,126 @@ async def announce_follow_once(bot: Bot, state: dict) -> None:
     for admin in ADMIN_IDS | set(state["admins"]):
         await send(bot, admin, f"📣 رسالة «تابع علشانك» اتثبتت في {done} جروب/قناة\n"
                                f"✉️ اتبعتت في الخاص: {sent} ✅ · {failed} ❌")
+
+
+def invite_text() -> str:
+    return (
+        "🔔 <b>للي عايز يعرف الحركة قبل ما الجروب يزحم</b>\n\n"
+        "تليجرام مش بيسمح للبوت يكلمك في الخاص غير لو إنت دوست <b>Start</b> مرة واحدة.\n"
+        "دوسها مرة وخلاص، وده اللي هيوصلك لوحدك:\n\n"
+        "📲 تنبيه في الخاص لو سهم سألت عليه طلع أو نزل ±4% أو وصل هدفه\n"
+        "🚦 حالة الجلسة: هادية ولا خطر، ونعمل إيه\n"
+        "💼 تابع محفظتك وحط تنبيه على أي سعر يهمك\n"
+        "📈 تحليل أي سهم في ثواني: السعر والدعم والمقاومة والأهداف\n\n"
+        "👇 دوس على الزرار تحت ← وبعدين <b>Start</b>\n"
+        "<i>مجاني. وتقدر توقفه في أي وقت بـ /stop. مش توصية شراء أو بيع.</i>"
+    )
+
+
+INVITE_EVERY_DAYS = 7
+INVITE_DAY, INVITE_TIME = 6, "09:40"   # weekly re-pin: Sunday before the session
+
+
+async def pin_invite(bot: Bot, state: dict, today: str) -> None:
+    """Post the 'press Start' invite in every group and pin it WITH a notification, so every member
+    who hasn't muted the group gets it. The previous invite pin is unpinned so pins don't pile up."""
+    state["last_invite"] = today
+    pins = state.setdefault("invite_pins", {})
+    kb = InlineKeyboardMarkup([[InlineKeyboardButton("🤖 افتح البوت ودوس Start",
+                                                      url=f"https://t.me/{BOT_USERNAME}?start=pin")]])
+    done = 0
+    for cid in list(state["channels"]):
+        if cid >= 0:
+            continue
+        try:
+            msg = await bot.send_message(cid, invite_text(), parse_mode=ParseMode.HTML, reply_markup=kb,
+                                         disable_web_page_preview=True)
+        except Forbidden:
+            state["channels"].remove(cid)
+            continue
+        except TelegramError as e:
+            log.warning("invite to %s failed: %s", cid, e)
+            continue
+        old = pins.get(str(cid))
+        if old:
+            try:
+                await bot.unpin_chat_message(cid, message_id=old)
+            except TelegramError:
+                pass
+        try:
+            await msg.pin(disable_notification=False)
+            pins[str(cid)] = msg.message_id
+            done += 1
+        except TelegramError as e:
+            log.warning("invite pin failed in %s: %s", cid, e)
+        await asyncio.sleep(SEND_DELAY)
+    for admin in ADMIN_IDS | set(state["admins"]):
+        await send(bot, admin, f"📌 رسالة «دوس Start» اتثبتت بإشعار لكل الأعضاء في {done} جروب. "
+                               f"التثبيت الجاي تلقائي بعد أسبوع.")
+
+
+async def invite_jobs(bot: Bot, state: dict) -> None:
+    if not BOT_USERNAME or not state["channels"]:
+        return
+    now = datetime.now(ZoneInfo(TIMEZONE))
+    today, hm = now.strftime("%Y-%m-%d"), now.strftime("%H:%M")
+    last = state.get("last_invite")
+    if not last:
+        await pin_invite(bot, state, today)
+        return
+    age = (now.date() - datetime.strptime(last, "%Y-%m-%d").date()).days
+    if age >= INVITE_EVERY_DAYS - 1 and now.weekday() == INVITE_DAY and hm >= INVITE_TIME:
+        await pin_invite(bot, state, today)
+
+
+async def join_link_once(bot: Bot, state: dict) -> None:
+    """Make an invite link per group that goes through 'request to join', so the bot can greet each new
+    member in private before letting them in, and send it to the admins."""
+    links = state.setdefault("join_links", {})
+    for cid in list(state["channels"]):
+        if cid >= 0 or str(cid) in links:
+            continue
+        try:
+            link = await bot.create_chat_invite_link(cid, name="Machiavelli join", creates_join_request=True)
+        except TelegramError as e:
+            log.warning("join link for %s failed: %s", cid, e)
+            continue
+        links[str(cid)] = link.invite_link
+        try:
+            title = (await bot.get_chat(cid)).title or str(cid)
+        except TelegramError:
+            title = str(cid)
+        for admin in ADMIN_IDS | set(state["admins"]):
+            await send(bot, admin,
+                       f"🔗 <b>لينك دخول جديد لجروب «{escape(title)}»</b>\n{link.invite_link}\n\n"
+                       "أي حد يدخل من اللينك ده، البوت يبعتله في الخاص الأول (ترحيب + دوس Start) "
+                       "وبعدين يقبله في الجروب على طول.\n"
+                       "انشر اللينك ده بدل القديم. ولو الجروب عام وعايز ده يحصل لكل الناس: "
+                       "إعدادات الجروب ← نوع الجروب ← فعّل «Approve new members».")
+
+
+async def on_join_request(bot: Bot, state: dict, req) -> None:
+    """Someone asked to join a group: Telegram lets the bot message them in private now, even though they
+    never pressed Start. Greet them, ask them to press Start, then let them in."""
+    if req.chat.id not in state["channels"]:
+        return
+    kb = InlineKeyboardMarkup([[InlineKeyboardButton("✅ دوس Start علشان التنبيهات توصلك",
+                                                      url=f"https://t.me/{BOT_USERNAME}?start=join")]])
+    title = escape(req.chat.title or "الجروب")
+    text = (f"👋 أهلاً {escape(req.from_user.first_name or '')}! طلبك لدخول «{title}» اتقبل ✅\n\n"
+            "أنا ميكافيلي، بوت الجروب. لو عايز يوصلك في الخاص:\n"
+            "📲 تنبيه لو سهم سألت عليه اتحرك أو وصل هدفه\n"
+            "🚦 حالة الجلسة: هادية ولا خطر\n"
+            "💼 متابعة محفظتك وتنبيهات الأسعار\n\n"
+            "دوس الزرار تحت وبعدين <b>Start</b> 👇\n"
+            "<i>مش توصية شراء أو بيع.</i>")
+    uid = getattr(req, "user_chat_id", None) or req.from_user.id
+    if await send(bot, uid, text, markup=kb):
+        state["join_dm"] = state.get("join_dm", 0) + 1
+    try:
+        await bot.approve_chat_join_request(req.chat.id, req.from_user.id)
+    except TelegramError as e:
+        log.warning("approve join request failed: %s", e)
 
 
 def top_requested(state: dict, n: int = 7) -> list[str]:
@@ -1150,7 +1272,7 @@ async def pre_preview_once(bot: Bot, state: dict) -> None:
 
 
 async def startup_jobs(bot: Bot, state: dict) -> None:
-    for job in (pre_preview_once, apologize_once, correct_once, announce_follow_once, deep_once, type_reminder_once, oneoff_posts):
+    for job in (invite_jobs, join_link_once, pre_preview_once, apologize_once, correct_once, announce_follow_once, deep_once, type_reminder_once, oneoff_posts):
         try:
             await job(bot, state)
         except Exception:
@@ -1178,6 +1300,8 @@ async def scheduled(bot: Bot, state: dict) -> None:
     today = now.strftime("%Y-%m-%d")
     if now.weekday() not in TRADING_DAYS:
         return
+    if state.get("last_invite") and state["last_invite"] != today:
+        await invite_jobs(bot, state)  # weekly re-pin (Sunday 09:40)
     await premarket(bot, state, today, now.strftime("%H:%M"))
     if now.strftime("%H:%M") >= ENGAGE_TIME and state["last_engage"] != today and state["channels"]:
         state["last_engage"] = today
@@ -1401,7 +1525,7 @@ async def run() -> None:
             try:
                 updates = await bot.get_updates(
                     offset=state["offset"], timeout=int(max(0, min(25, left))),
-                    allowed_updates=["message", "channel_post", "my_chat_member", "callback_query"],
+                    allowed_updates=["message", "channel_post", "my_chat_member", "callback_query", "chat_join_request"],
                 )
             except TelegramError as e:
                 log.warning("getUpdates failed: %s", e)

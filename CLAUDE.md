@@ -28,6 +28,10 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   speculation sorted (breakout / accumulation / extended / trap-distribution / breakdown), and the
   honest record of past picks (`state["pre"]`, tracked 5 sessions). Not confirmed by 09:58 → admin told,
   nothing sent. Admin preview: /pre.
+- 📌 'Press Start' invite pinned WITH a notification in every group (first on 2026-12-14, then weekly
+  Sunday 09:40; the previous invite pin is unpinned). Bots can't DM people who never pressed Start.
+- Join requests: per-group invite link that needs approval (`join_links`, sent to admins); on each request
+  the bot DMs the person (welcome + Start button), then approves them.
 - Welcome new members (keeps only the latest welcome).
 - Anti-spam: deletes links / invite links / channel forwards from non-admins.
 - 10:00 poll + tip · live "eyes on" radar 10:30/11:30/12:45/13:45 · 12:30 market pulse.
