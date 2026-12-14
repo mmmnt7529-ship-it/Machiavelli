@@ -31,6 +31,10 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - Welcome new members (keeps only the latest welcome).
 - Anti-spam: deletes links / invite links / channel forwards from non-admins.
 - 10:00 poll + tip · live "eyes on" radar 10:30/11:30/12:45/13:45 · 12:30 market pulse.
+- 🚦 Session status (`bot/session.py`): calm / careful / selling pressure / dangerous, with EGX30, range,
+  breadth, turnover, leaders, what's happening and what to do. Groups at 10:20/11:00/12:00/13:00/14:00,
+  subscribers privately at 10:20/12:00/14:00, and at once (groups + private, once a day) if it turns 🔴.
+  TradingView scanned twice (today's bars only) + EGX30 reconciled with Yahoo; any doubt → nothing posted.
 - Live risers: every ~5 min, a stock crossing +3% then +6% is posted (once per step per day).
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).

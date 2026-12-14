@@ -826,6 +826,53 @@ async def live_watch(bot: Bot, state: dict, now) -> None:
             CALLS.record(state, sym, hist, today)
 
 
+STATUS_TRY = -1e9
+STATUS_RED_CHECK = -1e9
+LEVEL_RANK = {"green": 0, "yellow": 1, "orange": 2, "red": 3}
+
+
+async def session_status(bot: Bot, state: dict, today: str, hm: str) -> None:
+    """🚦 Live session status (calm / careful / selling pressure / dangerous) with confirmed numbers:
+    in groups at session.SLOTS, privately to subscribers at session.PRIVATE_SLOTS, and right away
+    (groups + private, once a day) if the session turns 🔴 dangerous between slots."""
+    from . import session as S
+    global STATUS_TRY, STATUS_RED_CHECK
+    st = state.setdefault("status", {})
+    if st.get("date") != today:
+        st.clear()
+        st.update(date=today, slots=[], red=False, level="")
+    slot = max((x for x in S.SLOTS if x <= hm), default=None)
+    due = slot and hm <= "14:25" and slot not in st["slots"]
+    red_check = (not st["red"] and "10:20" <= hm <= "14:15"
+                 and time.monotonic() - STATUS_RED_CHECK > 900)
+    if not due and not red_check:
+        return
+    if due and time.monotonic() - STATUS_TRY < 180:
+        return
+    STATUS_TRY = time.monotonic()
+    STATUS_RED_CHECK = time.monotonic()
+    text, lv = await asyncio.to_thread(S.build_status, hm)
+    if not text:
+        return
+    escalate = lv == "red" and not st["red"]
+    if not due and not escalate:
+        return
+    if due:
+        st["slots"].append(slot)
+    if lv == "red":
+        st["red"] = True
+    st["level"] = lv
+    for cid in list(state["channels"]):
+        if not await send(bot, cid, text):
+            state["channels"].remove(cid)
+        await asyncio.sleep(SEND_DELAY)
+    private = escalate or (due and slot in S.PRIVATE_SLOTS)
+    sent = 0
+    if private:
+        sent, _ = await broadcast(bot, state, text)
+    log.info("session status %s (%s): groups=%d private=%d", slot, lv, len(state["channels"]), sent)
+
+
 async def group_pulse(bot: Bot, state: dict, weekly: bool) -> None:
     text, syms = await asyncio.to_thread(build_pulse, weekly)
     if not text:
@@ -1145,6 +1192,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
     if slot and hm <= "14:20" and slot not in w["slots"] and state["channels"]:
         w["slots"].append(slot)
         await live_watch(bot, state, now)
+    try:
+        await session_status(bot, state, today, hm)
+    except Exception:
+        log.exception("session status failed")
     if PULSE_TIME <= hm <= "14:30" and state.get("last_pulse") != today and state["channels"]:
         state["last_pulse"] = today
         await group_pulse(bot, state, weekly=False)
