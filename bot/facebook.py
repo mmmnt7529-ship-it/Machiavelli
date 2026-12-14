@@ -24,10 +24,12 @@ URL = "https://news-headlines.tradingview.com/v2/headlines"
 IMG = "https://raw.githubusercontent.com/mmmnt7529-ship-it/Machiavelli/main/facebook/news/{cat}-{period}.jpg"
 BOT_LINK = "https://t.me/Machiavelli_Borsa_bot"
 FROM, UNTIL = "08:00", "22:30"
-MAX_PER_DAY = 14
-MIN_GAP = 35 * 60          # seconds between two page posts
+MAX_PER_DAY = 20
+MIN_GAP = 20 * 60          # seconds between two page posts
+BREAKING_AGE = 20 * 60     # news this fresh goes out sooner (still ≥ BREAKING_GAP after the last post)
+BREAKING_GAP = 8 * 60
 FRESH = {"egypt": 6 * 3600, "gold": 8 * 3600, "silver": 8 * 3600, "global": 4 * 3600}  # max age per feed
-CHECK_EVERY = 10 * 60
+CHECK_EVERY = 3 * 60
 
 PROVIDERS = {"reuters": "رويترز", "afp": "فرانس برس", "argaam": "أرقام", "mubasher": "مباشر",
              "zawya": "زاوية", "dpa": "د ب أ", "aljazeera": "الجزيرة", "cnbc": "CNBC"}
@@ -112,6 +114,91 @@ def candidates() -> list[tuple[str, dict]]:
                 found[x["id"]] = (cat, x)
     return sorted(found.values(), key=lambda cx: (PRIORITY[cx[0]], -cx[1]["published"]))
 
+# 💡 "يعني إيه الخبر ده؟": a short, plain explanation of why such news matters to people in Egypt.
+# Generic and honest (what this kind of news usually affects), never a forecast or a number.
+EXPLAIN = [
+    (r"توزيع أرباح|كوبون|توزيعات", "توزيع الأرباح يعني الشركة هتدفع جزء من أرباحها للمساهمين، ولازم تكون شايل السهم "
+     "قبل تاريخ الاستحقاق عشان تاخده، ويوم الاستحقاق سعر السهم بيتعدل بقيمة الكوبون"),
+    (r"زيادة رأس المال", "زيادة رأس المال يعني الشركة هتصدر أسهم جديدة، لو مجانية سعر السهم بيتعدل وقيمة "
+     "اللي معاك ما بتتغيرش، ولو بمقابل المساهم بيدفع فلوس عشان يحافظ على نسبته"),
+    (r"أسهم خزينة", "شراء أسهم خزينة يعني الشركة نفسها بتشتري أسهمها من السوق، وده غالبًا معناه إن الإدارة "
+     "شايفة السعر أقل من قيمته الحقيقية"),
+    (r"استحواذ|اندماج|شراء حصة|بيع حصة|صفقة", "الاستحواذ يعني شركة بتشتري حصة في شركة تانية أو تشتريها كلها، "
+     "والسعر اللي بتتم بيه الصفقة بيبقى مؤشر على قيمة السهم في عين المشتري، والصفقة مش بتكمل غير بعد موافقة "
+     "الرقابة المالية"),
+    (r"اكتتاب|طرح", "الطرح يعني أسهم جديدة نازلة للمستثمرين، ووقته بيسحب جزء من السيولة اللي في السوق"),
+    (r"قناة السويس", "قناة السويس من أكبر مصادر الدولار لمصر، وأي تغيير في حركة السفن فيها بيأثر على دخل "
+     "مصر من العملة الصعبة"),
+    (r"صندوق النقد", "برنامج مصر مع صندوق النقد مربوط بشرائح تمويل وإصلاحات زي سعر الصرف والدعم، وأخباره "
+     "بتأثر على ثقة المستثمرين الأجانب في مصر"),
+    (r"البنك المركزي المصري|المركزي المصري", "قرارات البنك المركزي المصري بتأثر على البورصة مباشرة، فايدة أعلى "
+     "يعني الشهادات والودايع بتنافس الأسهم وتكلفة اقتراض الشركات بتزيد، وفايدة أقل العكس"),
+    (r"الفيدرالي|الاحتياطي الفيدرالي", "قرارات الفيدرالي الأمريكي بتحدد قوة الدولار في العالم، لما الفايدة "
+     "الأمريكية تعلى الفلوس بتميل تروح أمريكا والأسواق الناشئة زي مصر بتتضغط، ولما تنزل بتاخد نفسها"),
+    (r"أسعار الفائدة|الفائدة", "الفايدة هي تمن الفلوس، لما تعلى الإيداع في البنك بيبقى منافس للأسهم والشركات "
+     "بتدفع أكتر على قروضها، ولما تنزل السيولة بتميل ترجع للبورصة"),
+    (r"التضخم", "التضخم يعني الأسعار بتزيد بسرعة قد إيه، ولما يكون عالي البنوك المركزية بتميل تثبت أو ترفع "
+     "الفايدة، وده بيأثر على السيولة اللي بتدخل البورصة"),
+    (r"الرسوم الجمركية|الصين|ترامب", "أي اتفاق أو خلاف تجاري بين أمريكا والصين بيحرك الأسواق العالمية وأسعار "
+     "السلع زي النفط والمعادن، وده بيوصل لمصر عن طريق تكلفة الاستيراد والدولار واستثمارات الأجانب"),
+    (r"النفط|برنت|أوبك|الخام", "مصر بتستورد جزء من وقودها، فلما النفط يغلى فاتورة الاستيراد بتزيد والضغط على "
+     "الدولار بيزيد، وفي البورصة أسهم البترول والبتروكيماويات والأسمدة بتتأثر بسعره"),
+    (r"القمح", "مصر من أكبر مستوردي القمح في العالم، فسعره بيأثر على فاتورة الاستيراد وتكلفة الدعم"),
+    (r"الدولار|الجنيه|سعر الصرف", "سعر الدولار بيأثر على كل حاجة في مصر، الشركات اللي بتصدر بتستفيد من دولار "
+     "أعلى، واللي بتستورد خاماتها بتتضغط أرباحها"),
+    (r"الذهب|الأونصة", "سعر جرام الدهب في مصر بيتحدد من سعر الأونصة عالميًا وسعر الدولار مع بعض، فأي حركة في "
+     "الأونصة بتبان في محلات الصاغة عندنا، والدهب بيطلع غالبًا وقت القلق في العالم"),
+    (r"الفضة", "الفضة معدن نفيس وصناعي في نفس الوقت، بتتحرك مع الدهب وقت القلق ومع الصناعة وقت النمو، وسعرها "
+     "في مصر مربوط بالسعر العالمي والدولار"),
+    (r"وول ستريت|الأسهم الأمريكية|ناسداك|الذكاء الاصطناعي", "وول ستريت بتحدد مزاج الأسواق في العالم كله، ولما "
+     "تتقلب المستثمرين الأجانب بيبقوا أحذر في الأسواق الناشئة زي مصر"),
+]
+EXPLAIN_DEFAULT = {
+    "egypt": "الخبر ده متعلق بشركة أو قطاع في البورصة المصرية، والأهم بعده حجم التداول على السهم، لأن الحجم "
+             "هو اللي بيقول السوق صدّق الخبر ولا لأ",
+    "deals": "صفقات البيع والشراء بتكشف السعر اللي المستثمرين الكبار شايفينه للسهم، وتابع إفصاح الشركة الرسمي "
+             "قبل أي قرار",
+    "global": "الأحداث العالمية الكبيرة بتوصل لمصر عن طريق أسعار السلع والدولار واستثمارات الأجانب",
+}
+
+
+def explain(cat: str, title: str) -> str:
+    for pat, text in EXPLAIN:
+        if re.search(pat, title):
+            return text
+    return EXPLAIN_DEFAULT.get(cat, EXPLAIN_DEFAULT["global"])
+
+
+_STOP = set("في إلى الى من على عن مع خلال بعد قبل يقول تقول قال قالت إنه انه أن ان إن عند حتى بين هذا هذه "
+            "التي الذي اليوم مجددا مجدداً".split())
+
+
+def _words(title: str) -> set[str]:
+    t = re.sub(r"[\u064B-\u0652\u0640]", "", title)
+    t = re.sub("[أإآ]", "ا", t).replace("ة", "ه").replace("ى", "ي")
+    out = set()
+    for w in re.findall(r"\w+", t):
+        if w in _STOP or len(w) < 2:
+            continue
+        if w.startswith("ال") and len(w) > 4:
+            w = w[2:]
+        elif w.startswith("و") and len(w) > 4:
+            w = w[1:]
+        out.add(w)
+    return out
+
+
+SEEDED = ["ترامب يأمل خلال قمة مجموعة العشرين في التوصل إلى اتفاق لبيع الصين المزيد من النفط",
+          "وول ستريت تفتح على استقرار وسط تقلب أسهم الذكاء الاصطناعي",
+          "أسعار الذهب تهبط اليوم وتفقد المستوى 3,700 دولار مجدداً"]
+
+
+def same_story(a: str, b: str) -> bool:
+    """Two headlines about the same event (different wording / source / update)."""
+    wa, wb = _words(a), _words(b)
+    common = len(wa & wb)
+    return common >= 3 and common / max(1, min(len(wa), len(wb))) >= 0.6
+
 
 def post_text(cat: str, x: dict, now: datetime) -> str:
     from . import news as N
@@ -125,6 +212,7 @@ def post_text(cat: str, x: dict, now: datetime) -> str:
     lines.append(meta)
     if syms:
         lines.append("📊 الأسهم المرتبطة: " + " · ".join(syms))
+    lines += ["", "💡 يعني إيه الخبر ده؟", explain(cat, x["title"])]
     lines += ["", "🤖 تابع البورصة المصرية لحظة بلحظة مع بوت ميكافيلي (مجانًا):", BOT_LINK, "",
               "ℹ️ خبر منقول من مصدره كما هو، وليس توصية بالشراء أو البيع.", tags + " #ميكافيلي_البورصة"]
     return "\n".join(lines)
@@ -261,15 +349,27 @@ def run_once(state: dict) -> str | None:
     done = engage_once(state, url, now)
     if done:
         return done
-    if fb["count"] >= MAX_PER_DAY or time.time() - fb.get("last", 0) < MIN_GAP:
+    gap = time.time() - fb.get("last", 0)
+    if fb["count"] >= MAX_PER_DAY or gap < BREAKING_GAP:
         return None
     seen = fb.setdefault("seen", [])
+    if "recent" not in fb:   # first run with this key: today's stories already on the page
+        fb["recent"] = [[time.time(), t] for t in SEEDED]
+    recent = [r for r in fb.get("recent", []) if time.time() - r[0] < 48 * 3600]
     for cat, x in candidates():
         key = re.sub(r"\W+", "", x["title"])[:60]   # the same story from two sources counts once
         if x["id"] in seen or key in seen:
             continue
+        if any(same_story(x["title"], t) for _, t in recent):
+            seen += [x["id"], key]          # same event, other wording/source: never twice
+            fb["seen"] = seen[-600:]
+            continue
+        if gap < MIN_GAP and time.time() - x.get("published", 0) > BREAKING_AGE:
+            continue                         # only very fresh news may skip the normal gap
         seen += [x["id"], key]
         fb["seen"] = seen[-600:]
+        recent.append([time.time(), x["title"]])
+        fb["recent"] = recent[-80:]
         icon, name, _ = CATS[cat]
         img = picture(name, x["title"].strip(), f"{PERIODS[period(now)].split(' ', 1)[1]} · {name}", now,
                       f"{today}-{x['id']}"[:80].replace(":", "-").replace("/", "-"),

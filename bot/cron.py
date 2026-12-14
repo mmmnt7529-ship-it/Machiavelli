@@ -1010,7 +1010,7 @@ FB_LAST = -1e9
 
 
 async def fb_job(state: dict) -> None:
-    """📘 One news post on the Facebook page when due (checked every 10 minutes)."""
+    """📘 One news post on the Facebook page when due (checked every 3 minutes)."""
     global FB_LAST
     from . import facebook as FB
     if time.monotonic() - FB_LAST < FB.CHECK_EVERY or not FB.hook(state):
