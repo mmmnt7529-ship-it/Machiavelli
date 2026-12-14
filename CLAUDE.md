@@ -61,6 +61,6 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - 🔬 Deep analysis of the most-requested stocks (ADX, regression, Stochastic, Sharpe, OBV, pivots,
   Fibonacci…): posted once on 2026-12-13, and on demand with /deep (admin, private).
 - After the close: from 14:50, every 10 min, wait for the OFFICIAL closes (after the closing auction:
-  `market.final_ready`). Then 🔔 session wrap in groups (market + how today's alerted stocks closed +
+  `market.final_ready` — also requires TradingView's closes unchanged for 8+ minutes, so ~15:00 at the earliest). Then 🔔 session wrap in groups (market + how today's alerted stocks closed +
   targets hit + record), then the private daily report (from 15:30). Nothing by 20:00 → admin is told,
   nothing is posted. Thursday weekly wrap only after that day's wrap.

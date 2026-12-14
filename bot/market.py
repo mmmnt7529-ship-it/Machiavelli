@@ -506,19 +506,43 @@ def build_report(website_url: str, data=None) -> str:
     return build_report_full(website_url, data)[0]
 
 
+FINAL_SNAPS: list = []          # [(monotonic time, day, {sym: TradingView close})]
+FINAL_STABLE: dict = {}         # day -> True once TradingView's closes stopped changing
+SETTLE_SECONDS = 8 * 60
+
+
 def final_stats(raw: dict, day: str) -> dict:
     """Official-close rows for `day`: Yahoo's own bars if it has them, otherwise TradingView's
-    closes reconciled against Yahoo. Rows that can't be confirmed are left out."""
+    closes reconciled against Yahoo. Rows that can't be confirmed are left out.
+    Also checks that the closes have SETTLED: right after 14:30 the closing auction can still move
+    them, so TradingView's closes must be identical to a snapshot taken at least 8 minutes earlier."""
+    import time as _t
     tv = tv_snapshot()
     rec = reconcile(raw, tv, day) if tv else {}
+    now = _t.monotonic()
+    snap = {s: tv[s][0] for s in WATCHLIST if s in tv and getattr(tv, "days", {}).get(s) == day}
+    if snap and not FINAL_STABLE.get(day):
+        for t0, d0, old in FINAL_SNAPS:
+            if d0 == day and now - t0 >= SETTLE_SECONDS:
+                same = [s for s in snap if s in old and abs(old[s] - snap[s]) <= 1e-9]
+                if len(same) >= 0.95 * len(snap):
+                    FINAL_STABLE[day] = True
+                    break
+        FINAL_SNAPS.append((now, day, snap))
+        del FINAL_SNAPS[:-12]
     return {**{s: r for s, r in raw.items() if r["date"] == day}, **rec}
 
 
 def final_ready(stats: dict, day: str) -> bool:
-    """True when the official daily close for `day` is in: most of the main stocks have a daily
-    bar dated `day` (the closing auction is done and Yahoo has published the closes)."""
+    """True when the official daily close for `day` is in: most of the main stocks have a confirmed bar
+    dated `day`, and TradingView's closes haven't changed for 8+ minutes (closing auction done)."""
     rows = [r for s, r in stats.items() if s in WATCHLIST]
-    return bool(rows) and sum(r["date"] == day for r in rows) >= 0.8 * len(rows)
+    if not rows or sum(r["date"] == day for r in rows) < 0.8 * len(rows):
+        return False
+    if not FINAL_STABLE.get(day):
+        log.info("closes for %s still settling (closing auction) — waiting", day)
+        return False
+    return True
 
 
 def build_report_full(website_url: str, data=None, require_date: str | None = None) -> tuple[str, list[str]]:
