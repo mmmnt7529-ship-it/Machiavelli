@@ -39,6 +39,7 @@ from . import features as F
 from . import calls as CALLS
 from . import interest as INT
 from . import personal as P
+from . import premarket as PM
 from .analysis import get_history, metrics, chart_png
 from .engage import auto_reply, group_mention, todays_engagement, random_greeting
 
@@ -229,7 +230,7 @@ async def handle(bot: Bot, state: dict, msg) -> None:
             state["admins"].append(user.id)
             await send(bot, chat.id, "👑 بقيت أدمن البوت.\n\n"
                        "/stats لوحة الإحصائيات\n/broadcast نص — رسالة لكل المشتركين\n"
-                       "/sendnow ابعت التقرير دلوقتي\n/announce نص — إعلان مثبت بإشعار في الجروبات + في الخاص للمشتركين\n/announce (من غير نص) انشر تعريف البوت في الجروبات\n/invite (جوه الجروب) رسالة اشتراك مثبتة")
+                       "/sendnow ابعت التقرير دلوقتي\n/pre معاينة تقرير ما قبل الجلسة (ليك بس)\n/announce نص — إعلان مثبت بإشعار في الجروبات + في الخاص للمشتركين\n/announce (من غير نص) انشر تعريف البوت في الجروبات\n/invite (جوه الجروب) رسالة اشتراك مثبتة")
         elif admin:
             await send(bot, chat.id, "👑 إنت أدمن بالفعل.")
         else:
@@ -291,6 +292,14 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     elif cmd == "/deep" and private:
         await send(bot, chat.id, "⏳ بحضّر التحليل العميق لأكتر الأسهم المطلوبة وبراجع الأرقام...")
         await send(bot, chat.id, await post_deep(bot, state))
+    elif cmd == "/pre" and private:
+        await send(bot, chat.id, "⏳ بدرس السوق سهم سهم وبراجع الأرقام من مصدرين... (معاينة ليك بس)")
+        res = await asyncio.to_thread(PM.build, state.get("pre", {}))
+        if not res["ok"]:
+            await send(bot, chat.id, f"⚠️ التقرير مش جاهز: {escape(res['why'])}")
+        for i, part in enumerate(res.get("parts", [])):
+            last = i == len(res["parts"]) - 1
+            await send(bot, chat.id, part, markup=symbols_keyboard(res["syms"], True, BOT_USERNAME) if last else None)
     elif cmd == "/sendnow":
         today = datetime.now(ZoneInfo(TIMEZONE)).strftime("%Y-%m-%d")
         await send(bot, chat.id, await daily_report(bot, state, today)
@@ -1098,6 +1107,7 @@ async def scheduled(bot: Bot, state: dict) -> None:
     today = now.strftime("%Y-%m-%d")
     if now.weekday() not in TRADING_DAYS:
         return
+    await premarket(bot, state, today, now.strftime("%H:%M"))
     if now.strftime("%H:%M") >= ENGAGE_TIME and state["last_engage"] != today and state["channels"]:
         state["last_engage"] = today
         await engagement(bot, state, now.date())
@@ -1145,6 +1155,44 @@ async def scheduled(bot: Bot, state: dict) -> None:
         for admin in ADMIN_IDS | set(state["admins"]):
             await send(bot, admin, "⚠️ أسعار الإقفال الرسمية للنهارده ما نزلتش لحد دلوقتي، "
                                    "فما بعتش حصاد الجلسة ولا التقرير اليومي علشان ما نبعتش أرقام غلط.")
+
+
+PRE_FROM, PRE_UNTIL = "09:00", "09:58"  # pre-session report window (private only)
+PRE_EVERY = 600   # seconds between tries while the numbers aren't confirmed
+LAST_PRE = -1e9
+PRE_WHY = ""
+
+
+async def premarket(bot: Bot, state: dict, today: str, hm: str) -> None:
+    """🌅 Pre-session report, to private subscribers only (never to the groups)."""
+    global LAST_PRE, PRE_WHY
+    if state.get("last_pre") == today or hm < PRE_FROM:
+        return
+    admins = ADMIN_IDS | set(state["admins"])
+    if hm >= PRE_UNTIL:
+        state["last_pre"] = today
+        for admin in admins:
+            await send(bot, admin, "⚠️ تقرير ما قبل الجلسة ما اتبعتش النهارده علشان الأرقام ما اتأكدتش"
+                       + (f" ({escape(PRE_WHY)})" if PRE_WHY else "") + ". ما بعتناش أرقام مش متأكدين منها.")
+        return
+    if time.monotonic() - LAST_PRE < PRE_EVERY:
+        return
+    LAST_PRE = time.monotonic()
+    res = await asyncio.to_thread(PM.build, state.get("pre", {}), None, today)
+    if not res["ok"]:
+        PRE_WHY = res["why"]
+        log.info("pre-market report not ready: %s", PRE_WHY)
+        return
+    state["last_pre"] = today
+    state["pre"] = {"open": res["open"], "done": res["done"]}
+    sent = failed = 0
+    parts = res["parts"]
+    for i, part in enumerate(parts):
+        last = i == len(parts) - 1
+        s_, f_ = await broadcast(bot, state, part, symbols_keyboard(res["syms"], True, BOT_USERNAME) if last else None)
+        sent, failed = max(sent, s_), failed + f_
+    for admin in admins:
+        await send(bot, admin, f"🌅 تقرير ما قبل الجلسة اتبعت في الخاص: {sent} ✅ · {failed} ❌")
 
 
 LAST_CHECK = -1e9  # "long ago", so the first check runs right away
