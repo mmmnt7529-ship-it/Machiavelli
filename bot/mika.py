@@ -31,7 +31,7 @@ TZ = ZoneInfo("Africa/Cairo")
 def R(state: dict) -> dict:
     r = state.setdefault("ref", {})
     for k, v in (("by", {}), ("done", []), ("n", {}), ("granted", {}), ("day", {}), ("vip", {}),
-                 ("vip_chat", None), ("pending", [])):
+                 ("vip_chat", None), ("vip_linked", None), ("pending", [])):
         r.setdefault(k, v)
     return r
 
@@ -149,10 +149,27 @@ async def send_invite(bot: Bot, state: dict, uid: int, exp: str, send) -> bool:
     return True
 
 
+def vip_ids(state: dict) -> set:
+    """The private VIP chat and its linked discussion (comments) group."""
+    r = R(state)
+    return {c for c in (r["vip_chat"], r["vip_linked"]) if c}
+
+
+def is_vip_member(state: dict, uid: int) -> bool:
+    exp = R(state)["vip"].get(str(uid))
+    return bool(exp and exp >= today())
+
+
 async def set_vip_chat(bot: Bot, state: dict, chat_id: int, send) -> int:
     """/vip inside the private group (admins): that group becomes the VIP group; waiting people get links."""
     r = R(state)
     r["vip_chat"] = chat_id
+    try:  # a channel's comments group is private too
+        r["vip_linked"] = (await bot.get_chat(chat_id)).linked_chat_id
+    except TelegramError:
+        r["vip_linked"] = None
+    if r["vip_linked"] in state.get("channels", []):  # no market posts / promos in the comments group
+        state["channels"].remove(r["vip_linked"])
     done = 0
     for uid in list(r["pending"]):
         exp = r["vip"].get(str(uid))
@@ -169,12 +186,12 @@ async def expire(bot: Bot, state: dict, send, bot_username: str) -> None:
         if exp >= t:
             continue
         del r["vip"][k]
-        if r["vip_chat"]:
+        for chat in vip_ids(state):
             try:
-                await bot.ban_chat_member(r["vip_chat"], int(k))
-                await bot.unban_chat_member(r["vip_chat"], int(k))
+                await bot.ban_chat_member(chat, int(k))
+                await bot.unban_chat_member(chat, int(k))
             except TelegramError as e:
-                log.warning("VIP removal of %s failed: %s", k, e)
+                log.warning("VIP removal of %s from %s failed: %s", k, chat, e)
         await send(bot, int(k), f"⏳ مدة الـ VIP خلصت. عايز ترجع؟ ابعت البوت لـ {GOAL} أصحاب جداد "
                                 f"وتاخد {VIP_DAYS} يوم كمان 🔑",
                    markup=InlineKeyboardMarkup([[InlineKeyboardButton("📤 ابعت لصحابك",

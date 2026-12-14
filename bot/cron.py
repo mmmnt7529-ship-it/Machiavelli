@@ -220,7 +220,8 @@ async def session_wrap(bot: Bot, state: dict, today: str) -> bool:
 
 async def handle(bot: Bot, state: dict, msg) -> None:
     if msg.chat.type in ("group", "supergroup") and msg.chat.id not in state["channels"]:
-        state["channels"].append(msg.chat.id)  # remember groups the bot is in
+        if msg.chat.id not in M.vip_ids(state):  # the VIP comments group gets the channel's posts already
+            state["channels"].append(msg.chat.id)  # remember groups the bot is in
     if msg.chat.type in ("group", "supergroup") and await block_spam(bot, state, msg):
         return
     if msg.new_chat_members and msg.chat.type in ("group", "supergroup"):
@@ -1016,6 +1017,8 @@ async def group_pulse(bot: Bot, state: dict, weekly: bool) -> None:
 
 
 async def post_intro(bot: Bot, state: dict, chat_id: int) -> None:
+    if chat_id in M.vip_ids(state):
+        return
     if chat_id < 0 and chat_id not in state["channels"]:
         state["channels"].append(chat_id)
     text, kb = subscribe_post()
@@ -1236,7 +1239,7 @@ async def groups_only(bot: Bot, state: dict) -> list[int]:
     """Group chats the bot is in (not channels, never the private VIP chat)."""
     out = []
     for cid in list(state["channels"]):
-        if cid >= 0 or cid == M.R(state)["vip_chat"]:
+        if cid >= 0 or cid in M.vip_ids(state):
             continue
         if cid not in CHAT_KIND:
             try:
@@ -1246,6 +1249,35 @@ async def groups_only(bot: Bot, state: dict) -> list[int]:
         if CHAT_KIND[cid] in ("group", "supergroup"):
             out.append(cid)
     return out
+
+
+async def vip_linked_fix(bot: Bot, state: dict) -> None:
+    """The VIP channel's comments group must be private too: find it, take it out of the broadcast list,
+    and unpin the 'press Start' invite there (2026-12-14: it was treated as an ordinary group)."""
+    r = M.R(state)
+    if not r["vip_chat"] or r.get("linked_checked"):
+        return
+    try:
+        r["vip_linked"] = (await bot.get_chat(r["vip_chat"])).linked_chat_id
+    except TelegramError as e:
+        log.warning("VIP linked chat lookup failed: %s", e)
+        return
+    r["linked_checked"] = True
+    lk = r["vip_linked"]
+    if not lk:
+        return
+    if lk in state["channels"]:
+        state["channels"].remove(lk)
+    mid = state.get("invite_pins", {}).pop(str(lk), None)
+    if mid:
+        try:
+            await bot.unpin_chat_message(lk, message_id=mid)
+            await bot.delete_message(lk, mid)
+        except TelegramError as e:
+            log.warning("VIP comments unpin failed: %s", e)
+    for admin in ADMIN_IDS | set(state["admins"]):
+        await send(bot, admin, "🔒 جروب تعليقات القناة الخاصة بقى خاص كمان: مفيش فيه إعلانات، ومحدش يدخله "
+                               "لوحده غير الـ VIP. رسالة «دوس Start» اتشالت منه.")
 
 
 async def mika_launch_once(bot: Bot, state: dict) -> None:
@@ -1321,8 +1353,16 @@ async def join_link_once(bot: Bot, state: dict) -> None:
 async def on_join_request(bot: Bot, state: dict, req) -> None:
     """Someone asked to join a group: Telegram lets the bot message them in private now, even though they
     never pressed Start. Greet them, ask them to press Start, then let them in."""
-    if req.chat.id not in state["channels"] or req.chat.type == "channel" or req.chat.id == M.R(state)["vip_chat"]:
-        return  # the private VIP chat is never auto-approved
+    if req.chat.id in M.vip_ids(state):
+        # private VIP chat / its comments group: only VIP members get in automatically; others wait for the owner
+        if M.is_vip_member(state, req.from_user.id):
+            try:
+                await bot.approve_chat_join_request(req.chat.id, req.from_user.id)
+            except TelegramError as e:
+                log.warning("VIP approve failed: %s", e)
+        return
+    if req.chat.id not in state["channels"] or req.chat.type == "channel":
+        return
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("✅ دوس Start علشان التنبيهات توصلك",
                                                       url=f"https://t.me/{BOT_USERNAME}?start=join")]])
     title = escape(req.chat.title or "الجروب")
@@ -1462,7 +1502,7 @@ async def pre_preview_once(bot: Bot, state: dict) -> None:
 
 
 async def startup_jobs(bot: Bot, state: dict) -> None:
-    for job in (mika_launch_once, invite_jobs, join_link_once, pre_preview_once, apologize_once, correct_once, announce_follow_once, deep_once, type_reminder_once, oneoff_posts):
+    for job in (vip_linked_fix, mika_launch_once, invite_jobs, join_link_once, pre_preview_once, apologize_once, correct_once, announce_follow_once, deep_once, type_reminder_once, oneoff_posts):
         try:
             await job(bot, state)
         except Exception:
