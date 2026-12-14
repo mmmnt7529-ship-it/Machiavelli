@@ -1076,7 +1076,7 @@ async def oneoff_posts(bot: Bot, state: dict) -> None:
                 n += 1
             await asyncio.sleep(SEND_DELAY)
         for admin in ADMIN_IDS | set(state["admins"]):
-            await send(bot, admin, f"🧭 رسالة «حصاد اليوم وخريطة بكرة» نزلت في {n} جروب/قناة")
+            await send(bot, admin, f"🧭 رسالة ({key}) نزلت في {n} جروب/قناة")
 
 
 async def pre_preview_once(bot: Bot, state: dict) -> None:
