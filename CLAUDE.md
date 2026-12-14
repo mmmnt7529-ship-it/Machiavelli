@@ -40,6 +40,9 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   (one-person invite link; set the group with /vip inside it). Expired VIPs removed + told how to renew.
   Daily top-5 inviters board in groups at 16:00. Launched 2026-12-14 (groups + subscribers).
 - Welcome new members (keeps only the latest welcome).
+- 📧 Email opt-in (`bot/optin.py`, `state["mail"]`, private only): menu button / /email → consent text → the user types
+  their own email; change or delete anytime (/noemail). Admin-only /emails exports the CSV. Opt-in only: never add
+  scraped or bought emails. Nothing is emailed yet.
 - Anti-spam: deletes links / invite links / channel forwards from non-admins.
 - ☀️ 09:45 every session day: morning message (groups + subscribers): last session's EGX30 close, range,
   breadth, best/worst, today's pivot levels (P/R1/R2/S1/S2) and a sober read. Two identical TradingView
