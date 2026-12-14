@@ -1353,8 +1353,15 @@ async def join_link_once(bot: Bot, state: dict) -> None:
 async def on_join_request(bot: Bot, state: dict, req) -> None:
     """Someone asked to join a group: Telegram lets the bot message them in private now, even though they
     never pressed Start. Greet them, ask them to press Start, then let them in."""
+    if req.chat.id == M.R(state)["vip_linked"]:
+        # the VIP channel's comments group: the owner wants every request approved (2026-12-14)
+        try:
+            await bot.approve_chat_join_request(req.chat.id, req.from_user.id)
+        except TelegramError as e:
+            log.warning("approve join request failed: %s", e)
+        return
     if req.chat.id in M.vip_ids(state):
-        # private VIP chat / its comments group: only VIP members get in automatically; others wait for the owner
+        # the private VIP channel itself: only VIP members get in automatically; others wait for the owner
         if M.is_vip_member(state, req.from_user.id):
             try:
                 await bot.approve_chat_join_request(req.chat.id, req.from_user.id)
