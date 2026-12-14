@@ -23,8 +23,8 @@ TZ = ZoneInfo("Africa/Cairo")
 URL = "https://news-headlines.tradingview.com/v2/headlines"
 IMG = "https://raw.githubusercontent.com/mmmnt7529-ship-it/Machiavelli/main/facebook/news/{cat}-{period}.jpg"
 BOT_LINK = "https://t.me/Machiavelli_Borsa_bot"
-FROM, UNTIL = "08:00", "22:30"
-MAX_PER_DAY = 20
+FROM, UNTIL = "00:00", "23:59"   # news + gold moves around the clock (owner asked)
+MAX_PER_DAY = 26
 MIN_GAP = 20 * 60          # seconds between two page posts
 BREAKING_AGE = 20 * 60     # news this fresh goes out sooner (still ≥ BREAKING_GAP after the last post)
 BREAKING_GAP = 8 * 60
@@ -265,6 +265,74 @@ def send(url: str, message: str, image: str) -> bool:
         return False
 
 
+# 🟡 Gold / silver moves: when the ounce crosses ±1% / ±2% / ±3% on the day, a page post at once (any hour).
+# Two separate TradingView feeds (OANDA spot and TVC) must agree before anything is posted.
+METALS = {"gold": ("OANDA:XAUUSD", "TVC:GOLD", "الذهب", "الأونصة"),
+          "silver": ("OANDA:XAGUSD", "TVC:SILVER", "الفضة", "أونصة الفضة")}
+METAL_STEPS = (1.0, 2.0, 3.0)
+
+
+def metal_quotes() -> dict:
+    import requests
+    syms = [x for a, b, _, _ in METALS.values() for x in (a, b)]
+    try:
+        r = requests.post("https://scanner.tradingview.com/global/scan", timeout=20,
+                          json={"symbols": {"tickers": syms}, "columns": ["close", "change", "high", "low", "time"]})
+        r.raise_for_status()
+        rows = {x["s"]: dict(zip(["close", "change", "high", "low", "time"], x["d"])) for x in r.json()["data"]}
+    except Exception:
+        log.warning("metal quotes failed")
+        return {}
+    out = {}
+    for k, (a, b, _, _) in METALS.items():
+        x, y = rows.get(a), rows.get(b)
+        if not x or not y or not all(isinstance(x.get(c), (int, float)) for c in ("close", "change", "high", "low")):
+            continue
+        if not y.get("close") or abs(x["close"] / y["close"] - 1) > 0.003 or abs(x["change"] - (y.get("change") or 0)) > 0.3:
+            continue                     # the two feeds disagree: say nothing
+        out[k] = x
+    return out
+
+
+def metal_once(state: dict, url: str, now: datetime) -> str | None:
+    """Post one gold/silver move if a new ±1/2/3% step was crossed today. Returns its title."""
+    if now.weekday() == 5 or (now.weekday() == 6 and now.hour < 2):
+        return None                      # spot metals closed (Friday night to Sunday night)
+    fb = state.setdefault("fb", {})
+    q = metal_quotes()
+    mv = fb.setdefault("metal", {})
+    for k, x in q.items():
+        day = datetime.fromtimestamp(x["time"], TZ).strftime("%Y-%m-%d")
+        m = mv.get(k) or {}
+        if m.get("day") != day:
+            m = {"day": day, "up": 0, "down": 0}
+        side = "up" if x["change"] > 0 else "down"
+        step = max([st for st in METAL_STEPS if abs(x["change"]) >= st], default=0)
+        if step <= m[side]:
+            mv[k] = m
+            continue
+        _, _, name, unit = METALS[k]
+        word = "طالعة" if side == "up" else "نازلة"
+        dec = 2 if k == "silver" else 0
+        head = f"{unit} {word} {abs(x['change']):.1f}% وبتتداول عند {x['close']:,.{dec}f} دولار"
+        cat = k
+        icon, cname, tags = CATS[cat]
+        text = "\n".join([f"{icon} {cname} | حركة قوية دلوقتي", "", f"📌 {head}",
+                          f"📏 مدى اليوم: أقل {x['low']:,.{dec}f} · أعلى {x['high']:,.{dec}f}",
+                          f"🗞 المصدر: TradingView (سعرين منفصلين متطابقين) · {now:%H:%M} بتوقيت القاهرة", "",
+                          "💡 يعني إيه الخبر ده؟", explain(cat, name), "",
+                          "🤖 تابع البورصة المصرية لحظة بلحظة مع بوت ميكافيلي (مجانًا):", BOT_LINK, "",
+                          "ℹ️ متابعة لحركة السعر، وليس توصية بالشراء أو البيع.", tags + " #ميكافيلي_البورصة"])
+        img = picture(cname, head, f"حركة قوية · {cname}", now, f"{now:%Y-%m-%d-%H%M}-{k}-{side}{int(step)}",
+                      IMG.format(cat=cat, period=period(now)))
+        if not send(url, text, img):
+            return None
+        m[side] = step
+        mv[k] = m
+        return f"[{k} {side} {step:g}%] {head}"
+    return None
+
+
 # 💬 Engagement posts for Egyptian traders: relatable, honest, educational, questions that start talk.
 # No fear tactics, no promises of profit: the bot shows the numbers, people decide.
 ENGAGE_SLOTS = ["09:20", "13:20", "17:30", "21:00"]
@@ -352,6 +420,12 @@ def run_once(state: dict) -> str | None:
     gap = time.time() - fb.get("last", 0)
     if fb["count"] >= MAX_PER_DAY or gap < BREAKING_GAP:
         return None
+    done = metal_once(state, url, now)
+    if done:
+        fb["count"] += 1
+        fb["last"] = time.time()
+        fb["posted"] = fb.get("posted", 0) + 1
+        return done
     seen = fb.setdefault("seen", [])
     if "recent" not in fb:   # first run with this key: today's stories already on the page
         fb["recent"] = [[time.time(), t] for t in SEEDED]

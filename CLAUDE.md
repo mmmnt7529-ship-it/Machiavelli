@@ -59,10 +59,11 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - 📰 News (`bot/news.py`): TradingView's Arabic news feed, filtered to Egyptian listed companies / Egypt's
   economy (no Gulf roundups), last 6 hours, every 15 min 08:30–20:00, max 4 group posts a day, each once
   (`state["news"]`). /news and the menu button show the last 72 hours in private.
-- 📘 Facebook page «بوت ميكافيلي البورصة» (`bot/facebook.py`): news all day every day 08:00–22:30 (Egypt market,
-  deals, gold, silver, big global economy; no crypto/Gulf roundups), max 20/day, checked every 3 min, ≥20 min apart (news under 20 min old may go after 8 min), each once
+- 📘 Facebook page «بوت ميكافيلي البورصة» (`bot/facebook.py`): news around the clock, every day incl. nights (Egypt market,
+  deals, gold, silver, big global economy; no crypto/Gulf roundups), max 26/day, checked every 3 min, ≥20 min apart (news under 20 min old may go after 8 min), each once
   (`state["fb"]`); the same event in other wording/source is never posted twice (`same_story`, `fb["recent"]`);
-  every news post has «💡 يعني إيه الخبر ده؟» — a plain, generic explanation of why such news matters in Egypt (`explain`). Posts go to a private Zapier webhook (set by the owner with /fbhook <url> in private; stored
+  every news post has «💡 يعني إيه الخبر ده؟» — a plain, generic explanation of why such news matters in Egypt (`explain`). 🟡 Gold/silver moves: the ounce crossing ±1/2/3% on the day → a page post at once, any hour
+  (`metal_once`; OANDA spot and TVC must agree within 0.3%; closed Sat; `fb["metal"]`). Posts go to a private Zapier webhook (set by the owner with /fbhook <url> in private; stored
   encrypted in state) whose workflow publishes on the page. No Facebook groups: Meta's API can't post there.
   Every post gets its own editorial «newspaper» image (`bot/fbimage.py`, Pillow + Amiri, masthead «ميكافيلي»,
   the headline on the page), uploaded to main under facebook/live/ (GITHUB_TOKEN) — static cards are the fallback.
