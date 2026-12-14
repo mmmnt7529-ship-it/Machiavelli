@@ -39,6 +39,9 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   breadth, turnover, leaders, what's happening and what to do. Groups at 10:20/11:00/12:00/13:00/14:00,
   subscribers privately at 10:20/12:00/14:00, and at once (groups + private, once a day) if it turns 🔴.
   TradingView scanned twice (today's bars only) + EGX30 reconciled with Yahoo; any doubt → nothing posted.
+- 👀 One-off stock spotlight (`SPOTLIGHT` in cron.py; ZEOT 2026-12-14 11:35, retries to 11:55): confirmed live
+  numbers, levels, no promise of a move; groups + subscribers. Owner-requested hype ("about to explode")
+  is never posted as such.
 - Live risers: every ~5 min, a stock crossing +3% then +6% is posted (once per step per day).
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
