@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import logging
 import time
+from datetime import datetime
 from html import escape
 
 from .market import (INDEX, ALL_NAMES, analyze, _fetch, cairo_today, confirmed, fresh,
-                     with_live, _bar_day, TV_URL, TV_INDEX_URL, MIN_TRADED_EGP)
+                     with_live, _bar_day, TV_URL, TV_INDEX_URL, MIN_TRADED_EGP, tv_bars)
 from .symbols import px, display
 
 log = logging.getLogger(__name__)
@@ -129,16 +130,29 @@ def build_status(hm: str) -> tuple[str, str]:
         log.warning("session status: TradingView scans missing or disagree")
         return "", ""
     try:
-        stats = fresh(with_live(analyze(*_fetch()), [INDEX] + list(ALL_NAMES)), live=True)
+        raw = analyze(*_fetch())
+        yidx = dict(raw.get(INDEX) or {})
+        stats = fresh(with_live(raw, [INDEX] + list(ALL_NAMES)), live=True)
     except Exception:
         log.exception("session status: market data fetch failed")
         return "", ""
     cache: dict = {}
-    idx = stats.pop(INDEX, None)
-    # EGX30 must match between the reconciled pipeline (Yahoo + TradingView) and the scans
-    if not idx or not confirmed({INDEX: idx}, [INDEX], 1, cache) or abs(idx["last"] - b["idx"]) > 0.005 * b["idx"]:
-        log.warning("session status: EGX30 not confirmed")
+    stats.pop(INDEX, None)
+    # EGX30: Yahoo's index often lags several sessions. It confirms TradingView's series when its last
+    # close equals one of TradingView's last three daily closes (date within a day, price within 0.5%).
+    bars = tv_bars().get(INDEX, [])
+    ok = False
+    if yidx.get("last") and bars:
+        yd = datetime.strptime(yidx["date"], "%Y-%m-%d")
+        for x in bars:
+            near = abs((datetime.strptime(x["day"], "%Y-%m-%d") - yd).days) <= 1
+            if near and abs(x["Close"] - yidx["last"]) <= 0.005 * yidx["last"]:
+                ok = True
+    if not ok or not bars or bars[-1]["day"] != cairo_today() or abs(bars[-1]["Close"] - b["idx"]) > 0.005 * b["idx"]:
+        log.warning("session status: EGX30 not confirmed (Yahoo %s %s · TradingView %s)", yidx.get("date"),
+                    yidx.get("last"), [(x["day"], x["Close"]) for x in bars])
         return "", ""
+    idx = {"last": b["idx"], "pct": b["idx_pct"]}
     n = b["up"] + b["down"]
     if n < 50:
         return "", ""
