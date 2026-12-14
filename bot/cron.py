@@ -294,7 +294,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await send(bot, chat.id, await post_deep(bot, state))
     elif cmd == "/pre" and private:
         await send(bot, chat.id, "⏳ بدرس السوق سهم سهم وبراجع الأرقام من مصدرين... (معاينة ليك بس)")
-        res = await asyncio.to_thread(PM.build, state.get("pre", {}))
+        hm = datetime.now(ZoneInfo(TIMEZONE)).strftime("%H:%M")
+        res = await asyncio.to_thread(PM.build, state.get("pre", {}), None, None, "09:58" <= hm < "15:00")
         if not res["ok"]:
             await send(bot, chat.id, f"⚠️ التقرير مش جاهز: {escape(res['why'])}")
         for i, part in enumerate(res.get("parts", [])):
@@ -1078,8 +1079,28 @@ async def oneoff_posts(bot: Bot, state: dict) -> None:
             await send(bot, admin, f"🧭 رسالة «حصاد اليوم وخريطة بكرة» نزلت في {n} جروب/قناة")
 
 
+async def pre_preview_once(bot: Bot, state: dict) -> None:
+    """Owner asked (2026-12-14): send the pre-session report on yesterday's close to the admins
+    only, once, as a preview. Nothing goes to groups or subscribers, and the picks record is untouched."""
+    done = state.setdefault("oneoff_done", [])
+    if "pre_preview_20261214" in done:
+        return
+    hm = datetime.now(ZoneInfo(TIMEZONE)).strftime("%H:%M")
+    res = await asyncio.to_thread(PM.build, state.get("pre", {}), None, None, "09:58" <= hm < "15:00")
+    if not res["ok"]:
+        log.info("pre preview not ready: %s", res["why"])
+        return  # try again next run
+    done.append("pre_preview_20261214")
+    for admin in ADMIN_IDS | set(state["admins"]):
+        await send(bot, admin, "👀 <b>معاينة ليك بس</b> — تقرير ما قبل الجلسة على إقفال امبارح. "
+                   "ما اتبعتش لأي حد تاني ولا في الجروبات.")
+        for i, part in enumerate(res["parts"]):
+            last = i == len(res["parts"]) - 1
+            await send(bot, admin, part, markup=symbols_keyboard(res["syms"], True, BOT_USERNAME) if last else None)
+
+
 async def startup_jobs(bot: Bot, state: dict) -> None:
-    for job in (apologize_once, correct_once, announce_follow_once, deep_once, type_reminder_once, oneoff_posts):
+    for job in (pre_preview_once, apologize_once, correct_once, announce_follow_once, deep_once, type_reminder_once, oneoff_posts):
         try:
             await job(bot, state)
         except Exception:

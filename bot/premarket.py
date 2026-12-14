@@ -271,9 +271,11 @@ RESULT_WORD = {"t1": "✅ هدف1", "t2": "✅✅ هدف2", "stop": "❌ وقف"
 
 # ---------- the report ----------
 
-def build(state_pre: dict, data=None, today: str | None = None) -> dict:
+def build(state_pre: dict, data=None, today: str | None = None, prior: bool = False) -> dict:
     """Study the market and build the report. Pure: returns everything the caller should send
-    and store, and changes nothing. {"ok": False, "why": ...} when the numbers aren't confirmed."""
+    and store, and changes nothing. {"ok": False, "why": ...} when the numbers aren't confirmed.
+    prior=True (admin preview while the market is open): today's running bars are dropped and
+    Yahoo's last close must match TradingView's PREVIOUS close (its price minus today's change)."""
     today = today or cairo_today()
     if data is None:
         try:
@@ -282,6 +284,9 @@ def build(state_pre: dict, data=None, today: str | None = None) -> dict:
             log.exception("pre-market fetch failed")
             return {"ok": False, "why": "بيانات Yahoo مش متاحة"}
     O, H, L, C, V = (data[k] for k in ("Open", "High", "Low", "Close", "Volume"))
+    if prior:
+        keep = [d.strftime("%Y-%m-%d") < today for d in C.index]
+        O, H, L, C, V = (f[keep] for f in (O, H, L, C, V))
     rows, bars = {}, {}
     for col in C.columns:
         sym = str(col).removesuffix(".CA")
@@ -302,7 +307,7 @@ def build(state_pre: dict, data=None, today: str | None = None) -> dict:
     rows = {s: x for s, x in rows.items() if x["date"] == latest}  # traded in the last session
     from datetime import datetime
     from zoneinfo import ZoneInfo
-    if latest >= today and datetime.now(ZoneInfo("Africa/Cairo")).strftime("%H:%M") < "15:00":
+    if not prior and latest >= today and datetime.now(ZoneInfo("Africa/Cairo")).strftime("%H:%M") < "15:00":
         return {"ok": False, "why": "السوق مفتوح دلوقتي: التقرير ده بيتعمل على إقفال جلسة خلصت بس"}
 
     # Two sources: TradingView's last close and change must match Yahoo's last bar
@@ -310,7 +315,10 @@ def build(state_pre: dict, data=None, today: str | None = None) -> dict:
     ok: dict[str, bool] = {}
     for s, x in rows.items():
         t = tv.get(s)
-        ok[s] = bool(t and abs(t[0] - x["last"]) <= PRICE_TOL * x["last"] and abs(t[1] - x["chg"]) <= PCT_TOL)
+        if prior:
+            ok[s] = bool(t and t[3] > 0 and abs(t[0] - t[2] - x["last"]) <= PRICE_TOL * x["last"])
+        else:
+            ok[s] = bool(t and abs(t[0] - x["last"]) <= PRICE_TOL * x["last"] and abs(t[1] - x["chg"]) <= PCT_TOL)
     main = [s for s in rows if s in WATCHLIST]
     if not main or sum(ok[s] for s in main) < 0.5 * len(main):
         return {"ok": False, "why": f"أسعار Yahoo ({latest}) و TradingView مش متطابقة لأغلب الأسهم"}
@@ -320,7 +328,7 @@ def build(state_pre: dict, data=None, today: str | None = None) -> dict:
         nonlocal tries
         if ok.get(s):
             return True
-        if tries >= 10:
+        if prior or tries >= 10:  # a second Yahoo look would return today's live price
             return False
         tries += 1
         ok[s] = agrees(rows[s]["last"], rows[s]["chg"], rows[s]["date"], second_look(s))
@@ -355,7 +363,7 @@ def build(state_pre: dict, data=None, today: str | None = None) -> dict:
     if idx is not None and len(idx) > 2 and idx.index[-1].strftime("%Y-%m-%d") == latest:
         ich = (float(idx.iloc[-1]) / float(idx.iloc[-2]) - 1) * 100
         t = tv.get(INDEX)
-        if t and abs(t[0] - float(idx.iloc[-1])) <= PRICE_TOL * float(idx.iloc[-1]):
+        if t and abs((t[0] - t[2] if prior else t[0]) - float(idx.iloc[-1])) <= PRICE_TOL * float(idx.iloc[-1]):
             lines.append(f"📊 EGX30 قفل {float(idx.iloc[-1]):,.0f} نقطة ({ich:+.2f}%)")
     above = sum(x["last"] > x["sma50"] for x in liquid.values())
     ups_n = sum(x["chg"] > 0 for x in liquid.values())
