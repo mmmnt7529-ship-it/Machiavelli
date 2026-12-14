@@ -329,6 +329,24 @@ async def handle(bot: Bot, state: dict, msg) -> None:
             return
         sent, failed = await broadcast(bot, state, arg)
         await send(bot, chat.id, f"✅ اتبعت: {sent} · ❌ فشل: {failed}")
+    elif cmd in ("/khabar", "/ifsah") and private:
+        # Owner relays an official EGX disclosure / news he saw: posted in the groups in the news format
+        if not arg and msg.reply_to_message:
+            arg = msg.reply_to_message.text_html or msg.reply_to_message.caption_html or ""
+        if not arg:
+            await send(bot, chat.id, "اكتب: /khabar نص الخبر أو الإفصاح\n(أو اعمل Reply على رسالة فيها الخبر واكتب /khabar)")
+            return
+        from .symbols import find_mention
+        text = ("🗞 <b>إفصاح / خبر رسمي</b>\n\n" + arg
+                + "\n\n<i>منقول من إفصاحات البورصة المصرية. مش توصية شراء أو بيع.</i>")
+        m = find_mention(arg)
+        kb = symbols_keyboard([m[0]], False, BOT_USERNAME) if m else None
+        n = 0
+        for cid in await groups_only(bot, state):
+            if await send(bot, cid, text, markup=kb):
+                n += 1
+            await asyncio.sleep(SEND_DELAY)
+        await send(bot, chat.id, f"✅ الخبر نزل في {n} جروب")
     elif cmd == "/deep" and private:
         await send(bot, chat.id, "⏳ بحضّر التحليل العميق لأكتر الأسهم المطلوبة وبراجع الأرقام...")
         await send(bot, chat.id, await post_deep(bot, state))
