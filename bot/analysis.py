@@ -169,26 +169,42 @@ def analyze_stock(sym: str, hist=None) -> str:
     stop, t1, t2 = trade_plan(m)
     rr = (t2 - last) / (last - stop) if last > stop else 0
     icon = "🟢" if m["chg"] > 0 else "🔴" if m["chg"] < 0 else "⚪"
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    now = datetime.now(ZoneInfo("Africa/Cairo"))
+    hm = now.strftime("%H:%M")
+    is_today = m["date"] == now.strftime("%Y-%m-%d")
+    live = is_today and "10:00" <= hm < "14:30" and not getattr(hist, "attrs", {}).get("stale")
+    if live:
+        when = f"⚡ لايف · الساعة {hm} (متأخر ~15 دقيقة)"
+        part = min(max((now.hour * 60 + now.minute - 600) / 270, 0.1), 1.0)  # share of the session gone
+        pace = m["vratio"] / part
+        vol = (f"📦 الحجم لحد دلوقتي: ×{pace:.1f} من معدل نفس الوقت"
+               + (" 🔥" if pace >= 1.5 else "") + f" · السيولة المعتادة: {m['traded_m']:,.1f} مليون ج/يوم")
+    else:
+        when = f"🗓 إقفال {m['date']}"
+        vol = f"📦 الحجم: ×{m['vratio']:.1f} من المعتاد · السيولة: {m['traded_m']:,.1f} مليون ج/يوم"
     r60 = f" · 3 شهور: {m['r60']:+.1f}%" if m["r60"] is not None else ""
     lines = [
-        f"♟️ <b>{escape(name)} ({sym})</b>  🗓 {m['date']}",
+        f"♟️ <b>{escape(name)} ({sym})</b>",
+        when,
         "",
-        f"💵 <b>{last:,.2f}</b> ج.م  {icon} {m['chg']:+.2f}%",
+        f"💵 <b>{px(last)}</b> ج.م  {icon} {m['chg']:+.2f}%",
         f"📅 أسبوع: {m['r5']:+.1f}% · شهر: {m['r20']:+.1f}%{r60}",
-        f"📏 أعلى/أقل سنة: {m['hi52']:,.2f} / {m['lo52']:,.2f}",
-        f"📦 الحجم: ×{m['vratio']:.1f} · السيولة: {m['traded_m']:,.1f} مليون ج/يوم",
+        f"📏 أعلى/أقل سنة: {px(m['hi52'])} / {px(m['lo52'])}",
+        vol,
         "",
         f"⚖️ <b>التقييم: {verdict(sc)}</b>",
         f"<code>{_bar(sc)}</code> <b>{sc}/100</b>",
         "",
         "🎯 <b>خطة فنية:</b>" if sc >= 44 else "🎯 <b>لو حصل ارتداد:</b>",
-        f"🧱 دعم: {m['lo20']:,.2f}  ·  مقاومة: {m['hi20']:,.2f}",
-        f"🎯 هدف 1: {t1:,.2f}  ·  هدف 2: {t2:,.2f}",
+        f"🧱 دعم: {px(m['lo20'])}  ·  مقاومة: {px(m['hi20'])}",
+        f"🎯 هدف 1: {px(t1)}  ·  هدف 2: {px(t2)}",
         f"🛑 وقف خسارة: {px(stop)}  ·  عائد/مخاطرة: 1:{rr:.1f}",
         "",
         "📊 <b>المؤشرات:</b>",
-        f"RSI {m['rsi']:.0f} · متوسط20 {m['sma20']:,.2f} · متوسط50 {m['sma50']:,.2f}"
-        + (f" · متوسط200 {m['sma200']:,.2f}" if m["sma200"] else ""),
+        f"RSI {m['rsi']:.0f} · متوسط20 {px(m['sma20'])} · متوسط50 {px(m['sma50'])}"
+        + (f" · متوسط200 {px(m['sma200'])}" if m["sma200"] else ""),
         "",
     ]
     lines += [f"✅ {p}" for p in plus] + [f"⚠️ {x}" for x in minus]
