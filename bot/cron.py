@@ -27,6 +27,7 @@ from telegram.constants import ParseMode
 from telegram.error import Forbidden, RetryAfter, TelegramError
 
 from .symbols import px
+from . import mika as M
 from .config import (
     ADMIN_IDS, BOT_NAME, DAILY_TIME, GROUP_CHAT_ID, LOGO_PATH, TELEGRAM_BOT_TOKEN,
     TIMEZONE, WEBSITE_URL,
@@ -234,6 +235,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     arg = msg.text.partition(" ")[2].strip()
     chat, user = msg.chat, msg.from_user
     private = chat.type == "private"
+    if private and user and cmd == "/start":
+        M.remember(state, user.id, arg, str(user.id) not in state["users"] and chat.id not in state["subscribers"])
     if private and user:
         if chat.id not in state["subscribers"] and chat.id not in state.get("stopped", []) and cmd != "/stop":
             state["subscribers"].append(chat.id)
@@ -271,6 +274,9 @@ async def handle(bot: Bot, state: dict, msg) -> None:
                 await show_stock(bot, chat.id, arg[2:])
             elif arg == "menu":
                 await send(bot, chat.id, MENU_TEXT, markup=menu_keyboard(True, BOT_USERNAME))
+            elif arg == "key":
+                text, kb = M.key_text(state, BOT_USERNAME, user.id)
+                await send(bot, chat.id, text, markup=kb)
             else:
                 await send(bot, chat.id, welcome(), photo=True, markup=menu_keyboard(True, BOT_USERNAME))
                 u = F.user(state, user.id, user.first_name)
@@ -279,6 +285,12 @@ async def handle(bot: Bot, state: dict, msg) -> None:
                     await send(bot, chat.id, text, markup=kb)
         else:
             await send(bot, chat.id, "اشترك من هنا علشان يوصلك التقرير اليومي 👇", markup=join)
+    elif cmd in ("/key", "/mika") and private and user:
+        text, kb = M.key_text(state, BOT_USERNAME, user.id)
+        await send(bot, chat.id, text, markup=kb)
+    elif cmd == "/vip" and not private and admin:
+        n = await M.set_vip_chat(bot, state, chat.id, send)
+        await send(bot, chat.id, f"👑 الجروب ده بقى جروب ميكا الخاص. اتبعت لينك دخول لـ {n} شخص كانوا مستنيين.")
     elif cmd == "/stop" and private:
         if chat.id in state["subscribers"]:
             state["subscribers"].remove(chat.id)
@@ -624,6 +636,7 @@ async def personal_button(bot: Bot, state: dict, q, data: str, cid: int) -> None
         await send_alerts(bot, state, cid)
     elif data.startswith("p:"):
         await send(bot, cid, F.profile_set(u, data[2:]), markup=menu_keyboard(True, BOT_USERNAME))
+        await M.credit(bot, state, q.from_user.id, send, ADMIN_IDS | set(state["admins"]), BOT_USERNAME)
     elif data == "g":
         await send(bot, cid, F.GLOSSARY, markup=quick_menu())
     elif data == "h":
@@ -701,6 +714,9 @@ async def on_button(bot: Bot, q) -> None:
             await q.edit_message_text(MENU_TEXT, parse_mode=ParseMode.HTML, reply_markup=menu_keyboard(True, BOT_USERNAME))
         except TelegramError:
             await send(bot, chat_id, MENU_TEXT, markup=menu_keyboard(True, BOT_USERNAME))
+    elif data == "key":
+        text, kb = M.key_text(STATE, BOT_USERNAME, q.from_user.id)
+        await send(bot, chat_id, text, markup=kb)
     elif data.startswith("s:"):
         i = int(data[2:])
         title = SECTORS[i][0]
@@ -1193,6 +1209,36 @@ async def pin_invite(bot: Bot, state: dict, today: str) -> None:
                                f"التثبيت الجاي تلقائي بعد أسبوع.")
 
 
+async def mika_launch_once(bot: Bot, state: dict) -> None:
+    """Launch 'مفتاح ميكا': post in the groups, then tell every subscriber privately."""
+    done = state.setdefault("oneoff_done", [])
+    if "mika_launch_20261214" in done or not BOT_USERNAME:
+        return
+    done.append("mika_launch_20261214")
+    for cid in list(state["channels"]):
+        await send(bot, cid, M.launch_text(), markup=M.key_button(BOT_USERNAME, False))
+        await asyncio.sleep(SEND_DELAY)
+    sent, failed = await broadcast(bot, state, M.launch_text(), M.key_button(BOT_USERNAME, True))
+    for admin in ADMIN_IDS | set(state["admins"]):
+        await send(bot, admin, f"🔑 «مفتاح ميكا» اتعلن في {len(state['channels'])} جروب و{sent} في الخاص.\n"
+                               "⚠️ مهم: ضيف البوت أدمن في الجروب الخاص (صلاحية دعوة أعضاء + حظر) "
+                               "واكتب فيه /vip — من غيرها اللي يفتح المفتاح هيستنى اللينك.")
+
+
+async def mika_jobs(bot: Bot, state: dict, today: str, hm: str) -> None:
+    r = M.R(state)
+    if r.get("expired_on") != today:
+        r["expired_on"] = today
+        await M.expire(bot, state, send, BOT_USERNAME)
+    if hm >= M.BOARD_TIME and r.get("board_on") != today:
+        r["board_on"] = today
+        text = M.board_text(state, BOT_USERNAME)
+        if text:
+            for cid in list(state["channels"]):
+                await send(bot, cid, text, markup=M.key_button(BOT_USERNAME, False))
+                await asyncio.sleep(SEND_DELAY)
+
+
 async def invite_jobs(bot: Bot, state: dict) -> None:
     if not BOT_USERNAME or not state["channels"]:
         return
@@ -1377,7 +1423,7 @@ async def pre_preview_once(bot: Bot, state: dict) -> None:
 
 
 async def startup_jobs(bot: Bot, state: dict) -> None:
-    for job in (invite_jobs, join_link_once, pre_preview_once, apologize_once, correct_once, announce_follow_once, deep_once, type_reminder_once, oneoff_posts):
+    for job in (mika_launch_once, invite_jobs, join_link_once, pre_preview_once, apologize_once, correct_once, announce_follow_once, deep_once, type_reminder_once, oneoff_posts):
         try:
             await job(bot, state)
         except Exception:
@@ -1405,6 +1451,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
     today = now.strftime("%Y-%m-%d")
     if now.weekday() not in TRADING_DAYS:
         return
+    try:
+        await mika_jobs(bot, state, today, now.strftime("%H:%M"))
+    except Exception:
+        log.exception("mika jobs failed")
     if state.get("last_invite") and state["last_invite"] != today:
         await invite_jobs(bot, state)  # weekly re-pin (Sunday 09:40)
     await premarket(bot, state, today, now.strftime("%H:%M"))
