@@ -192,3 +192,104 @@ def build_status(hm: str) -> tuple[str, str]:
     lines += ["", "<b>🧠 نعمل إيه؟</b>"] + [f"• {t}" for t in ADVICE[lv]]
     lines += ["", "<i>الأرقام متراجعة من مصدرين قبل النشر. ده تقييم آلي لحالة السوق، مش توصية شراء أو بيع.</i>"]
     return "\n".join(lines), lv
+
+
+# ---------------- ☀️ daily morning message (before the session) ----------------
+
+MORNING_TIME = "09:45"
+WEEKDAYS_AR = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
+
+
+def _last_session() -> dict | None:
+    """The last finished session from TradingView: EGX30 bar + breadth + movers, or None."""
+    import requests
+    cols = ["name", "close", "change", "volume", "Value.Traded", "time"]
+    try:
+        r = requests.post(TV_URL, timeout=20, json={"columns": cols, "range": [0, 2000]})
+        r.raise_for_status()
+        rows = r.json().get("data", [])
+        r = requests.post(TV_INDEX_URL, timeout=20, json={"symbols": {"tickers": ["EGX:EGX30"]},
+                          "columns": ["close", "change", "open", "high", "low", "time"]})
+        r.raise_for_status()
+        c, chg, o, h, l, ts = r.json()["data"][0]["d"]
+    except Exception:
+        log.exception("morning: TradingView fetch failed")
+        return None
+    day = _bar_day(ts)
+    if not day or day >= cairo_today() or not c:
+        return None   # only a finished session (before the open TradingView still shows it)
+    up = down = 0
+    movers = []
+    for row in rows:
+        name, close, pct, vol, traded, t = row["d"]
+        if _bar_day(t) != day or not close or pct is None or not vol:
+            continue
+        up += pct > 0.05
+        down += pct < -0.05
+        if (traded or 0) >= 5_000_000:
+            movers.append((float(pct), str(name).upper(), float(close)))
+    movers.sort()
+    return {"day": day, "close": float(c), "pct": float(chg), "open": float(o or c), "high": float(h or c),
+            "low": float(l or c), "up": up, "down": down, "top": movers[::-1][:3], "low3": movers[:3]}
+
+
+def build_morning() -> str:
+    """Morning message on the last finished session: two TradingView fetches must be identical and
+    EGX30's close must match Yahoo (its last close or TradingView's last closes). Else ""."""
+    a = _last_session()
+    time.sleep(3)
+    b = _last_session()
+    if not a or not b or a["day"] != b["day"] or abs(a["close"] - b["close"]) > 0.001 * a["close"]:
+        log.warning("morning: TradingView fetches missing or different")
+        return ""
+    try:
+        y = dict(analyze(*_fetch()).get(INDEX) or {})
+    except Exception:
+        log.exception("morning: Yahoo fetch failed")
+        return ""
+    bars = tv_bars().get(INDEX, [])
+    ok = bool(y.get("last")) and any(
+        abs((datetime.strptime(x["day"], "%Y-%m-%d") - datetime.strptime(y["date"], "%Y-%m-%d")).days) <= 1
+        and abs(x["Close"] - y["last"]) <= 0.005 * y["last"] for x in bars)
+    if not ok or not bars or abs(bars[-1]["Close"] - b["close"]) > 0.001 * b["close"]:
+        log.warning("morning: EGX30 not confirmed (Yahoo %s %s)", y.get("date"), y.get("last"))
+        return ""
+    H, L, C = b["high"], b["low"], b["close"]
+    P = (H + L + C) / 3            # classic pivot levels from the last session
+    R1, S1 = 2 * P - L, 2 * P - H
+    R2, S2 = P + (H - L), P - (H - L)
+    n = b["up"] + b["down"]
+    down_share = b["down"] / n if n else 0.5
+    pos = (C - L) / (H - L) if H > L else 0.5
+    if b["pct"] <= -1 and pos <= 0.2:
+        tone = "إقفال ضعيف على القاع — الحذر أول الجلسة، ومتستعجلش في الشراء"
+    elif b["pct"] >= 1 and pos >= 0.8:
+        tone = "إقفال قوي على القمة — فيه زخم، بس متطاردش أي سهم فاتح عالي"
+    elif down_share >= 0.65:
+        tone = "أغلب الأسهم قفلت نازلة — خليك انتقائي ودخول بكميات صغيرة"
+    elif down_share <= 0.4:
+        tone = "أغلب الأسهم قفلت طالعة — الجو إيجابي، والدخول الأحسن على التهدئة"
+    else:
+        tone = "السوق متوازن — استنى أول نص ساعة لحد ما الاتجاه يبان"
+    d = datetime.strptime(b["day"], "%Y-%m-%d")
+    t = datetime.strptime(cairo_today(), "%Y-%m-%d")
+    lines = [f"☀️ <b>صباح الخير — ميكافيلي البورصة</b>",
+             f"<i>{WEEKDAYS_AR[t.weekday()]} {t.day}/{t.month} · قبل فتح الجلسة</i>", "",
+             f"<b>📌 إقفال آخر جلسة ({WEEKDAYS_AR[d.weekday()]} {d.day}/{d.month})</b>",
+             f"📊 EGX30 قفل {C:,.1f} {'🟢' if b['pct'] > 0 else '🔴'} {b['pct']:+.2f}%",
+             f"📏 مدى اليوم: أقل {L:,.0f} · أعلى {H:,.0f}",
+             f"⚖️ {b['up']} سهم طالع مقابل {b['down']} نازل"]
+    if b["top"]:
+        lines.append("🚀 الأقوى: " + " · ".join(f"{s} {p:+.1f}%" for p, s, _ in b["top"]))
+    if b["low3"]:
+        lines.append("🔻 الأضعف: " + " · ".join(f"{s} {p:+.1f}%" for p, s, _ in b["low3"]))
+    lines += ["", "<b>🗺 خريطة النهارده لـ EGX30</b>",
+              f"🔹 {P:,.0f} = النقطة الفاصلة",
+              f"🟢 فوقها: مقاومة {R1:,.0f} ثم {R2:,.0f}",
+              f"🔴 تحتها: دعم {S1:,.0f} ثم {S2:,.0f}",
+              "", f"🧠 {tone}",
+              "• حط وقف خسارة لكل صفقة، ومتدخلش بكل الفلوس مرة واحدة",
+              "", "📲 البوت هيبلغك لايف بالأسهم اللي بتطلع وبتنزل، وبحالة الجلسة أول بأول",
+              "<i>المستويات محسوبة من أعلى وأقل وإقفال آخر جلسة (Pivot). الأرقام من مصدرين. "
+              "مش توصية شراء أو بيع.</i>"]
+    return "\n".join(lines)
