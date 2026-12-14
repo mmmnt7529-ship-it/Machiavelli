@@ -1,0 +1,92 @@
+<!doctype html><html dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="common.css"><style>
+html,body{width:1080px;height:1920px;overflow:hidden;background:#040404;margin:0}
+body{position:relative;font-family:Cairo;color:#fff}
+#world{position:absolute;inset:0;overflow:hidden}
+#glow{position:absolute;inset:0;background:radial-gradient(circle at 50% 38%,rgba(212,169,60,.22) 0%,rgba(0,0,0,0) 46%)}
+#faceWrap{position:absolute;left:50%;top:36%;width:576px;height:927px;margin:-463px 0 0 -288px;transform-origin:50% 22%}
+#face{width:100%;height:100%;image-rendering:pixelated;opacity:.9;filter:brightness(.92)}
+.eye{position:absolute;background:#ffd76a;border-radius:6px;box-shadow:0 0 30px 10px rgba(255,196,60,.9),0 0 120px 40px rgba(255,170,30,.55)}
+#bgword{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;font-weight:900;font-size:150px;line-height:1.05;color:rgba(229,72,77,.16);filter:blur(3px);opacity:0}
+.card{position:absolute;left:60px;right:60px;top:1110px;text-align:center;opacity:0}
+.l1{font-weight:900;font-size:112px;line-height:1.15;text-shadow:0 8px 40px rgba(0,0,0,.9)}
+.l2{font-weight:900;font-size:96px;line-height:1.2;margin-top:10px}
+.sm{font-weight:700;font-size:46px;color:#cfcfcf;margin-top:26px;line-height:1.45}
+.num{font-weight:900;font-size:220px;line-height:1;direction:ltr}
+.gold{background:linear-gradient(170deg,#fff1b8 0%,#e8bd4c 45%,#9a7420 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.red{color:#ff5a5f}
+.link{display:inline-block;direction:ltr;font-weight:900;font-size:50px;background:linear-gradient(170deg,#fff1b8,#d4a93c);color:#000;border-radius:60px;padding:16px 46px;margin-top:36px}
+#bars i{position:absolute;left:0;right:0;height:150px;background:#000;z-index:8}
+#bars i:first-child{top:0;border-bottom:2px solid rgba(212,169,60,.35)}#bars i:last-child{bottom:0;border-top:2px solid rgba(212,169,60,.35)}
+#tag{position:absolute;top:52px;width:100%;text-align:center;z-index:9;font-family:Reem;font-size:44px;letter-spacing:2px}
+#disc{position:absolute;bottom:52px;width:100%;text-align:center;z-index:9;font-size:30px;color:#8d8d8d}
+#vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0) 45%,rgba(0,0,0,.85) 100%);z-index:6}
+#grain{position:absolute;inset:-60px;z-index:7;opacity:.10;mix-blend-mode:screen}
+#flash{position:absolute;inset:0;background:#fff3cf;opacity:0;z-index:7}
+</style></head><body>
+<div id="world"><div id="glow"></div><div id="bgword"></div>
+<div id="faceWrap"><img id="face" src="face.png"><i class="eye" id="e1" style="left:132px;top:264px;width:87px;height:42px"></i><i class="eye" id="e2" style="left:486px;top:309px;width:87px;height:42px"></i></div>
+<div id="cards"></div></div>
+<canvas id="grain" width="1200" height="2040"></canvas><div id="vig"></div><div id="flash"></div>
+<div id="bars"><i></i><i></i></div>
+<div id="tag" class="gold">ميكافيلي البورصة</div><div id="disc">مش توصية شراء أو بيع</div>
+<script>
+const END=(t0)=>[t0,99,`<div class="l1 gold">ميكافيلي البورصة</div><div class="sm">معاك على تليجرام · مجانًا</div><div class="link">t.me/Machiavelli_Borsa_bot</div>`,{end:1}];
+const R={
+eyes:{total:18.5,flashes:[2.8,11.2],chaos:[5.2,8.2],cards:[
+ [0.4,2.8,`<div class="l1">الكل بيتكلم</div>`],
+ [2.8,5.2,`<div class="l1 gold" style="font-size:150px">هو بيحسب</div>`],
+ [5.2,8.2,`<div class="l1 red">السوق بيصرخ</div><div class="sm">بيع · إشاعة · خوف</div>`],
+ [8.2,11.2,`<div class="l1">وهو ساكت</div><div class="sm">بيقرا الرقم مش الإشاعة</div>`],
+ [11.2,14.4,`<div class="l1">مش بيجري ورا السهم</div><div class="l2 gold" data-d="1.1">بيستناه عند سعره</div>`],
+ END(14.4)]},
+rules:{total:19,flashes:[2.8,6,9.2,12.4],chaos:[],cards:[
+ [0.4,2.8,`<div class="num gold">3</div><div class="l2">قواعد</div><div class="sm">اللي فاهم بيمشي بيها</div>`],
+ [2.8,6,`<div class="num gold">1</div><div class="l1">الرقم قبل الإحساس</div>`],
+ [6,9.2,`<div class="num gold">2</div><div class="l1">الخروج قبل الدخول</div>`],
+ [9.2,12.4,`<div class="num gold" style="font-size:170px">3</div><div class="l1" style="font-size:96px">محدش بيكسب كل مرة</div><div class="l2 gold" data-d="1.1">بس الهادي بيكمّل</div>`],
+ [12.4,15,`<div class="l1">نفسك يكون معاك</div><div class="l1 gold" style="font-size:140px">ميكافيلي؟</div>`],
+ [15,99,`<div class="l1">هو معاك</div><div class="l2 gold">في جيبك</div><div class="link">t.me/Machiavelli_Borsa_bot</div><div class="sm">مجانًا على تليجرام</div>`,{end:1}]]},
+day:{total:19,flashes:[2.8,6,9.2,12.4],chaos:[],cards:[
+ [0.4,2.8,`<div class="num gold">9:45</div><div class="sm">الناس لسه بتصحى</div>`],
+ [2.8,6,`<div class="l1">ميكافيلي بعتلك</div><div class="l2 gold" data-d="0.9">مستويات المؤشر النهارده</div>`],
+ [6,9.2,`<div class="num gold">10:20</div><div class="l2">الجلسة هادية ولا خطر</div><div class="sm">بيقولهالك وهي شغالة</div>`],
+ [9.2,12.4,`<div class="l1">سهم اتحرك جامد</div><div class="l2 gold" data-d="0.9">التنبيه يوصلك لحظتها</div>`],
+ [12.4,15.2,`<div class="l1">بعد الإقفال</div><div class="l2 gold" data-d="0.9">الحصاد بالأسعار الرسمية</div>`],
+ [15.2,99,`<div class="l1">كل يوم</div><div class="l2 gold">من غير ما تسأل</div><div class="link">t.me/Machiavelli_Borsa_bot</div><div class="sm">مجانًا على تليجرام</div>`,{end:1}]]}
+};
+const name=new URLSearchParams(location.search).get('n')||'eyes';const S=R[name];const TOTAL=S.total;
+const box=document.getElementById('cards');
+const els=S.cards.map(c=>{const d=document.createElement('div');d.className='card';d.innerHTML=c[2];box.appendChild(d);return d});
+document.getElementById('bgword').innerHTML='بيع<br>بيع<br>بيع<br>بيع<br>بيع<br>بيع';
+// grain frames
+const g=document.getElementById('grain').getContext('2d');let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const tiles=[];for(let k=0;k<6;k++){const c=document.createElement('canvas');c.width=300;c.height=300;const x=c.getContext('2d');const im=x.createImageData(300,300);for(let i=0;i<im.data.length;i+=4){const v=rnd()*255;im.data[i]=im.data[i+1]=im.data[i+2]=v;im.data[i+3]=255}x.putImageData(im,0,0);tiles.push(c)}
+const ease=x=>x<0?0:x>1?1:1-Math.pow(1-x,3);
+function render(t){
+ const tile=tiles[Math.floor(t*24)%6];for(let y=0;y<2040;y+=300)for(let x=0;x<1200;x+=300)g.drawImage(tile,x,y);
+ // face: slow push-in, dimmer when text is up
+ const fw=document.getElementById('faceWrap');const end=S.cards[S.cards.length-1][0];
+ let sc=1+0.10*(t/TOTAL), op=0.55;
+ if(t<0.4)op=0.55*ease(t/0.4);
+ if(t>=end){const k=ease((t-end)/0.8);sc=1.02+0.02*Math.sin(t);op=0.55+0.4*k}
+ fw.style.transform=`scale(${sc})`;fw.style.opacity=op;
+ // eyes: glow pulses, ignite on flashes
+ let eg=0.35+0.15*Math.sin(t*2.2);for(const f of S.flashes){const d=t-f;if(d>=0&&d<0.9)eg=Math.max(eg,1-d/0.9*0.6)}
+ if(t>=end)eg=0.75+0.25*Math.sin(t*3);
+ for(const id of['e1','e2'])document.getElementById(id).style.opacity=eg;
+ // flash + shake on cuts
+ let fl=0,sh=0;for(const f of S.flashes){const d=t-f;if(d>=0&&d<0.25){fl=Math.max(fl,0.55*(1-d/0.25));sh=Math.max(sh,1-d/0.25)}}
+ document.getElementById('flash').style.opacity=fl;
+ document.getElementById('world').style.transform=`translate(${sh*14*Math.sin(t*90)}px,${sh*10*Math.cos(t*70)}px)`;
+ // chaos background
+ let ch=0;if(S.chaos.length){const[a,b]=S.chaos;if(t>=a&&t<b)ch=Math.min(1,(t-a)/0.3,(b-t)/0.3)}
+ const bw=document.getElementById('bgword');bw.style.opacity=ch;bw.style.transform=`translateY(${-((t*160)%320)}px)`;
+ // cards
+ S.cards.forEach((c,i)=>{const[a,b]=c;const el=els[i];if(t<a||t>=b){el.style.opacity=0;return}
+  const kin=ease((t-a)/0.45),kout=b>=99?1:Math.min(1,(b-t)/0.3);el.style.opacity=Math.min(kin,kout);
+  el.style.transform=`scale(${1.12-0.12*kin})`;el.style.filter=`blur(${(1-kin)*14}px)`;
+  el.querySelectorAll('[data-d]').forEach(s=>{const k=ease((t-a-parseFloat(s.dataset.d))/0.4);s.style.opacity=k;s.style.transform=`translateY(${(1-k)*40}px)`});
+ });
+}
+render(0);
+</script></body></html>
