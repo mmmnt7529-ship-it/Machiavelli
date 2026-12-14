@@ -1050,7 +1050,18 @@ async def handle_channel(bot: Bot, state: dict, post) -> None:
     channel (daily report goes there too); /invite posts a pinned subscribe message."""
     if post.chat.id not in state["channels"]:
         state["channels"].append(post.chat.id)
-    if (post.text or "").split("@")[0].strip().lower() != "/invite":
+    cmd = (post.text or "").split("@")[0].strip().lower()
+    if cmd == "/vip":  # only channel admins can post: this channel becomes the private VIP channel
+        try:
+            await post.delete()
+        except TelegramError:
+            pass
+        n = await M.set_vip_chat(bot, state, post.chat.id, send)
+        for admin in ADMIN_IDS | set(state["admins"]):
+            await send(bot, admin, f"👑 قناة «{escape(post.chat.title or '')}» بقت قناة ميكا الخاصة. "
+                                   f"اتبعت لينك دخول لـ {n} شخص كانوا مستنيين.")
+        return
+    if cmd != "/invite":
         return
     try:
         await post.delete()
@@ -1179,9 +1190,7 @@ async def pin_invite(bot: Bot, state: dict, today: str) -> None:
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("🤖 افتح البوت ودوس Start",
                                                       url=f"https://t.me/{BOT_USERNAME}?start=pin")]])
     done = 0
-    for cid in list(state["channels"]):
-        if cid >= 0:
-            continue
+    for cid in await groups_only(bot, state):
         try:
             msg = await bot.send_message(cid, invite_text(), parse_mode=ParseMode.HTML, reply_markup=kb,
                                          disable_web_page_preview=True)
@@ -1209,18 +1218,37 @@ async def pin_invite(bot: Bot, state: dict, today: str) -> None:
                                f"التثبيت الجاي تلقائي بعد أسبوع.")
 
 
+CHAT_KIND: dict[int, str] = {}
+
+
+async def groups_only(bot: Bot, state: dict) -> list[int]:
+    """Group chats the bot is in (not channels, never the private VIP chat)."""
+    out = []
+    for cid in list(state["channels"]):
+        if cid >= 0 or cid == M.R(state)["vip_chat"]:
+            continue
+        if cid not in CHAT_KIND:
+            try:
+                CHAT_KIND[cid] = (await bot.get_chat(cid)).type
+            except TelegramError:
+                CHAT_KIND[cid] = "?"
+        if CHAT_KIND[cid] in ("group", "supergroup"):
+            out.append(cid)
+    return out
+
+
 async def mika_launch_once(bot: Bot, state: dict) -> None:
     """Launch 'مفتاح ميكا': post in the groups, then tell every subscriber privately."""
     done = state.setdefault("oneoff_done", [])
     if "mika_launch_20261214" in done or not BOT_USERNAME:
         return
     done.append("mika_launch_20261214")
-    for cid in list(state["channels"]):
+    for cid in await groups_only(bot, state):
         await send(bot, cid, M.launch_text(), markup=M.key_button(BOT_USERNAME, False))
         await asyncio.sleep(SEND_DELAY)
     sent, failed = await broadcast(bot, state, M.launch_text(), M.key_button(BOT_USERNAME, True))
     for admin in ADMIN_IDS | set(state["admins"]):
-        await send(bot, admin, f"🔑 «مفتاح ميكا» اتعلن في {len(state['channels'])} جروب و{sent} في الخاص.\n"
+        await send(bot, admin, f"🔑 «مفتاح ميكا» اتعلن في {len(await groups_only(bot, state))} جروب و{sent} في الخاص.\n"
                                "⚠️ مهم: ضيف البوت أدمن في الجروب الخاص (صلاحية دعوة أعضاء + حظر) "
                                "واكتب فيه /vip — من غيرها اللي يفتح المفتاح هيستنى اللينك.")
 
@@ -1234,7 +1262,7 @@ async def mika_jobs(bot: Bot, state: dict, today: str, hm: str) -> None:
         r["board_on"] = today
         text = M.board_text(state, BOT_USERNAME)
         if text:
-            for cid in list(state["channels"]):
+            for cid in await groups_only(bot, state):
                 await send(bot, cid, text, markup=M.key_button(BOT_USERNAME, False))
                 await asyncio.sleep(SEND_DELAY)
 
@@ -1257,8 +1285,8 @@ async def join_link_once(bot: Bot, state: dict) -> None:
     """Make an invite link per group that goes through 'request to join', so the bot can greet each new
     member in private before letting them in, and send it to the admins."""
     links = state.setdefault("join_links", {})
-    for cid in list(state["channels"]):
-        if cid >= 0 or str(cid) in links:
+    for cid in await groups_only(bot, state):
+        if str(cid) in links:
             continue
         try:
             link = await bot.create_chat_invite_link(cid, name="Machiavelli join", creates_join_request=True)
@@ -1282,8 +1310,8 @@ async def join_link_once(bot: Bot, state: dict) -> None:
 async def on_join_request(bot: Bot, state: dict, req) -> None:
     """Someone asked to join a group: Telegram lets the bot message them in private now, even though they
     never pressed Start. Greet them, ask them to press Start, then let them in."""
-    if req.chat.id not in state["channels"]:
-        return
+    if req.chat.id not in state["channels"] or req.chat.type == "channel" or req.chat.id == M.R(state)["vip_chat"]:
+        return  # the private VIP chat is never auto-approved
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("✅ دوس Start علشان التنبيهات توصلك",
                                                       url=f"https://t.me/{BOT_USERNAME}?start=join")]])
     title = escape(req.chat.title or "الجروب")

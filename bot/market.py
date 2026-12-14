@@ -152,6 +152,88 @@ def tv_snapshot() -> "TVData":
     return out
 
 
+def tv_bars() -> dict[str, list[dict]]:
+    """The last three daily bars per stock (oldest first) from TradingView, each with its session date:
+    {sym: [{"day", "Open", "High", "Low", "Close", "Volume"}, ...]}. EGX30 comes back under INDEX."""
+    import requests
+    cols = ["name"]
+    for k in ("", "[1]", "[2]"):
+        cols += [f"{c}{k}" for c in ("open", "high", "low", "close", "volume", "time")]
+    out: dict[str, list[dict]] = {}
+
+    def take(key, d):
+        bars = []
+        for i in (2, 1, 0):
+            o, h, l, c, v, t = d[1 + 6 * i: 7 + 6 * i]
+            if c and _bar_day(t):
+                bars.append({"day": _bar_day(t), "Open": float(o or c), "High": float(h or c),
+                             "Low": float(l or c), "Close": float(c), "Volume": float(v or 0)})
+        if bars:
+            out[key] = bars
+    try:
+        r = requests.post(TV_URL, timeout=25, json={"columns": cols, "range": [0, 2000]})
+        r.raise_for_status()
+        for row in r.json().get("data", []):
+            take(str(row["d"][0]).upper(), row["d"])
+        r = requests.post(TV_INDEX_URL, timeout=20, json={"symbols": {"tickers": ["EGX:EGX30"]}, "columns": cols})
+        r.raise_for_status()
+        for row in r.json().get("data", []):
+            take(INDEX, row["d"])
+    except Exception:
+        log.exception("TradingView bars fetch failed")
+        return {}
+    return out
+
+
+def fill_frames(frames: dict, bars: dict, before: str | None = None) -> int:
+    """Yahoo often misses whole sessions. For each column whose last Yahoo bar equals one of
+    TradingView's bars (same session date, close within 0.5%), append TradingView's newer bars.
+    `before`: only bars dated before this day (e.g. leave today's running bar out).
+    frames = {"Open": df, "High": df, ...} with columns like "COMI.CA" / "^CASE30". Returns columns filled."""
+    import pandas as pd
+    C = frames["Close"]
+    tz = C.index.tz
+    filled = 0
+    adds: dict[str, dict] = {}
+    for col in C.columns:
+        sym = str(col).removesuffix(".CA")
+        b = bars.get(sym)
+        c = C[col].dropna()
+        if not b or c.empty:
+            continue
+        last, label = float(c.iloc[-1]), c.index[-1].strftime("%Y-%m-%d")
+        k = next((i for i, x in enumerate(b) if x["day"] == label and abs(x["Close"] - last) <= 0.005 * last), None)
+        if k is None:
+            continue
+        newer = [x for x in b[k + 1:] if (before is None or x["day"] < before) and x["Volume"] > 0]
+        if not newer:
+            continue
+        filled += 1
+        for x in newer:
+            adds.setdefault(x["day"], {})[col] = x
+    if not adds:
+        return 0
+    days = sorted(adds)
+    idx = [pd.Timestamp(d).tz_localize(tz) if tz is not None else pd.Timestamp(d) for d in days]
+    for name, df in frames.items():
+        new = pd.DataFrame(float("nan"), index=idx, columns=df.columns)
+        for d, t in zip(days, idx):
+            for col, x in adds[d].items():
+                new.at[t, col] = x[name]
+        keep = df[[d.strftime("%Y-%m-%d") not in adds for d in df.index]]
+        merged = pd.concat([keep, new]).sort_index()
+        # a session row that already existed for other columns: keep their Yahoo values
+        old = df[[d.strftime("%Y-%m-%d") in adds for d in df.index]]
+        for t in old.index:
+            tt = pd.Timestamp(t.strftime("%Y-%m-%d"))
+            tt = tt.tz_localize(tz) if tz is not None else tt
+            for col in df.columns:
+                if pd.isna(merged.at[tt, col]) and not pd.isna(old.at[t, col]):
+                    merged.at[tt, col] = old.at[t, col]
+        frames[name] = merged
+    return filled
+
+
 def tv_quote(sym: str) -> dict | None:
     """Today's OHLCV for one stock from TradingView (15-min delayed), or None."""
     import requests

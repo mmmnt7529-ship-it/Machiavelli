@@ -24,7 +24,7 @@ import numpy as np
 
 from .market import (
     ALL_NAMES, INDEX, MAX_DAY_MOVE, PCT_TOL, PRICE_TOL, WATCHLIST, agrees, cairo_today, second_look,
-    tv_snapshot,
+    tv_snapshot, tv_bars, fill_frames,
 )
 from .symbols import STOCKS, display, px
 
@@ -287,6 +287,12 @@ def build(state_pre: dict, data=None, today: str | None = None, prior: bool = Fa
     if prior:
         keep = [d.strftime("%Y-%m-%d") < today for d in C.index]
         O, H, L, C, V = (f[keep] for f in (O, H, L, C, V))
+    # Yahoo often misses a whole session: fill it from TradingView where the two agree on the bar before
+    frames = {"Open": O, "High": H, "Low": L, "Close": C, "Volume": V}
+    n = fill_frames(frames, tv_bars(), before=today if prior else None)
+    if n:
+        log.info("pre-market: %d stocks completed from TradingView", n)
+        O, H, L, C, V = (frames[k] for k in ("Open", "High", "Low", "Close", "Volume"))
     rows, bars = {}, {}
     for col in C.columns:
         sym = str(col).removesuffix(".CA")
