@@ -1,0 +1,115 @@
+<!doctype html><html dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="common.css"><style>
+html,body{width:1080px;height:1920px;overflow:hidden;background:#000;margin:0}
+body{position:relative;font-family:Cairo,'Noto Color Emoji';color:#fff}
+.scene{position:absolute;inset:0;overflow:hidden;display:none}
+.bw{filter:grayscale(1) contrast(1.28) brightness(.9)}
+/* scene A: phone */
+#room{position:absolute;inset:0;background:radial-gradient(ellipse at 30% 20%,#5a5a5a 0%,#1c1c1c 45%,#050505 100%)}
+#room:after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 75% 70%,rgba(255,255,255,.08) 0,transparent 30%),radial-gradient(circle at 15% 80%,rgba(255,255,255,.06) 0,transparent 22%);filter:blur(30px)}
+#cam,#gcam{position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:0 0}
+#phone{position:absolute;left:240px;top:340px;width:600px;height:1240px;border-radius:84px;background:linear-gradient(135deg,#3a3a3a,#0a0a0a 40%,#222 100%);box-shadow:0 60px 140px rgba(0,0,0,.9),inset 0 0 0 3px #555;transform-origin:378px 581px}
+#scr{position:absolute;left:22px;top:22px;width:556px;height:1196px;border-radius:64px;overflow:hidden;background:#18191a}
+#scr:after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,0) 35%);pointer-events:none}
+.notch{position:absolute;top:14px;left:50%;width:150px;height:36px;margin-left:-75px;background:#000;border-radius:20px;z-index:3}
+.sb{height:62px}
+.cov{width:556px;height:212px;background:url(cover.jpg) center/cover}
+.prof{position:absolute;left:30px;top:157px;width:190px;height:190px;border-radius:50%;border:6px solid #18191a;background:url(prof.jpg) center/cover}
+.pname{margin:118px 30px 0;font-weight:900;font-size:34px;text-align:right}
+.psub{margin:4px 30px 0;font-size:22px;color:#b0b3b8;text-align:right}
+.btns{display:flex;gap:12px;margin:20px 30px 0}.btns div{flex:1;border-radius:12px;padding:10px;font-weight:700;font-size:24px;text-align:center;background:#3a3b3c}.btns .bl{background:#2d88ff}
+.tabs{display:flex;gap:30px;margin:24px 30px 0;font-size:22px;color:#b0b3b8;border-bottom:1px solid #333;padding-bottom:12px}.tabs b{color:#2d88ff}
+.post{margin:18px 0 0;background:#242526;padding:18px 0}.post .ph{display:flex;gap:14px;align-items:center;padding:0 24px;font-size:22px;font-weight:700}.post .ph i{width:56px;height:56px;border-radius:50%;background:url(prof.jpg) center/cover}
+.post img{width:556px;margin-top:14px}
+#eyeglow{position:absolute;border-radius:3px;background:#ffd76a;box-shadow:0 0 10px 4px rgba(255,196,60,.95),0 0 40px 14px rgba(255,170,30,.6);opacity:0}
+/* scene B: the eye */
+#bigface{position:absolute;left:-279px;top:-430px;width:2688px;height:4326px;image-rendering:pixelated;opacity:.85;transform-origin:819px 1330px}
+.geye{position:absolute;background:#ffd76a;border-radius:16px;box-shadow:0 0 60px 26px rgba(255,196,60,.9),0 0 240px 90px rgba(255,170,30,.55)}
+/* scene C: telegram */
+.tg{position:absolute;inset:0;background:#0e1621;transform-origin:50% 28%}
+.tgh{height:190px;background:#17212b;display:flex;align-items:center;gap:24px;padding:70px 40px 0;font-weight:700;font-size:40px}
+.tgh img{width:86px;height:86px;border-radius:50%;background:#000;object-fit:contain;padding:8px;image-rendering:pixelated}
+.tgh small{display:block;font-size:28px;color:#6c8aa8;font-weight:400}
+.chat{padding:50px 26px;display:flex;flex-direction:column;gap:26px}
+.b{max-width:96%;font-size:47px;line-height:1.6;padding:30px 36px;border-radius:30px;text-align:right;background:#182533;align-self:flex-end;border-bottom-right-radius:8px}
+.b b{font-weight:900}.b i{font-style:normal;color:#8fa6bd;font-size:32px}
+.me{align-self:flex-start;background:#2b5278;direction:ltr;font-weight:900;border-radius:30px;border-bottom-left-radius:8px}
+.kb{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:30px 36px}.kb div{background:#22303e;border-radius:20px;padding:36px 10px;font-size:46px;font-weight:700;text-align:center}.kb .w{grid-column:span 2}
+.word{position:absolute;left:0;right:0;bottom:250px;text-align:center;font-weight:900;font-size:132px;line-height:1.15;text-shadow:0 0 30px #000,0 10px 60px #000;z-index:4}
+.shade{position:absolute;left:0;right:0;bottom:0;height:900px;background:linear-gradient(0deg,rgba(0,0,0,.95) 0%,rgba(0,0,0,.7) 45%,rgba(0,0,0,0) 100%);z-index:3}
+/* end */
+#endface{position:absolute;left:50%;top:330px;width:480px;height:772px;margin-left:-240px;image-rendering:pixelated;opacity:.9}
+.gold{background:linear-gradient(170deg,#fff1b8 0%,#e8bd4c 45%,#9a7420 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.link{display:inline-block;direction:ltr;font-weight:900;font-size:50px;background:linear-gradient(170deg,#fff1b8,#d4a93c);color:#000;border-radius:60px;padding:16px 46px;margin-top:34px}
+/* global */
+#grain{position:absolute;inset:-60px;z-index:20;opacity:.13;mix-blend-mode:screen;pointer-events:none}
+#vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0) 40%,rgba(0,0,0,.9) 100%);z-index:19}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;z-index:21}
+#disc{position:absolute;bottom:46px;width:100%;text-align:center;z-index:22;font-size:28px;color:rgba(255,255,255,.55)}
+</style></head><body>
+<div class="scene" id="A"><div class="bw" style="position:absolute;inset:0"><div id="room"></div>
+ <div id="cam"><div id="phone"><div id="scr"><div class="notch"></div><div class="sb"></div><div class="cov"></div><div class="prof"></div>
+  <div class="pname">بوت ميكافيلي البورصة</div><div class="psub">عينك على البورصة المصرية · لحظة بلحظة</div>
+  <div class="btns"><div class="bl">متابعة</div><div>مراسلة</div></div><div class="tabs"><b>المنشورات</b><span>الصور</span><span>الفيديوهات</span></div>
+  <div class="post"><div class="ph"><i></i>بوت ميكافيلي البورصة</div><img src="post1.jpg"></div></div></div></div></div>
+ <div id="gcam"><i id="eyeglow" style="left:362px;top:576px;width:30px;height:10px"></i></div></div>
+<div class="scene" id="B"><div class="bw" style="position:absolute;inset:0;background:#050505"><img id="bigface" src="face.png"></div>
+ <i class="geye" id="ge" style="left:337px;top:802px;width:406px;height:196px"></i>
+ <div class="shade"></div><div class="word" id="wB">عينه على السوق</div></div>
+<div class="scene" id="C"><div class="bw" style="position:absolute;inset:0" id="Cbw"></div><div class="shade"></div><div class="word" id="wC"></div></div>
+<div class="scene" id="D" style="background:#030303"><img id="endface" src="face.png">
+ <i class="geye" id="de1" style="left:410px;top:550px;width:73px;height:35px;border-radius:6px;box-shadow:0 0 26px 10px rgba(255,196,60,.9),0 0 90px 30px rgba(255,170,30,.5)"></i>
+ <i class="geye" id="de2" style="left:705px;top:587px;width:73px;height:35px;border-radius:6px;box-shadow:0 0 26px 10px rgba(255,196,60,.9),0 0 90px 30px rgba(255,170,30,.5)"></i>
+ <div style="position:absolute;left:0;right:0;top:1180px;text-align:center" id="dtext"><div class="gold" style="font-weight:900;font-size:120px;line-height:1.1">ميكافيلي البورصة</div>
+ <div style="font-weight:700;font-size:44px;color:#cfcfcf;margin-top:18px">عينك على البورصة المصرية</div><div class="link">t.me/Machiavelli_Borsa_bot</div>
+ <div style="font-weight:700;font-size:38px;color:#bbb;margin-top:22px">مجانًا على تليجرام</div></div></div>
+<canvas id="grain" width="1200" height="2040"></canvas><div id="vig"></div><div id="flash"></div><div id="disc">مش توصية شراء أو بيع</div>
+<script>
+const HEAD=`<div class="tgh"><img src="face.png"><div>ميكافيلي البورصة<small>bot</small></div></div>`;
+const CUTS=[
+ [`<div class="b"><b>☀️ صباح الخير — ميكافيلي البورصة</b><br><i>قبل فتح الجلسة</i><br><br><b>📌 إقفال آخر جلسة</b><br>📊 EGX30 قفل 49,667.1 🔴 -0.90%<br>📏 أقل 49,255 · أعلى 50,264<br><br><b>🗺 خريطة النهارده</b><br>🔹 49,729 = النقطة الفاصلة<br>🟢 مقاومة 50,202 ثم 50,738<br>🔴 دعم 49,193 ثم 48,720</div>`,'قبل ما تصحى',[0,-60]],
+ [`<div class="b"><b>🚦 حالة الجلسة دلوقتي: 🟠 ضغط بيع</b><br><br><b>📊 الأرقام:</b><br>EGX30: 49,667.1 نقطة (-0.90%)<br>مدى اليوم: أقل 49,255 · أعلى 50,264<br>⚖️ 🟢 6 طالع · 🔴 44 نازل<br><br><b>🧠 نعمل إيه؟</b><br>• متزودش وهو نازل<br>• راجع وقف الخسارة</div>`,'وهي شغالة',[0,-40]],
+ [`<div class="b"><b>🔻 هبوط لايف دلوقتي — خلي بالك</b><br><br>🔴 <b>NIPH</b> النيل للأدوية · 218.00 · <b>-5.90%</b><br>🔴 <b>POUL</b> القاهرة للدواجن · 6.16 · <b>-5.67%</b><br><br>🛑 لو ماسك سهم منهم راجع وقف الخسارة</div>`,'لحظة بلحظة',[0,-20]],
+ [`<div class="b me">COMI</div><div class="b"><b>📊 التجاري الدولي (COMI)</b><br>السعر: 124.98 (+0.14%)<br>مدى اليوم: 122.99 — 124.98<br>🧱 دعم 117.41 · مقاومة 134.50<br>📈 RSI 46 · متوسط 50 يوم 125.26</div>`,'بالأرقام',[0,-30]],
+ [`<div class="b"><b>🔔 حصاد الجلسة — الإقفال الرسمي</b><br><br>📊 EGX30 49,667.1 🔴 -0.90%<br><br>🚀 <b>الأعلى:</b> ETEL +2.53% · EFIH +2.12%<br>📉 <b>الأقل:</b> ENGC -5.91% · NIPH -5.90%<br><br><i>الأرقام متراجعة من مصدرين</i></div>`,'بالإقفال الرسمي',[0,-40]],
+ [`<div class="kb"><div class="w">🔑 مفتاح ميكا</div><div>🎲 رادار المضاربة</div><div>📊 تقرير النهارده</div><div>⭐ متابعاتي</div><div>💼 محفظتي</div><div>🔔 تنبيهاتي</div><div>📰 آخر الأخبار</div></div>`,'ببلاش',[0,0]]];
+const T={A:[0,6.2],B:[6.2,8.3],C:[8.3,16.3],D:[16.3,20.5]};const TOTAL=20.5;
+const CD=[1.45,1.3,1.3,1.35,1.35,1.25];const CS=[];{let a=T.C[0];for(const d of CD){CS.push(a);a+=d}}
+const cbw=document.getElementById('Cbw');const tgs=CUTS.map(c=>{const d=document.createElement('div');d.className='tg';d.innerHTML=HEAD+`<div class="chat">${c[0].replace(/(?<![A-Za-z\d])(\(?[+\-]?\d[\d,.]*%?\)?)/g,'<bdi>$1</bdi>')}</div>`;d.style.display='none';cbw.appendChild(d);return d});
+const g=document.getElementById('grain').getContext('2d');let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const tiles=[];for(let k=0;k<6;k++){const c=document.createElement('canvas');c.width=300;c.height=300;const x=c.getContext('2d');const im=x.createImageData(300,300);for(let i=0;i<im.data.length;i+=4){const v=rnd()*255;im.data[i]=im.data[i+1]=im.data[i+2]=v;im.data[i+3]=255}x.putImageData(im,0,0);tiles.push(c)}
+const cl=x=>x<0?0:x>1?1:x,eo=x=>1-Math.pow(1-cl(x),3),ei=x=>Math.pow(cl(x),3);
+const $=id=>document.getElementById(id);
+function show(id){for(const s of'ABCD')$(s).style.display=s===id?'block':'none'}
+function render(t){
+ const tile=tiles[Math.floor(t*24)%6];for(let y=0;y<2040;y+=300)for(let x=0;x<1200;x+=300)g.drawImage(tile,x,y);
+ let fl=0,sh=0;const cuts=[T.B[0],...CS,T.D[0]];
+ for(const c of cuts){const d=t-c;if(d>=0&&d<0.22){fl=Math.max(fl,0.8*(1-d/0.22));sh=Math.max(sh,1-d/0.22)}}
+ // flicker
+ const flick=0.04*Math.sin(t*53)*Math.sin(t*7.3);
+ if(t<T.A[1]){show('A');
+  const k=ei((t-1.0)/5.2);const s=Math.exp(Math.log(17)*k)*(1+0.12*eo(t/1.2));
+  const fx=540+(378-540)*eo((t-0.8)/4.6),fy=960+(581-960)*eo((t-0.8)/4.6);
+  const tr=`translate(${540-fx*s}px,${960-fy*s}px) scale(${s})`;$('cam').style.transform=tr;$('gcam').style.transform=tr;
+  $('phone').style.transform=`rotate(${-7*(1-eo(t/3.5))}deg)`;
+  $('eyeglow').style.opacity=cl((t-4.6)/1.2);
+  if(t>5.85)fl=Math.max(fl,(t-5.85)/0.35);
+ }else if(t<T.B[1]){show('B');const l=t-T.B[0];
+  $('bigface').style.transform=`scale(${1+0.10*l/2.1})`;
+  const ge=$('ge');ge.style.opacity=0.55+0.45*cl(l/0.5)*(0.85+0.15*Math.sin(t*9));ge.style.transform=`scale(${1+0.10*l/2.1})`;ge.style.transformOrigin=`${819-337}px ${1330-802}px`;
+  const w=$('wB');const k=eo((l-0.35)/0.4);w.style.opacity=k;w.style.transform=`scale(${1.25-0.25*k})`;w.style.filter=`blur(${(1-k)*12}px)`;
+ }else if(t<T.C[1]){show('C');let i=CS.length-1;while(t<CS[i])i--;const l=t-CS[i];
+  tgs.forEach((d,j)=>d.style.display=j===i?'block':'none');
+  const pan=CUTS[i][2];const s=1.16-0.10*eo(l/0.25)-0.03*l;
+  tgs[i].style.transform=`translate(${(i%2?-1:1)*10*l}px,${-10*l}px) scale(${s})`;
+  const w=$('wC');w.textContent=CUTS[i][1];const k=eo((l-0.12)/0.3);w.style.opacity=k;w.style.transform=`scale(${1.3-0.3*k})`;w.style.filter=`blur(${(1-k)*10}px)`;
+ }else{show('D');const l=t-T.D[0];
+  const k=eo(l/0.9);$('endface').style.opacity=0.9*k;$('endface').style.transform=`scale(${1.06-0.06*k})`;
+  const e=0.35+0.65*cl((l-0.5)/0.4)*(0.8+0.2*Math.sin(t*4));$('de1').style.opacity=e*k;$('de2').style.opacity=e*k;
+  const kt=eo((l-0.9)/0.6);$('dtext').style.opacity=kt;$('dtext').style.transform=`translateY(${(1-kt)*40}px)`;
+ }
+ $('flash').style.opacity=Math.min(1,fl);
+ document.body.style.transform=`translate(${sh*16*Math.sin(t*97)}px,${sh*12*Math.cos(t*71)}px)`;
+ $('vig').style.opacity=1+flick;
+}
+render(0);
+</script></body></html>
