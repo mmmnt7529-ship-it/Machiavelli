@@ -23,7 +23,7 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - Never cancel a running bot run without the owner's OK (state is saved, but ask first).
 
 ## What the bot does in groups (keep this list current)
-- (Private only, never in groups) 🌅 09:00–09:58 pre-session report to subscribers (`bot/premarket.py`):
+- (ADMINS ONLY — owner's order: never to subscribers or groups) 🌅 09:00–09:58 pre-session report (`bot/premarket.py`):
   per-stock study on the last official close → upside picks with entry/targets/stop, weak stocks,
   speculation sorted (breakout / accumulation / extended / trap-distribution / breakdown), and the
   honest record of past picks (`state["pre"]`, tracked 5 sessions). Not confirmed by 09:58 → admin told,

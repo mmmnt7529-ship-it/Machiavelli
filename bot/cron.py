@@ -1185,10 +1185,8 @@ PRE_WHY = ""
 
 
 async def premarket(bot: Bot, state: dict, today: str, hm: str) -> None:
-    """🌅 Pre-session report, to private subscribers only (never to the groups)."""
+    """🌅 Pre-session report, to the ADMINS ONLY (owner's order: never to subscribers or groups)."""
     global LAST_PRE, PRE_WHY
-    if today < "2026-12-15":  # first automatic send: Tuesday; the owner previews it first
-        return
     if state.get("last_pre") == today or hm < PRE_FROM:
         return
     admins = ADMIN_IDS | set(state["admins"])
@@ -1208,14 +1206,12 @@ async def premarket(bot: Bot, state: dict, today: str, hm: str) -> None:
         return
     state["last_pre"] = today
     state["pre"] = {"open": res["open"], "done": res["done"]}
-    sent = failed = 0
     parts = res["parts"]
-    for i, part in enumerate(parts):
-        last = i == len(parts) - 1
-        s_, f_ = await broadcast(bot, state, part, symbols_keyboard(res["syms"], True, BOT_USERNAME) if last else None)
-        sent, failed = max(sent, s_), failed + f_
     for admin in admins:
-        await send(bot, admin, f"🌅 تقرير ما قبل الجلسة اتبعت في الخاص: {sent} ✅ · {failed} ❌")
+        await send(bot, admin, "🔒 <b>ليك إنت بس</b> — ما اتبعتش لأي حد تاني.")
+        for i, part in enumerate(parts):
+            last = i == len(parts) - 1
+            await send(bot, admin, part, markup=symbols_keyboard(res["syms"], True, BOT_USERNAME) if last else None)
 
 
 LAST_CHECK = -1e9  # "long ago", so the first check runs right away
