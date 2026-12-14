@@ -347,6 +347,16 @@ async def handle(bot: Bot, state: dict, msg) -> None:
                 n += 1
             await asyncio.sleep(SEND_DELAY)
         await send(bot, chat.id, f"✅ الخبر نزل في {n} جروب")
+    elif cmd == "/fbhook" and private:
+        # Owner sets the private Zapier webhook that publishes on the Facebook page (kept encrypted in state)
+        if arg.startswith("https://hooks.zapier.com/"):
+            state.setdefault("fb", {})["hook"] = arg.strip()
+            await send(bot, chat.id, "✅ صفحة الفيسبوك اتربطت. الأخبار هتنزل عليها لوحدها طول اليوم.")
+        else:
+            fb = state.get("fb", {})
+            await send(bot, chat.id, f"📘 الفيسبوك: {'مربوط ✅' if fb.get('hook') else 'مش مربوط ❌'}"
+                       f" · نزل النهارده {fb.get('count', 0) if fb.get('date') == datetime.now(ZoneInfo(TIMEZONE)).strftime('%Y-%m-%d') else 0} بوست"
+                       f" · الإجمالي {fb.get('posted', 0)}")
     elif cmd == "/deep" and private:
         await send(bot, chat.id, "⏳ بحضّر التحليل العميق لأكتر الأسهم المطلوبة وبراجع الأرقام...")
         await send(bot, chat.id, await post_deep(bot, state))
@@ -996,6 +1006,21 @@ async def news_job(bot: Bot, state: dict, hm: str) -> None:
             await asyncio.sleep(SEND_DELAY)
 
 
+FB_LAST = -1e9
+
+
+async def fb_job(state: dict) -> None:
+    """📘 One news post on the Facebook page when due (checked every 10 minutes)."""
+    global FB_LAST
+    from . import facebook as FB
+    if time.monotonic() - FB_LAST < FB.CHECK_EVERY or not FB.hook(state):
+        return
+    FB_LAST = time.monotonic()
+    title = await asyncio.to_thread(FB.run_once, state)
+    if title:
+        log.info("facebook post: %s", title)
+
+
 S_MORNING_FROM = "09:45"
 MORNING_TRY = -1e9
 
@@ -1613,6 +1638,10 @@ async def apologize_once(bot: Bot, state: dict) -> None:
 async def scheduled(bot: Bot, state: dict) -> None:
     now = datetime.now(ZoneInfo(TIMEZONE))
     today = now.strftime("%Y-%m-%d")
+    try:
+        await fb_job(state)   # Facebook page news: every day, weekends too
+    except Exception:
+        log.exception("facebook job failed")
     if now.weekday() not in TRADING_DAYS:
         return
     try:

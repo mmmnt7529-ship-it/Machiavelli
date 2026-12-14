@@ -59,6 +59,10 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - 📰 News (`bot/news.py`): TradingView's Arabic news feed, filtered to Egyptian listed companies / Egypt's
   economy (no Gulf roundups), last 6 hours, every 15 min 08:30–20:00, max 4 group posts a day, each once
   (`state["news"]`). /news and the menu button show the last 72 hours in private.
+- 📘 Facebook page «بوت ميكافيلي البورصة» (`bot/facebook.py`): news all day every day 08:00–22:30 (Egypt market,
+  deals, gold, silver, big global economy; no crypto/Gulf roundups), max 14/day, ≥35 min apart, each once
+  (`state["fb"]`). Posts go to a private Zapier webhook (set by the owner with /fbhook <url> in private; stored
+  encrypted in state) whose workflow publishes on the page. No Facebook groups: Meta's API can't post there.
 - 🗞 /khabar (admin, private): the owner relays an official EGX disclosure (text or reply) → posted in the
   groups with the stock button. The EGX site blocks automated access (bot-protection challenge): don't scrape it.
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
