@@ -1,0 +1,180 @@
+"""🚦 Live session status: is today's session calm or dangerous, what is happening, what to do.
+
+Numbers:
+- EGX30 and the leaders come from the usual pipeline (Yahoo + TradingView reconciled, today's bar only).
+- Market breadth and turnover come from TradingView's whole-market scan, fetched twice; only rows whose
+  bar is today's session count, and the two fetches must agree. If anything is off, nothing is posted.
+"""
+from __future__ import annotations
+
+import logging
+import time
+from html import escape
+
+from .market import (INDEX, ALL_NAMES, analyze, _fetch, cairo_today, confirmed, fresh,
+                     with_live, _bar_day, TV_URL, TV_INDEX_URL, MIN_TRADED_EGP)
+from .symbols import px, display
+
+log = logging.getLogger(__name__)
+
+SLOTS = ("10:20", "11:00", "12:00", "13:00", "14:00")   # group posts
+PRIVATE_SLOTS = ("10:20", "12:00", "14:00")              # also to subscribers in the bot
+
+LEVELS = {
+    "red": ("🔴", "جلسة خطر"),
+    "orange": ("🟠", "ضغط بيع واضح"),
+    "yellow": ("🟡", "جلسة حذرة"),
+    "green": ("🟢", "جلسة هادية / إيجابية"),
+}
+
+ADVICE = {
+    "red": ["ماتشتريش بكل الفلوس النهارده — لو هتدخل يبقى جزء صغير وبعد ما السوق يثبت",
+            "اللي ماسك سهم كسر وقف الخسارة بتاعه: التزم بالوقف، متستناش «يرجع»",
+            "متحاولش تلقط السكينة وهي نازلة: استنى ارتداد حقيقي من القاع بسيولة",
+            "أجّل قرارات الشراء الكبيرة لآخر نص ساعة أو لبكرة"],
+    "orange": ["خفف المخاطرة: متفتحش صفقات جديدة كتير مرة واحدة",
+               "الأسهم اللي نازلة بحجم كبير ابعد عنها لحد ما تهدى",
+               "لو عندك ربح في سهم، تأمين جزء منه مش غلط في يوم زي ده"],
+    "yellow": ["السوق متردد: ادخل بس في أسهم قوية وعليها سيولة، وبكميات صغيرة",
+               "استنى تأكيد (اختراق بحجم) قبل ما تزوّد",
+               "حط وقف خسارة لأي صفقة جديدة"],
+    "green": ["الجو العام كويس، بس متطاردش سهم طلع كتير في وقت قصير",
+              "الأحسن الدخول على تهدئة (رجوع بسيط) مش على أعلى سعر",
+              "حتى في يوم أخضر: وقف الخسارة إجباري"],
+}
+
+
+def _scan() -> dict | None:
+    """Whole-market TradingView scan: breadth and turnover for today's session, or None."""
+    import requests
+    cols = ["name", "close", "change", "volume", "Value.Traded", "time"]
+    try:
+        r = requests.post(TV_URL, timeout=20, json={"columns": cols, "range": [0, 2000]})
+        r.raise_for_status()
+        rows = r.json().get("data", [])
+        r = requests.post(TV_INDEX_URL, timeout=20, json={
+            "symbols": {"tickers": ["EGX:EGX30"]}, "columns": ["close", "change", "open", "high", "low", "time"]})
+        r.raise_for_status()
+        idx = r.json()["data"][0]["d"]
+    except Exception:
+        log.exception("session status: TradingView scan failed")
+        return None
+    today = cairo_today()
+    up = down = flat = 0
+    value = 0.0
+    movers = []
+    for row in rows:
+        name, close, chg, vol, traded, ts = row["d"]
+        if _bar_day(ts) != today or not close or chg is None or not vol:
+            continue
+        if chg > 0.05:
+            up += 1
+        elif chg < -0.05:
+            down += 1
+        else:
+            flat += 1
+        value += float(traded or 0)
+        movers.append((str(name).upper(), float(traded or 0)))
+    close, chg, op, hi, lo, ts = idx
+    if _bar_day(ts) != today or not close:
+        return None
+    movers.sort(key=lambda t: -t[1])
+    return {"up": up, "down": down, "flat": flat, "value": value, "top_value": movers[:3],
+            "idx": float(close), "idx_pct": float(chg), "open": float(op or close),
+            "high": float(hi or close), "low": float(lo or close)}
+
+
+def _agree(a: dict, b: dict) -> bool:
+    """Two scans a few seconds apart: same picture (the market moves, so allow a little)."""
+    n = max(a["up"] + a["down"], 1)
+    return (abs(a["idx"] - b["idx"]) <= 0.003 * a["idx"]
+            and abs(a["idx_pct"] - b["idx_pct"]) <= 0.3
+            and abs((a["up"] - b["up"])) + abs(a["down"] - b["down"]) <= max(6, 0.05 * n))
+
+
+def level(pct: float, down_share: float, pos: float) -> tuple[str, list[str]]:
+    """Danger level from the index move, how many stocks are falling, and where the index sits in
+    today's range (0 = at the low, 1 = at the high). Returns (level, reasons)."""
+    score, why = 0, []
+    if pct <= -2:
+        score += 3; why.append(f"المؤشر الرئيسي نازل {pct:.2f}% — نزول قوي")
+    elif pct <= -1:
+        score += 2; why.append(f"المؤشر الرئيسي نازل {pct:.2f}%")
+    elif pct <= -0.4:
+        score += 1; why.append(f"المؤشر نازل {pct:.2f}%")
+    elif pct >= 0.5:
+        score -= 1; why.append(f"المؤشر طالع {pct:+.2f}%")
+    if down_share >= 0.8:
+        score += 2; why.append(f"{down_share * 100:.0f}% من الأسهم نازلة — بيع على نطاق واسع")
+    elif down_share >= 0.65:
+        score += 1; why.append(f"أغلب الأسهم نازلة ({down_share * 100:.0f}%)")
+    elif down_share <= 0.4:
+        score -= 1; why.append(f"الأسهم الصاعدة أكتر ({(1 - down_share) * 100:.0f}%)")
+    if pct < 0 and pos <= 0.15:
+        score += 1; why.append("المؤشر قريب من أقل سعر في اليوم — لسه مفيش ارتداد")
+    elif pct < 0 and pos >= 0.6:
+        score -= 1; why.append("فيه محاولة ارتداد من قاع اليوم")
+    elif pct > 0 and pos >= 0.8:
+        score -= 1; why.append("المؤشر قريب من أعلى سعر في اليوم")
+    lv = "red" if score >= 5 else "orange" if score >= 3 else "yellow" if score >= 1 else "green"
+    return lv, why
+
+
+def build_status(hm: str) -> tuple[str, str]:
+    """(text, level) for the session status post, or ("", "") when the numbers aren't confirmed."""
+    a = _scan()
+    time.sleep(3)
+    b = _scan()
+    if not a or not b or not _agree(a, b):
+        log.warning("session status: TradingView scans missing or disagree")
+        return "", ""
+    try:
+        stats = fresh(with_live(analyze(*_fetch()), [INDEX] + list(ALL_NAMES)), live=True)
+    except Exception:
+        log.exception("session status: market data fetch failed")
+        return "", ""
+    cache: dict = {}
+    idx = stats.pop(INDEX, None)
+    # EGX30 must match between the reconciled pipeline (Yahoo + TradingView) and the scans
+    if not idx or not confirmed({INDEX: idx}, [INDEX], 1, cache) or abs(idx["last"] - b["idx"]) > 0.005 * b["idx"]:
+        log.warning("session status: EGX30 not confirmed")
+        return "", ""
+    n = b["up"] + b["down"]
+    if n < 50:
+        return "", ""
+    pct = idx["pct"]
+    rng = b["high"] - b["low"]
+    pos = (b["idx"] - b["low"]) / rng if rng > 0 else 0.5
+    down_share = b["down"] / n
+    lv, why = level(pct, down_share, pos)
+    icon, name = LEVELS[lv]
+
+    liquid = {s: r for s, r in stats.items() if r["traded"] >= MIN_TRADED_EGP}
+    ranked = sorted(liquid.items(), key=lambda kv: kv[1]["pct"], reverse=True)
+    top = confirmed(liquid, [s for s, r in ranked if r["pct"] > 0], 3, cache)
+    low = confirmed(liquid, [s for s, r in ranked[::-1] if r["pct"] < 0], 3, cache)
+
+    def row(s):
+        r = liquid[s]
+        return f"{'🟢' if r['pct'] > 0 else '🔴'} <b>{s}</b> {escape(display(s))} {px(r['last'])} ({r['pct']:+.2f}%)"
+
+    lines = [f"🚦 <b>حالة الجلسة دلوقتي: {icon} {name}</b>",
+             f"<i>{cairo_today()} · الساعة {hm} · أسعار متأخرة حوالي 15 دقيقة</i>", "",
+             "<b>📊 الأرقام:</b>",
+             f"EGX30: {b['idx']:,.1f} نقطة ({pct:+.2f}%)",
+             f"مدى اليوم: أقل {b['low']:,.0f} · أعلى {b['high']:,.0f} · فتح {b['open']:,.0f}",
+             f"⚖️ 🟢 {b['up']} سهم طالع · 🔴 {b['down']} نازل · ⚪ {b['flat']} ثابت",
+             f"💰 قيمة التداول لحد دلوقتي حوالي {b['value'] / 1e9:.2f} مليار ج"]
+    if b["value"] > 0 and b["top_value"]:
+        s, v = b["top_value"][0]
+        share = v / b["value"] * 100
+        if share >= 15:
+            lines.append(f"⚠️ {s} لوحده {share:.0f}% من تداول السوق — السيولة متركزة في سهم واحد")
+    lines += ["", "<b>🔎 إيه اللي بيحصل؟</b>"] + [f"• {w}" for w in why]
+    if top:
+        lines += ["", "🚀 <b>الأقوى دلوقتي:</b>"] + [row(s) for s in top]
+    if low:
+        lines += ["", "📉 <b>الأضعف دلوقتي:</b>"] + [row(s) for s in low]
+    lines += ["", "<b>🧠 نعمل إيه؟</b>"] + [f"• {t}" for t in ADVICE[lv]]
+    lines += ["", "<i>الأرقام متراجعة من مصدرين قبل النشر. ده تقييم آلي لحالة السوق، مش توصية شراء أو بيع.</i>"]
+    return "\n".join(lines), lv
