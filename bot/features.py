@@ -240,6 +240,7 @@ HELP = (
     "🔔 /alerts تنبيهاتك · <code>نبهني COMI 90</code>\n\n"
     "👤 /profile غيّر نوعك (مستثمر / مضارب / مبتدئ)\n"
     "📚 /learn شرح المؤشرات\n"
+    "📧 /email استلم التقرير على الإيميل\n"
     "🛑 /stop إلغاء الاشتراك"
 )
 
@@ -277,6 +278,7 @@ def insights(state: dict) -> str:
         f"💼 عندهم محفظة: {sum(1 for pf in state['pf'].values() if pf)} · "
         f"⭐ بيتابعوا أسهم: {sum(1 for u in users.values() if u['watch'])} · "
         f"🔔 تنبيهات شغالة: {len(state['alerts'])}",
+        f"📧 وافقوا على الإيميل: {len(state.get('mail', {}).get('list', {}))}",
         "",
         f"💼 <b>أكتر أسهم في محافظ الناس:</b>\n{top(held)}",
         f"⭐ <b>أكتر أسهم متابعة:</b>\n{top(watched)}",
