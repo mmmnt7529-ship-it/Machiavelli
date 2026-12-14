@@ -1085,12 +1085,15 @@ async def pre_preview_once(bot: Bot, state: dict) -> None:
     done = state.setdefault("oneoff_done", [])
     if "pre_preview_20261214" in done:
         return
+    global LAST_PRE
+    LAST_PRE = time.monotonic()  # the scheduled report waits, so the owner doesn't get it twice
     hm = datetime.now(ZoneInfo(TIMEZONE)).strftime("%H:%M")
     res = await asyncio.to_thread(PM.build, state.get("pre", {}), None, None, "09:58" <= hm < "15:00")
     if not res["ok"]:
         log.info("pre preview not ready: %s", res["why"])
         return  # try again next run
     done.append("pre_preview_20261214")
+    state["last_pre"] = datetime.now(ZoneInfo(TIMEZONE)).strftime("%Y-%m-%d")
     for admin in ADMIN_IDS | set(state["admins"]):
         await send(bot, admin, "👀 <b>معاينة ليك بس</b> — تقرير ما قبل الجلسة على إقفال امبارح. "
                    "ما اتبعتش لأي حد تاني ولا في الجروبات.")
