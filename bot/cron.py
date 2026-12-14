@@ -942,9 +942,21 @@ async def spotlight(bot: Bot, state: dict, today: str, hm: str) -> None:
         if not await send(bot, cid, text, markup=kb):
             state["channels"].remove(cid)
         await asyncio.sleep(SEND_DELAY)
-    sent, failed = await broadcast(bot, state, text)
-    for admin in ADMIN_IDS | set(state["admins"]):
-        await send(bot, admin, f"👀 «عين على {sp['sym']}» نزلت في {len(state['channels'])} جروب و{sent} في الخاص")
+    async def private_part():
+        sent, _ = await broadcast(bot, state, text)
+        for admin in ADMIN_IDS | set(state["admins"]):
+            await send(bot, admin, f"👀 «عين على {sp['sym']}» نزلت في {len(state['channels'])} جروب و{sent} في الخاص")
+    background(private_part())
+
+
+BACKGROUND: set = set()
+
+
+def background(coro) -> None:
+    """Send to all subscribers without blocking the update loop (the bot keeps answering meanwhile)."""
+    task = asyncio.create_task(coro)
+    BACKGROUND.add(task)
+    task.add_done_callback(BACKGROUND.discard)
 
 
 STATUS_TRY = -1e9
@@ -988,10 +1000,9 @@ async def session_status(bot: Bot, state: dict, today: str, hm: str) -> None:
             state["channels"].remove(cid)
         await asyncio.sleep(SEND_DELAY)
     private = escalate or (due and slot in S.PRIVATE_SLOTS)
-    sent = 0
     if private:
-        sent, _ = await broadcast(bot, state, text)
-    log.info("session status %s (%s): groups=%d private=%d", slot, lv, len(state["channels"]), sent)
+        background(broadcast(bot, state, text))
+    log.info("session status %s (%s): groups=%d private=%s", slot, lv, len(state["channels"]), private)
 
 
 async def group_pulse(bot: Bot, state: dict, weekly: bool) -> None:
@@ -1737,6 +1748,8 @@ async def run() -> None:
                 break
         if not startup.done():
             await startup
+        if BACKGROUND:  # let subscriber broadcasts finish before the run ends
+            await asyncio.wait(list(BACKGROUND), timeout=600)
         log.info("handled %d updates; subscribers=%d", handled, len(state["subscribers"]))
     state["subscribers"] = sorted(set(state["subscribers"]))
     save_state(state)
