@@ -41,6 +41,7 @@ SPEC_EXTRA = {
     "AMES": "الإسكندرية الطبي", "ARAB": "المطورون العرب", "ACGC": "حليج الأقطان", "RACC": "راية لخدمات مراكز الاتصال",
     "UNIP": "يونيفرسال", "ELSH": "الشمس للإسكان", "EHDR": "المصريين للإسكان", "ODIN": "أودن",
     "ADPC": "العربية لمنتجات الألبان", "LCSW": "ليسيكو", "MCQE": "أسمنت قنا",
+    "ZEOT": "الزيوت المستخلصة",
 }
 
 ALL_NAMES = {**WATCHLIST, **SPEC_EXTRA}
@@ -183,10 +184,16 @@ def patch_today(hist, sym: str):
     if not q or not last:
         hist.attrs["stale"] = True
         return hist
-    if abs(q["close"] - last) <= TV_TOL * last:          # Yahoo already has today's close
+    # On a small move TradingView's price and previous close are both within 1% of Yahoo's last close,
+    # so pick the closer one; on a tie, Yahoo's label decides (its EGX labels run a day early).
+    d_close, d_prev = abs(q["close"] - last), abs(q["prev"] - last)
+    label = hist.index[-1].strftime("%Y-%m-%d")
+    behind = d_prev < d_close or (d_prev == d_close and
+                                  label < (date.fromisoformat(q["day"]) - timedelta(days=1)).isoformat())
+    if d_close <= TV_TOL * last and not behind:          # Yahoo already has today's close
         hist.attrs["confirmed"] = True
         return hist
-    if abs(q["prev"] - last) <= TV_TOL * last and q["volume"] > 0:   # Yahoo is one session behind
+    if d_prev <= TV_TOL * last and q["volume"] > 0:   # Yahoo is one session behind
         day = pd.Timestamp(q["day"])  # TradingView's session date, never "today" by assumption
         if hist.index.tz is not None:
             day = day.tz_localize(hist.index.tz)

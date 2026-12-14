@@ -826,6 +826,88 @@ async def live_watch(bot: Bot, state: dict, now) -> None:
             CALLS.record(state, sym, hist, today)
 
 
+SPOTLIGHT = {"key": "spot_ZEOT_20261214", "date": "2026-12-14", "from": "11:35", "until": "11:55", "sym": "ZEOT"}
+SPOT_TRY = -1e9
+
+
+def build_spotlight(sym: str) -> str:
+    """'Eyes on' card for one stock with confirmed live numbers only. No promise of a move."""
+    from .market import tv_quote, cairo_today, PRICE_TOL
+    from .analysis import _rsi
+    from .symbols import display
+    hist = get_history(sym)
+    today = cairo_today()
+    if hist is None or not hist.attrs.get("confirmed") or hist.index[-1].strftime("%Y-%m-%d") != today:
+        log.warning("spotlight %s: today's price not confirmed", sym)
+        return ""
+    q = tv_quote(sym)  # a second, separate fetch
+    c = hist["Close"].dropna()
+    last = float(c.iloc[-1])
+    if not q or q.get("day") != today or abs(q["close"] - last) > PRICE_TOL * last:
+        log.warning("spotlight %s: second fetch doesn't match", sym)
+        return ""
+    prev = float(c.iloc[-2])
+    pct = (last / prev - 1) * 100
+    past = hist.iloc[:-1]
+    sma50 = float(c.tail(50).mean())
+    sma200 = float(c.tail(200).mean()) if len(c) >= 200 else None
+    rsi = float(_rsi(c))
+    hi20, lo20 = float(past["High"].tail(20).max()), float(past["Low"].tail(20).min())
+    avg_vol = float(past["Volume"].tail(20).mean())
+    now = datetime.now(ZoneInfo(TIMEZONE))
+    part = min(max((now.hour * 60 + now.minute - 600) / 270, 0.1), 1.0)  # share of the session gone
+    pace = q["volume"] / (avg_vol * part) if avg_vol else 0
+    name = escape(display(sym))
+    trend = ("فوق متوسط 50 يوم" + (" و200 يوم" if sma200 and last > sma200 else "")) if last > sma50 else "تحت متوسط 50 يوم"
+    vol_line = ("سيولة أعلى من العادي" if pace >= 1.3 else "سيولة عادية" if pace >= 0.8 else "سيولة أقل من العادي لحد دلوقتي")
+    lines = [f"👀 <b>عين على سهم: {name} ({sym})</b>",
+             f"<i>لايف · الساعة {now.strftime('%H:%M')} · أسعار متأخرة حوالي 15 دقيقة</i>", "",
+             f"💵 السعر: <b>{px(last)}</b> ({'🟢' if pct > 0 else '🔴' if pct < 0 else '⚪'} {pct:+.2f}%)",
+             f"📏 مدى النهارده: أقل {px(q['low'])} · أعلى {px(q['high'])} · فتح {px(q['open'])}",
+             f"📊 الحجم لحد دلوقتي {q['volume']:,.0f} سهم — {vol_line} (×{pace:.1f} من معدل يوم عادي)",
+             f"📈 الاتجاه: {trend} ({px(sma50)}" + (f" / {px(sma200)}" if sma200 else "") + ")",
+             f"⚡ RSI: {rsi:.0f}" + (" — منطقة تشبع شراء، خلي بالك" if rsi >= 70 else ""),
+             "",
+             "<b>🔑 المستويات اللي تفرق:</b>",
+             f"🔼 مقاومة: {px(hi20)} (أعلى سعر في 20 جلسة) — اختراقها بحجم كبير = إشارة قوة",
+             f"🔽 دعم: {px(lo20)} (أقل سعر في 20 جلسة) — كسره يلغي الصورة الإيجابية",
+             "",
+             "🧠 الاتجاه العام كويس، بس الصعود الكبير محتاج تأكيد: اختراق المقاومة مع سيولة أعلى من العادي. "
+             "متدخلش بكل فلوسك، وحط وقف خسارة تحت الدعم.",
+             "📲 لو السهم طلع +3% أو +6% النهارده، البوت هيبلغ الجروب لايف.",
+             "",
+             "<i>⚠️ دي متابعة بأرقام متأكدة من مصدرين، مش توصية شراء أو بيع ولا وعد بصعود. القرار قرارك.</i>"]
+    return "\n".join(lines)
+
+
+async def spotlight(bot: Bot, state: dict, today: str, hm: str) -> None:
+    global SPOT_TRY
+    sp = SPOTLIGHT
+    done = state.setdefault("oneoff_done", [])
+    if today != sp["date"] or hm < sp["from"] or sp["key"] in done:
+        return
+    if hm > sp["until"]:
+        done.append(sp["key"])
+        for admin in ADMIN_IDS | set(state["admins"]):
+            await send(bot, admin, f"⚠️ رسالة «عين على {sp['sym']}» ما نزلتش: الأرقام ما اتأكدتش لحد {sp['until']}")
+        return
+    if time.monotonic() - SPOT_TRY < 60:
+        return
+    SPOT_TRY = time.monotonic()
+    text = await asyncio.to_thread(build_spotlight, sp["sym"])
+    if not text:
+        return
+    done.append(sp["key"])
+    kb = symbols_keyboard([sp["sym"]], False, BOT_USERNAME)
+    for cid in list(state["channels"]):
+        if not await send(bot, cid, text, markup=kb):
+            state["channels"].remove(cid)
+        await asyncio.sleep(SEND_DELAY)
+    sent, failed = await broadcast(bot, state, text)
+    for admin in ADMIN_IDS | set(state["admins"]):
+        await send(bot, admin, f"👀 «عين على {sp['sym']}» نزلت في {len(state['channels'])} جروب و{sent} في الخاص")
+
+
 STATUS_TRY = -1e9
 STATUS_RED_CHECK = -1e9
 LEVEL_RANK = {"green": 0, "yellow": 1, "orange": 2, "red": 3}
@@ -1316,6 +1398,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
     if slot and hm <= "14:20" and slot not in w["slots"] and state["channels"]:
         w["slots"].append(slot)
         await live_watch(bot, state, now)
+    try:
+        await spotlight(bot, state, today, hm)
+    except Exception:
+        log.exception("spotlight failed")
     try:
         await session_status(bot, state, today, hm)
     except Exception:
