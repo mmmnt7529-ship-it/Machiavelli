@@ -286,6 +286,10 @@ async def handle(bot: Bot, state: dict, msg) -> None:
                     await send(bot, chat.id, text, markup=kb)
         else:
             await send(bot, chat.id, "اشترك من هنا علشان يوصلك التقرير اليومي 👇", markup=join)
+    elif cmd in ("/news", "/akhbar"):
+        from . import news as N
+        items = await asyncio.to_thread(N.latest, 72)
+        await send(bot, chat.id, N.digest_text(items))
     elif cmd in ("/key", "/mika") and private and user:
         text, kb = M.key_text(state, BOT_USERNAME, user.id)
         await send(bot, chat.id, text, markup=kb)
@@ -715,6 +719,10 @@ async def on_button(bot: Bot, q) -> None:
             await q.edit_message_text(MENU_TEXT, parse_mode=ParseMode.HTML, reply_markup=menu_keyboard(True, BOT_USERNAME))
         except TelegramError:
             await send(bot, chat_id, MENU_TEXT, markup=menu_keyboard(True, BOT_USERNAME))
+    elif data == "news":
+        from . import news as N
+        items = await asyncio.to_thread(N.latest, 72)
+        await send(bot, chat_id, N.digest_text(items))
     elif data == "key":
         text, kb = M.key_text(STATE, BOT_USERNAME, q.from_user.id)
         await send(bot, chat_id, text, markup=kb)
@@ -948,6 +956,26 @@ async def spotlight(bot: Bot, state: dict, today: str, hm: str) -> None:
         for admin in ADMIN_IDS | set(state["admins"]):
             await send(bot, admin, f"👀 «عين على {sp['sym']}» نزلت في {len(state['channels'])} جروب و{sent} في الخاص")
     background(private_part())
+
+
+NEWS_EVERY = 15 * 60
+NEWS_LAST = -1e9
+
+
+async def news_job(bot: Bot, state: dict, hm: str) -> None:
+    """📰 New Egypt market news → groups (max 4 a day), checked every 15 minutes 08:30–20:00."""
+    global NEWS_LAST
+    if not ("08:30" <= hm <= "20:00") or time.monotonic() - NEWS_LAST < NEWS_EVERY:
+        return
+    NEWS_LAST = time.monotonic()
+    from . import news as N
+    items = await asyncio.to_thread(N.new_for_groups, state)
+    for x in items:
+        syms = N.stocks_of(x)
+        kb = symbols_keyboard(syms[:4], False, BOT_USERNAME) if syms else None
+        for cid in await groups_only(bot, state):
+            await send(bot, cid, N.post_text(x), markup=kb)
+            await asyncio.sleep(SEND_DELAY)
 
 
 S_MORNING_FROM = "09:45"
@@ -1569,6 +1597,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
     today = now.strftime("%Y-%m-%d")
     if now.weekday() not in TRADING_DAYS:
         return
+    try:
+        await news_job(bot, state, now.strftime("%H:%M"))
+    except Exception:
+        log.exception("news job failed")
     try:
         await mika_jobs(bot, state, today, now.strftime("%H:%M"))
     except Exception:

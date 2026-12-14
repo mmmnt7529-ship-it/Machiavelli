@@ -56,6 +56,9 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   is never posted as such.
 - Live risers and fallers: every ~5 min, a stock crossing +3% then +6% (🚀) or −3% then −6% (🔻 warning,
   check your stop) is posted (once per step per direction per day).
+- 📰 News (`bot/news.py`): TradingView's Arabic news feed, filtered to Egyptian listed companies / Egypt's
+  economy (no Gulf roundups), last 6 hours, every 15 min 08:30–20:00, max 4 group posts a day, each once
+  (`state["news"]`). /news and the menu button show the last 72 hours in private.
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - Private follow-ups: anyone who asked about a stock (3 days) gets one DM if it moves ±4% today or
