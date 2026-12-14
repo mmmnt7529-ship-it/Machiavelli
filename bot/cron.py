@@ -93,12 +93,35 @@ def _fernet() -> Fernet:
     return Fernet(base64.urlsafe_b64encode(key))
 
 
+RENAMED = {"QNBA": "QNBE"}  # EGX ticker changes: old -> new
+
+
+def migrate(obj):
+    """Follow EGX ticker changes everywhere in the saved data (portfolios, alerts, counts...).
+    Only exact ticker strings and dict keys are renamed; nothing is removed."""
+    if isinstance(obj, dict):
+        out = {}
+        for k, v in obj.items():
+            nk = RENAMED.get(k, k) if isinstance(k, str) else k
+            v = migrate(v)
+            if nk in out and isinstance(out[nk], (int, float)) and isinstance(v, (int, float)):
+                out[nk] += v  # e.g. request counts under both tickers
+            elif nk not in out:
+                out[nk] = v
+        return out
+    if isinstance(obj, list):
+        return [migrate(v) for v in obj]
+    if isinstance(obj, str):
+        return RENAMED.get(obj, obj)
+    return obj
+
+
 def load_state() -> dict:
     empty = {"offset": 0, "subscribers": [], "last_report": "", "admins": [], "channels": [], "last_engage": "", "users": {}, "alerts": [], "pf": {}, "moved": {}, "hits": {}, "stopped": []}
     if not STATE_PATH.exists():
         return empty
     try:
-        return {**empty, **json.loads(_fernet().decrypt(STATE_PATH.read_bytes()))}
+        return migrate({**empty, **json.loads(_fernet().decrypt(STATE_PATH.read_bytes()))})
     except InvalidToken:
         log.error("state file can't be decrypted (token changed?) — starting fresh")
         return empty

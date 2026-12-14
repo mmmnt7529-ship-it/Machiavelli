@@ -12,7 +12,7 @@ from .symbols import display
 log = logging.getLogger(__name__)
 
 SECTORS = [
-    ("🏦 البنوك", ["COMI", "CIEB", "ADIB", "SAUD", "QNBA", "HDBK", "FAIT", "EXPA", "SAIB", "CANA", "UBEE", "EGBE"]),
+    ("🏦 البنوك", ["COMI", "CIEB", "ADIB", "SAUD", "QNBE", "HDBK", "FAIT", "EXPA", "SAIB", "CANA", "UBEE", "EGBE"]),
     ("💳 الخدمات المالية", ["HRHO", "BTFH", "EFIH", "FWRY", "CCAP", "CICH", "OFH", "EKHO", "VALU", "CNFN", "PRMH",
                           "AIH", "ASPI", "BINV", "RAYA", "OIH", "ACAMD", "AFDI"]),
     ("🏗 العقارات", ["TMGH", "PHDC", "EMFD", "OCDI", "MASR", "HELI", "ORHD", "ZMID", "PRDC", "UNIT", "ELKA", "ELSH",
@@ -24,7 +24,7 @@ SECTORS = [
                                        "EGAL", "TAQA", "EGAS", "MOIL"]),
     ("⚙️ الصناعة والهندسة", ["SWDY", "ELEC", "ENGC", "IEEC", "MTIE", "GBCO", "UNIP", "RAKT", "AIDC", "KRDI"]),
     ("🛒 الأغذية والسلع", ["EAST", "JUFO", "EFID", "OLFI", "DOMT", "POUL", "EPCO", "MPCO", "ISMA", "SUGR", "ADPC",
-                         "IFAP", "AJWA", "MOSC", "ELNA", "ACGC"]),
+                         "IFAP", "INFI", "AJWA", "MOSC", "ELNA", "ACGC"]),
     ("💊 الصحة والأدوية", ["CLHO", "ISPH", "PHAR", "NIPH", "BIOC", "MIPH", "OCPH", "RMDA", "ADCI", "AXPH", "MCRO",
                          "AMES", "SPMD"]),
     ("📡 الاتصالات والخدمات والنسيج", ["ETEL", "RACC", "ALCN", "CSAG", "ETRS", "CIRA", "ORWE", "DSCW", "KABO", "SPIN",
