@@ -110,6 +110,7 @@ class TVData(dict):
     def __init__(self):
         super().__init__()
         self.days: dict[str, str] = {}
+        self.back: dict[str, list[tuple[str, float]]] = {}  # [(date, close) one and two sessions back]
 
 
 def _bar_day(ts) -> str | None:
@@ -128,22 +129,23 @@ def tv_snapshot() -> "TVData":
     Empty on any error."""
     import requests
     out = TVData()
-    cols = ["name", "close", "change", "change_abs", "volume", "time"]
+    cols = ["name", "close", "change", "change_abs", "volume", "time", "close[1]", "time[1]", "close[2]", "time[2]"]
+
+    def take(key, d):
+        _, close, chg, chg_abs, vol, ts, c1, t1, c2, t2 = d
+        if close and chg is not None and chg_abs is not None and _bar_day(ts):
+            out[key] = (float(close), float(chg), float(chg_abs), float(vol or 0))
+            out.days[key] = _bar_day(ts)
+            out.back[key] = [(_bar_day(t), float(c)) for c, t in ((c1, t1), (c2, t2)) if c and _bar_day(t)]
     try:
         r = requests.post(TV_URL, timeout=20, json={"columns": cols, "range": [0, 2000]})
         r.raise_for_status()
         for row in r.json().get("data", []):
-            name, close, chg, chg_abs, vol, ts = row["d"]
-            if close and chg is not None and chg_abs is not None and _bar_day(ts):
-                out[str(name).upper()] = (float(close), float(chg), float(chg_abs), float(vol or 0))
-                out.days[str(name).upper()] = _bar_day(ts)
+            take(str(row["d"][0]).upper(), row["d"])
         r = requests.post(TV_INDEX_URL, timeout=20, json={"symbols": {"tickers": ["EGX:EGX30"]}, "columns": cols})
         r.raise_for_status()
         for row in r.json().get("data", []):
-            _, close, chg, chg_abs, vol, ts = row["d"]
-            if close and chg is not None and chg_abs is not None and _bar_day(ts):
-                out[INDEX] = (float(close), float(chg), float(chg_abs), float(vol or 0))
-                out.days[INDEX] = _bar_day(ts)
+            take(INDEX, row["d"])
     except Exception:
         log.exception("TradingView fetch failed")
         return TVData()
@@ -156,17 +158,23 @@ def tv_quote(sym: str) -> dict | None:
     try:
         r = requests.post(TV_INDEX_URL, timeout=15, json={
             "symbols": {"tickers": [f"EGX:{sym.upper()}"]},
-            "columns": ["open", "high", "low", "close", "change", "change_abs", "volume", "time"]})
+            "columns": ["open", "high", "low", "close", "change", "change_abs", "volume", "time",
+                        "open[1]", "high[1]", "low[1]", "close[1]", "volume[1]", "time[1]", "close[2]", "time[2]"]})
         r.raise_for_status()
         data = r.json().get("data", [])
         if not data:
             return None
-        o, h, l, c, chg, chg_abs, v, ts = data[0]["d"]
+        o, h, l, c, chg, chg_abs, v, ts, o1, h1, l1, c1, v1, t1, c2, t2 = data[0]["d"]
         if not c or chg_abs is None or not _bar_day(ts):
             return None
-        return {"open": float(o or c), "high": float(h or c), "low": float(l or c), "close": float(c),
-                "pct": float(chg), "prev": float(c) - float(chg_abs), "volume": float(v or 0),
-                "day": _bar_day(ts)}
+        q = {"open": float(o or c), "high": float(h or c), "low": float(l or c), "close": float(c),
+             "pct": float(chg), "prev": float(c) - float(chg_abs), "volume": float(v or 0),
+             "day": _bar_day(ts)}
+        if c1 and _bar_day(t1) and c2 and _bar_day(t2):  # the session before, and the one before that
+            q["bar1"] = {"day": _bar_day(t1), "Open": float(o1 or c1), "High": float(h1 or c1),
+                         "Low": float(l1 or c1), "Close": float(c1), "Volume": float(v1 or 0)}
+            q["close2"], q["day2"] = float(c2), _bar_day(t2)
+        return q
     except Exception:
         log.warning("TradingView quote failed for %s", sym)
         return None
@@ -203,6 +211,24 @@ def patch_today(hist, sym: str):
         hist.attrs["confirmed"] = True
         hist.attrs["stale"] = False
         return hist
+    if (q.get("bar1") and q["day2"] == label and abs(q["close2"] - last) <= 0.005 * last
+            and q["bar1"]["Volume"] > 0):
+        # Yahoo missed a whole session: its last bar is TradingView's close two sessions back (same date,
+        # same price). Add the missing session and today's bar from TradingView.
+        rows, idx = [], []
+        for d, row in ((q["bar1"]["day"], q["bar1"]),
+                       (q["day"], {"Open": q["open"], "High": q["high"], "Low": q["low"],
+                                   "Close": q["close"], "Volume": q["volume"]})):
+            t = pd.Timestamp(d)
+            if hist.index.tz is not None:
+                t = t.tz_localize(hist.index.tz)
+            rows.append({c: row.get(c, float("nan")) for c in hist.columns})
+            idx.append(t)
+        hist = hist[[d.strftime("%Y-%m-%d") < q["bar1"]["day"] for d in hist.index]]
+        hist = pd.concat([hist, pd.DataFrame(rows, index=idx)])
+        hist.attrs["confirmed"] = True
+        hist.attrs["stale"] = False
+        return hist
     log.warning("%s: Yahoo %.3f vs TradingView %.3f/%.3f don't match", sym, last, q["close"], q["prev"])
     hist.attrs["stale"] = True
     return hist
@@ -230,7 +256,12 @@ def reconcile(stats: dict, tv: dict, day: str) -> dict:
         recent = r["date"] >= (date.fromisoformat(day) - timedelta(days=6)).isoformat()
         same_day = abs(price - r["last"]) <= TV_TOL * r["last"]
         one_behind = abs(prev_tv - r["last"]) <= TV_TOL * r["last"]
-        ok = recent and vol > 0 and (same_day or one_behind)
+        # Yahoo can miss a whole session: then its last bar must be TradingView's close two sessions
+        # back, same date and price (tight), which still ties the two sources together.
+        back = getattr(tv, "back", {}).get(sym, [])
+        two_behind = (len(back) == 2 and back[1][0] == r["date"]
+                      and abs(back[1][1] - r["last"]) <= 0.005 * r["last"])
+        ok = recent and vol > 0 and (same_day or one_behind or two_behind)
         if ok and abs(chg) <= MAX_DAY_MOVE and price > 0:
             base = r["traded"] / r["last"] if r["last"] else 0
             out[sym] = dict(r, last=price, pct=chg, date=day, reconciled=True,

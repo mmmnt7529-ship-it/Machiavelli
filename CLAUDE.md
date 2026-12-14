@@ -8,7 +8,10 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - **Numbers must be right.** Nothing is posted or alerted unless it passes `market.sane`/`fresh`
   and matches a second, separate fetch (`market.confirmed` / `second_look`). If unsure, post nothing.
 - **Two sources:** Yahoo + TradingView scanner (`market.tv_snapshot` / `reconcile`). TradingView's price
-  counts only if it matches Yahoo (same-day close, or Yahoo's last close = TradingView's previous close).
+  counts only if it matches Yahoo (same-day close, or Yahoo's last close = TradingView's previous close,
+  or — Yahoo often misses a whole session — Yahoo's last bar = TradingView's close two sessions back, same
+  date, within 0.5%; the missing session is then filled from TradingView). TradingView rows carry their own
+  bar date (`time`): before ~10:15 they are still yesterday's and never count as today's.
 - **Prices under 1 EGP need 3 decimals** — always format prices with `symbols.px`.
 - **Live = today's bar only** (`fresh(..., live=True)`). Yahoo can serve the previous close during the
   session; once a "live" post went out with old numbers. Never let that happen again.
