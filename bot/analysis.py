@@ -300,6 +300,7 @@ def menu_keyboard(private: bool, bot_username: str) -> InlineKeyboardMarkup:
     rows.append([InlineKeyboardButton("⭐ متابعاتي", callback_data="wl"),
                  InlineKeyboardButton("💼 محفظتي", callback_data="pf"),
                  InlineKeyboardButton("🔔 تنبيهاتي", callback_data="als")])
+    rows.append([InlineKeyboardButton("📰 آخر الأخبار", callback_data="news")])
     rows.append([InlineKeyboardButton("📚 شرح المؤشرات", callback_data="g"),
                  InlineKeyboardButton("❓ كل الأوامر", callback_data="h")])
     return InlineKeyboardMarkup(rows)
