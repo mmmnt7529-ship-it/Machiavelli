@@ -1671,6 +1671,7 @@ async def scheduled(bot: Bot, state: dict) -> None:
         LAST_FINAL = time.monotonic()
         if state.get("last_wrap") != today and await session_wrap(bot, state, today):
             state["last_wrap"] = today
+            log.info("session wrap for %s posted to %d chats", today, len(state["channels"]))
             for admin in ADMIN_IDS | set(state["admins"]):
                 await send(bot, admin, "🔔 حصاد الجلسة نزل في الجروبات بأسعار الإقفال الرسمية")
         if state.get("last_wrap") == today and hm >= DAILY_TIME:
