@@ -49,6 +49,13 @@ if(s==='cta'){ h+=`<div class="mid" style="top:560px"><div class="wm" style="fon
   <div style="font-family:Mont;font-weight:500;font-size:34px;letter-spacing:12px;color:#cfc9bf;margin-top:40px">SOMEONE SENT ME A BOX</div></div>
   <div class="cap" style="bottom:520px;font-size:58px">${L(t)}</div>
   <div style="position:absolute;left:0;right:0;bottom:330px;text-align:center;font-family:Mont;font-weight:700;font-size:44px;color:#f5f2ec">thezillfiles@gmail.com</div>`}
+if(s==='count'){ h+=`<div class="top">${a||'THINK FAST'}</div><div class="mid wm" style="top:520px;font-size:640px">${q.get('k')}</div>
+  <div class="cap" style="bottom:420px;font-size:56px">${L(t)}</div>`}
+if(s==='riddle'){ h+=`<div class="top">${a||'RIDDLE'}</div>
+  <div class="mid" style="top:50%;transform:translateY(-55%);font-family:Mont;font-weight:700;font-size:${q.get('fs')||92}px;line-height:1.15">${L(t)}</div>`}
+if(s==='ask'){ h+=`<div class="mid wm" style="top:560px;font-size:150px">${L(t)}</div>
+  <div class="mid" style="top:900px;font-family:Mont;font-weight:700;font-size:62px">Comment ✅ or ❌</div>
+  <div class="mid" style="bottom:300px;font-family:Mont;font-weight:500;font-size:34px;letter-spacing:12px;color:#8f897f">FOLLOW FOR DAILY FILES</div>`}
 h+='<div class="grain"></div></div>';
 document.getElementById('r').innerHTML=h;
 document.fonts.ready.then(()=>document.body.dataset.ready=1);

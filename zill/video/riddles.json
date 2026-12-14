@@ -1,0 +1,87 @@
+[
+ {
+  "id": "R01",
+  "hook": "Solve this in<br>*3 seconds*<span class='dot'>.</span>",
+  "q": "I have *hands*,<br>but I can't clap.",
+  "e": "⏰",
+  "a": "A CLOCK"
+ },
+ {
+  "id": "R02",
+  "hook": "Read it<br>*once*<span class='dot'>.</span>",
+  "q": "The more you *take*,<br>the more you<br>leave behind.",
+  "e": "👣",
+  "a": "FOOTSTEPS"
+ },
+ {
+  "id": "R03",
+  "hook": "Don't scroll.<br>*Think*<span class='dot'>.</span>",
+  "q": "I have a *neck*<br>but no head.<br>I wear a cap.",
+  "e": "🍾",
+  "a": "A BOTTLE"
+ },
+ {
+  "id": "R04",
+  "hook": "Easy?<br>*Prove it*<span class='dot'>.</span>",
+  "q": "I go *up*,<br>and I never<br>come down.",
+  "e": "🎂",
+  "a": "YOUR AGE"
+ },
+ {
+  "id": "R05",
+  "hook": "Your brain says<br>the *wrong* answer<br>first<span class='dot'>.</span>",
+  "q": "I have one *eye*,<br>but I can't see.",
+  "e": "🪡",
+  "a": "A NEEDLE"
+ },
+ {
+  "id": "R06",
+  "hook": "No pausing<span class='dot'>.</span>",
+  "q": "I have a thumb<br>and four fingers,<br>but I'm *not alive*.",
+  "e": "🧤",
+  "a": "A GLOVE"
+ },
+ {
+  "id": "R07",
+  "hook": "Bet you<br>*can't*<span class='dot'>.</span>",
+  "q": "I run but never walk.<br>I have a *mouth*<br>but never talk.",
+  "e": "🌊",
+  "a": "A RIVER"
+ },
+ {
+  "id": "R08",
+  "hook": "Read *slowly*<span class='dot'>.</span>",
+  "q": "I have *words*<br>but never speak.<br>I have a spine<br>but no bones.",
+  "e": "📖",
+  "a": "A BOOK"
+ },
+ {
+  "id": "R09",
+  "hook": "3 seconds.<br>*Go*<span class='dot'>.</span>",
+  "q": "You can *catch* me,<br>but you can't<br>throw me.",
+  "e": "🤧",
+  "a": "A COLD"
+ },
+ {
+  "id": "R10",
+  "hook": "Think<br>*backwards*<span class='dot'>.</span>",
+  "q": "I have to be<br>*broken*<br>before you can<br>use me.",
+  "e": "🥚",
+  "a": "AN EGG"
+ },
+ {
+  "id": "R11",
+  "hook": "This one is<br>*sneaky*<span class='dot'>.</span>",
+  "q": "I'm tall when I'm young,<br>and *short*<br>when I'm old.",
+  "e": "🕯️",
+  "a": "A CANDLE"
+ },
+ {
+  "id": "R12",
+  "hook": "The one riddle<br>I *had* to post<span class='dot'>.</span>",
+  "q": "I follow you all day,<br>but I vanish<br>in the *dark*.",
+  "e": "👤",
+  "a": "YOUR SHADOW",
+  "t": "Fun fact: *zill* means shadow."
+ }
+]
