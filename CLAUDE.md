@@ -48,7 +48,9 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - 🚦 Session status (`bot/session.py`): calm / careful / selling pressure / dangerous, with EGX30, range,
   breadth, turnover, leaders, what's happening and what to do. Groups at 10:20/11:00/12:00/13:00/14:00,
   subscribers privately at 10:20/12:00/14:00, and at once (groups + private, once a day) if it turns 🔴.
-  TradingView scanned twice (today's bars only) + EGX30 reconciled with Yahoo; any doubt → nothing posted.
+  TradingView scanned twice (today's bars only). EGX30: Yahoo's ^CASE30 if served (must equal one of TV's
+  last 3 closes); Yahoo stopped serving it (Dec 2026), so otherwise TV's feed must be proven by ≥50% of the
+  main stocks reconciling with Yahoo (`session.index_ok`). Any doubt → nothing posted.
 - 👀 One-off stock spotlight (`SPOTLIGHT` in cron.py; ZEOT 2026-12-14 11:35, retries to 11:55): confirmed live
   numbers, levels, no promise of a move; groups + subscribers. Owner-requested hype ("about to explode")
   is never posted as such.

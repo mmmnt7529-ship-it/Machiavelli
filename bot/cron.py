@@ -1274,6 +1274,15 @@ async def groups_only(bot: Bot, state: dict) -> list[int]:
     return out
 
 
+DEAD_CHATS = {-2073769265956}  # a channel's "direct messages" chat: every send fails ("topic must be specified")
+
+
+async def drop_dead_chats(bot: Bot, state: dict) -> None:
+    for cid in DEAD_CHATS:
+        if cid in state["channels"]:
+            state["channels"].remove(cid)
+
+
 async def vip_linked_fix(bot: Bot, state: dict) -> None:
     """The VIP channel's comments group must be private too: find it, take it out of the broadcast list,
     and unpin the 'press Start' invite there (2026-12-14: it was treated as an ordinary group)."""
@@ -1532,7 +1541,7 @@ async def pre_preview_once(bot: Bot, state: dict) -> None:
 
 
 async def startup_jobs(bot: Bot, state: dict) -> None:
-    for job in (vip_linked_fix, mika_launch_once, invite_jobs, join_link_once, pre_preview_once, apologize_once, correct_once, announce_follow_once, deep_once, type_reminder_once, oneoff_posts):
+    for job in (drop_dead_chats, vip_linked_fix, mika_launch_once, invite_jobs, join_link_once, pre_preview_once, apologize_once, correct_once, announce_follow_once, deep_once, type_reminder_once, oneoff_posts):
         try:
             await job(bot, state)
         except Exception:
