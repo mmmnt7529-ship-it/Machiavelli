@@ -37,6 +37,7 @@ jobs:
           GROUP_CHAT_ID: ${{ vars.GROUP_CHAT_ID }}
           DAILY_TIME: ${{ vars.DAILY_TIME || '15:30' }}
           RUN_MINUTES: "45"
+          GITHUB_TOKEN: ${{ github.token }}   # stores Facebook post images under facebook/live/
         run: python -m bot.cron
       - name: Save state
         if: always()
