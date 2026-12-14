@@ -313,10 +313,14 @@ def build(state_pre: dict, data=None, today: str | None = None, prior: bool = Fa
     # Two sources: TradingView's last close and change must match Yahoo's last bar
     tv = tv_snapshot()
     ok: dict[str, bool] = {}
+    latest_tv = max((d for d in getattr(tv, "days", {}).values() if d < today), default=None)
     for s, x in rows.items():
         t = tv.get(s)
-        if prior:
+        days = getattr(tv, "days", {})
+        if prior and days.get(s) == today:  # TradingView shows today's running bar: compare its previous close
             ok[s] = bool(t and t[3] > 0 and abs(t[0] - t[2] - x["last"]) <= PRICE_TOL * x["last"])
+        elif prior:  # before ~10:15 TradingView still shows the last session's close: compare directly
+            ok[s] = bool(t and days.get(s) == latest_tv and abs(t[0] - x["last"]) <= PRICE_TOL * x["last"])
         else:
             ok[s] = bool(t and abs(t[0] - x["last"]) <= PRICE_TOL * x["last"] and abs(t[1] - x["chg"]) <= PCT_TOL)
     main = [s for s in rows if s in WATCHLIST]
@@ -363,7 +367,7 @@ def build(state_pre: dict, data=None, today: str | None = None, prior: bool = Fa
     if idx is not None and len(idx) > 2 and idx.index[-1].strftime("%Y-%m-%d") == latest:
         ich = (float(idx.iloc[-1]) / float(idx.iloc[-2]) - 1) * 100
         t = tv.get(INDEX)
-        if t and abs((t[0] - t[2] if prior else t[0]) - float(idx.iloc[-1])) <= PRICE_TOL * float(idx.iloc[-1]):
+        if t and abs((t[0] - t[2] if prior and getattr(tv, "days", {}).get(INDEX) == today else t[0]) - float(idx.iloc[-1])) <= PRICE_TOL * float(idx.iloc[-1]):
             lines.append(f"📊 EGX30 قفل {float(idx.iloc[-1]):,.0f} نقطة ({ich:+.2f}%)")
     above = sum(x["last"] > x["sma50"] for x in liquid.values())
     ups_n = sum(x["chg"] > 0 for x in liquid.values())

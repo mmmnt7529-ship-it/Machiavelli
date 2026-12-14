@@ -104,29 +104,48 @@ TV_TOL = 0.01  # TradingView and Yahoo must agree within 1%
 from datetime import date, timedelta  # noqa: E402
 
 
-def tv_snapshot() -> dict[str, tuple[float, float, float, float]]:
-    """symbol -> (price, % change, change in EGP, volume) from TradingView (15-min delayed).
-    EGX30 comes back under INDEX. Empty dict on any error."""
+class TVData(dict):
+    """tv_snapshot() result; .days[sym] is the Cairo date of TradingView's daily bar."""
+    def __init__(self):
+        super().__init__()
+        self.days: dict[str, str] = {}
+
+
+def _bar_day(ts) -> str | None:
+    """TradingView's bar 'time' (unix seconds, bar open) -> Cairo date. Before ~10:15 TradingView
+    still shows the previous session's bar, so this is how we know whose numbers they are."""
+    if not ts:
+        return None
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    return datetime.fromtimestamp(int(ts), ZoneInfo("Africa/Cairo")).strftime("%Y-%m-%d")
+
+
+def tv_snapshot() -> "TVData":
+    """symbol -> (price, % change, change in EGP, volume) from TradingView (15-min delayed),
+    with .days[symbol] = the session date of that bar. EGX30 comes back under INDEX.
+    Empty on any error."""
     import requests
-    out = {}
+    out = TVData()
+    cols = ["name", "close", "change", "change_abs", "volume", "time"]
     try:
-        r = requests.post(TV_URL, timeout=20, json={
-            "columns": ["name", "close", "change", "change_abs", "volume"], "range": [0, 2000]})
+        r = requests.post(TV_URL, timeout=20, json={"columns": cols, "range": [0, 2000]})
         r.raise_for_status()
         for row in r.json().get("data", []):
-            name, close, chg, chg_abs, vol = row["d"]
-            if close and chg is not None and chg_abs is not None:
+            name, close, chg, chg_abs, vol, ts = row["d"]
+            if close and chg is not None and chg_abs is not None and _bar_day(ts):
                 out[str(name).upper()] = (float(close), float(chg), float(chg_abs), float(vol or 0))
-        r = requests.post(TV_INDEX_URL, timeout=20, json={
-            "symbols": {"tickers": ["EGX:EGX30"]}, "columns": ["name", "close", "change", "change_abs", "volume"]})
+                out.days[str(name).upper()] = _bar_day(ts)
+        r = requests.post(TV_INDEX_URL, timeout=20, json={"symbols": {"tickers": ["EGX:EGX30"]}, "columns": cols})
         r.raise_for_status()
         for row in r.json().get("data", []):
-            _, close, chg, chg_abs, vol = row["d"]
-            if close and chg is not None and chg_abs is not None:
+            _, close, chg, chg_abs, vol, ts = row["d"]
+            if close and chg is not None and chg_abs is not None and _bar_day(ts):
                 out[INDEX] = (float(close), float(chg), float(chg_abs), float(vol or 0))
+                out.days[INDEX] = _bar_day(ts)
     except Exception:
         log.exception("TradingView fetch failed")
-        return {}
+        return TVData()
     return out
 
 
@@ -136,16 +155,17 @@ def tv_quote(sym: str) -> dict | None:
     try:
         r = requests.post(TV_INDEX_URL, timeout=15, json={
             "symbols": {"tickers": [f"EGX:{sym.upper()}"]},
-            "columns": ["open", "high", "low", "close", "change", "change_abs", "volume"]})
+            "columns": ["open", "high", "low", "close", "change", "change_abs", "volume", "time"]})
         r.raise_for_status()
         data = r.json().get("data", [])
         if not data:
             return None
-        o, h, l, c, chg, chg_abs, v = data[0]["d"]
-        if not c or chg_abs is None:
+        o, h, l, c, chg, chg_abs, v, ts = data[0]["d"]
+        if not c or chg_abs is None or not _bar_day(ts):
             return None
         return {"open": float(o or c), "high": float(h or c), "low": float(l or c), "close": float(c),
-                "pct": float(chg), "prev": float(c) - float(chg_abs), "volume": float(v or 0)}
+                "pct": float(chg), "prev": float(c) - float(chg_abs), "volume": float(v or 0),
+                "day": _bar_day(ts)}
     except Exception:
         log.warning("TradingView quote failed for %s", sym)
         return None
@@ -167,9 +187,10 @@ def patch_today(hist, sym: str):
         hist.attrs["confirmed"] = True
         return hist
     if abs(q["prev"] - last) <= TV_TOL * last and q["volume"] > 0:   # Yahoo is one session behind
-        day = pd.Timestamp(cairo_today())
+        day = pd.Timestamp(q["day"])  # TradingView's session date, never "today" by assumption
         if hist.index.tz is not None:
             day = day.tz_localize(hist.index.tz)
+        hist = hist[[d.strftime("%Y-%m-%d") < q["day"] for d in hist.index]]
         row = {"Open": q["open"], "High": q["high"], "Low": q["low"], "Close": q["close"], "Volume": q["volume"]}
         hist = pd.concat([hist, pd.DataFrame([{c: row.get(c, float("nan")) for c in hist.columns}], index=[day])])
         hist.attrs["confirmed"] = True
@@ -192,6 +213,9 @@ def reconcile(stats: dict, tv: dict, day: str) -> dict:
         if not t or not r["last"]:
             continue
         price, chg, chg_abs, vol = t
+        days = getattr(tv, "days", None)
+        if days is None or days.get(sym) != day:
+            continue  # TradingView's bar isn't from that session (e.g. yesterday's before ~10:15)
         prev_tv = price - chg_abs
         # Yahoo's EGX bar dates can be shifted by a day (time zones), so match on prices, not
         # labels: Yahoo's last close is either today's close (= TradingView's price) or the
