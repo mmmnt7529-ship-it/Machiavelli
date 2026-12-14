@@ -76,9 +76,30 @@ def _today_bars(series):
     return series[mask]
 
 
+SECOND_LOOK_TIMEOUT = 25  # seconds; Yahoo sometimes hangs for many minutes (2026-12-14 wrap never posted)
+_SL_POOL = None
+
+
 def second_look(sym: str) -> tuple[float, float, str] | None:
     """Re-fetch one symbol through a separate request: (last, % change, date) or None.
-    If the daily bar isn't from today yet, today's 5-minute bars are used for the price."""
+    Never waits more than SECOND_LOOK_TIMEOUT: a hung Yahoo request counts as 'not confirmed'."""
+    import concurrent.futures as cf
+    global _SL_POOL
+    if _SL_POOL is None:
+        _SL_POOL = cf.ThreadPoolExecutor(max_workers=4, thread_name_prefix="second_look")
+    fut = _SL_POOL.submit(_second_look, sym)
+    try:
+        return fut.result(timeout=SECOND_LOOK_TIMEOUT)
+    except cf.TimeoutError:
+        log.warning("second look for %s timed out", sym)
+        return None
+    except Exception:
+        log.warning("second look failed for %s", sym)
+        return None
+
+
+def _second_look(sym: str) -> tuple[float, float, str] | None:
+    """If the daily bar isn't from today yet, today's 5-minute bars are used for the price."""
     ticker = sym if sym.startswith("^") or sym.endswith(".CA") else f"{sym}.CA"
     try:
         t = yf.Ticker(ticker)
@@ -398,9 +419,14 @@ def sane(r: dict) -> bool:
     return r["last"] > 0 and abs(r["pct"]) <= MAX_DAY_MOVE and r["last"] == r["last"]
 
 
+CONFIRM_BUDGET = 240
+
+
 def confirmed(stats: dict, ordered: list[str], n: int, cache: dict) -> list[str]:
     """First n symbols from `ordered` whose numbers are confirmed by a second, separate fetch."""
+    import time as _t
     out, tries = [], 0
+    start = cache.setdefault("_start", _t.monotonic())
     for sym in ordered:
         if len(out) >= n or tries >= n + 8:
             break
@@ -411,6 +437,9 @@ def confirmed(stats: dict, ordered: list[str], n: int, cache: dict) -> list[str]
             out.append(sym)
             continue
         if sym not in cache:
+            if _t.monotonic() - start > CONFIRM_BUDGET:  # one post never waits more than ~4 min on Yahoo
+                log.warning("second-check time budget used up: %s left out", sym)
+                continue
             tries += 1
             cache[sym] = agrees(r["last"], r["pct"], r["date"], second_look(sym))
             if not cache[sym]:
