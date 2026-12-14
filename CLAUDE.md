@@ -63,6 +63,10 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   deals, gold, silver, big global economy; no crypto/Gulf roundups), max 14/day, ≥35 min apart, each once
   (`state["fb"]`). Posts go to a private Zapier webhook (set by the owner with /fbhook <url> in private; stored
   encrypted in state) whose workflow publishes on the page. No Facebook groups: Meta's API can't post there.
+  Every post gets its own editorial «newspaper» image (`bot/fbimage.py`, Pillow + Amiri, masthead «ميكافيلي»,
+  the headline on the page), uploaded to main under facebook/live/ (GITHUB_TOKEN) — static cards are the fallback.
+  💬 Engagement posts for Egyptian traders at 09:20/13:20/17:30/21:00 (`ENGAGE`): relatable, honest,
+  educational, questions. No fear/FOMO manipulation, no profit promises (owner asked; declined).
 - 🗞 /khabar (admin, private): the owner relays an official EGX disclosure (text or reply) → posted in the
   groups with the stock button. The EGX site blocks automated access (bot-protection challenge): don't scrape it.
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
