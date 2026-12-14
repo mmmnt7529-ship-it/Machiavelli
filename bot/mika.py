@@ -1,0 +1,215 @@
+"""🔑 مفتاح ميكا — referral growth.
+
+Every subscriber has a personal link (t.me/<bot>?start=r<uid>) and a one-tap share button.
+A friend counts only when they are NEW to the bot and pick their type (investor/trader/beginner),
+so fake or repeat starts don't count. Every GOAL friends = VIP_DAYS in the private group: the bot sends a
+one-person invite link (member_limit=1) so it can't be passed around. Expired VIPs are removed from the
+private group and told how to renew. A daily leaderboard of top inviters goes to the groups.
+
+State: state["ref"] = {"by": {uid: referrer}, "done": [uid], "n": {uid: count}, "granted": {uid: grants},
+"day": {date: {uid: count}}, "vip": {uid: "YYYY-MM-DD" expiry}, "vip_chat": id|None, "pending": [uid]}
+"""
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timedelta
+from html import escape
+from urllib.parse import quote
+from zoneinfo import ZoneInfo
+
+from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.error import TelegramError
+
+log = logging.getLogger(__name__)
+
+GOAL = 3
+VIP_DAYS = 14
+BOARD_TIME = "16:00"
+TZ = ZoneInfo("Africa/Cairo")
+
+
+def R(state: dict) -> dict:
+    r = state.setdefault("ref", {})
+    for k, v in (("by", {}), ("done", []), ("n", {}), ("granted", {}), ("day", {}), ("vip", {}),
+                 ("vip_chat", None), ("pending", [])):
+        r.setdefault(k, v)
+    return r
+
+
+def today() -> str:
+    return datetime.now(TZ).strftime("%Y-%m-%d")
+
+
+def link(bot_username: str, uid: int) -> str:
+    return f"https://t.me/{bot_username}?start=r{uid}"
+
+
+def share_url(bot_username: str, uid: int) -> str:
+    text = ("📈 البوت ده بيحلل أي سهم في البورصة المصرية في ثواني، وبيبعتلك تنبيه لو سهمك اتحرك. "
+            "مجاني — جربه من هنا 👇")
+    return f"https://t.me/share/url?url={quote(link(bot_username, uid))}&text={quote(text)}"
+
+
+def progress_bar(n: int) -> str:
+    k = n % GOAL
+    return "🟩" * k + "⬜" * (GOAL - k)
+
+
+def key_text(state: dict, bot_username: str, uid: int) -> tuple[str, InlineKeyboardMarkup]:
+    r = R(state)
+    n = r["n"].get(str(uid), 0)
+    exp = r["vip"].get(str(uid))
+    left = GOAL - n % GOAL
+    status = (f"👑 إنت VIP لحد <b>{exp}</b>. كل {GOAL} أصحاب كمان = {VIP_DAYS} يوم زيادة."
+              if exp and exp >= today() else
+              f"فاضلك <b>{left}</b> {'صاحب' if left == 1 else 'أصحاب'} وتدخل الجروب الخاص 🔓")
+    text = (f"🔑 <b>مفتاح ميكا</b>\n\n"
+            f"ابعت البوت لـ <b>{GOAL} من صحابك</b> وادخل <b>جروب ميكا الخاص مجانًا {VIP_DAYS} يوم</b> 🎁\n\n"
+            f"{progress_bar(n)}  جبت <b>{n}</b>\n{status}\n\n"
+            f"🔗 لينكك الخاص:\n<code>{link(bot_username, uid)}</code>\n\n"
+            "✅ الصاحب بيتحسب لما يدخل البوت لأول مرة ويختار هو مستثمر ولا مضارب ولا مبتدئ.\n"
+            "🏆 أكتر 5 بيجيبوا ناس بيتعلنوا كل يوم في الجروب.\n"
+            "<i>ابعته لصحابك وقرايبك اللي مهتمين بالبورصة — مش في جروبات غريبة.</i>")
+    kb = InlineKeyboardMarkup([[InlineKeyboardButton("📤 ابعت لصحابك بضغطة", url=share_url(bot_username, uid))],
+                               [InlineKeyboardButton("🔄 شوف عدادك", callback_data="key")]])
+    return text, kb
+
+
+def remember(state: dict, uid: int, arg: str, is_new: bool) -> None:
+    """/start r<referrer> from a brand-new user: remember who brought them (counted later)."""
+    if not is_new or not arg.startswith("r") or not arg[1:].isdigit():
+        return
+    ref = int(arg[1:])
+    r = R(state)
+    if ref != uid and str(uid) not in r["by"] and str(ref) in state.get("users", {}):
+        r["by"][str(uid)] = ref
+
+
+async def credit(bot: Bot, state: dict, uid: int, send, admins: set, bot_username: str) -> None:
+    """The referred user picked their type: count them for whoever brought them."""
+    r = R(state)
+    ref = r["by"].get(str(uid))
+    if ref is None or uid in r["done"]:
+        return
+    r["done"].append(uid)
+    k = str(ref)
+    r["n"][k] = r["n"].get(k, 0) + 1
+    day = r["day"].setdefault(today(), {})
+    day[k] = day.get(k, 0) + 1
+    r["day"] = {d: v for d, v in r["day"].items() if d >= (datetime.now(TZ) - timedelta(days=7)).strftime("%Y-%m-%d")}
+    n = r["n"][k]
+    if n // GOAL > r["granted"].get(k, 0):
+        r["granted"][k] = n // GOAL
+        await grant(bot, state, ref, send, admins)
+    else:
+        left = GOAL - n % GOAL
+        name = escape(state.get("users", {}).get(str(uid), {}).get("name", "") or "صاحبك")
+        await send(bot, ref, f"🎉 {name} دخل البوت من لينكك!\n{progress_bar(n)} فاضلك <b>{left}</b> وتدخل "
+                             f"جروب ميكا الخاص 🔓",
+                   markup=InlineKeyboardMarkup([[InlineKeyboardButton("📤 ابعت لصحاب تانيين",
+                                                                      url=share_url(bot_username, ref))]]))
+
+
+async def grant(bot: Bot, state: dict, uid: int, send, admins: set) -> None:
+    r = R(state)
+    k = str(uid)
+    start = max(today(), r["vip"].get(k) or today())
+    exp = (datetime.strptime(start, "%Y-%m-%d") + timedelta(days=VIP_DAYS)).strftime("%Y-%m-%d")
+    r["vip"][k] = exp
+    if not r["vip_chat"]:
+        if uid not in r["pending"]:
+            r["pending"].append(uid)
+        await send(bot, uid, f"🔓 <b>مبروك! فتحت مفتاح ميكا</b> 👑\nإنت VIP لحد <b>{exp}</b>.\n"
+                             "لينك دخول الجروب الخاص هيوصلك هنا في أقرب وقت ✋")
+        for a in admins:
+            await send(bot, a, "🔑 فيه حد فتح مفتاح ميكا ومستني لينك الجروب الخاص. "
+                               "ضيف البوت أدمن في الجروب الخاص (صلاحية دعوة أعضاء) واكتب فيه /vip")
+        return
+    await send_invite(bot, state, uid, exp, send)
+
+
+async def send_invite(bot: Bot, state: dict, uid: int, exp: str, send) -> bool:
+    r = R(state)
+    try:
+        inv = await bot.create_chat_invite_link(r["vip_chat"], member_limit=1, name=f"VIP {uid}"[:32],
+                                                expire_date=datetime.now(TZ) + timedelta(days=2))
+        try:  # if they were removed before, let them back in
+            await bot.unban_chat_member(r["vip_chat"], uid, only_if_banned=True)
+        except TelegramError:
+            pass
+    except TelegramError as e:
+        log.warning("VIP invite failed: %s", e)
+        if uid not in r["pending"]:
+            r["pending"].append(uid)
+        return False
+    await send(bot, uid, f"🔓 <b>مبروك! فتحت مفتاح ميكا</b> 👑\n\nإنت VIP لحد <b>{exp}</b>.\n"
+                         f"ادخل الجروب الخاص من هنا (اللينك ليك إنت بس، وشغال يومين):\n{inv.invite_link}")
+    if uid in r["pending"]:
+        r["pending"].remove(uid)
+    return True
+
+
+async def set_vip_chat(bot: Bot, state: dict, chat_id: int, send) -> int:
+    """/vip inside the private group (admins): that group becomes the VIP group; waiting people get links."""
+    r = R(state)
+    r["vip_chat"] = chat_id
+    done = 0
+    for uid in list(r["pending"]):
+        exp = r["vip"].get(str(uid))
+        if exp and exp >= today() and await send_invite(bot, state, uid, exp, send):
+            done += 1
+    return done
+
+
+async def expire(bot: Bot, state: dict, send, bot_username: str) -> None:
+    """Remove VIPs whose days are over from the private group (ban + unban = removed, can rejoin later)."""
+    r = R(state)
+    t = today()
+    for k, exp in list(r["vip"].items()):
+        if exp >= t:
+            continue
+        del r["vip"][k]
+        if r["vip_chat"]:
+            try:
+                await bot.ban_chat_member(r["vip_chat"], int(k))
+                await bot.unban_chat_member(r["vip_chat"], int(k))
+            except TelegramError as e:
+                log.warning("VIP removal of %s failed: %s", k, e)
+        await send(bot, int(k), f"⏳ مدة الـ VIP خلصت. عايز ترجع؟ ابعت البوت لـ {GOAL} أصحاب جداد "
+                                f"وتاخد {VIP_DAYS} يوم كمان 🔑",
+                   markup=InlineKeyboardMarkup([[InlineKeyboardButton("📤 ابعت لصحابك",
+                                                                      url=share_url(bot_username, int(k)))]]))
+
+
+def board_text(state: dict, bot_username: str) -> str:
+    r = R(state)
+    day = r["day"].get(today(), {})
+    if not day:
+        return ""
+    top = sorted(day.items(), key=lambda kv: -kv[1])[:5]
+    medals = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣"]
+    users = state.get("users", {})
+    lines = ["🏆 <b>أبطال مفتاح ميكا النهارده</b>", ""]
+    for m, (k, n) in zip(medals, top):
+        name = escape(users.get(k, {}).get("name", "") or "عضو")
+        lines.append(f"{m} {name} — جاب <b>{n}</b>")
+    total = sum(day.values())
+    lines += ["", f"👥 {total} عضو جديد دخلوا البوت النهارده عن طريق صحابهم",
+              f"🔑 عايز تدخل الجروب الخاص مجانًا؟ ادخل البوت ودوس «مفتاح ميكا» وابعته لـ {GOAL} من صحابك 👇"]
+    return "\n".join(lines)
+
+
+def launch_text() -> str:
+    return (f"🔑 <b>جديد: مفتاح ميكا</b>\n\n"
+            f"عايز تدخل <b>جروب ميكا الخاص مجانًا {VIP_DAYS} يوم</b>؟ 🎁\n\n"
+            f"1️⃣ خد لينكك الخاص من الزرار تحت\n"
+            f"2️⃣ ابعته لـ <b>{GOAL} من صحابك</b> المهتمين بالبورصة\n"
+            f"3️⃣ أول ما يدخلوا البوت، لينك الجروب الخاص بيوصلك هنا لوحده 🔓\n\n"
+            "🏆 وكل يوم بنعلن أكتر 5 جابوا ناس في الجروب.\n"
+            "<i>البوت بيعد لوحده — مفيش حد بيراجع يدوي.</i>")
+
+
+def key_button(bot_username: str, private: bool) -> InlineKeyboardMarkup:
+    if private:
+        return InlineKeyboardMarkup([[InlineKeyboardButton("🔑 خد مفتاحك ولينكك", callback_data="key")]])
+    return InlineKeyboardMarkup([[InlineKeyboardButton("🔑 خد مفتاحك من البوت", url=f"https://t.me/{bot_username}?start=key")]])

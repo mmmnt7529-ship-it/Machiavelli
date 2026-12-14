@@ -35,6 +35,10 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   Sunday 09:40; the previous invite pin is unpinned). Bots can't DM people who never pressed Start.
 - Join requests: per-group invite link that needs approval (`join_links`, sent to admins); on each request
   the bot DMs the person (welcome + Start button), then approves them.
+- 🔑 مفتاح ميكا (`bot/mika.py`, `state["ref"]`): personal link t.me/<bot>?start=r<uid> + one-tap share.
+  A friend counts only if NEW to the bot and picks a type. Every 3 = 14 days VIP in the private group
+  (one-person invite link; set the group with /vip inside it). Expired VIPs removed + told how to renew.
+  Daily top-5 inviters board in groups at 16:00. Launched 2026-12-14 (groups + subscribers).
 - Welcome new members (keeps only the latest welcome).
 - Anti-spam: deletes links / invite links / channel forwards from non-admins.
 - 10:00 poll + tip · live "eyes on" radar 10:30/11:30/12:45/13:45 · 12:30 market pulse.
