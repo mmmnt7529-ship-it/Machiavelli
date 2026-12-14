@@ -696,27 +696,38 @@ def build_watch(minutes_in: float, exclude: set[str]) -> tuple[str, list[str]]:
 RISE_LEVELS = (3.0, 6.0)  # announce a stock live when it first crosses +3%, then again at +6%
 
 
-def rising_now(done: dict) -> list[tuple[str, dict, float]]:
-    """Stocks crossing a RISE_LEVELS step today that weren't announced at that step yet.
-    `done` maps symbol -> highest step already announced. Numbers are double-checked."""
+def moves_now(done_up: dict, done_down: dict) -> tuple[list, list]:
+    """Stocks crossing a RISE_LEVELS step up (or the same step down) today that weren't announced at
+    that step yet. `done_*` map symbol -> biggest step already announced. Numbers are double-checked."""
     try:
         data = yf.download([INDEX] + [f"{s}.CA" for s in ALL_NAMES], period="1mo", interval="1d",
                            progress=False, auto_adjust=False, group_by="column", threads=True)
         stats = fresh(with_live(analyze(data["Close"], data["Volume"]), [INDEX] + list(ALL_NAMES)), live=True)
     except Exception:
         log.exception("live movers fetch failed")
-        return []
+        return [], []
     stats.pop(INDEX, None)
-    cands = []
+    ups, downs = [], []
     for sym, r in stats.items():
         if r["traded"] < MIN_TRADED_EGP:
             continue
         step = max((lv for lv in RISE_LEVELS if r["pct"] >= lv), default=None)
-        if step and step > done.get(sym, 0):
-            cands.append((r["pct"], sym, step))
-    cands.sort(reverse=True)
-    ok = set(confirmed(stats, [sym for _, sym, _ in cands], 6, {}))
-    return [(sym, stats[sym], step) for _, sym, step in cands if sym in ok]
+        if step and step > done_up.get(sym, 0):
+            ups.append((r["pct"], sym, step))
+        step = max((lv for lv in RISE_LEVELS if r["pct"] <= -lv), default=None)
+        if step and step > done_down.get(sym, 0):
+            downs.append((-r["pct"], sym, step))
+    ups.sort(reverse=True)
+    downs.sort(reverse=True)
+    cache: dict = {}
+    ok_up = set(confirmed(stats, [sym for _, sym, _ in ups], 6, cache))
+    ok_down = set(confirmed(stats, [sym for _, sym, _ in downs], 6, cache))
+    return ([(sym, stats[sym], step) for _, sym, step in ups if sym in ok_up],
+            [(sym, stats[sym], step) for _, sym, step in downs if sym in ok_down])
+
+
+def rising_now(done: dict) -> list[tuple[str, dict, float]]:
+    return moves_now(done, {})[0]
 
 
 def rising_text(items: list[tuple[str, dict, float]]) -> str:
@@ -728,6 +739,17 @@ def rising_text(items: list[tuple[str, dict, float]]) -> str:
               "<i>متابعة لحظية لحركة السوق، مش توصية شراء. الأسعار قد تتأخر 15 دقيقة.</i>"]
     return "\n".join(lines)
 
+
+
+def falling_text(items: list[tuple[str, dict, float]]) -> str:
+    lines = ["🔻 <b>هبوط لايف دلوقتي من الجلسة — خلي بالك</b>", ""]
+    for sym, r, step in items:
+        mark = "🩸" if step >= RISE_LEVELS[-1] else "🔴"
+        lines.append(f"{mark} <b>{sym}</b> {escape(ALL_NAMES.get(sym, sym))} · {px(r['last'])} · <b>{r['pct']:+.2f}%</b>")
+    lines += ["", "🛑 لو ماسك سهم منهم: راجع وقف الخسارة بتاعك، ومتزودش وهو نازل",
+              "👇 دوس على السهم تشوف الدعم الجاي فين",
+              "<i>متابعة لحظية لحركة السوق، مش توصية بيع. الأسعار قد تتأخر 15 دقيقة.</i>"]
+    return "\n".join(lines)
 
 
 def live_changes(symbols: list[str]) -> dict[str, tuple[float, float]]:

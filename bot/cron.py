@@ -950,6 +950,29 @@ async def spotlight(bot: Bot, state: dict, today: str, hm: str) -> None:
     background(private_part())
 
 
+S_MORNING_FROM = "09:45"
+MORNING_TRY = -1e9
+
+
+async def morning_post(bot: Bot, state: dict, today: str) -> None:
+    """☀️ Every session day before the open: last close, today's EGX30 levels, what to watch.
+    Groups + subscribers. Retries every 3 minutes until 10:00; if never confirmed, nothing is sent."""
+    global MORNING_TRY
+    if time.monotonic() - MORNING_TRY < 180:
+        return
+    MORNING_TRY = time.monotonic()
+    from .session import build_morning
+    text = await asyncio.to_thread(build_morning)
+    if not text:
+        return
+    state["last_morning"] = today
+    for cid in list(state["channels"]):
+        if not await send(bot, cid, text):
+            state["channels"].remove(cid)
+        await asyncio.sleep(SEND_DELAY)
+    background(broadcast(bot, state, text))
+
+
 BACKGROUND: set = set()
 
 
@@ -1557,6 +1580,11 @@ async def scheduled(bot: Bot, state: dict) -> None:
     if slot and hm <= "14:20" and slot not in w["slots"] and state["channels"]:
         w["slots"].append(slot)
         await live_watch(bot, state, now)
+    if S_MORNING_FROM <= hm < "10:00" and state.get("last_morning") != today:
+        try:
+            await morning_post(bot, state, today)
+        except Exception:
+            log.exception("morning post failed")
     try:
         await spotlight(bot, state, today, hm)
     except Exception:
@@ -1684,22 +1712,24 @@ async def live_risers(bot: Bot, state: dict, today: str) -> None:
     hm = datetime.now(ZoneInfo(TIMEZONE)).strftime("%H:%M")
     if not state["channels"] or not ("10:05" <= hm <= "14:35"):
         return  # live = during the session only
-    from .market import rising_now, rising_text
+    from .market import moves_now, rising_text, falling_text
     mv = state.setdefault("movers", {})
     if mv.get("date") != today:
         mv.clear()
-        mv.update(date=today, done={})
-    items = await asyncio.to_thread(rising_now, mv["done"])
-    if not items:
-        return
-    for sym, _, step in items:
-        mv["done"][sym] = step
-    text = rising_text(items)
-    syms = [sym for sym, _, _ in items]
-    for cid in list(state["channels"]):
-        if not await send(bot, cid, text, markup=symbols_keyboard(syms, False, BOT_USERNAME)):
-            state["channels"].remove(cid)
-        await asyncio.sleep(SEND_DELAY)
+        mv.update(date=today, done={}, down={})
+    mv.setdefault("down", {})
+    ups, downs = await asyncio.to_thread(moves_now, mv["done"], mv["down"])
+    for items, done, build in ((ups, mv["done"], rising_text), (downs, mv["down"], falling_text)):
+        if not items:
+            continue
+        for sym, _, step in items:
+            done[sym] = step
+        text = build(items)
+        syms = [sym for sym, _, _ in items]
+        for cid in list(state["channels"]):
+            if not await send(bot, cid, text, markup=symbols_keyboard(syms, False, BOT_USERNAME)):
+                state["channels"].remove(cid)
+            await asyncio.sleep(SEND_DELAY)
 
 
 async def target_hits(bot: Bot, state: dict) -> None:

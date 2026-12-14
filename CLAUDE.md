@@ -41,6 +41,9 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   Daily top-5 inviters board in groups at 16:00. Launched 2026-12-14 (groups + subscribers).
 - Welcome new members (keeps only the latest welcome).
 - Anti-spam: deletes links / invite links / channel forwards from non-admins.
+- ☀️ 09:45 every session day: morning message (groups + subscribers): last session's EGX30 close, range,
+  breadth, best/worst, today's pivot levels (P/R1/R2/S1/S2) and a sober read. Two identical TradingView
+  fetches + EGX30 matched with Yahoo; not confirmed by 10:00 → nothing sent.
 - 10:00 poll + tip · live "eyes on" radar 10:30/11:30/12:45/13:45 · 12:30 market pulse.
 - 🚦 Session status (`bot/session.py`): calm / careful / selling pressure / dangerous, with EGX30, range,
   breadth, turnover, leaders, what's happening and what to do. Groups at 10:20/11:00/12:00/13:00/14:00,
@@ -49,7 +52,8 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - 👀 One-off stock spotlight (`SPOTLIGHT` in cron.py; ZEOT 2026-12-14 11:35, retries to 11:55): confirmed live
   numbers, levels, no promise of a move; groups + subscribers. Owner-requested hype ("about to explode")
   is never posted as such.
-- Live risers: every ~5 min, a stock crossing +3% then +6% is posted (once per step per day).
+- Live risers and fallers: every ~5 min, a stock crossing +3% then +6% (🚀) or −3% then −6% (🔻 warning,
+  check your stop) is posted (once per step per direction per day).
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - Private follow-ups: anyone who asked about a stock (3 days) gets one DM if it moves ±4% today or
