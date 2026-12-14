@@ -1187,6 +1187,8 @@ PRE_WHY = ""
 async def premarket(bot: Bot, state: dict, today: str, hm: str) -> None:
     """🌅 Pre-session report, to private subscribers only (never to the groups)."""
     global LAST_PRE, PRE_WHY
+    if today < "2026-12-15":  # first automatic send: Tuesday; the owner previews it first
+        return
     if state.get("last_pre") == today or hm < PRE_FROM:
         return
     admins = ADMIN_IDS | set(state["admins"])
