@@ -59,6 +59,8 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - 📰 News (`bot/news.py`): TradingView's Arabic news feed, filtered to Egyptian listed companies / Egypt's
   economy (no Gulf roundups), last 6 hours, every 15 min 08:30–20:00, max 4 group posts a day, each once
   (`state["news"]`). /news and the menu button show the last 72 hours in private.
+- 🗞 /khabar (admin, private): the owner relays an official EGX disclosure (text or reply) → posted in the
+  groups with the stock button. The EGX site blocks automated access (bot-protection challenge): don't scrape it.
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - Private follow-ups: anyone who asked about a stock (3 days) gets one DM if it moves ±4% today or
