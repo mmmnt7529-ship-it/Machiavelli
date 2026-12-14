@@ -45,6 +45,25 @@ ADVICE = {
 }
 
 
+def index_ok(yidx: dict, bars: list, stats: dict, day: str | None = None) -> bool:
+    """Is TradingView's EGX30 trustworthy right now?
+    1) Yahoo's ^CASE30, when Yahoo serves it, equals one of TradingView's last three closes; or
+    2) Yahoo stopped serving the index (production, Dec 2026): then TradingView's feed must be proven by the
+       stocks — at least half of the main stocks reconciled with Yahoo for that session."""
+    from .market import WATCHLIST
+    if yidx.get("last") and yidx.get("date"):
+        yd = datetime.strptime(yidx["date"], "%Y-%m-%d")
+        return any(abs((datetime.strptime(x["day"], "%Y-%m-%d") - yd).days) <= 1
+                   and abs(x["Close"] - yidx["last"]) <= 0.005 * yidx["last"] for x in bars)
+    day = day or cairo_today()
+    main = [s for s in WATCHLIST if s in stats]
+    good = [s for s in main if stats[s].get("reconciled") and stats[s]["date"] == day]
+    if main and len(good) >= 0.5 * len(main):
+        return True
+    # before the open the stocks' last session is a finished one: Yahoo must match TradingView there
+    return False
+
+
 def _scan() -> dict | None:
     """Whole-market TradingView scan: breadth and turnover for today's session, or None."""
     import requests
@@ -141,13 +160,7 @@ def build_status(hm: str) -> tuple[str, str]:
     # EGX30: Yahoo's index often lags several sessions. It confirms TradingView's series when its last
     # close equals one of TradingView's last three daily closes (date within a day, price within 0.5%).
     bars = tv_bars().get(INDEX, [])
-    ok = False
-    if yidx.get("last") and bars:
-        yd = datetime.strptime(yidx["date"], "%Y-%m-%d")
-        for x in bars:
-            near = abs((datetime.strptime(x["day"], "%Y-%m-%d") - yd).days) <= 1
-            if near and abs(x["Close"] - yidx["last"]) <= 0.005 * yidx["last"]:
-                ok = True
+    ok = index_ok(yidx, bars, stats)
     if not ok or not bars or bars[-1]["day"] != cairo_today() or abs(bars[-1]["Close"] - b["idx"]) > 0.005 * b["idx"]:
         log.warning("session status: EGX30 not confirmed (Yahoo %s %s · TradingView %s)", yidx.get("date"),
                     yidx.get("last"), [(x["day"], x["Close"]) for x in bars])
@@ -248,9 +261,13 @@ def build_morning() -> str:
         log.exception("morning: Yahoo fetch failed")
         return ""
     bars = tv_bars().get(INDEX, [])
-    ok = bool(y.get("last")) and any(
-        abs((datetime.strptime(x["day"], "%Y-%m-%d") - datetime.strptime(y["date"], "%Y-%m-%d")).days) <= 1
-        and abs(x["Close"] - y["last"]) <= 0.005 * y["last"] for x in bars)
+    try:
+        from .market import reconcile, tv_snapshot
+        stocks = reconcile(analyze(*_fetch()), tv_snapshot(), b["day"])  # the finished session, both sources
+    except Exception:
+        log.exception("morning: stock check failed")
+        stocks = {}
+    ok = index_ok(y, bars, stocks, day=b["day"])
     if not ok or not bars or abs(bars[-1]["Close"] - b["close"]) > 0.001 * b["close"]:
         log.warning("morning: EGX30 not confirmed (Yahoo %s %s)", y.get("date"), y.get("last"))
         return ""
