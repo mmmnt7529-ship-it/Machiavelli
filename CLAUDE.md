@@ -67,6 +67,10 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   is never posted as such.
 - 🎬 One-off video (`VIDEO_POST` in cron.py, 2026-12-15 from 09:50, groups/channels except VIP): the «صاروا 4» football
   edit (`videos/machiavelli_4stocks_v2.mp4`). The owner chose to keep the drop %s in it as-is although they didn't match the data.
+- 📅 One-off «توقعات 2027» post (`FORECAST_POST`/`FORECASTS` in cron.py, 2026-12-15 from 17:00, groups only): 15 stocks
+  in the owner's format (current price → expected), but the doubling target is labelled the OPTIMISTIC scenario, next to
+  the normal one + the condition. Prices = today's close confirmed by Yahoo + TradingView, within 15% of the 14-12 close
+  (`FC_REF`); unconfirmed stocks dropped, <12 → nothing posted, admin told by 20:00.
 - Live risers and fallers: every ~5 min, a stock crossing +3% then +6% (🚀) or −3% then −6% (🔻 warning,
   check your stop) is posted (once per step per direction per day).
 - 📰 News (`bot/news.py`): TradingView's Arabic news feed, filtered to Egyptian listed companies / Egypt's

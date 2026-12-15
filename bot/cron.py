@@ -1161,6 +1161,105 @@ async def video_post(bot: Bot, state: dict, today: str, hm: str) -> None:
         await send(bot, admin, f"🎬 فيديو «صاروا 4» نزل في {sent} جروب/قناة")
 
 
+# 📅 One-off "2027 outlook" post in the groups (owner's order, 2026-12-15, after the close).
+# Owner's format ("current price → expected"), but honest: the doubling target is labelled the optimistic
+# scenario, with the normal scenario and the condition next to it. Prices = today's official close,
+# confirmed by Yahoo + a separate TradingView fetch; an unconfirmed stock is left out.
+FORECAST_POST = {"key": "fc2027_20261215", "date": "2026-12-15", "from": "17:00", "until": "20:00"}
+FORECASTS = [  # (symbol, name, normal scenario, optimistic scenario, "gets there if…")
+    ("TMGH", "طلعت مصطفى", 115, 168, "المبيعات المسبقة والفنادق كملت نمو"),
+    ("PHDC", "بالم هيلز", 15.5, 22, "كسر قمة السنة 16.43"),
+    ("EMFD", "إعمار مصر", 17, 24.7, "مراسي ومشاريع الساحل ماشية"),
+    ("HELI", "مصر الجديدة للإسكان", 8.5, 12.2, "بيع الأراضي / شراكة هليوبوليس الجديدة اتنفذت"),
+    ("MASR", "مدينة مصر", 8.3, 12, "النزول هدي والمبيعات كملت"),
+    ("COMI", "التجاري الدولي CIB", 165, 210, "الفايدة نزلت — سهم قيادي كبير والدبل فيه صعب"),
+    ("HRHO", "إي إف جي هيرميس", 33, 46, "نشاط السوق والطروحات زاد"),
+    ("FWRY", "فوري", 24, 33, "نمو المدفوعات الرقمية استمر"),
+    ("ABUK", "أبو قير للأسمدة", 88, 120, "أسعار اليوريا العالمية طلعت"),
+    ("EGAL", "مصر للألومنيوم", 360, 500, "سعر الألومنيوم العالمي فضل عالي"),
+    ("SWDY", "السويدي إليكتريك", 145, 200, "عقود البنية التحتية والتصدير كملت"),
+    ("ISPH", "ابن سينا فارما", 13, 18.3, "ارتد من نزول الـ 3 شهور اللي فاتوا"),
+    ("GBCO", "جي بي كوربوريشن", 26, 38, "مبيعات العربيات رجعت"),
+    ("AMOC", "أموك", 14, 19, "هوامش التكرير اتحسنت"),
+    ("RAYA", "راية القابضة", 8.5, 12, "الشركات التابعة كملت نمو"),
+]
+FC_REF = {"TMGH": 84.01, "PHDC": 11.0, "EMFD": 12.36, "HELI": 6.1, "MASR": 6.03, "COMI": 124.98, "HRHO": 24.41,
+          "FWRY": 17.5, "ABUK": 68.0, "EGAL": 277.05, "SWDY": 107.55, "ISPH": 9.15, "GBCO": 19.29, "AMOC": 10.77,
+          "RAYA": 5.9}  # 14-12 closes the targets were set on; >15% away (split, bad data) → the stock is left out
+FORECAST_MIN = 12  # fewer confirmed prices than this → nothing is posted
+FC_TRY = -1e9
+
+
+def forecast_price(sym: str, today: str) -> float | None:
+    """Today's close, only if Yahoo's history (patched + confirmed) and a separate TradingView fetch agree."""
+    from .market import tv_quote, PRICE_TOL
+    hist = get_history(sym)
+    if hist is None or not hist.attrs.get("confirmed") or hist.index[-1].strftime("%Y-%m-%d") != today:
+        return None
+    last = float(hist["Close"].dropna().iloc[-1])
+    q = tv_quote(sym)
+    if not q or q.get("day") != today or not last or abs(q["close"] - last) > PRICE_TOL * last:
+        return None
+    if abs(last / FC_REF[sym] - 1) > 0.15:
+        log.warning("forecast %s: %.3f too far from the reference close", sym, last)
+        return None
+    return last
+
+
+def build_forecast(today: str, prices: dict[str, float]) -> str:
+    rows = [f for f in FORECASTS if prices.get(f[0])]
+    if len(rows) < FORECAST_MIN:
+        return ""
+    lines = ["📅 <b>حسب توقعي لبعض الأسهم في 2027</b>",
+             f"<i>السعر الحالي = إقفال النهارده {today[8:]}/{today[5:7]} (متأكد من مصدرين) · الأهداف لنهاية 2027</i>", ""]
+    for sym, name, base, bull, cond in rows:
+        p = prices[sym]
+        lines += [f"🏢 <b>{escape(name)} {sym}</b> / السعر الحالي {px(p)}",
+                  f"🎯 متوقع يروح {px(bull)} ({(bull / p - 1) * 100:+.0f}%) في السيناريو المتفائل"
+                  f" · العادي {px(base)} ({(base / p - 1) * 100:+.0f}%)",
+                  f"🔑 لو: {escape(cond)}", ""]
+    lines += ["🧠 الأقرب للدبل لو السوق اتعدل: العقارات وابن سينا وجي بي ومصر للألومنيوم — مكررات ربحية واطية "
+              "وبعيدة عن قممها. السيناريو العادي هو الأقرب للواقع لأغلبهم، والدبل محتاج نزول فايدة واستقرار الجنيه "
+              "وسيولة جديدة. تعويم جديد أو رفع فايدة = الأهداف تتأجل.",
+              "",
+              "<i>⚠️ دي توقعات وسيناريوهات مش وعد بصعود، ومش توصية شراء أو بيع. وزّع فلوسك وحط وقف خسارة. "
+              "القرار قرارك.</i>"]
+    return "\n".join(lines)
+
+
+async def forecast_post(bot: Bot, state: dict, today: str, hm: str) -> None:
+    global FC_TRY
+    f = FORECAST_POST
+    done = state.setdefault("oneoff_done", [])
+    if today != f["date"] or hm < f["from"] or f["key"] in done or time.monotonic() - FC_TRY < 120:
+        return
+    FC_TRY = time.monotonic()
+    if hm > f["until"]:
+        done.append(f["key"])
+        for admin in ADMIN_IDS | set(state["admins"]):
+            await send(bot, admin, f"⚠️ بوست «توقعات 2027» ما نزلش: الأسعار ما اتأكدتش لحد {f['until']}")
+        return
+    prices = {}
+    for sym, *_ in FORECASTS:
+        p = await asyncio.to_thread(forecast_price, sym, today)
+        if p:
+            prices[sym] = p
+    text = build_forecast(today, prices)
+    if not text:
+        log.warning("forecast post: only %d prices confirmed", len(prices))
+        return
+    done.append(f["key"])
+    kb = symbols_keyboard([s for s, *_ in FORECASTS if s in prices][:6], False, BOT_USERNAME)
+    sent = 0
+    for cid in await groups_only(bot, state):
+        sent += bool(await send(bot, cid, text, markup=kb))
+        await asyncio.sleep(SEND_DELAY)
+    left = [s for s, *_ in FORECASTS if s not in prices]
+    for admin in ADMIN_IDS | set(state["admins"]):
+        await send(bot, admin, f"📅 «توقعات 2027» نزلت في {sent} جروب"
+                               + (f" (اتشال لعدم تأكيد السعر: {', '.join(left)})" if left else ""))
+
+
 NEWS_EVERY = 15 * 60
 NEWS_LAST = -1e9
 
@@ -1866,6 +1965,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
         await video_post(bot, state, today, hm)
     except Exception:
         log.exception("video post failed")
+    try:
+        await forecast_post(bot, state, today, hm)
+    except Exception:
+        log.exception("forecast post failed")
     try:
         await spotlight(bot, state, today, hm)
     except Exception:
