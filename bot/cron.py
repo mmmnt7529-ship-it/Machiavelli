@@ -1018,6 +1018,39 @@ async def spotlight(bot: Bot, state: dict, today: str, hm: str) -> None:
     background(private_part())
 
 
+# 🎬 One-off video post in the groups (owner's order, 2026-12-15): the 4-stocks football edit.
+VIDEO_POST = {"key": "vid_4stocks_20261215", "date": "2026-12-15", "from": "09:50", "until": "20:00",
+              "file": "videos/machiavelli_4stocks_v2.mp4"}
+VIDEO_CAPTION = ("⚽📉 <b>صاروا 4… والكورة ضاعت!</b>\n"
+                 "أجواء · الزيوت المستخلصة · العالمية للاستثمار والتنمية · فيركيم\n"
+                 "البورصة وقعت… وهنا تدخّل ميكافيلي بالتحليل الفني 🧠\n\n"
+                 "📲 @Machiavelli_Borsa_bot\n"
+                 "<i>⚠️ فيديو للترفيه والمتابعة، مش توصية شراء أو بيع. القرار قرارك.</i>")
+
+
+async def video_post(bot: Bot, state: dict, today: str, hm: str) -> None:
+    v = VIDEO_POST
+    done = state.setdefault("oneoff_done", [])
+    if today != v["date"] or not (v["from"] <= hm <= v["until"]) or v["key"] in done:
+        return
+    done.append(v["key"])  # once, even if a send fails
+    sent = 0
+    vip = M.vip_ids(state)
+    for cid in list(state["channels"]):
+        if cid in vip:
+            continue
+        try:
+            with open(v["file"], "rb") as f:
+                await bot.send_video(cid, f, caption=VIDEO_CAPTION, parse_mode=ParseMode.HTML, supports_streaming=True,
+                                     width=768, height=576, read_timeout=120, write_timeout=120)
+            sent += 1
+        except TelegramError as e:
+            log.warning("video post to %s failed: %s", cid, e)
+        await asyncio.sleep(SEND_DELAY)
+    for admin in ADMIN_IDS | set(state["admins"]):
+        await send(bot, admin, f"🎬 فيديو «صاروا 4» نزل في {sent} جروب/قناة")
+
+
 NEWS_EVERY = 15 * 60
 NEWS_LAST = -1e9
 
@@ -1709,6 +1742,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
             await morning_post(bot, state, today)
         except Exception:
             log.exception("morning post failed")
+    try:
+        await video_post(bot, state, today, hm)
+    except Exception:
+        log.exception("video post failed")
     try:
         await spotlight(bot, state, today, hm)
     except Exception:
