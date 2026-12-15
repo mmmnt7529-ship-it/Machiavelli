@@ -86,15 +86,18 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   groups with the stock button. The EGX site blocks automated access (bot-protection challenge): don't scrape it.
 - 🎥 TikTok LIVE «ميكا لايف» (`bot/tiktok_live.py` + `live/page.html`, its own Railway service `tiktok-live` built from
   `live/Dockerfile`, never inside the Telegram bot, never touches state): reads @TIKTOK_USER's live (comments, joins,
-  follows, gifts). Answers: stocks (confirmed numbers only: `get_history` → `patch_today` confirmed, else silence),
-  "how's the market" (breadth + turnover from two agreeing TradingView scans, no EGX30 number), top/bottom movers
-  among 25 popular stocks (prefetched every few min, confirmed, also the price ticker on screen), market hours,
-  beginner questions (FAQ), advice requests (no recommendations), greetings; other questions get a polite
-  "stock market only" line now and then. Voice = the phone's own (instant); edge-tts timed out from Railway, so
-  it was dropped; ElevenLabs mp3 only if ELEVENLABS_API_KEY + ELEVENLABS_VOICE are set on the service.
+  follows, gifts). Stocks: `find_stock` knows the bot's 141 names/nicknames + all ~298 EGX tickers with TradingView's
+  English names (`EGX_ALL`, loaded at start), typo-tolerant but strict on chat words (`CHAT`). Stock answers = confirmed
+  numbers only (`get_history` → `patch_today` confirmed, else silence). Also: "how's the market" (breadth + turnover from
+  two agreeing TradingView scans, no EGX30 number), top/bottom movers among 25 popular stocks (prefetched, confirmed,
+  also the on-screen ticker), FAQ, no-recommendation line, greetings. Any other question → Claude (`ai_answer`,
+  claude-opus-5-5, effort low, server-side fallbacks) only if ANTHROPIC_API_KEY is set on the service; every number in
+  its reply must appear in the confirmed data block (`numbers_ok`), else the reply is dropped. No key → polite
+  "stock market only" line. Voice = the phone's own (instant); ElevenLabs mp3 only if ELEVENLABS_API_KEY +
+  ELEVENLABS_VOICE are set. Default layout keeps everything between ~29% and ~88% of the height (TikTok's floating
+  panel covers the streamer's top third; other phones crop top/bottom); ?safe=0 = old full layout.
   The owner has no PC: opens the page on the phone and goes live with TikTok's «ألعاب الهاتف المحمول».
-  Owner test link: /ask?key=LIVE_KEY&q=... (&join=name shows a join message). ?safe=1 = layout with the top
-  third empty, because TikTok's floating panel (timer/comments) sits there and is broadcast too.
+  Owner test link: /ask?key=LIVE_KEY&q=... (&join=name shows a join message).
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - Private follow-ups: anyone who asked about a stock (3 days) gets one DM if it moves ±4% today or

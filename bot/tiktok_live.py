@@ -32,6 +32,8 @@ TIKTOK_USER = os.environ.get("TIKTOK_USER", "").lstrip("@").strip()
 LIVE_KEY = os.environ.get("LIVE_KEY", "").strip()
 ELEVEN_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
 ELEVEN_VOICE = os.environ.get("ELEVENLABS_VOICE", "").strip()
+AI_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+AI_MODEL = os.environ.get("AI_MODEL", "claude-opus-5-5").strip()
 
 SAME_STOCK = 90      # the same stock is spoken at most once every 90 s (the card still shows at once)
 PER_USER = 20        # one answer per viewer every 20 s
@@ -115,11 +117,113 @@ IDLE_LINES = [
 ]
 
 
-def what_is_asked(text: str) -> tuple[str, str | None] | None:
-    """(kind, detail) — kinds: stock, market, top_up, top_down, faq, advice, greet, offtopic; None = ignore."""
+# every stock listed on the EGX (TradingView's list, loaded at start): ticker -> English name
+EGX_ALL: dict[str, str] = {}
+STOCK_WORDS = ("سهم", "اسهم", "أسهم", "سعر", "تحليل", "شركة", "شركه", "بنك", "stock", "price", "؟", "?")
+CHAT = {"الله", "عليك", "عليكم", "يا", "باشا", "حلو", "حلوه", "جامد", "جميل", "تمام", "منور", "منوره", "حبيبي",
+        "ربنا", "يارب", "والله", "شكرا", "برافو", "اوي", "خالص", "كده", "ده", "دي", "انا", "انت", "احنا", "هو",
+        "هي", "مش", "ايوه", "لا", "ايه", "اللي", "عشان", "بس", "كمان", "لسه", "فين", "ليه", "امتى", "مين"}
+MONEY = ("فلوس", "استثمار", "استثمر", "اكسب", "مكسب", "خسرت", "خساره", "خسارة", "ربح", "ارباح", "أرباح", "ذهب",
+         "دهب", "دولار", "جنيه", "فايده", "فائدة", "شهادات", "بورصه", "بورصة", "سوق", "سهم", "اسهم", "أسهم",
+         "شركه", "شركة", "بنك", "تداول", "محفظه", "محفظة", "مضارب", "invest", "stock", "money")
+MIKA = ("ميكا", "mika", "ميكافيلي", "يا بوت", "البوت")
+
+
+def load_egx_list() -> int:
+    """All EGX tickers with their English names, so Mika knows stocks beyond the bot's own list."""
+    import requests
+    from .market import TV_URL
+    try:
+        r = requests.post(TV_URL, timeout=20, json={"columns": ["name", "description"], "range": [0, 1000]})
+        r.raise_for_status()
+        for row in r.json().get("data", []):
+            sym, desc = row["d"]
+            if sym and re.fullmatch(r"[A-Z0-9]{2,6}", str(sym)):
+                EGX_ALL[str(sym)] = str(desc or sym)
+    except Exception:
+        log.warning("couldn't load the EGX list from TradingView")
+    return len(EGX_ALL)
+
+
+def _norm_en(t: str) -> str:
+    t = re.sub(r"[^a-z0-9 ]", " ", t.lower())
+    t = re.sub(r"\b(co|company|egypt|egyptian|for|the|and|of|s a e|sae|holding|holdings|group|inc|ltd)\b", " ", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def find_stock(text: str) -> str | None:
+    """The stock a comment is about: Arabic/English names, nicknames, tickers, small typos. None if unsure."""
+    from difflib import SequenceMatcher
     from .engage import group_mention
+    from .symbols import STOCKS, resolve
+    t = text.strip()
+    known = set(STOCKS) | set(EGX_ALL)
+    sym = group_mention(t)  # exact names (needs stock talk for everyday words like «الشمس»)
+    if sym:
+        return sym
+    for w in re.findall(r"\b[A-Z]{3,5}\b", t):  # a capital ticker anywhere: "FWRY", "ZEOT"
+        if w in known:
+            return w
+    m = re.fullmatch(r"(?:(?:سعر|سهم|تحليل|ايه|إيه)\s*)?([A-Za-z]{3,5})\s*(?:(?:عامل|عامله)\s*(?:ايه|إيه)?)?\s*[؟?!.]*", t)
+    if m and m.group(1).upper() in known:  # only a ticker in small letters: "comi", "سعر fwry؟"
+        return m.group(1).upper()
+    from .symbols import ALIASES, _strip_al, _words, norm, suggest
+    en = _norm_en(t)
+    # a full English company name typed in: "east delta flour mills", "south valley cement"
+    if len(en) >= 8:
+        for s_, desc in EGX_ALL.items():
+            d = _norm_en(desc)
+            if len(d) >= 8 and (d in en or en in d):
+                return s_
+    # on a stock live a short comment that IS a name counts, even names that are everyday words (الشمس, التجاري)
+    joined = " ".join(_words(t))
+    if joined and len(joined.split()) <= 4:
+        best = None
+        for alias, s_ in ALIASES.items():
+            if f" {alias} " in f" {joined} " and (best is None or len(alias) > len(best[0])):
+                best = (alias, s_)
+        if best and (len(joined.split()) <= 2 or len(best[0].split()) >= 2):
+            return best[1]
+    # typos: compare 1–3 word chunks (chat words removed) with every name; strict, so chat never becomes a stock
+    words = [w for w in _words(t) if w not in CHAT and len(w) >= 3]
+    if words and len(words) <= 5:
+        chunks = {" ".join(words[i:i + n]) for n in (1, 2, 3) for i in range(len(words) - n + 1)}
+        chunks |= {_strip_al(c) for c in chunks}
+        score, hit = 0.0, None
+        for c in chunks:
+            if len(c) < 4:
+                continue
+            for alias, s_ in ALIASES.items():
+                if len(alias) < 4 or abs(len(alias) - len(c)) > 3:
+                    continue
+                r = SequenceMatcher(None, c, alias).ratio()
+                if r > score:
+                    score, hit = r, s_
+        if hit and score >= (0.86 if len(words) > 2 else 0.8):
+            return hit
+    # one word that fits several companies (اوراسكوم): the best-known one
+    opts = suggest(t)
+    if opts and len(_words(t)) <= 3:
+        pop = [o for o in opts if o in POPULAR]
+        return (pop or opts)[0]
+    # English names of the rest of the market (TradingView's list), with typos
+    if len(en) >= 5 and re.search(r"[a-z]", en):
+        best, score = None, 0.0
+        for s_, desc in EGX_ALL.items():
+            d = _norm_en(desc)
+            if d:
+                r = SequenceMatcher(None, en, d).ratio()
+                if r > score:
+                    best, score = s_, r
+        if best and score >= 0.84:
+            return best
+    return None
+
+
+def what_is_asked(text: str) -> tuple[str, str | None] | None:
+    """(kind, detail) — kinds: stock, market, top_up, top_down, faq, advice, greet, ask; None = ignore."""
     t = (text or "").strip()
-    if not t or len(t) > 160:
+    if not t or len(t) > 200:
         return None
     low = t.lower()
     if _has(low, [m.lower() for m in MARKET]):
@@ -128,23 +232,18 @@ def what_is_asked(text: str) -> tuple[str, str | None] | None:
         return "top_up", None
     if _has(t, TOP_DOWN):
         return "top_down", None
-    sym = group_mention(t)
-    if not sym:  # a comment that is only a ticker in small letters ("comi", "سعر fwry؟") still counts
-        from .symbols import STOCKS
-        m = re.fullmatch(r"(?:(?:سعر|سهم|تحليل)\s*)?([A-Za-z]{3,5})\s*[؟?!.]*", t)
-        if m and m.group(1).upper() in STOCKS:
-            sym = m.group(1).upper()
+    sym = find_stock(t)
     if sym:
         return "stock", sym
+    if _has(t, ADVICE):
+        return "advice", None
     for i, (keys, _title, _text) in enumerate(FAQ):
         if _has(low, [k.lower() for k in keys]):
             return "faq", str(i)
-    if _has(t, ADVICE):
-        return "advice", None
     if _has(low + " ", GREET) and len(t) <= 40:
         return "greet", None
-    if _has(t, QUESTIONY) and len(t) >= 6:
-        return "offtopic", None
+    if (_has(t, QUESTIONY) and len(t) >= 5) or _has(low, MIKA) or (_has(low, MONEY) and len(t) >= 6):
+        return "ask", None
     return None
 
 
@@ -169,6 +268,8 @@ def stock_answer(sym: str, hist=None) -> dict | None:
     move = "ثابت" if abs(m["chg"]) < 0.005 else (f"طالع {abs(m['chg']):.2f} في المية" if m["chg"] > 0
                                                  else f"نازل {abs(m['chg']):.2f} في المية")
     name = display(sym)
+    if name == sym:
+        name = EGX_ALL.get(sym, sym)
     v = verdict(sc)
     v_plain = re.sub(r"[^\w\s—-]", "", v).replace("—", "،").strip()
     speech = (f"{name}. {when}: السعر {px(m['last'])} جنيه، {move}. "
@@ -222,6 +323,77 @@ async def tts(text: str) -> bytes | None:
     return None
 
 
+# ---------------- Mika's brain for every other question (Claude) ----------------
+
+AI_SYSTEM = """أنت «ميكا»، شخصية كرتون بتقدم لايف على تيك توك عن البورصة المصرية لحساب «ميكافيلي البورصة».
+المشاهدين بيكتبوا تعليقات وإنت بترد عليها بالصوت، فالرد هيتقري بصوت عالي.
+
+طريقة الرد:
+- بالعامية المصرية، ودود وخفيف ومحترم، وبتنادي اللي سأل باسمه أحيانا.
+- قصير: جملة لـ 3 جمل، أقل من 45 كلمة. من غير إيموجي ولا رموز ولا نقط أو ترقيم في أول السطر.
+- لو السؤال عن البورصة أو الاستثمار أو الاقتصاد أو الفلوس: جاوب بمعلومة مفيدة وبسيطة.
+- لو السؤال بعيد عن الموضوع (كورة، سياسة، دين، حاجات شخصية): رد بلطف في جملة إنك بتتكلم في البورصة بس، واقترح سؤال عن سهم.
+- لو حد بيهزر أو بيشتم: رد بهدوء وخفة دم ومن غير ما تزعل.
+
+ممنوع تماما:
+- أي رقم (سعر، نسبة، نقاط، تاريخ، قيمة) مش مكتوب بالحرف في «بيانات متأكدة» اللي جاية مع السؤال. لو السؤال محتاج رقم مش موجود، قول للمشاهد يكتب اسم السهم في التعليقات عشان تجيب له السعر المتأكد، أو إنك مش متأكد من الرقم.
+- توصيات شراء أو بيع، أو توقع إن سهم هيطلع أو هينزل، أو وعود بمكسب. لو حد طلب ده قول إنك مش بتدي توصيات.
+- تخترع أخبار أو معلومات عن شركة. لو مش متأكد قول إنك مش متأكد.
+- تقول إنك نموذج ذكاء اصطناعي من شركة معينة؛ إنت «ميكا»، بوت ميكافيلي البورصة.
+
+لو كلامك عن سهم معين أو عن قرار استثمار، اختم بـ «ده مش توصية شراء أو بيع»."""
+
+
+def _numbers(text: str) -> list[str]:
+    text = text.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬", "0123456789.,"))
+    return [n.replace(",", "") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", text)]
+
+
+def numbers_ok(reply: str, data: str) -> bool:
+    """Every number in Mika's reply must appear in the confirmed data (small counts like «3 حاجات» are fine)."""
+    allowed = set(_numbers(data))
+    for n in _numbers(reply):
+        if n in allowed:
+            continue
+        if "." not in n and int(n) <= 12 and not re.search(re.escape(n) + r"\s*(%|في المي|جنيه|ج\.م|نقط)", reply):
+            continue
+        return False
+    return True
+
+
+async def ai_answer(nick: str, question: str, data: str) -> str | None:
+    """Claude answers a viewer's question in Egyptian Arabic, or None (no key, refusal, error, bad numbers)."""
+    if not AI_KEY:
+        return None
+    import anthropic
+    client = anthropic.AsyncAnthropic(api_key=AI_KEY, timeout=15.0, max_retries=1)
+    user = f"بيانات متأكدة (الأرقام الوحيدة المسموح تقولها):\n{data}\n\nالمشاهد «{nick}» كتب في التعليقات:\n{question}"
+    try:
+        r = await client.beta.messages.create(
+            model=AI_MODEL, max_tokens=1024,
+            betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+            output_config={"effort": "low"},
+            system=[{"type": "text", "text": AI_SYSTEM, "cache_control": {"type": "ephemeral"}}],
+            messages=[{"role": "user", "content": user}],
+        )
+    except anthropic.APIStatusError as e:
+        log.warning("AI answer failed (%s)", e.status_code)
+        return None
+    except anthropic.APIConnectionError:
+        log.warning("AI answer failed (connection)")
+        return None
+    if r.stop_reason == "refusal":
+        return None
+    text = " ".join(b.text for b in r.content if b.type == "text").strip()
+    text = re.sub(r"[*#_`>]", "", text)
+    if not text or len(text) > 400:
+        return None
+    if not numbers_ok(text, data):
+        log.warning("AI reply dropped: a number not in the confirmed data: %r", text[:120])
+        return None
+    return text
+
+
 class Live:
     def __init__(self):
         self.listeners: set[asyncio.Queue] = set()
@@ -238,6 +410,7 @@ class Live:
         self.viewers = 0
         self.history: list[dict] = []
         self.seq = 0
+        self.market: tuple[float, dict] | None = None
 
     # ----- push to the page -----
     def push(self, ev: dict):
@@ -261,7 +434,8 @@ class Live:
         if not test and now - self.last_user.get(user, -1e9) < PER_USER:
             return "user cooldown"
         # greetings and off-topic lines are said now and then, not to every comment
-        gap = {"greet": 25, "offtopic": 60, "advice": 45, "market": 60, "top_up": 60, "top_down": 60}.get(kind, 0)
+        gap = {"greet": 25, "advice": 45, "market": 60, "top_up": 60, "top_down": 60,
+               "ask": 6 if AI_KEY else 60}.get(kind, 0)
         if not test and gap and now - self.last_kind.get(kind, -1e9) < gap:
             return "kind cooldown"
         try:
@@ -301,9 +475,12 @@ class Live:
             return ans
         if kind == "market":
             try:
-                return await asyncio.wait_for(asyncio.to_thread(market_answer), timeout=30)
+                ans = await asyncio.wait_for(asyncio.to_thread(market_answer), timeout=30)
             except asyncio.TimeoutError:
                 return None
+            if ans:
+                self.market = (time.monotonic(), ans)
+            return ans
         if kind in ("top_up", "top_down"):
             rows = [a for t, a in self.cache.values() if time.monotonic() - t < CACHE_AGE * 2 and a["live"]]
             if len(rows) < 8:
@@ -316,7 +493,7 @@ class Live:
             word = "الأقوى" if kind == "top_up" else "الأضعف"
             lines = "\n".join(f"{'🟢' if a['pct'] > 0 else '🔴'} {a['name']}  {a['price']}  ({a['pct']:+.2f}%)" for a in pick)
             speech = f"{word} من الأسهم المشهورة دلوقتي: " + "، ".join(
-                f"{a['name']} {'طالع' if a['pct'] > 0 else 'نازل'} {abs(a['pct']):.1f} في المية" for a in pick)
+                f"{a['name']} {'طالع' if a['pct'] > 0 else 'نازل'} {abs(a['pct']):.2f} في المية" for a in pick)
             return info(f"{'🚀' if kind == 'top_up' else '📉'} {word} من أشهر 25 سهم", lines,
                         speech + ". ده مش توصية شراء أو بيع.")
         if kind == "faq":
@@ -327,9 +504,32 @@ class Live:
         if kind == "greet":
             return info(f"👋 أهلا يا {nick}", "اكتب اسم أي سهم وأنا أرد عليك على طول.",
                         f"أهلا يا {nick}، منور اللايف. اكتب اسم أي سهم وأنا أرد عليك على طول.")
-        if kind == "offtopic":
+        if kind == "ask":
+            text = await ai_answer(nick, item["q"], self.data_block())
+            if text:
+                return {"kind": "info", "title": "💬 ميكا بترد", "text": text, "speech": text}
+            if time.monotonic() - self.last_kind.get("offtopic", -1e9) < 60:
+                return None
+            self.last_kind["offtopic"] = time.monotonic()
             return info("🙏 أنا بتكلم في البورصة بس", OFFTOPIC_LINE)
         return None
+
+    def data_block(self) -> str:
+        """The only numbers Mika's AI may say: confirmed prices of the popular stocks, the market picture, hours."""
+        now = cairo_now()
+        lines = [f"الوقت دلوقتي في القاهرة: {now:%H:%M}، يوم {['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'][now.weekday()]}.",
+                 "مواعيد البورصة المصرية: من الأحد للخميس، من 10 الصبح لحد 2:30 الضهر.",
+                 "الجلسة " + ("شغالة دلوقتي." if in_session(now) else "مقفولة دلوقتي.")]
+        if self.market and time.monotonic() - self.market[0] < 900:
+            lines.append("السوق: " + self.market[1]["speech"].replace(" ده مش توصية شراء أو بيع.", ""))
+        rows = [a for t, a in self.cache.values() if time.monotonic() - t < CACHE_AGE * 2]
+        if rows:
+            lines.append("أسعار متأكدة من مصدرين (السهم: السعر بالجنيه، التغير، تاريخ السعر، الدعم، المقاومة، القراءة الفنية):")
+            for a in rows:
+                v = re.sub(r"[^\w\s]", "", a["verdict"]).strip()
+                lines.append(f"- {a['name']} ({a['sym']}): {a['price']} جنيه، {a['pct']:+.2f}%، {a['date']}، "
+                             f"دعم {a['support']}، مقاومة {a['resistance']}، {v}")
+        return "\n".join(lines)
 
     async def worker(self):
         while True:
@@ -527,6 +727,8 @@ async def ask(req):
 
 
 async def start_bg(app):
+    log.info("EGX list: %d stocks", await asyncio.to_thread(load_egx_list))
+    log.info("AI answers: %s", "on (" + AI_MODEL + ")" if AI_KEY else "off (no ANTHROPIC_API_KEY)")
     app["tasks"] = [asyncio.create_task(LIVE.worker()), asyncio.create_task(LIVE.tiktok()),
                     asyncio.create_task(LIVE.prefetch())]
 

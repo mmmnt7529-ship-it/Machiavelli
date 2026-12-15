@@ -95,22 +95,31 @@
   #start button { font-size:28px; font-weight:900; padding:18px 44px; border-radius:40px; border:0; background:var(--neon); color:#062; }
   #start p { color:#ccc; font-size:17px; line-height:1.8; }
 
-  /* safe mode (?safe=1): TikTok's floating panel covers the top third of the screen, so nothing important goes there */
-  body.safe #spacer { display:flex; }
-  body.safe header { display:none; }
-  body.safe #spacer { order:-1; }
-  body.safe #hero { height:15vh; }
-  body.safe #tape { height:6vh; }
-  body.safe .name { font-size:clamp(24px,7.4vw,36px); }
-  body.safe .px .v { font-size:clamp(40px,12vw,62px); }
-  body.safe .grid { font-size:clamp(17px,5vw,23px); }
-  body.safe .verdict { font-size:clamp(17px,5vw,23px); margin-top:.6vh; }
-  body.safe #bubble { font-size:clamp(15px,4.4vw,20px); padding:8px 12px; }
-  body.safe #card { min-height:24vh; max-height:36vh; margin-top:.6vh; padding-top:1.2vh; padding-bottom:1.2vh; }
-  body.safe #examples, body.safe footer { display:none; }
-  body.safe #cta { margin-top:1vh; padding:.8vh 8px; }
-  body.safe #toasts { top:auto; bottom:2vh; }
-  #spacer { display:none; height:28vh; align-items:center; justify-content:center; flex-direction:column; gap:1vh; }
+  /* safe layout (default; ?safe=0 turns it off). TikTok's floating panel covers the streamer's top third, and
+     viewers whose phones have another shape lose the top and bottom edges, so everything that matters sits
+     between ~29% and ~88% of the height, with side margins. */
+  body.safe #spacer { order:-1; display:flex; }
+  body.safe header, body.safe #examples, body.safe footer { display:none; }
+  body.safe #tape { height:5.5vh; min-height:34px; margin:0 5vw; border:2px solid var(--neon); border-radius:12px; }
+  body.safe #tapeIn span { font-size:clamp(14px,4.2vw,20px); }
+  body.safe #hero { height:14vh; padding:0 6vw; margin-top:.8vh; }
+  body.safe #bubble { font-size:clamp(14px,4.2vw,19px); padding:7px 12px; }
+  body.safe #card { margin:.8vh 6vw 0; min-height:22vh; max-height:31vh; padding:1vh 4vw; border-radius:20px; }
+  body.safe .q { font-size:clamp(13px,3.8vw,17px); margin-bottom:.3vh; }
+  body.safe .name { font-size:clamp(21px,6.4vw,32px); }
+  body.safe .px { margin:.2vh 0 .6vh; }
+  body.safe .px .v { font-size:clamp(34px,10.5vw,54px); }
+  body.safe .px .c { font-size:clamp(17px,5.4vw,27px); }
+  body.safe .grid { font-size:clamp(15px,4.6vw,21px); gap:8px; }
+  body.safe .grid div { padding:.5vh 10px; }
+  body.safe .verdict { font-size:clamp(15px,4.6vw,21px); margin-top:.5vh; }
+  body.safe .date { font-size:clamp(11px,3.2vw,14px); margin-top:.3vh; }
+  body.safe .info .t { font-size:clamp(19px,5.8vw,28px); margin-bottom:.6vh; }
+  body.safe .info .x { font-size:clamp(16px,4.9vw,23px); line-height:1.5; }
+  body.safe .think { padding-top:2vh; }
+  body.safe #cta { margin:1vh 6vw 0; padding:.7vh 8px; font-size:clamp(17px,5.2vw,25px); border-radius:14px; }
+  body.safe #toasts { top:auto; bottom:13vh; left:6vw; }
+  #spacer { display:none; height:28vh; align-items:center; justify-content:center; }
   #spacer .w { font-size:clamp(40px,13vw,70px); font-weight:900; color:var(--neon); opacity:.22; text-shadow:0 0 20px var(--neon); }
 </style>
 </head>
@@ -144,7 +153,7 @@
 <div id="card" class="layer"><div class="info"><div class="t">📈 اسأل عن أي سهم</div>
   <div class="x">اكتب اسم السهم أو كوده في التعليقات، وأقولك سعره دلوقتي والدعم والمقاومة.</div></div></div>
 
-<div id="cta" class="layer">✍️ اكتب اسم السهم في التعليقات 👇</div>
+<div id="cta" class="layer">✍️ اكتب اسم السهم أو سؤالك 👇</div>
 <div id="examples" class="layer">زي: <b>COMI</b> · طلعت مصطفى · «السوق عامل إيه؟»</div>
 <footer class="layer"><span id="dot"></span><span id="st">جاري الاتصال…</span> · مش توصية شراء أو بيع</footer>
 <div id="toasts"></div>
@@ -156,7 +165,7 @@
 
 <script>
 const $ = s => document.querySelector(s);
-if (/[?&]safe=1/.test(location.search)) document.body.classList.add("safe");
+if (!/[?&]safe=0/.test(location.search)) document.body.classList.add("safe");
 const queue = [], seen = new Set(); let busy = false, ctx, analyser, data, talking = false, thinking = null;
 const audioEl = new Audio();
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));

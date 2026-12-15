@@ -1,3 +1,4 @@
 -r ../requirements.txt
 TikTokLive==7.0.1
 aiohttp>=3.9
+anthropic>=2.21
