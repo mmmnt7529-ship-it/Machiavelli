@@ -59,8 +59,8 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   TradingView scanned twice (today's bars only). EGX30: Yahoo's ^CASE30 if served (must equal one of TV's
   last 3 closes); Yahoo stopped serving it (Dec 2026), so otherwise TV's feed must be proven by ≥50% of the
   main stocks reconciling with Yahoo (`session.index_ok`). Any doubt → nothing posted.
-- 👀 One-off stock spotlight (`SPOTLIGHT` in cron.py; ZEOT 2026-12-14 11:35, retries to 11:55): confirmed live
-  numbers, levels, no promise of a move; groups + subscribers. Owner-requested hype ("about to explode")
+- 👀 One-off stock spotlights (`SPOTLIGHTS` list in cron.py; ZEOT 2026-12-14 11:35; ZEOT/FERC/AJWA/ICID 2026-12-15
+  10:20–12:30, only ZEOT also in private): confirmed live numbers, levels, no promise of a move; groups (+ subscribers). Owner-requested hype ("about to explode")
   is never posted as such.
 - 🎬 One-off video (`VIDEO_POST` in cron.py, 2026-12-15 from 09:50, groups/channels except VIP): the «صاروا 4» football
   edit (`videos/machiavelli_4stocks_v2.mp4`). The owner chose to keep the drop %s in it as-is although they didn't match the data.

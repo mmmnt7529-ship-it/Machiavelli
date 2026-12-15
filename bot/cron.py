@@ -934,7 +934,10 @@ async def live_watch(bot: Bot, state: dict, now) -> None:
             CALLS.record(state, sym, hist, today)
 
 
-SPOTLIGHT = {"key": "spot_ZEOT_20261214", "date": "2026-12-14", "from": "11:35", "until": "11:55", "sym": "ZEOT"}
+SPOTLIGHTS = [{"key": "spot_ZEOT_20261214", "date": "2026-12-14", "from": "11:35", "until": "11:55", "sym": "ZEOT"}] + [
+    {"key": f"spot_{s}_20261215", "date": "2026-12-15", "from": "10:20", "until": "12:30", "sym": s,
+     "private": s == "ZEOT"}  # owner: the video's 4, live in the groups; only ZEOT also in private (no DM flood)
+    for s in ("ZEOT", "FERC", "AJWA", "ICID")]
 SPOT_TRY = -1e9
 
 
@@ -990,7 +993,15 @@ def build_spotlight(sym: str) -> str:
 
 async def spotlight(bot: Bot, state: dict, today: str, hm: str) -> None:
     global SPOT_TRY
-    sp = SPOTLIGHT
+    if time.monotonic() - SPOT_TRY < 60:
+        return
+    for sp in SPOTLIGHTS:
+        await spotlight_one(bot, state, today, hm, sp)
+        await asyncio.sleep(0)
+    SPOT_TRY = time.monotonic()
+
+
+async def spotlight_one(bot: Bot, state: dict, today: str, hm: str, sp: dict) -> None:
     done = state.setdefault("oneoff_done", [])
     if today != sp["date"] or hm < sp["from"] or sp["key"] in done:
         return
@@ -999,9 +1010,6 @@ async def spotlight(bot: Bot, state: dict, today: str, hm: str) -> None:
         for admin in ADMIN_IDS | set(state["admins"]):
             await send(bot, admin, f"⚠️ رسالة «عين على {sp['sym']}» ما نزلتش: الأرقام ما اتأكدتش لحد {sp['until']}")
         return
-    if time.monotonic() - SPOT_TRY < 60:
-        return
-    SPOT_TRY = time.monotonic()
     text = await asyncio.to_thread(build_spotlight, sp["sym"])
     if not text:
         return
@@ -1012,7 +1020,7 @@ async def spotlight(bot: Bot, state: dict, today: str, hm: str) -> None:
             state["channels"].remove(cid)
         await asyncio.sleep(SEND_DELAY)
     async def private_part():
-        sent, _ = await broadcast(bot, state, text)
+        sent = (await broadcast(bot, state, text))[0] if sp.get("private", True) else 0
         for admin in ADMIN_IDS | set(state["admins"]):
             await send(bot, admin, f"👀 «عين على {sp['sym']}» نزلت في {len(state['channels'])} جروب و{sent} في الخاص")
     background(private_part())
