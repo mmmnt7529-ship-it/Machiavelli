@@ -26,11 +26,13 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - Never cancel a running bot run without the owner's OK (state is saved, but ask first).
 
 ## What the bot does in groups (keep this list current)
-- (ADMINS ONLY — owner's order: never to subscribers or groups) 🌅 09:00–09:58 pre-session report (`bot/premarket.py`):
-  per-stock study on the last official close → upside picks with entry/targets/stop, weak stocks,
-  speculation sorted (breakout / accumulation / extended / trap-distribution / breakdown), and the
-  honest record of past picks (`state["pre"]`, tracked 5 sessions). Not confirmed by 09:58 → admin told,
-  nothing sent. Admin preview: /pre.
+- 🌅 09:00–09:58 pre-session (`bot/premarket.py`): per-stock study on the last official close.
+  Full report (picks with entry/targets/stop, weak stocks, speculation sorted, record) → ADMINS only.
+  🎬 Since 2026-12-15 (owner's order) groups + subscribers get the short scenario (`res["group"]`,
+  `state["last_scenario"]`): the day's likely scenario, 🚀 big-move candidates (+10% within 5 sessions:
+  breakout/accumulation, already did +10% days, ATR ≥3.5%, not up >7% yesterday; tracked honestly in
+  `state["pre"]["big_open"/"big_done"]`), 📈 normal-rise picks, 📉 falling/distribution, both records.
+  Not confirmed by 09:58 → admin told, nothing sent. Admin preview: /pre.
 - 📌 'Press Start' invite pinned WITH a notification in every group (first on 2026-12-14, then weekly
   Sunday 09:40; the previous invite pin is unpinned). Bots can't DM people who never pressed Start.
 - Join requests: per-group invite link that needs approval (`join_links`, sent to admins); on each request

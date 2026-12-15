@@ -1,4 +1,4 @@
-"""Pre-session report (private only): a real per-stock study of every liquid EGX stock on the
+"""Pre-session report (full version to the admins; a short scenario + 3 lists to groups and subscribers): a real per-stock study of every liquid EGX stock on the
 last official close, then:
 
 - 🚀 upside candidates: the strongest technical setups with entry / targets / stop,
@@ -96,6 +96,7 @@ def study(o, h, l, c, v) -> dict | None:
         wick=(float(h.iloc[-1]) - max(float(o.iloc[-1]), last)) / rng if rng else 0.0,
         hi20=float(h.iloc[-21:-1].max()), lo20=float(l.iloc[-21:-1].min()),
         hi52=float(h.max()),
+        big_days=int((c.pct_change().iloc[-120:] * 100 >= 9.5).sum()),  # days it already did ~+10%
         bb_up=float(sma20.iloc[-1] + 2 * std20.iloc[-1]),
         squeeze=bool(len(bbw) >= 60 and bbw.iloc[-1] <= bbw.iloc[-120:].quantile(0.2)),
         obv=obv_slope, traded=traded,
@@ -253,6 +254,47 @@ def evaluate(open_picks: list[dict], bars: dict) -> tuple[list[dict], list[dict]
             res = "t1" if t1 else "exp"
         (done if res else still).append(dict(q, result=res) if res else q)
     return still, done
+
+
+BIG_GAIN = 10.0  # % a "big move" candidate must reach (on a high) within TRACK_BARS sessions
+
+
+def evaluate_big(open_picks: list[dict], bars: dict) -> tuple[list[dict], list[dict]]:
+    """Big-move candidates: 'hit' if a high reached +BIG_GAIN% before the stop, 'stop' if the
+    stop came first (same bar = stop), 'exp' after TRACK_BARS sessions without either."""
+    still, done = [], []
+    for p in open_picks:
+        b = bars.get(p["sym"])
+        if b is None:
+            q = dict(p, miss=p.get("miss", 0) + 1)
+            (done.append(dict(q, result="void")) if q["miss"] > TRACK_BARS else still.append(q))
+            continue
+        h, l, c = b
+        after = [i for i, d in enumerate(c.index) if d.strftime("%Y-%m-%d") > p["ref_date"]][:TRACK_BARS]
+        res, best = None, p.get("best", 0.0)
+        for i in after:
+            if float(l.iloc[i]) <= p["stop"]:
+                res = "stop"
+                break
+            best = max(best, (float(h.iloc[i]) / p["ref"] - 1) * 100)
+            if best >= BIG_GAIN:
+                res = "hit"
+                break
+        q = dict(p, best=round(best, 1), n=len(after))
+        if res is None and len(after) >= TRACK_BARS:
+            res = "exp"
+        (done if res else still).append(dict(q, result=res) if res else q)
+    return still, done
+
+
+def big_record(done: list[dict]) -> str:
+    done = [d for d in done if d["result"] != "void"]
+    if not done:
+        return "📊 سجل ترشيحات الحركة الكبيرة: لسه بادئ، أول نتيجة هتظهر هنا بعد 5 جلسات بالكتير."
+    hit = sum(d["result"] == "hit" for d in done)
+    stop = sum(d["result"] == "stop" for d in done)
+    return (f"📊 <b>سجل ترشيحات الحركة الكبيرة:</b> {len(done)} ترشيح خلص · 🚀 {hit} وصلوا +10% "
+            f"· ❌ {stop} ضربوا الوقف · ⏳ {len(done) - hit - stop} ما وصلوش في 5 جلسات")
 
 
 def record_line(done: list[dict]) -> str:
@@ -447,6 +489,97 @@ def build(state_pre: dict, data=None, today: str | None = None, prior: bool = Fa
               "<i>دي ترشيحات فنية آلية مش ضمان، والسجل فوق بيوريك النتايج الحقيقية بالخسارة قبل المكسب. "
               "حط وقف خسارة دايمًا. مش توصية شراء أو بيع.</i>"]
     syms_btn = [s for s, _, _ in up_syms] + [s for s, _, _ in down_syms]
+
+    # ---------- the groups' version: today's scenario + three lists ----------
+    big_still, big_done = evaluate_big(state_pre.get("big_open", []), bars)
+    big_hist = (state_pre.get("big_done", []) + big_done)[-KEEP_DONE:]
+    bigs = []
+    for s, x in liquid.items():
+        tag = tags[s][0] if tags[s] else None
+        if tag in ("hot", "trap", "dump") or x["big_days"] < 1 or x["atr_pct"] < 3.5 or x["chg"] > 7:
+            continue
+        u, uw = up_score(x, tag)
+        near_top = x["last"] >= 0.95 * x["hi20"]
+        if u < 5 or not (tag in ("break", "accum") or (near_top and x["vr1"] >= 1.3)):
+            continue
+        bigs.append((x["atr_pct"] + 1.5 * min(x["big_days"], 4) + min(x["vr1"], 4) + u / 3, s, uw, tag))
+    bigs.sort(reverse=True)
+    big_syms = [(s, w, tag) for _, s, w, tag in bigs if confirmed(s)][:3]
+    taken = {s for s, _, _ in big_syms}
+    normal = [t for t in up_syms if t[0] not in taken][:4]
+    falling = down_syms[:4]
+    traps = groups.get("trap", [])
+
+    g = [f"🎬 <b>ميكافيلي — سيناريو جلسة النهارده</b>",
+         f"🗓 {today} · مبني على إقفال آخر جلسة ({latest})", ""]
+    if liquid:
+        share = above / len(liquid)
+        if share > 0.6:
+            sc = ("🟢 <b>السيناريو الأرجح:</b> السوق في اتجاه صاعد ({}% من الأسهم السايلة فوق متوسط 50 يوم)، "
+                  "فالأرجح افتتاح متماسك ومحاولة استكمال، والأفضلية للأسهم اللي ماشية في اتجاه صاعد بسيولة. "
+                  "لو المؤشر كسر قاع جلسة امبارح السيناريو ده بيتلغي ونرجع للحذر.")
+        elif share < 0.4:
+            sc = ("🔴 <b>السيناريو الأرجح:</b> السوق ضعيف (بس {}% من الأسهم السايلة فوق متوسط 50 يوم)، "
+                  "فالأرجح ضغط بيع أو ارتدادات ضعيفة. الأولوية لحماية المحفظة والالتزام بالوقف، "
+                  "وأي صعود في أول الجلسة ما تثقش فيه غير لو المؤشر قفل فوق أعلى سعر امبارح.")
+        else:
+            sc = ("🟡 <b>السيناريو الأرجح:</b> جلسة عرضية وانتقائية ({}% من الأسهم السايلة فوق متوسط 50 يوم)، "
+                  "يعني الحركة هتبقى في أسهم بعينها مش السوق كله. ما تطاردش سهم فاتح طالع أكتر من 5%، "
+                  "واستنى أول نص ساعة لحد ما الاتجاه يبان.")
+        g.append(sc.format(round(share * 100)))
+        if len(traps) >= 3:
+            g.append(f"⚠️ فيه {len(traps)} أسهم عليها علامات تصريف بعد صعود، المضاربة النهارده عالية المخاطرة.")
+        g.append("📍 مستويات EGX30 (الدعم والمقاومة) في رسالة الصبح الساعة 9:45.")
+
+    g += ["", "🚀 <b>مرشحة لحركة كبيرة (ممكن +10% خلال الجلسات الجاية):</b>"]
+    if big_syms:
+        for s, why, tag in big_syms:
+            x = rows[s]
+            _, _, _, stop = plan(x)
+            label = SPEC_TAGS[tag] if tag in ("break", "accum") else "قريب من قمة 20 يوم بحجم زايد"
+            g.append(f"• <b>{s}</b> {escape(display(s))} · {px(x['last'])} ({x['chg']:+.1f}%) — {label} · "
+                     f"عمل يوم +10% {x['big_days']} مرة آخر 6 شهور · تذبذبه اليومي {x['atr_pct']:.1f}% · "
+                     f"🛑 وقف {px(stop)}")
+        g.append("<i>دي أعلى مخاطرة في الرسالة: السهم اللي ممكن يطلع 10% ممكن ينزل زيها.</i>")
+    else:
+        g.append("مفيش سهم النهارده شروطه كاملة (اختراق أو تجميع بسيولة حقيقية + تاريخ حركات كبيرة). "
+                 "مش هنخترع ترشيح.")
+
+    g += ["", "📈 <b>مرشحة لصعود عادي (اتجاه صاعد وسيولة):</b>"]
+    if normal:
+        for s, why, tag in normal:
+            x = rows[s]
+            _, t1, _, stop = plan(x)
+            g.append(f"• <b>{s}</b> {escape(display(s))} · {px(x['last'])} — {' · '.join(why[:2])} · "
+                     f"🎯 {px(t1)} ({(t1 / x['last'] - 1) * 100:+.1f}%) · 🛑 {px(stop)}")
+    else:
+        g.append("مفيش سهم إشارته قوية ومؤكدة النهارده.")
+
+    g += ["", "📉 <b>مرشحة للهبوط (لو ماسكها خلي بالك):</b>"]
+    if falling or traps:
+        for s, why, _ in falling:
+            x = rows[s]
+            sup = min(x["lo20"], x["last"] - x["atr"])
+            g.append(f"• <b>{s}</b> {escape(display(s))} · {px(x['last'])} — {' · '.join(why[:2])} · "
+                     f"دعم {px(sup)}")
+        extra = [s for s in traps if s not in {t[0] for t in falling}][:4]
+        if extra:
+            g.append("• 🧨 عليها تصريف بعد صعود: " + " · ".join(f"<b>{s}</b>" for s in extra))
+    else:
+        g.append("مفيش سهم سايل عليه إشارة هبوط قوية النهارده.")
+
+    g += ["", big_record(big_hist)]
+    if rec:
+        g.append(rec)
+    g += ["", "<i>الترشيحات دي فنية آلية على أسعار متطابقة من Yahoo وTradingView، مش ضمان، "
+          "والسجل فوق فيه الخسارة قبل المكسب. حط وقف خسارة دايمًا. مش توصية شراء أو بيع.</i>"]
+    new_big = [{"sym": s, "ref": round(rows[s]["last"], 3), "ref_date": latest, "day": today,
+                "stop": round(plan(rows[s])[3], 3)}
+               for s, _, _ in big_syms if not any(p["sym"] == s for p in big_still)]
+
     from .deep import split_messages
     return {"ok": True, "parts": split_messages("\n".join(lines).split("\n\n")), "syms": syms_btn,
-            "open": (still + new_picks)[-60:], "done": history, "latest": latest}
+            "open": (still + new_picks)[-60:], "done": history, "latest": latest,
+            "group": split_messages("\n".join(g).split("\n\n")),
+            "group_syms": [s for s, _, _ in big_syms + normal + falling][:8],
+            "big_open": (big_still + new_big)[-30:], "big_done": big_hist}

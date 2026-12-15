@@ -1750,22 +1750,26 @@ async def scheduled(bot: Bot, state: dict) -> None:
                                    "فما بعتش حصاد الجلسة ولا التقرير اليومي علشان ما نبعتش أرقام غلط.")
 
 
-PRE_FROM, PRE_UNTIL = "09:00", "09:58"  # pre-session report window (private only)
+PRE_FROM, PRE_UNTIL = "09:00", "09:58"  # pre-session window
 PRE_EVERY = 600   # seconds between tries while the numbers aren't confirmed
 LAST_PRE = -1e9
 PRE_WHY = ""
 
 
 async def premarket(bot: Bot, state: dict, today: str, hm: str) -> None:
-    """🌅 Pre-session report, to the ADMINS ONLY (owner's order: never to subscribers or groups)."""
+    """🌅 Before the session. The full report goes to the admins only; since 2026-12-15 (owner's
+    order) the groups and subscribers get 🎬 the day's scenario + stocks for a big move (+10%),
+    for a normal rise, and for a fall, with the honest record. Not confirmed by 09:58 → nothing."""
     global LAST_PRE, PRE_WHY
-    if state.get("last_pre") == today or hm < PRE_FROM:
+    admin_due = state.get("last_pre") != today
+    group_due = state.get("last_scenario") != today
+    if not (admin_due or group_due) or hm < PRE_FROM:
         return
     admins = ADMIN_IDS | set(state["admins"])
     if hm >= PRE_UNTIL:
-        state["last_pre"] = today
+        state["last_pre"] = state["last_scenario"] = today
         for admin in admins:
-            await send(bot, admin, "⚠️ تقرير ما قبل الجلسة ما اتبعتش النهارده علشان الأرقام ما اتأكدتش"
+            await send(bot, admin, "⚠️ تقرير/سيناريو ما قبل الجلسة ما اتبعتش النهارده علشان الأرقام ما اتأكدتش"
                        + (f" ({escape(PRE_WHY)})" if PRE_WHY else "") + ". ما بعتناش أرقام مش متأكدين منها.")
         return
     if time.monotonic() - LAST_PRE < PRE_EVERY:
@@ -1776,14 +1780,31 @@ async def premarket(bot: Bot, state: dict, today: str, hm: str) -> None:
         PRE_WHY = res["why"]
         log.info("pre-market report not ready: %s", PRE_WHY)
         return
-    state["last_pre"] = today
-    state["pre"] = {"open": res["open"], "done": res["done"]}
-    parts = res["parts"]
-    for admin in admins:
-        await send(bot, admin, "🔒 <b>ليك إنت بس</b> — ما اتبعتش لأي حد تاني.")
-        for i, part in enumerate(parts):
-            last = i == len(parts) - 1
-            await send(bot, admin, part, markup=symbols_keyboard(res["syms"], True, BOT_USERNAME) if last else None)
+    pre = state.setdefault("pre", {})
+    pre.update(open=res["open"], done=res["done"], big_open=res["big_open"], big_done=res["big_done"])
+    if admin_due:
+        state["last_pre"] = today
+        parts = res["parts"]
+        for admin in admins:
+            await send(bot, admin, "🔒 <b>التقرير الكامل ليك إنت بس</b> — الجروبات بياخدوا نسخة السيناريو المختصرة.")
+            for i, part in enumerate(parts):
+                last = i == len(parts) - 1
+                await send(bot, admin, part, markup=symbols_keyboard(res["syms"], True, BOT_USERNAME) if last else None)
+    if group_due:
+        state["last_scenario"] = today
+        parts = res["group"]
+        for cid in list(state["channels"]):
+            for i, part in enumerate(parts):
+                mk = symbols_keyboard(res["group_syms"], False, BOT_USERNAME) if i == len(parts) - 1 else None
+                if not await send(bot, cid, part, markup=mk):
+                    state["channels"].remove(cid)
+                    break
+                await asyncio.sleep(SEND_DELAY)
+        async def private(parts=parts, mk=symbols_keyboard(res["group_syms"], True, BOT_USERNAME)):
+            for i, part in enumerate(parts):  # in order: one part to everyone, then the next
+                await broadcast(bot, state, part, mk if i == len(parts) - 1 else None)
+        background(private())
+        log.info("scenario sent to %d groups", len(state["channels"]))
 
 
 LAST_CHECK = -1e9  # "long ago", so the first check runs right away
