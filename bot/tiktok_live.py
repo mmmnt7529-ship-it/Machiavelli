@@ -112,16 +112,20 @@ def advice_answer() -> dict:
 
 async def tts(text: str) -> bytes | None:
     """Egyptian voice mp3 (edge-tts). None -> the page uses the phone's own Arabic voice."""
-    try:
-        import edge_tts
-        out = bytearray()
-        async for chunk in edge_tts.Communicate(text, VOICE, rate="+5%").stream():
-            if chunk["type"] == "audio":
-                out += chunk["data"]
-        return bytes(out) or None
-    except Exception:
-        log.warning("edge-tts failed, the page will use the phone's voice")
-        return None
+    import edge_tts
+    for attempt in range(3):
+        try:
+            out = bytearray()
+            async for chunk in edge_tts.Communicate(text, VOICE, rate="+5%").stream():
+                if chunk["type"] == "audio":
+                    out += chunk["data"]
+            if out:
+                return bytes(out)
+        except Exception as e:
+            log.warning("edge-tts try %d failed (%s)", attempt + 1, type(e).__name__)
+        await asyncio.sleep(1)
+    log.warning("edge-tts failed, the page will use the phone's voice")
+    return None
 
 
 class Live:
