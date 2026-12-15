@@ -94,11 +94,30 @@
            justify-content:center; z-index:9; text-align:center; padding:24px; }
   #start button { font-size:28px; font-weight:900; padding:18px 44px; border-radius:40px; border:0; background:var(--neon); color:#062; }
   #start p { color:#ccc; font-size:17px; line-height:1.8; }
+
+  /* safe mode (?safe=1): TikTok's floating panel covers the top third of the screen, so nothing important goes there */
+  body.safe #spacer { display:flex; }
+  body.safe header { display:none; }
+  body.safe #spacer { order:-1; }
+  body.safe #hero { height:15vh; }
+  body.safe #tape { height:6vh; }
+  body.safe .name { font-size:clamp(24px,7.4vw,36px); }
+  body.safe .px .v { font-size:clamp(40px,12vw,62px); }
+  body.safe .grid { font-size:clamp(17px,5vw,23px); }
+  body.safe .verdict { font-size:clamp(17px,5vw,23px); margin-top:.6vh; }
+  body.safe #bubble { font-size:clamp(15px,4.4vw,20px); padding:8px 12px; }
+  body.safe #card { min-height:24vh; max-height:36vh; margin-top:.6vh; padding-top:1.2vh; padding-bottom:1.2vh; }
+  body.safe #examples, body.safe footer { display:none; }
+  body.safe #cta { margin-top:1vh; padding:.8vh 8px; }
+  body.safe #toasts { top:auto; bottom:2vh; }
+  #spacer { display:none; height:28vh; align-items:center; justify-content:center; flex-direction:column; gap:1vh; }
+  #spacer .w { font-size:clamp(40px,13vw,70px); font-weight:900; color:var(--neon); opacity:.22; text-shadow:0 0 20px var(--neon); }
 </style>
 </head>
 <body>
 <canvas id="bg"></canvas>
 <div id="tape" class="layer"><div id="tapeIn"><span>📈 ميكا لايف · أسعار البورصة المصرية متأكدة من مصدرين</span></div></div>
+<div id="spacer" class="layer"><div class="w">ميكا لايف</div></div>
 <header class="layer"><span class="live">● LIVE</span><h1>ميكا لايف</h1></header>
 
 <div id="hero" class="layer">
@@ -137,6 +156,7 @@
 
 <script>
 const $ = s => document.querySelector(s);
+if (/[?&]safe=1/.test(location.search)) document.body.classList.add("safe");
 const queue = [], seen = new Set(); let busy = false, ctx, analyser, data, talking = false, thinking = null;
 const audioEl = new Audio();
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -208,7 +228,7 @@ function render(a) {
       <div class="px"><span class="v">${esc(a.price)}</span><span class="c ${cls}">${ar} ${a.pct > 0 ? "+" : ""}${a.pct.toFixed(2)}%</span></div>
       <div class="grid"><div><span>🧱 دعم</span>${esc(a.support)}</div><div><span>⛰️ مقاومة</span>${esc(a.resistance)}</div></div>
       <div class="verdict">⚖️ ${esc(a.verdict)}</div>
-      <div class="date">🗓 ${a.live ? "سعر النهارده" : "آخر إقفال"} ${esc(a.date)} · ج.م · قراءة فنية آلية، مش توصية</div>`;
+      <div class="date">🗓 ${a.live ? "سعر النهارده" : "آخر إقفال"} ${esc(a.date)} · ج.م · مش توصية</div>`;
     $("#bubble").textContent = `${a.name}: ${a.price} جنيه ${a.pct > 0 ? "طالع" : a.pct < 0 ? "نازل" : "ثابت"} ${Math.abs(a.pct).toFixed(2)}%`;
   } else {
     card.innerHTML = `${q}<div class="info">${a.title ? `<div class="t">${esc(a.title)}</div>` : ""}<div class="x">${esc(a.text)}</div></div>`;
