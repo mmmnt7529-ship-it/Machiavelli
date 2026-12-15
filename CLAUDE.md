@@ -32,7 +32,10 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   `state["last_scenario"]`): the day's likely scenario, 🚀 big-move candidates (+10% within 5 sessions:
   breakout/accumulation, already did +10% days, ATR ≥3.5%, not up >7% yesterday; tracked honestly in
   `state["pre"]["big_open"/"big_done"]`), 📈 normal-rise picks, 📉 falling/distribution, both records.
+  The same scenario goes on the Facebook page once a day (`facebook.post_scenario`, `fb["scenario"]`).
   Not confirmed by 09:58 → admin told, nothing sent. Admin preview: /pre.
+- 📘 Facebook page promo in the groups (`fb_promo`, `state["last_fbpromo"]`): Sunday + Wednesday 16:20 (first 2026-12-15),
+  URL button to the page. Honest content only.
 - 📌 'Press Start' invite pinned WITH a notification in every group (first on 2026-12-14, then weekly
   Sunday 09:40; the previous invite pin is unpinned). Bots can't DM people who never pressed Start.
 - Join requests: per-group invite link that needs approval (`join_links`, sent to admins); on each request

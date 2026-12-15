@@ -401,6 +401,33 @@ def engage_once(state: dict, url: str, now: datetime) -> str | None:
     return f"[engage] {head}"
 
 
+PAGE_LINK = "https://www.facebook.com/1483380008196555"
+
+
+def post_scenario(state: dict, parts: list[str]) -> bool:
+    """🎬 The pre-session scenario (same confirmed numbers the Telegram groups got) on the page, once a day."""
+    url = hook(state)
+    fb = state.setdefault("fb", {})
+    now = datetime.now(TZ)
+    today = now.strftime("%Y-%m-%d")
+    if not url or fb.get("scenario") == today:
+        return False
+    text = re.sub(r"<[^>]+>", "", "\n\n".join(parts))
+    text = text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+    text = text.replace("📍 مستويات EGX30 (الدعم والمقاومة) في رسالة الصبح الساعة 9:45.\n", "")
+    text += (f"\n\n🤖 الترشيحات دي بتوصل جروبات ميكافيلي على تليجرام كل يوم قبل الجلسة، "
+             f"ومعاها تنبيهات لايف أثناء الجلسة: {BOT_LINK}\n#البورصة_المصرية #بورصجي #ميكافيلي_البورصة")
+    img = picture("سيناريو الجلسة", "سيناريو جلسة النهارده: مين مرشح يطير ومين مرشح ينزل",
+                  f"قبل الجرس · {DAYS[now.weekday()]}", now, f"{today}-scenario",
+                  IMG.format(cat="egypt", period="am"))
+    if not send(url, text, img):
+        return False
+    fb["scenario"] = today
+    fb["last"] = time.time()
+    fb["posted"] = fb.get("posted", 0) + 1
+    return True
+
+
 def run_once(state: dict) -> str | None:
     """Post at most one item now if one is due (engagement slot first, then news). Returns its title."""
     url = hook(state)

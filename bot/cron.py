@@ -1681,6 +1681,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
     except Exception:
         log.exception("news job failed")
     try:
+        await fb_promo(bot, state, today, now.strftime("%H:%M"), now.weekday())
+    except Exception:
+        log.exception("fb promo failed")
+    try:
         await mika_jobs(bot, state, today, now.strftime("%H:%M"))
     except Exception:
         log.exception("mika jobs failed")
@@ -1805,6 +1809,34 @@ async def premarket(bot: Bot, state: dict, today: str, hm: str) -> None:
                 await broadcast(bot, state, part, mk if i == len(parts) - 1 else None)
         background(private())
         log.info("scenario sent to %d groups", len(state["channels"]))
+        from . import facebook as FB
+        try:
+            await asyncio.to_thread(FB.post_scenario, state, parts)
+        except Exception:
+            log.exception("facebook scenario failed")
+
+
+FB_PROMO_TIME = "16:20"
+FB_PROMO_DAYS = (6, 2)  # Sunday, Wednesday (plus the launch day)
+
+
+async def fb_promo(bot: Bot, state: dict, today: str, hm: str, weekday: int) -> None:
+    """📘 Twice a week: invite the Telegram groups to follow the Facebook page (owner asked for reach)."""
+    from . import facebook as FB
+    if hm < FB_PROMO_TIME or hm > "18:00" or state.get("last_fbpromo") == today:
+        return
+    if weekday not in FB_PROMO_DAYS and today != "2026-12-15":
+        return
+    state["last_fbpromo"] = today
+    text = ("📘 <b>ميكافيلي بقى على فيسبوك كمان</b>\n\n"
+            "الصفحة شغالة 24 ساعة: أخبار البورصة المصرية والصفقات أول بأول، وحركة الدهب والفضة لحظتها "
+            "حتى بالليل، وكل خبر معاه «يعني إيه الخبر ده؟» بالمصري، وسيناريو الجلسة كل يوم قبل الجرس.\n\n"
+            "تابع الصفحة وفعّل الإشعارات علشان تلحق الخبر قبل ما السهم يتحرك، "
+            "ولو عندك صاحب بيتداول ابعتله الصفحة 🙏")
+    mk = InlineKeyboardMarkup([[InlineKeyboardButton("📘 تابع صفحة ميكافيلي", url=FB.PAGE_LINK)]])
+    for cid in list(state["channels"]):
+        await send(bot, cid, text, markup=mk)
+        await asyncio.sleep(SEND_DELAY)
 
 
 LAST_CHECK = -1e9  # "long ago", so the first check runs right away
