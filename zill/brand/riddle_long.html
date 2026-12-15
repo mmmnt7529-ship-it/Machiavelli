@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Bodoni;src:url(fonts/BodoniModa-210.ttf);font-weight:900}
+@font-face{font-family:Mont;src:url(fonts/Montserrat-100.ttf);font-weight:500}
+@font-face{font-family:Mont;src:url(fonts/Montserrat-200.ttf);font-weight:700}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#000}
+.st{position:relative;width:1920px;height:1080px;overflow:hidden;color:#f5f2ec;font-family:Mont;
+ background:radial-gradient(ellipse 50% 60% at 50% 38%,rgba(255,255,255,.10),transparent 70%),linear-gradient(180deg,#0d0d0d,#030303)}
+.beam{position:absolute;left:50%;top:0;width:1900px;height:1000px;transform:translateX(-50%);background:linear-gradient(180deg,rgba(255,255,255,.06),transparent 85%);clip-path:polygon(44% 0,56% 0,85% 100%,15% 100%)}
+.grain{position:absolute;inset:0;opacity:.08;mix-blend-mode:screen;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+.wm{font-family:Bodoni;font-weight:900;line-height:.9}
+em,.dot{font-style:normal;color:#d3121b}
+.hl,.hr,.hc{position:absolute;top:56px;font-weight:700;font-size:26px;letter-spacing:8px;color:#8f897f}
+.hl{left:80px}.hr{right:80px}.hc{left:0;right:0;text-align:center;font-size:30px;color:#cfc9bf}
+.hl b{font-family:Bodoni;font-weight:900;letter-spacing:2px;font-size:34px;color:#f5f2ec}
+.hr b{color:#d3121b}
+.q{position:absolute;left:140px;right:140px;top:50%;transform:translateY(-62%);text-align:center;font-weight:700;font-size:78px;line-height:1.22;text-shadow:0 6px 30px #000}
+.bar{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);display:flex;gap:14px}
+.bar i{display:block;width:120px;height:14px;background:#2a2a2a}
+.bar i.on{background:#d3121b;box-shadow:0 0 18px rgba(211,18,27,.6)}
+.num{position:absolute;left:0;right:0;bottom:150px;text-align:center;font-family:Bodoni;font-weight:900;font-size:120px;line-height:1}
+.emo{position:absolute;left:0;right:0;top:170px;text-align:center;font-family:"Noto Color Emoji";font-size:300px;line-height:1;filter:drop-shadow(0 20px 40px rgba(0,0,0,.8))}
+.ans{position:absolute;left:0;right:0;top:560px;text-align:center;font-weight:700;font-size:30px;letter-spacing:12px;color:#8f897f}
+.ans b{display:block;font-family:Bodoni;font-weight:900;font-size:var(--fs,130px);letter-spacing:0;color:#f5f2ec;margin-top:18px;line-height:1}
+.sub{position:absolute;left:0;right:0;bottom:120px;text-align:center;font-weight:700;font-size:34px;color:#cfc9bf}
+.tiers{position:absolute;left:330px;right:330px;top:250px;font-weight:700;font-size:44px}
+.tiers div{display:flex;justify-content:space-between;padding:22px 0;border-bottom:2px solid #222}
+.tiers span:first-child{font-family:Bodoni;font-weight:900;font-size:54px}
+</style></head><body>
+<div id="r"></div>
+<script>
+const q=new URLSearchParams(location.search),s=q.get('s'),g=k=>q.get(k)||'';
+const L=x=>x.replace(/\*(.+?)\*/g,'<em>$1</em>');
+let h='<div class="st"><div class="beam"></div>';
+const head=`<div class="hl"><b>ZILL<span class="dot">.</span></b>&nbsp; RIDDLES</div><div class="hr">LEVEL ${g('lv')} · <b>${g('ln')}</b></div><div class="hc">${g('n')} / 40</div>`;
+if(s==='intro'){h+=`<div class="hc" style="top:200px">ZILL<span class="dot">.</span> PRESENTS</div>
+ <div class="wm" style="position:absolute;left:0;right:0;top:300px;text-align:center;font-size:250px">40 RIDDLES<span class="dot">.</span></div>
+ <div style="position:absolute;left:0;right:0;top:620px;text-align:center;font-weight:700;font-size:54px">4 levels. Only <em>2%</em> solve all 40.</div>
+ <div class="sub" style="bottom:170px">${L(g('t')||'Grab a pen. *Count your score.*')}</div>`}
+if(s==='level'){h+=`<div class="hc" style="top:250px">${g('r')}</div>
+ <div class="wm" style="position:absolute;left:0;right:0;top:340px;text-align:center;font-size:230px">LEVEL ${g('lv')}</div>
+ <div style="position:absolute;left:0;right:0;top:640px;text-align:center;font-weight:700;font-size:64px;letter-spacing:24px;color:#d3121b">${g('ln')}</div>`}
+if(s==='q'){const k=+g('k');h+=head+`<div class="q">${L(g('t'))}</div>`;
+ if(k){h+=`<div class="num">${k}</div><div class="bar">${[1,2,3,4,5].map(i=>`<i class="${i<=k?'on':''}"></i>`).join('')}</div>`}
+ else h+=`<div class="sub">Read it once.</div>`}
+if(s==='a'){const A=g('a');h+=head+`<div class="emo">${g('e')}</div><div class="ans" style="--fs:${A.length>16?90:130}px">THE ANSWER<b>${A}</b></div><div class="sub">Got it? <em>+1</em> point.</div>`}
+if(s==='score'){h+=`<div class="hc" style="top:120px">YOUR SCORE</div><div class="tiers">
+ <div><span>0 – 10</span><span>Warming up.</span></div><div><span>11 – 20</span><span>Sharp.</span></div>
+ <div><span>21 – 30</span><span>Top 10%.</span></div><div><span>31 – 39</span><span>Top <em>2%</em>.</span></div>
+ <div style="border:0"><span><em>40</em></span><span>You might be ZILL<span class="dot">.</span></span></div></div>`}
+if(s==='end'){h+=`<div class="wm" style="position:absolute;left:0;right:0;top:190px;text-align:center;font-size:200px">ZILL<span class="dot">.</span></div>
+ <div style="position:absolute;left:0;right:0;top:450px;text-align:center;font-weight:700;font-size:60px">Comment your score<span class="dot">.</span></div>
+ <div style="position:absolute;left:0;right:0;top:550px;text-align:center;font-weight:500;font-size:36px;color:#cfc9bf">A new riddle every day. Be honest. I'll know.</div>
+ <div style="position:absolute;left:200px;top:680px;width:620px;height:300px;border:2px dashed #333"></div>
+ <div style="position:absolute;right:200px;top:680px;width:620px;height:300px;border:2px dashed #333"></div>
+ <div style="position:absolute;left:0;right:0;bottom:30px;text-align:center;font-size:24px;letter-spacing:6px;color:#6f6a62">BRANDS: THEZILLFILES@GMAIL.COM</div>`}
+if(s==='thumb'){h+=`<div class="wm" style="position:absolute;left:70px;top:90px;font-size:640px;line-height:.8;color:#d3121b;text-shadow:0 30px 80px rgba(211,18,27,.35)">40</div>
+ <div style="position:absolute;left:90px;top:640px;font-weight:700;font-size:96px;line-height:1.05">RIDDLES<span class="dot">.</span></div>
+ <div style="position:absolute;right:80px;top:120px;width:860px;text-align:right">
+  <div style="font-weight:700;font-size:58px;letter-spacing:6px;color:#cfc9bf">ONLY</div>
+  <div class="wm" style="font-size:300px;line-height:.85">2%</div>
+  <div style="font-weight:700;font-size:70px;line-height:1.1">SOLVE ALL<br><em>40.</em></div></div>
+ <div style="position:absolute;right:80px;bottom:90px;background:#f5f2ec;color:#111;font-weight:700;font-size:46px;padding:18px 30px;transform:rotate(-3deg);box-shadow:0 20px 50px rgba(0,0,0,.7)">“Say my name and I break.”</div>
+ <div style="position:absolute;left:90px;bottom:70px;font-family:Bodoni;font-weight:900;font-size:56px">ZILL<span class="dot">.</span></div>`}
+h+='<div class="grain"></div></div>';
+document.getElementById('r').innerHTML=h;
+document.fonts.ready.then(()=>document.body.dataset.ready=1);
+</script></body></html>
