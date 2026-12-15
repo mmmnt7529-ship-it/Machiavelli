@@ -226,6 +226,38 @@ def launch_text() -> str:
             "<i>البوت بيعد لوحده — مفيش حد بيراجع يدوي.</i>")
 
 
+REMIND_TIME = "14:40"      # after the close, before the session wrap
+REMIND_DAYS = (0, 3)       # Monday, Thursday (+ the first one on 2026-12-15)
+REMIND = [
+    ("📌 <b>تذكير صغير قبل ما يتنسي</b>\n\n"
+     "في البورصة المصرية فيه نوعين: اللي بيسمع عن السهم بعد ما طار، واللي كان فاهم ليه بيتحرك.\n"
+     "جروب ميكا الخاص معمول للنوع التاني.\n\n"
+     f"{VIP_DAYS} يوم مجانًا، وكل المطلوب {GOAL} من صحابك يدخلوا البوت من لينكك.\n"
+     "وبصراحة، صاحبك اللي بيشتري على كلام القهاوي، إنت كده بتعمله خدمة مش بتطلب منه خدمة.\n\n"
+     "لينكك في الزرار تحت، والبوت بيعد لوحده."),
+    ("🔑 <b>سؤال واحد:</b> مين من صحابك بيتكلم في البورصة كل يوم ولسه بيشتري عشان «حد قاله»؟\n\n"
+     "ابعتله لينكك.\n"
+     f"{GOAL} يدخلوا البوت = {VIP_DAYS} يوم في جروب ميكا الخاص، من غير اشتراك ولا فلوس.\n\n"
+     "إحنا مش بنبيع توصيات. بنعلّم الناس تفكر قبل ما تشتري، والموضوع بيبدأ من عندك."),
+    ("البورصة في مصر اتعودت على «اشتري دلوقتي» و«السهم ده هيطير».\n"
+     "ميكافيلي ماشي عكس ده: رقم مش بينزل غير لما يتأكد من مصدرين، وسجل بيقولك غلطنا فين قبل ما يقولك صبنا فين.\n\n"
+     f"عايز تشوف الكلام ده من جوه؟ {VIP_DAYS} يوم في الجروب الخاص مجانًا، "
+     f"أول ما {GOAL} من صحابك يدخلوا البوت من لينكك.\n\n"
+     "🔑 الزرار تحت."),
+]
+
+
+def remind_due(r: dict, today_: str, hm: str, weekday: int) -> bool:
+    return (REMIND_TIME <= hm <= "15:30" and r.get("remind_on") != today_
+            and (weekday in REMIND_DAYS or today_ == "2026-12-15"))
+
+
+def remind_text(r: dict) -> str:
+    i = r.get("remind_i", 0)
+    r["remind_i"] = i + 1
+    return REMIND[i % len(REMIND)]
+
+
 def key_button(bot_username: str, private: bool) -> InlineKeyboardMarkup:
     if private:
         return InlineKeyboardMarkup([[InlineKeyboardButton("🔑 خد مفتاحك ولينكك", callback_data="key")]])

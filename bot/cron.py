@@ -1479,6 +1479,12 @@ async def mika_jobs(bot: Bot, state: dict, today: str, hm: str) -> None:
     if r.get("expired_on") != today:
         r["expired_on"] = today
         await M.expire(bot, state, send, BOT_USERNAME)
+    if M.remind_due(r, today, hm, datetime.now(ZoneInfo(TIMEZONE)).weekday()):
+        r["remind_on"] = today
+        text = M.remind_text(r)
+        for cid in await groups_only(bot, state):
+            await send(bot, cid, text, markup=M.key_button(BOT_USERNAME, False))
+            await asyncio.sleep(SEND_DELAY)
     if hm >= M.BOARD_TIME and r.get("board_on") != today:
         r["board_on"] = today
         text = M.board_text(state, BOT_USERNAME)
