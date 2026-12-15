@@ -73,36 +73,7 @@ GREET = ("السلام عليكم", "سلام عليكم", "صباح الخير"
          "إزيك", "ازيكم", "مرحبا", "hello", "hi ", "منور", "منوره", "تحياتي")
 QUESTIONY = ("؟", "?", "ايه", "إيه", "ازاي", "إزاي", "امتى", "إمتى", "ليه", "فين", "مين", "كام", "هل ")
 
-FAQ = [
-    (("مواعيد", "بتفتح", "بتقفل", "الساعه كام", "الساعة كام", "امتى السوق", "إمتى السوق", "اجازه", "أجازة", "اجازة"),
-     "مواعيد البورصة", "البورصة المصرية بتفتح الساعة 10 الصبح وبتقفل 2 ونص الضهر، من الأحد للخميس. "
-                       "الجمعة والسبت أجازة."),
-    (("الدعم", "يعني دعم", "ايه الدعم", "إيه الدعم"), "يعني إيه دعم؟",
-     "الدعم هو سعر السهم نزل له قبل كده ورجع طلع منه، يعني فيه ناس بتشتري عنده. لو السهم كسره ونزل تحته، "
-     "ده بيبقى إشارة ضعف."),
-    (("المقاومه", "المقاومة", "يعني مقاومه", "يعني مقاومة"), "يعني إيه مقاومة؟",
-     "المقاومة سعر السهم طلع له قبل كده ورجع نزل منه، يعني فيه ناس بتبيع عنده. لو اخترقه بحجم تداول كبير، "
-     "ده بيبقى إشارة قوة."),
-    (("وقف الخساره", "وقف الخسارة", "ستوب", "stop loss", "الوقف"), "يعني إيه وقف خسارة؟",
-     "وقف الخسارة سعر بتحدده قبل ما تشتري، لو السهم نزل له تبيع وتخرج بخسارة صغيرة بدل ما تبقى خسارة كبيرة. "
-     "أهم قاعدة في البورصة."),
-    (("rsi", "RSI", "ار اس اي", "مؤشر القوه", "مؤشر القوة"), "يعني إيه RSI؟",
-     "RSI مؤشر بيقيس قوة حركة السهم من صفر لمية. فوق 70 يعني السهم طلع كتير وممكن يهدى، "
-     "وتحت 30 يعني نزل كتير وممكن يرتد. بس لوحده مش كفاية."),
-    (("ابدأ ازاي", "أبدأ إزاي", "ابدا ازاي", "ابدأ في البورصه", "ابدأ في البورصة", "ادخل البورصه", "ادخل البورصة",
-      "افتح حساب", "حساب في البورصه", "حساب في البورصة", "كود تداول", "شركه سمسره", "شركة سمسرة"),
-     "أبدأ في البورصة إزاي؟",
-     "أول خطوة: تفتح حساب وكود تداول عند شركة سمسرة مرخصة من الرقابة المالية، ببطاقتك. "
-     "بعدها ابدأ بمبلغ صغير، واتعلم قبل ما تزود."),
-    (("مضاربه", "مضاربة", "مضارب"), "يعني إيه مضاربة؟",
-     "المضاربة إنك تشتري وتبيع في وقت قصير عشان تكسب من حركة السعر. مخاطرتها عالية، "
-     "وما ينفعش من غير وقف خسارة."),
-    (("كوبون", "توزيعات", "ارباح السهم", "أرباح السهم"), "يعني إيه كوبون؟",
-     "الكوبون هو جزء من أرباح الشركة بتوزعه على المساهمين فلوس لكل سهم. "
-     "لازم تكون شايل السهم قبل تاريخ الاستحقاق عشان تاخده."),
-    (("مؤشر egx", "يعني egx30", "يعني المؤشر", "ايه المؤشر", "إيه المؤشر"), "يعني إيه EGX30؟",
-     "EGX30 هو المؤشر الرئيسي للبورصة المصرية، بيقيس حركة أكبر 30 شركة. لما يطلع يبقى السوق عموما طالع."),
-]
+# the built-in answers (FAQ) live in bot/mika_kb.py
 
 ADVICE_LINE = ("أنا مش بدي توصيات شراء أو بيع، ومحدش يقدر يضمن سهم هيطلع. "
                "اكتب اسم السهم اللي في بالك، وأنا أقولك سعره والدعم والمقاومة وقراءته الفنية.")
@@ -151,6 +122,35 @@ def _norm_en(t: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
+EN_WORDS = set("""hello good nice love live mika what when where how much many best gold free help news
+thanks thank cool okay yeah yes nope fine done stop loss sell will soon come here like follow share stock price
+gift wow lol haha hhhh plus buy than then this that they them your mine more most less time money bank cash
+""".split())
+
+
+def _osa(a: str, b: str) -> int:
+    """Edit distance with swapped neighbours counting as one typo."""
+    d = [[i + j if i * j == 0 else 0 for j in range(len(b) + 1)] for i in range(len(a) + 1)]
+    for i in range(1, len(a) + 1):
+        for j in range(1, len(b) + 1):
+            d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] != b[j - 1]))
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1)
+    return d[-1][-1]
+
+
+def ticker_typo(w: str, known) -> str | None:
+    """The one ticker `w` is a single typo away from. Several → the bot's own / popular ones, else None."""
+    from .symbols import STOCKS
+    if len(w) < 4:
+        return None
+    near = [k for k in known if len(k) >= 4 and abs(len(k) - len(w)) <= 1 and _osa(w, k) == 1]
+    if len(near) > 1:
+        same = [k for k in near if k[:2] == w[:2]] or near
+        near = [k for k in same if k in POPULAR] or [k for k in same if k in STOCKS] or same
+    return near[0] if len(near) == 1 else None
+
+
 def find_stock(text: str) -> str | None:
     """The stock a comment is about: Arabic/English names, nicknames, tickers, small typos. None if unsure."""
     from difflib import SequenceMatcher
@@ -164,6 +164,14 @@ def find_stock(text: str) -> str | None:
     for w in re.findall(r"\b[A-Z]{3,5}\b", t):  # a capital ticker anywhere: "FWRY", "ZEOT"
         if w in known:
             return w
+    # a ticker with one wrong letter: "MTEE" → MTIE, "COMY" → COMI (capitals anywhere, or the whole comment)
+    lat = re.findall(r"\b[A-Za-z]{4,5}\b", t)
+    only = re.fullmatch(r"\s*(?:(?:سعر|سهم|تحليل)\s*)?([A-Za-z]{4,5})\s*[؟?!.]*\s*", t)
+    for w in lat:
+        if (w.isupper() or (only and only.group(1) == w)) and w.lower() not in EN_WORDS:
+            hit = ticker_typo(w.upper(), known)
+            if hit:
+                return hit
     m = re.fullmatch(r"(?:(?:سعر|سهم|تحليل|ايه|إيه)\s*)?([A-Za-z]{3,5})\s*(?:(?:عامل|عامله)\s*(?:ايه|إيه)?)?\s*[؟?!.]*", t)
     if m and m.group(1).upper() in known:  # only a ticker in small letters: "comi", "سعر fwry؟"
         return m.group(1).upper()
@@ -232,16 +240,27 @@ def what_is_asked(text: str) -> tuple[str, str | None] | None:
         return "top_up", None
     if _has(t, TOP_DOWN):
         return "top_down", None
+    from . import mika_kb
+    kb = mika_kb.match(t, fuzzy=False)
     sym = find_stock(t)
+    if sym and kb and not mika_kb.entry(kb[0])[2] and kb[1] >= 100 and not re.search(r"\b[A-Z]{3,5}\b", t):
+        # both a stock name and a topic: the longer exact phrase wins («ام ام جروب» is a stock, not «جروب»)
+        from .symbols import ALIASES, norm
+        nt = f" {norm(t)} "
+        name = max((len(a) for a, s_ in ALIASES.items() if s_ == sym and f" {a} " in nt), default=0)
+        if name <= kb[1] - 100:
+            sym = None
     if sym:
-        return "stock", sym
-    if _has(t, ADVICE):
+        return "stock", sym  # «الدعم بتاع التجاري» → the stock; «مصر للمقاصه» → the explanation
+    if _has(t, ADVICE) and not (kb and kb[1] >= 100 + 8):
         return "advice", None
-    for i, (keys, _title, _text) in enumerate(FAQ):
-        if _has(low, [k.lower() for k in keys]):
-            return "faq", str(i)
+    if kb:
+        return "faq", str(kb[0])
     if _has(low + " ", GREET) and len(t) <= 40:
         return "greet", None
+    kb = mika_kb.match(t, fuzzy=True)  # typos in the question: «وقف الخصاره», «الكبون»
+    if kb:
+        return "faq", str(kb[0])
     if (_has(t, QUESTIONY) and len(t) >= 5) or _has(low, MIKA) or (_has(low, MONEY) and len(t) >= 6):
         return "ask", None
     return None
@@ -497,8 +516,14 @@ class Live:
             return info(f"{'🚀' if kind == 'top_up' else '📉'} {word} من أشهر 25 سهم", lines,
                         speech + ". ده مش توصية شراء أو بيع.")
         if kind == "faq":
-            _k, title, text = FAQ[int(item["detail"])]
-            return info(f"💡 {title}", text)
+            from .mika_kb import entry
+            title, text, _ok = entry(int(item["detail"]))
+            key = "faq" + item["detail"]
+            if time.monotonic() - self.last_kind.get(key, -1e9) < 45:
+                return None  # the same explanation was just said
+            self.last_kind[key] = time.monotonic()
+            said = re.sub(r"\s*\(.*?\)", "", title).rstrip("؟?")
+            return info(f"💡 {title}", text, f"{nick} بيسأل عن {said}. {text}")
         if kind == "advice":
             return info("⚠️ مش بدي توصيات", ADVICE_LINE)
         if kind == "greet":

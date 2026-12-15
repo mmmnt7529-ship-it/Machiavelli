@@ -87,10 +87,13 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - 🎥 TikTok LIVE «ميكا لايف» (`bot/tiktok_live.py` + `live/page.html`, its own Railway service `tiktok-live` built from
   `live/Dockerfile`, never inside the Telegram bot, never touches state): reads @TIKTOK_USER's live (comments, joins,
   follows, gifts). Stocks: `find_stock` knows the bot's 141 names/nicknames + all ~298 EGX tickers with TradingView's
-  English names (`EGX_ALL`, loaded at start), typo-tolerant but strict on chat words (`CHAT`). Stock answers = confirmed
+  English names (`EGX_ALL`, loaded at start), typo-tolerant but strict on chat words (`CHAT`); a ticker one letter off
+  (MTEE→MTIE, `ticker_typo`; ties → popular/bot stocks, else silence). Stock answers = confirmed
   numbers only (`get_history` → `patch_today` confirmed, else silence). Also: "how's the market" (breadth + turnover from
   two agreeing TradingView scans, no EGX30 number), top/bottom movers among 25 popular stocks (prefetched, confirmed,
-  also the on-screen ticker), FAQ, no-recommendation line, greetings. Any other question → Claude (`ai_answer`,
+  also the on-screen ticker), built-in answers (`bot/mika_kb.py`, ~135 topics: basics, accounts, orders, corporate actions, valuation,
+  indices, technical analysis, risk, scams, economy, Mika/the live; typo-tolerant `match`; no changing numbers like fees/taxes),
+  no-recommendation line, greetings. Any other question → Claude (`ai_answer`,
   claude-opus-5-5, effort low, server-side fallbacks) only if ANTHROPIC_API_KEY is set on the service; every number in
   its reply must appear in the confirmed data block (`numbers_ok`), else the reply is dropped. No key → polite
   "stock market only" line. Voice = the phone's own (instant); ElevenLabs mp3 only if ELEVENLABS_API_KEY +
