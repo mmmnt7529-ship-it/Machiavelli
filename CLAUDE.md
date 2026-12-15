@@ -93,7 +93,8 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   "stock market only" line now and then. Voice = the phone's own (instant); edge-tts timed out from Railway, so
   it was dropped; ElevenLabs mp3 only if ELEVENLABS_API_KEY + ELEVENLABS_VOICE are set on the service.
   The owner has no PC: opens the page on the phone and goes live with TikTok's «ألعاب الهاتف المحمول».
-  Owner test link: /ask?key=LIVE_KEY&q=... (&join=name shows a join message).
+  Owner test link: /ask?key=LIVE_KEY&q=... (&join=name shows a join message). ?safe=1 = layout with the top
+  third empty, because TikTok's floating panel (timer/comments) sits there and is broadcast too.
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - Private follow-ups: anyone who asked about a stock (3 days) gets one DM if it moves ±4% today or
