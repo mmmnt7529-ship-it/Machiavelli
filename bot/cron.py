@@ -1168,7 +1168,7 @@ async def video_post(bot: Bot, state: dict, today: str, hm: str) -> None:
 # close the targets were set on (split / bad data → left out). Too few confirmed → nothing posted, admin told.
 # Items: (symbol, name, 14-12 close, normal scenario, optimistic scenario, "gets there if…")
 FORECAST_POSTS = [
-    {"key": "fc2027_20261215", "date": "2026-12-15", "from": "17:00", "until": "20:00", "min": 12,
+    {"key": "fc2027_20261215", "date": "off", "from": "17:00", "until": "20:00", "min": 12,
      "title": "حسب توقعي لبعض الأسهم في 2027 (الجزء الأول)", "items": [
         ("TMGH", "طلعت مصطفى", 84.01, 115, 168, "استمرار نمو المبيعات المسبقة والفنادق"),
         ("PHDC", "بالم هيلز", 11.0, 15.5, 22, "اختراق قمة السنة 16.43"),
@@ -1188,7 +1188,7 @@ FORECAST_POSTS = [
      ],
      "note": "الأقرب للسيناريو المتفائل لو السوق تعافى: العقارات وابن سينا وجي بي ومصر للألومنيوم (مكررات ربحية "
              "منخفضة وبعيدة عن قممها)."},
-    {"key": "fc2027b_20261215", "date": "2026-12-15", "from": "18:00", "until": "20:30", "min": 15,
+    {"key": "fc2027b_20261215", "date": "off", "from": "18:00", "until": "20:30", "min": 15,
      "title": "حسب توقعي لبعض الأسهم في 2027 (الجزء الثاني)", "items": [
         ("CIEB", "كريدي أجريكول", 22.95, 30, 42, "خفض الفائدة مع ثبات الأرباح"),
         ("ADIB", "أبوظبي الإسلامي مصر", 45.2, 60, 85, "استمرار نمو المحفظة الائتمانية"),
