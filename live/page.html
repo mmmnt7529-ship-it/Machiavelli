@@ -87,7 +87,7 @@
 
 <script>
 const $ = s => document.querySelector(s);
-const queue = []; let busy = false, ctx, analyser, data;
+const queue = [], seen = new Set(); let busy = false, ctx, analyser, data;
 const audioEl = new Audio(); audioEl.crossOrigin = "anonymous";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
@@ -107,7 +107,7 @@ document.addEventListener("visibilitychange", async () => {
 
 function connect() {
   const es = new EventSource("/events");
-  es.onmessage = e => { queue.push(JSON.parse(e.data)); next(); };
+  es.onmessage = e => { const a = JSON.parse(e.data); if (seen.has(a.seq)) return; seen.add(a.seq); queue.push(a); next(); };
   es.addEventListener("status", e => {
     const s = JSON.parse(e.data);
     $("#dot").className = s.tiktok ? "on" : "";

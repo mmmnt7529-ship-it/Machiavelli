@@ -116,9 +116,12 @@ async def tts(text: str) -> bytes | None:
     for attempt in range(3):
         try:
             out = bytearray()
-            async for chunk in edge_tts.Communicate(text, VOICE, rate="+5%").stream():
-                if chunk["type"] == "audio":
-                    out += chunk["data"]
+
+            async def _get():
+                async for chunk in edge_tts.Communicate(text, VOICE, rate="+5%").stream():
+                    if chunk["type"] == "audio":
+                        out.extend(chunk["data"])
+            await asyncio.wait_for(_get(), timeout=10)
             if out:
                 return bytes(out)
         except Exception as e:
@@ -140,6 +143,7 @@ class Live:
         self.connected = False
         self.answered = 0
         self.history: list[dict] = []
+        self.seq = 0
 
     # ----- incoming comments -----
     def comment(self, user: str, nick: str, text: str, test: bool = False) -> str:
@@ -173,7 +177,11 @@ class Live:
                 continue
             try:
                 if item["kind"] == "stock":
-                    ans = await asyncio.to_thread(stock_answer, item["sym"])
+                    try:
+                        ans = await asyncio.wait_for(asyncio.to_thread(stock_answer, item["sym"]), timeout=40)
+                    except asyncio.TimeoutError:
+                        log.warning("%s: data took too long, no answer", item["sym"])
+                        ans = None
                     if not ans:
                         continue  # not confirmed: say nothing about it
                 else:
@@ -188,6 +196,7 @@ class Live:
 
     async def say(self, ans: dict):
         ans["id"] = uuid.uuid4().hex[:12]
+        log.info("saying: %s", ans["speech"][:80])
         mp3 = await tts(ans["speech"])
         if mp3:
             self.audio[ans["id"]] = mp3
@@ -195,6 +204,8 @@ class Live:
             while len(self.audio) > 30:
                 self.audio.pop(next(iter(self.audio)))
         ans["at"] = cairo_now().strftime("%H:%M")
+        self.seq += 1
+        ans["seq"], ans["t"] = self.seq, time.monotonic()
         self.history = (self.history + [ans])[-20:]
         self.last_said = time.monotonic()
         for q in list(self.listeners):
@@ -251,10 +262,15 @@ async def events(req):
     LIVE.listeners.add(q)
     try:
         await resp.write(f"event: status\ndata: {json.dumps(status_dict())}\n\n".encode())
+        # the phone's connection drops now and then: replay what it missed (last 90 s only)
+        last = int(req.headers.get("Last-Event-ID") or req.query.get("last") or 0)
+        for ans in LIVE.history:
+            if ans["seq"] > last and time.monotonic() - ans["t"] < 90:
+                q.put_nowait(ans)
         while True:
             try:
                 ans = await asyncio.wait_for(q.get(), timeout=15)
-                await resp.write(f"data: {json.dumps(ans, ensure_ascii=False)}\n\n".encode())
+                await resp.write(f"id: {ans['seq']}\ndata: {json.dumps(ans, ensure_ascii=False)}\n\n".encode())
             except asyncio.TimeoutError:
                 await resp.write(f"event: status\ndata: {json.dumps(status_dict())}\n\n".encode())
     except (ConnectionResetError, asyncio.CancelledError):
