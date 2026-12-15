@@ -62,6 +62,8 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - 👀 One-off stock spotlight (`SPOTLIGHT` in cron.py; ZEOT 2026-12-14 11:35, retries to 11:55): confirmed live
   numbers, levels, no promise of a move; groups + subscribers. Owner-requested hype ("about to explode")
   is never posted as such.
+- 🎬 One-off video (`VIDEO_POST` in cron.py, 2026-12-15 from 09:50, groups/channels except VIP): the «صاروا 4» football
+  edit (`videos/machiavelli_4stocks_v2.mp4`). The owner chose to keep the drop %s in it as-is although they didn't match the data.
 - Live risers and fallers: every ~5 min, a stock crossing +3% then +6% (🚀) or −3% then −6% (🔻 warning,
   check your stop) is posted (once per step per direction per day).
 - 📰 News (`bot/news.py`): TradingView's Arabic news feed, filtered to Egyptian listed companies / Egypt's
