@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>بولاقجي | الإدارة</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b3d2a">
+<link rel="icon" href="/i/icon-192.png">
+<link rel="stylesheet" href="/vendor/fonts.css">
+<link rel="stylesheet" href="/vendor/ph/style.css">
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/app.css">
+<style>
+.top{background:#08301f;border-color:#164b34}.top .brand b{color:var(--gold2)}.top .iconbtn{background:#0e4a33;border-color:#1b5e42;color:var(--gold2)}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:14px 0 6px;scrollbar-width:none}
+.tabs button{flex:none;display:flex;gap:6px;align-items:center;min-height:46px;padding:6px 16px;border-radius:14px;border:1.5px solid var(--line);background:#fff;font:600 15px "IBM Plex Sans Arabic",sans-serif;cursor:pointer;color:var(--g)}
+.tabs button.on{background:var(--g);color:var(--gold2);border-color:var(--g)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{background:#fff;border-radius:20px;padding:14px 16px;box-shadow:var(--sh)}
+.kpi b{display:block;font:800 26px Alexandria,sans-serif;color:var(--g)}.kpi span{color:var(--mute);font-size:13px;font-weight:600}
+.kpi.warn b{color:var(--red)}
+.ord{background:#fff;border-radius:20px;box-shadow:var(--sh);padding:14px 16px;margin-top:12px;border-inline-start:5px solid var(--gold)}
+.ord.late{border-color:var(--red)}.ord.done{border-color:var(--ok)}.ord.cancel{border-color:#aaa;opacity:.75}
+.tab{display:none}.tab.on{display:block}
+.livemap{height:430px;border-radius:22px;overflow:hidden;box-shadow:var(--sh)}
+.login{max-width:420px;margin:40px auto;background:#fff;border-radius:28px;padding:24px;box-shadow:var(--sh);text-align:center}
+.f2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:0 12px}
+.mk{background:var(--g);color:#fff;border:2px solid var(--gold2);border-radius:14px;padding:2px 8px;font:700 12px "IBM Plex Sans Arabic";white-space:nowrap;box-shadow:0 4px 10px rgba(0,0,0,.3)}
+.mk.o{background:var(--gold);color:#1d1404;border-color:#fff}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="/admin"><img src="/i/logo.webp" alt=""><b>بولاقجي · الإدارة</b></a><div class="end"><span class="pill" id="liveP" hidden><span class="dot"></span>لايف</span><button class="iconbtn" id="mute"></button><button class="iconbtn" id="out" aria-label="خروج" hidden><i class="ph-duotone ph-sign-out"></i></button></div></div></header>
+<main class="wrap" style="padding-bottom:60px">
+ <form class="login" id="login" hidden>
+  <img src="/i/lock.webp" alt="" style="width:100px;margin:auto"><h2>لوحة الإدارة</h2>
+  <label for="pin">الرمز السري</label><input id="pin" type="password" inputmode="numeric" autocomplete="current-password" style="text-align:center;font-size:24px;letter-spacing:10px">
+  <button class="btn gold wide big" style="margin-top:16px">دخول</button>
+ </form>
+ <div id="app" hidden>
+  <div id="must"></div>
+  <nav class="tabs" id="tabs">
+   <button class="on" data-t="live"><i class="ph-duotone ph-broadcast"></i>لايف</button>
+   <button data-t="orders"><i class="ph-duotone ph-receipt"></i>الطلبات</button>
+   <button data-t="cour"><i class="ph-duotone ph-moped"></i>المناديب والحسابات</button>
+   <button data-t="shops"><i class="ph-duotone ph-storefront"></i>المحلات</button>
+   <button data-t="price"><i class="ph-duotone ph-coins"></i>الأسعار</button>
+   <button data-t="sys"><i class="ph-duotone ph-shield-check"></i>النظام والأمان</button>
+  </nav>
+  <section class="tab on" id="t-live">
+   <div class="kpis" id="kpis"></div>
+   <div class="livemap" id="lmap" style="margin-top:14px"></div>
+   <h3 style="margin-top:18px">محتاج تتدخل</h3><div id="attn"></div>
+  </section>
+  <section class="tab" id="t-orders">
+   <div class="row sp"><div class="seg" id="filt" style="max-width:520px;flex:1"><button class="on" data-f="open">المفتوحة</button><button data-f="done">المتسلمة</button><button data-f="cancel">الملغية</button><button data-f="all">الكل</button></div><input id="q" placeholder="بحث برقم الطلب أو الموبايل" style="max-width:260px"></div>
+   <div id="olist"></div>
+  </section>
+  <section class="tab" id="t-cour">
+   <div class="card scroll"><h3>المناديب</h3><table><thead><tr><th>المندوب</th><th>الحالة</th><th>عليه ليك</th><th>التأمين</th><th>التقييم</th><th></th></tr></thead><tbody id="ctab"></tbody></table></div>
+   <form class="card f2" id="cform" style="margin-top:14px"><h3 style="grid-column:1/-1" id="cfT">مندوب جديد</h3><input type="hidden" id="cid">
+    <div><label for="cn">الاسم</label><input id="cn" required></div><div><label for="cp">موبايل (واتساب)</label><input id="cp" required inputmode="tel"></div>
+    <div><label for="cpin">الرمز السري (سيبه فاضي لو مش هتغيّره)</label><input id="cpin" inputmode="numeric"></div><div><label for="cdep">التأمين اللي دفعه (ج)</label><input id="cdep" type="number" value="500"></div>
+    <div><label for="ccash">الكاش اللي بيشتغل بيه (ج)</label><input id="ccash" type="number" value="300"></div>
+    <div style="align-self:end" class="row"><button class="btn gold">حفظ</button><button type="button" class="btn line" id="cnew">جديد</button></div></form>
+   <div class="card" style="margin-top:14px"><h3>آخر التسويات</h3><div id="settle"></div></div>
+  </section>
+  <section class="tab" id="t-shops">
+   <p class="mute">دوس على الخريطة في مكان المحل، وبعدين اكتب اسمه ونوعه.</p>
+   <div class="livemap" id="smap"></div>
+   <form class="card f2" id="sform" style="margin-top:14px"><input type="hidden" id="sid">
+    <div><label for="sn">اسم المحل</label><input id="sn" required></div><div><label for="st">النوع</label><select id="st"></select></div>
+    <div><label for="sst">الشارع</label><input id="sst"></div><div><label>المكان</label><input id="sll" readonly placeholder="دوس على الخريطة"></div>
+    <div style="align-self:end" class="row"><button class="btn gold">حفظ المحل</button><button type="button" class="btn line" id="snew">جديد</button></div></form>
+   <div class="card" style="margin-top:14px"><h3>المحلات الشريكة</h3><div id="slist"></div></div>
+  </section>
+  <section class="tab" id="t-price">
+   <div class="grid"><form class="card" id="pform"><h3>الأسعار والقواعد</h3><div class="f2" id="pfields"></div><button class="btn gold" style="margin-top:14px">حفظ</button><p class="mute sm">الأسعار الجديدة على الطلبات الجديدة بس. الطلبات القديمة سعرها متقفل.</p></form>
+   <div class="card"><h3>مثال بالأسعار دي</h3><div id="pex"></div></div></div>
+  </section>
+  <section class="tab" id="t-sys">
+   <div class="grid">
+    <div class="card"><h3><i class="ph-duotone ph-whatsapp-logo"></i> واتساب</h3><div id="wa"></div><label for="wat">جرّب رسالة على رقم</label><div class="row"><input id="wat" inputmode="tel" style="flex:1"><button class="btn green" id="watb">ابعت</button></div></div>
+    <div class="card"><h3><i class="ph-duotone ph-map-trifold"></i> الخريطة والشوارع</h3><div id="area"></div><button class="btn line" id="arear" style="margin-top:10px">حدّث الشوارع من OpenStreetMap</button></div>
+    <div class="card"><h3><i class="ph-duotone ph-lock-key"></i> رمز الإدارة</h3><label for="np">رمز جديد (٦ أرقام على الأقل)</label><input id="np" type="password" inputmode="numeric"><button class="btn gold" id="npb" style="margin-top:10px">غيّر الرمز</button><p class="mute sm">تغيير الرمز بيخرّج أي حد داخل بالرمز القديم.</p></div>
+    <div class="card"><h3><i class="ph-duotone ph-seal-check"></i> فحص السجلات</h3><p class="mute sm">كل خطوة في أي طلب مختومة بختم الخطوة اللي قبلها. لو حد عدّل حاجة في الملف، الفحص يكشفها.</p><div id="vres"></div></div>
+   </div>
+  </section>
+ </div>
+</main>
+<div id="toast" role="status"></div>
+<script src="/vendor/leaflet/leaflet.js"></script>
+<script src="/core.js"></script>
+<script>
+(() => {
+const K = 'bq-a';
+let S = null, lmap = null, smap = null, layers = {}, sMark = null, filt = 'open';
+muteBtn($('#mute'));
+const TILE = () => L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap · © CARTO' });
+async function boot() {
+  if (!store.get(K)) { $('#login').hidden = false; return; }
+  try { S = await api('/api/admin/state', undefined, K); } catch (e) { if (e.status === 401) { store.set(K, null); return boot(); } return toast(e.message, 1); }
+  window.COM = S.settings.com;
+  $('#login').hidden = true; $('#app').hidden = false; $('#out').hidden = false; $('#liveP').hidden = false;
+  const cfg = await api('/api/config'); S.areaGeo = cfg.area;
+  renderAll();
+  live('/api/admin/stream?t=' + encodeURIComponent(store.get(K)), (m) => {
+    if (m.type === 'order') { const i = S.orders.findIndex((o) => o.id === m.order.id); if (i < 0) { S.orders.unshift(m.order); play('ring'); toast('طلب جديد #' + ar(m.order.id)); } else S.orders[i] = m.order; }
+    if (m.type === 'courier') { const i = S.couriers.findIndex((c) => c.id === m.courier.id); if (i >= 0) S.couriers[i] = m.courier; }
+    if (m.type === 'alert') { play('bad'); toast(m.text, 1); }
+    renderAll(true);
+  });
+}
+$('#login').addEventListener('submit', async (e) => { e.preventDefault(); try { const r = await api('/api/admin/login', { pin: $('#pin').value }); store.set(K, r.token); play('ok'); boot(); } catch (er) { play('bad'); toast(er.message, 1); } });
+$('#out').addEventListener('click', () => { store.set(K, null); location.reload(); });
+$('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $$('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); $$('.tab').forEach((t) => t.classList.toggle('on', t.id === 't-' + b.dataset.t)); play('tap'); setTimeout(() => { lmap?.invalidateSize(); smap?.invalidateSize(); if (b.dataset.t === 'shops') initSmap(); }, 50); });
+const isToday = (t) => new Date(t).toDateString() === new Date().toDateString();
+const late = (o) => o.etaAt && Date.now() > o.etaAt && !['done', 'cancel'].includes(o.st);
+const cname = (id) => S.couriers.find((c) => c.id === id)?.name || '—';
+function renderAll(soft) {
+  $('#must').innerHTML = S.mustChange ? '<div class="alert" style="margin-top:14px">إنت لسه داخل بالرمز المبدئي. غيّره دلوقتي من «النظام والأمان».</div>' : '';
+  const td = S.orders.filter((o) => isToday(o.t0)), done = td.filter((o) => o.st === 'done');
+  const rev = done.reduce((a, o) => a + (o.split?.owner || 0) + Math.round((o.bill || 0) * S.settings.com / 100), 0);
+  const owed = S.couriers.reduce((a, c) => a + Math.max(0, c.owed), 0);
+  const onTime = done.filter((o) => o.tD <= o.etaAt).length;
+  $('#kpis').innerHTML = [[ar(td.length), 'طلبات النهارده'], [ar(done.length), 'اتسلمت'], [egp(rev), 'مكسبك النهارده'], [egp(owed), 'فلوسك مع المناديب', owed > 0], [done.length ? ar(Math.round(onTime / done.length * 100)) + '٪' : '—', 'وصلت في ميعادها'], [ar(S.couriers.filter((c) => c.on).length) + ' / ' + ar(S.couriers.length), 'مناديب متاحين']]
+    .map(([v, l, w]) => `<div class="kpi${w ? ' warn' : ''}"><b>${v}</b><span>${l}</span></div>`).join('');
+  const attn = S.orders.filter((o) => o.lock || late(o) || o.st === 'new' || o.st === 'approve');
+  $('#attn').innerHTML = attn.length ? attn.map(ordCard).join('') : '<div class="okb">كله ماشي تمام.</div>';
+  renderOrders(); renderCour(); renderShops(); if (!soft) { renderPrice(); renderSys(); } initLmap(); drawLive();
+}
+function ordCard(o) {
+  const cls = o.st === 'done' ? 'done' : o.st === 'cancel' ? 'cancel' : late(o) || o.lock ? 'late' : '';
+  const opts = S.couriers.filter((c) => !c.disabled).map((c) => `<option value="${esc(c.id)}">${esc(c.name)}${c.on ? '' : ' (مش متاح)'}${c.blocked ? ' (عليه فلوس)' : ''}</option>`).join('');
+  return `<div class="ord ${cls}"><div class="row sp"><b>#${ar(o.id)} · ${esc(o.name)} · <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></b><span class="pill ${o.st === 'done' ? 'ok' : late(o) ? 'red' : 'gold'}">${esc(STAT[o.st])}${late(o) ? ' · متأخر' : ''}</span></div>
+  <div class="mute sm">${fmtD(o.t0)} · ${esc(o.shop)} ← ${esc(o.street || '')}، ${esc(o.addr)} · ${ar((o.km || 0).toFixed(1))} كم · كود ${esc(o.code)}</div>
+  <div style="margin:6px 0">${esc(o.items)}</div>
+  ${o.lock ? `<div class="alert">٣ محاولات كود غلط من المندوب. كلّم الزبون واتأكد. <button class="btn gold small" data-o="unlock" data-id="${o.id}">فتح الطلب</button></div>` : ''}
+  <div class="row"><span>المندوب: <b>${esc(cname(o.cour))}</b></span>
+  ${!['done', 'cancel'].includes(o.st) ? `<select data-re="${o.id}" style="max-width:220px"><option value="">حوّل لمندوب…</option><option value="auto">الأنسب أوتوماتيك</option>${opts}</select><button class="btn red small" data-o="cancel" data-id="${o.id}">إلغاء</button>` : ''}
+  ${o.hasPhoto ? `<a class="btn line small" href="/api/photo/${o.id}?t=${encodeURIComponent(store.get(K))}" target="_blank" rel="noopener"><i class="ph-duotone ph-image"></i>فاتورة المحل</a>` : ''}</div>
+  <details style="margin-top:8px"><summary class="mute sm">الفاتورة والسجل ${o.logOk ? '<span class="pill ok">السجل سليم</span>' : '<span class="pill red">السجل اتعدّل!</span>'}</summary><div class="grid" style="margin-top:8px"><div>${receipt(o, 'a')}</div><div class="sm">${o.log.map((l) => `<div>${fmtT(l.t)} — ${esc(l.text)}</div>`).join('')}</div></div></details></div>`;
+}
+function renderOrders() {
+  const q = $('#q').value.trim();
+  const list = S.orders.filter((o) => (filt === 'all' || (filt === 'open' ? !['done', 'cancel'].includes(o.st) : o.st === filt)) && (!q || String(o.id).includes(q) || o.phone.includes(q)));
+  $('#olist').innerHTML = list.length ? list.slice(0, 120).map(ordCard).join('') : '<p class="mute">مفيش طلبات هنا.</p>';
+}
+$('#filt').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; filt = b.dataset.f; $$('#filt button').forEach((x) => x.classList.toggle('on', x === b)); renderOrders(); });
+$('#q').addEventListener('input', renderOrders);
+document.addEventListener('change', async (e) => { const s = e.target.closest('[data-re]'); if (!s || !s.value) return; try { await api(`/api/admin/orders/${s.dataset.re}/reassign`, { cour: s.value === 'auto' ? '' : s.value }, K); play('ok'); toast('اتحوّل'); } catch (er) { toast(er.message, 1); } });
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-o]'); if (b) { try { await api(`/api/admin/orders/${b.dataset.id}/${b.dataset.o}`, {}, K); play('ok'); } catch (er) { toast(er.message, 1); } }
+  const st = e.target.closest('[data-settle]'); if (st) { try { await api('/api/admin/settle', { id: st.dataset.settle }, K); S = await api('/api/admin/state', undefined, K); renderAll(); play('done'); toast('اتسجلت التسوية'); } catch (er) { toast(er.message, 1); } }
+  const ed = e.target.closest('[data-edit]'); if (ed) { const c = S.couriers.find((x) => x.id === ed.dataset.edit); $('#cid').value = c.id; $('#cn').value = c.name; $('#cp').value = c.phone; $('#cpin').value = ''; $('#cdep').value = c.dep; $('#ccash').value = c.cash; $('#cfT').textContent = 'تعديل ' + c.name; $('#cform').scrollIntoView({ behavior: 'smooth' }); }
+  const dis = e.target.closest('[data-dis]'); if (dis) { const c = S.couriers.find((x) => x.id === dis.dataset.dis); try { await api('/api/admin/couriers', { ...c, disabled: !c.disabled }, K); S = await api('/api/admin/state', undefined, K); renderAll(); } catch (er) { toast(er.message, 1); } }
+  const se = e.target.closest('[data-shop]'); if (se) { const s = S.shops.find((x) => x.id === se.dataset.shop); $('#sid').value = s.id; $('#sn').value = s.name; $('#st').value = s.type; $('#sst').value = s.street || ''; setShopPt({ lat: s.lat, lng: s.lng }); smap?.setView([s.lat, s.lng], 17); }
+});
+function renderCour() {
+  $('#ctab').innerHTML = S.couriers.map((c) => `<tr><td><b>${esc(c.name)}</b><br><span class="mute sm">${esc(c.phone)}</span></td><td>${c.disabled ? '<span class="pill red">موقوف</span>' : c.blocked ? '<span class="pill red">عليه فلوس</span>' : c.on ? '<span class="pill ok">متاح</span>' : '<span class="pill">مش متاح</span>'}</td>
+  <td><b style="color:${c.owed > 0 ? 'var(--red)' : 'inherit'}">${egp(c.owed)}</b></td><td>${egp(c.dep)}</td><td>${ar(c.rating.toFixed(1))}★</td>
+  <td class="row">${c.owed ? `<button class="btn gold small" data-settle="${esc(c.id)}">${c.owed > 0 ? 'استلمت منه ' + egp(c.owed) : 'دفعتله ' + egp(-c.owed)}</button>` : ''}<button class="btn line small" data-edit="${esc(c.id)}">تعديل</button><button class="btn line small" data-dis="${esc(c.id)}">${c.disabled ? 'تفعيل' : 'إيقاف'}</button></td></tr>`).join('') || '<tr><td colspan="6" class="mute">ضيف أول مندوب تحت.</td></tr>';
+  $('#settle').innerHTML = S.settle.length ? S.settle.map((s) => `<div class="row sp sm"><span>${fmtD(s.t)} — ${esc(s.name)}</span><b>${egp(s.a)}</b></div>`).join('') : '<p class="mute sm">مفيش تسويات لسه.</p>';
+}
+$('#cnew').addEventListener('click', () => { $('#cform').reset(); $('#cid').value = ''; $('#cfT').textContent = 'مندوب جديد'; });
+$('#cform').addEventListener('submit', async (e) => { e.preventDefault(); try { await api('/api/admin/couriers', { id: $('#cid').value || undefined, name: $('#cn').value, phone: $('#cp').value, pin: $('#cpin').value, dep: +$('#cdep').value, cash: +$('#ccash').value }, K); S = await api('/api/admin/state', undefined, K); $('#cnew').click(); renderAll(); play('ok'); toast('اتحفظ'); } catch (er) { play('bad'); toast(er.message, 1); } });
+/* maps */
+function initLmap() { if (lmap || !S.areaGeo) return; lmap = L.map('lmap').fitBounds(L.geoJSON(S.areaGeo).getBounds()); TILE().addTo(lmap); L.geoJSON(S.areaGeo, { style: { color: '#d4a640', weight: 3, fillOpacity: 0.03, dashArray: '6 6' }, interactive: false }).addTo(lmap); layers.g = L.layerGroup().addTo(lmap); }
+function drawLive() {
+  if (!lmap) return; layers.g.clearLayers();
+  for (const c of S.couriers) if (c.loc && c.on) L.marker([c.loc.lat, c.loc.lng], { icon: L.divIcon({ className: '', iconSize: null, html: `<div class="mk">🛵 ${esc(c.name)}</div>` }) }).addTo(layers.g);
+  for (const o of S.orders) if (o.to && !['done', 'cancel'].includes(o.st)) L.marker([o.to.lat, o.to.lng], { icon: L.divIcon({ className: '', iconSize: null, html: `<div class="mk o">#${o.id}</div>` }) }).addTo(layers.g);
+}
+function initSmap() {
+  if (smap) return; smap = L.map('smap').fitBounds(L.geoJSON(S.areaGeo).getBounds()); TILE().addTo(smap);
+  L.geoJSON(S.areaGeo, { style: { color: '#d4a640', weight: 3, fillOpacity: 0.03 }, interactive: false }).addTo(smap);
+  layers.s = L.layerGroup().addTo(smap); drawShops();
+  smap.on('click', (e) => setShopPt(e.latlng));
+}
+function setShopPt(p) { $('#sll').value = (+p.lat).toFixed(5) + ', ' + (+p.lng).toFixed(5); $('#sll').dataset.lat = p.lat; $('#sll').dataset.lng = p.lng; if (!smap) return; if (sMark) sMark.setLatLng(p); else sMark = L.marker(p).addTo(smap); }
+function drawShops() { if (!layers.s) return; layers.s.clearLayers(); for (const s of S.shops) L.marker([s.lat, s.lng], { icon: L.divIcon({ className: '', iconSize: null, html: `<div class="mk">${esc(s.name)}</div>` }) }).addTo(layers.s); }
+function renderShops() {
+  $('#st').innerHTML = Object.entries(TYPES).filter(([k]) => k !== 'any').map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
+  $('#slist').innerHTML = S.shops.length ? S.shops.map((s) => `<div class="row sp" style="padding:8px 0;border-bottom:1px solid var(--line)"><span><img src="/i/${TYPES[s.type][1]}.webp" alt="" style="width:28px;display:inline;vertical-align:middle"> <b>${esc(s.name)}</b> <span class="mute sm">${esc(TYPES[s.type][0])}${s.street ? ' · ' + esc(s.street) : ''}</span></span><button class="btn line small" data-shop="${esc(s.id)}">تعديل</button></div>`).join('') : '<p class="mute">لسه مفيش محلات. ضيف أول محل من الخريطة فوق.</p>';
+  drawShops();
+}
+$('#snew').addEventListener('click', () => { $('#sform').reset(); $('#sid').value = ''; });
+$('#sform').addEventListener('submit', async (e) => { e.preventDefault(); const d = $('#sll').dataset; if (!d.lat) return toast('دوس على الخريطة في مكان المحل', 1); try { await api('/api/admin/shops', { id: $('#sid').value || undefined, name: $('#sn').value, type: $('#st').value, street: $('#sst').value, lat: +d.lat, lng: +d.lng }, K); S = await api('/api/admin/state', undefined, K); $('#snew').click(); renderAll(); play('ok'); toast('المحل اتحفظ'); } catch (er) { toast(er.message, 1); } });
+/* pricing */
+const PL = { base: 'أساسي، يشمل أول كيلو (ج)', perKm: 'كل كيلو بعد الأول (ج)', buy: 'المندوب بيشتري بفلوسه (ج)', size_m: 'حجم متوسط (ج)', size_l: 'حجم تقيل (ج)', stop: 'كل محل زيادة (ج)', night: 'بعد ١١ بالليل (ج)', share: 'نصيب المندوب من التوصيل ٪', com: 'عمولتك من المحل ٪', owedMax: 'أقصى مديونية للمندوب (ج)', maxCod: 'أقصى طلب كاش (ج)', speedKmh: 'سرعة الموتوسيكل (كم/س)', offerSec: 'وقت قبول المندوب (ثانية)' };
+function renderPrice() {
+  $('#pfields').innerHTML = Object.entries(PL).map(([k, l]) => `<div><label for="p_${k}">${l}</label><input id="p_${k}" data-k="${k}" type="number" min="0" value="${esc(S.settings[k])}"></div>`).join('');
+  ex();
+}
+function ex() {
+  const s = {}; $$('#pfields input').forEach((i) => (s[i.dataset.k] = +i.value));
+  const km = 3, extra = Math.ceil((km - 1) * 2) / 2, raw = s.base + extra * s.perKm + s.buy + s.size_m, tot = Math.ceil(raw / 5) * 5, cour = Math.round(tot * s.share / 100);
+  $('#pex').innerHTML = `<p class="mute">كرتونة من محل على بعد ٣ كم، كاش:</p><div class="rc"><div class="ln"><span>أساسي</span><span>${egp(s.base)}</span></div><div class="ln"><span>٢ كم زيادة</span><span>${egp(extra * s.perKm)}</span></div><div class="ln"><span>شراء بفلوس المندوب</span><span>${egp(s.buy)}</span></div><div class="ln"><span>حجم متوسط</span><span>${egp(s.size_m)}</span></div>${tot > raw ? `<div class="ln"><span>تقريب</span><span>${egp(tot - raw)}</span></div>` : ''}<div class="ln tot"><span>الزبون يدفع</span><span>${egp(tot)}</span></div><div class="ln"><span>المندوب</span><span>${egp(cour)}</span></div><div class="ln b"><span>إنت</span><span>${egp(tot - cour)} + ${ar(s.com)}٪ من الفاتورة</span></div></div>`;
+}
+$('#pfields').addEventListener('input', ex);
+$('#pform').addEventListener('submit', async (e) => { e.preventDefault(); const b = {}; $$('#pfields input').forEach((i) => (b[i.dataset.k] = +i.value)); try { S.settings = await api('/api/admin/settings', b, K); window.COM = S.settings.com; play('ok'); toast('الأسعار اتحفظت'); } catch (er) { toast(er.message, 1); } });
+/* system */
+function renderSys() {
+  $('#wa').innerHTML = S.wa.on ? `<div class="okb">واتساب متوصل. الطلب بيتبعت للمندوب أوتوماتيك بقالب «${esc(S.wa.template)}»${S.wa.webhook ? '، وزراير القبول شغالة.' : '. زراير القبول لسه محتاجة إعداد الـ webhook.'}</div>`
+    : `<div class="note">واتساب لسه مش متوصل. لحد ما يتوصل، الطلب بيوصل للمندوب على صفحته بصوت ورنّة، وده شغال دلوقتي.</div>`;
+  $('#area').innerHTML = `<p style="margin:0">${S.area.real ? 'حدود بولاق الدكرور الحقيقية متحملة من OpenStreetMap.' : 'لسه بنستخدم حدود تقريبية.'}</p><p class="b" style="margin:6px 0 0">${ar(S.area.streets)} شارع متسجل${S.area.fetchedAt ? ' · آخر تحديث ' + fmtD(S.area.fetchedAt) : ''}</p>`;
+  const bad = S.orders.filter((o) => !o.logOk);
+  $('#vres').innerHTML = bad.length ? `<div class="alert">${ar(bad.length)} طلب سجله اتعدّل: ${bad.map((o) => '#' + o.id).join('، ')}</div>` : `<div class="okb">كل السجلات سليمة (${ar(S.orders.length)} طلب).</div>`;
+}
+$('#arear').addEventListener('click', async () => { $('#arear').disabled = true; try { await api('/api/admin/area/refresh', {}, K); S = await api('/api/admin/state', undefined, K); renderSys(); toast('اتحدّثت'); } catch (er) { toast(er.message, 1); } $('#arear').disabled = false; });
+$('#npb').addEventListener('click', async () => { try { const r = await api('/api/admin/pin', { pin: $('#np').value }, K); store.set(K, r.token); S.mustChange = false; $('#np').value = ''; renderAll(); play('ok'); toast('الرمز اتغيّر'); } catch (er) { play('bad'); toast(er.message, 1); } });
+$('#watb').addEventListener('click', async () => { try { await api('/api/admin/wa-test', { phone: $('#wat').value }, K); toast('اتبعتت'); } catch (er) { toast(er.message, 1); } });
+setInterval(() => { if (S) { renderOrders(); } }, 30000);
+boot();
+})();
+</script>
+</body>
+</html>

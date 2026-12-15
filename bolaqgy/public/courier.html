@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>بولاقجي | المندوب</title>
+<meta name="theme-color" content="#0b3d2a">
+<link rel="icon" href="/i/icon-192.png"><link rel="manifest" href="/manifest-courier.json">
+<link rel="stylesheet" href="/vendor/fonts.css">
+<link rel="stylesheet" href="/vendor/ph/style.css">
+<link rel="stylesheet" href="/app.css">
+<style>
+body{background:#0b3d2a}
+.top{background:#08301f;border-color:#164b34}.top .brand b{color:var(--gold2)}.top .iconbtn{background:#0e4a33;border-color:#1b5e42;color:var(--gold2)}
+main{max-width:640px;margin:auto;padding:16px 16px 40px}
+.status{display:flex;align-items:center;gap:12px;background:#fff;border-radius:22px;padding:14px 16px;box-shadow:var(--sh)}
+.switch{position:relative;width:70px;height:40px;border-radius:99px;background:#c9d2cc;border:0;cursor:pointer;flex:none;transition:background .3s}
+.switch::after{content:"";position:absolute;top:4px;inset-inline-start:4px;width:32px;height:32px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2);transition:inset-inline-start .3s cubic-bezier(.3,1.6,.6,1)}
+.switch.on{background:#22b765}.switch.on::after{inset-inline-start:34px}
+.kp{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.kp div{background:rgba(255,255,255,.08);border:1px solid rgba(246,221,154,.18);border-radius:18px;padding:12px;color:#d9e8de;text-align:center;font-size:13px}
+.kp b{display:block;font:800 22px Alexandria,sans-serif;color:var(--gold2)}
+.job{background:#fff;border-radius:26px;box-shadow:0 20px 50px rgba(0,0,0,.25);overflow:hidden;margin-top:16px}
+.job .hd{background:var(--gg);padding:14px 18px;display:flex;justify-content:space-between;align-items:center;color:#1d1404}
+.job .hd b{font:800 20px Alexandria,sans-serif}
+.job .bd{padding:16px 18px}
+.leg{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.leg img{width:40px;height:40px;flex:none}
+.offer{animation:shake .5s 2,glow 1.2s infinite alternate}@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}@keyframes glow{to{box-shadow:0 0 0 6px rgba(246,221,154,.6),0 20px 50px rgba(0,0,0,.25)}}
+.login{max-width:420px;margin:30px auto;background:#fff;border-radius:28px;padding:24px;box-shadow:var(--sh);text-align:center}
+.empty{text-align:center;color:#d9e8de;padding:40px 10px}
+.empty img{width:140px;margin:auto;animation:fl 3s ease-in-out infinite}@keyframes fl{50%{transform:translateY(-10px)}}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+.tabs button{min-height:48px;border-radius:16px;border:1px solid rgba(246,221,154,.25);background:transparent;color:#e6efe9;font:600 15px "IBM Plex Sans Arabic",sans-serif;cursor:pointer}
+.tabs button.on{background:var(--gold2);color:#1d1404;border-color:var(--gold2)}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="/courier"><img src="/i/logo.webp" alt=""><b>بولاقجي · المندوب</b></a><div class="end"><button class="iconbtn" id="mute"></button><button class="iconbtn" id="out" aria-label="خروج" hidden><i class="ph-duotone ph-sign-out"></i></button></div></div></header>
+<main>
+ <form class="login" id="login" hidden>
+  <img src="/i/scooter.webp" alt="" style="width:120px;margin:auto">
+  <h2>دخول المندوب</h2>
+  <label for="lp">رقم موبايلك</label><input id="lp" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx">
+  <label for="lpin">الرمز السري</label><input id="lpin" type="password" inputmode="numeric" autocomplete="current-password" style="text-align:center;font-size:24px;letter-spacing:10px">
+  <button class="btn gold wide big" style="margin-top:16px">دخول</button>
+  <p class="mute sm">الرمز بتاخده من الإدارة.</p>
+ </form>
+ <div id="app" hidden>
+  <div class="status"><button class="switch" id="sw" aria-label="متاح للطلبات"></button><div style="flex:1"><b id="stT"></b><div class="mute sm" id="stS"></div></div></div>
+  <div id="warn"></div>
+  <div class="kp" id="kp"></div>
+  <div class="tabs"><button class="on" data-tab="jobs">الطلبات</button><button data-tab="acct">حسابي</button></div>
+  <div id="jobs"></div>
+  <div id="acct" hidden></div>
+ </div>
+</main>
+<div id="toast" role="status"></div>
+<script src="/core.js"></script>
+<script>
+(() => {
+const K = 'bq-c';
+let D = null, watch = null, lastSent = 0, ringing = null;
+muteBtn($('#mute'));
+const digits = (s) => String(s).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
+async function boot() {
+  if (!store.get(K)) { $('#login').hidden = false; $('#app').hidden = true; return; }
+  try { D = await api('/api/courier/me', undefined, K); } catch (e) { if (e.status === 401) { store.set(K, null); return boot(); } toast(e.message, 1); return; }
+  $('#login').hidden = true; $('#app').hidden = false; $('#out').hidden = false;
+  render(); if (D.me.on) startGps();
+  live('/api/courier/stream?t=' + encodeURIComponent(store.get(K)), async (m) => {
+    if (m.type !== 'order') return;
+    const was = D.open.find((o) => o.id === m.order.id);
+    D = await api('/api/courier/me', undefined, K);
+    if (m.order.st === 'offered' && m.order.mine === D.me.id && (!was || was.st !== 'offered')) { ring(); toast('طلب جديد! #' + ar(m.order.id)); }
+    render();
+  });
+}
+function ring() {
+  play('ring'); if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]);
+  clearInterval(ringing); let n = 0; ringing = setInterval(() => { if (++n > 6 || !D.open.some((o) => o.st === 'offered')) return clearInterval(ringing); play('ring'); }, 4000);
+}
+$('#login').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try { const r = await api('/api/courier/login', { phone: $('#lp').value, pin: $('#lpin').value }); store.set(K, r.token); play('ok'); boot(); }
+  catch (er) { play('bad'); toast(er.message, 1); }
+});
+$('#out').addEventListener('click', () => { store.set(K, null); location.reload(); });
+function startGps() {
+  if (!navigator.geolocation || watch) return;
+  watch = navigator.geolocation.watchPosition((p) => {
+    if (Date.now() - lastSent < 30000) return; lastSent = Date.now();
+    api('/api/courier/status', { loc: { lat: p.coords.latitude, lng: p.coords.longitude } }, K).catch(() => {});
+  }, () => toast('شغّل الموقع (GPS) عشان الطلبات القريبة توصلك', 1), { enableHighAccuracy: true, maximumAge: 20000 });
+}
+$('#sw').addEventListener('click', async () => {
+  try { D.me = await api('/api/courier/status', { on: !D.me.on }, K); play(D.me.on ? 'ok' : 'tap'); if (D.me.on) startGps(); render(); } catch (e) { toast(e.message, 1); }
+});
+$$('.tabs button').forEach((b) => b.addEventListener('click', () => { $$('.tabs button').forEach((x) => x.classList.toggle('on', x === b)); $('#jobs').hidden = b.dataset.tab !== 'jobs'; $('#acct').hidden = b.dataset.tab !== 'acct'; play('tap'); }));
+const NEXT = { offered: null, accepted: 'bill', approve: null, picked: 'arrive', arrived: 'deliver' };
+function render() {
+  const me = D.me;
+  $('#sw').classList.toggle('on', me.on);
+  $('#stT').textContent = me.on ? 'متاح للطلبات' : 'مش متاح';
+  $('#stS').textContent = me.on ? 'الطلبات القريبة منك هتوصلك بصوت' : 'افتح المفتاح عشان تستقبل طلبات';
+  $('#warn').innerHTML = me.blocked ? `<div class="alert" style="margin-top:12px">عليك للإدارة ${egp(me.owed)}، والحد ${egp(D.settings.owedMax)}. سلّمهم للإدارة، والطلبات ترجعلك على طول.</div>` : '';
+  const earn = D.today.reduce((a, o) => a + (o.split?.cour || 0), 0);
+  $('#kp').innerHTML = `<div><b>${ar(D.today.length)}</b>اتسلمت النهارده</div><div><b>${egp(earn)}</b>مكسبك النهارده</div><div><b>${ar(me.rating.toFixed(1))}★</b>تقييمك</div>`;
+  $('#jobs').innerHTML = D.open.length ? D.open.map(job).join('') : `<div class="empty"><img src="/i/scooter.webp" alt=""><h3 style="color:#fff">مفيش طلبات معاك</h3><p>${me.on ? 'أول طلب قريب منك هيرن عندك.' : 'افتح المفتاح فوق عشان تستقبل طلبات.'}</p></div>`;
+  $('#acct').innerHTML = `<div class="card" style="margin-top:16px"><h3>حسابك</h3>
+   <div class="row sp"><span>عليك للإدارة</span><b style="color:${me.owed > 0 ? 'var(--red)' : 'var(--ok)'}">${egp(me.owed)}</b></div>
+   <div class="row sp"><span>التأمين المسجل</span><b>${egp(me.dep)}</b></div>
+   <p class="mute sm">في الطلب الكاش بتحصّل التوصيل كله، فنصيب الإدارة (${ar(100 - D.settings.share)}٪) بيتسجل عليك. في المدفوع مقدم، الإدارة اللي عليها نصيبك. لو اللي عليك عدّى ${egp(D.settings.owedMax)} الطلبات بتقف لحد ما تسدّد.</p>
+   <h3 style="margin-top:14px">آخر التسويات</h3>${D.settle.length ? D.settle.map((s) => `<div class="row sp sm"><span>${fmtD(s.t)}</span><b>${egp(s.a)}</b></div>`).join('') : '<p class="mute sm">مفيش لسه.</p>'}</div>`;
+}
+function job(o) {
+  const left = o.etaAt ? o.etaAt - Date.now() : null;
+  const offerLeft = o.st === 'offered' ? Math.max(0, 180 - Math.floor((Date.now() - (o.offerAt || Date.now())) / 1000)) : 0;
+  let act = '';
+  if (o.st === 'offered') act = `<button class="btn gold big wide" data-a="accept" data-id="${o.id}"><i class="ph-duotone ph-check-circle"></i>أقبل الطلب (نصيبك ${egp(o.split.cour)})</button><button class="btn line wide" style="margin-top:8px" data-a="reject" data-id="${o.id}">مش هقدر</button>`;
+  if (o.st === 'accepted') act = `<label for="b${o.id}">الحساب في المحل (ج)</label><input id="b${o.id}" inputmode="numeric" placeholder="مثال: ١٣٥"><label class="btn line wide" style="margin-top:8px"><i class="ph-duotone ph-camera"></i><span id="pl${o.id}">${o.hasPhoto ? 'الصورة اتحفظت ✓ (صوّر تاني لو عايز)' : 'صوّر فاتورة المحل (لازم)'}</span><input type="file" accept="image/*" capture="environment" data-photo="${o.id}" hidden></label><button class="btn gold big wide" style="margin-top:10px" data-a="bill" data-id="${o.id}">اشتريت وطالع للزبون</button>`;
+  if (o.st === 'approve') act = `<div class="note">الحساب ${egp(o.pend)} أكتر من حد الزبون (${egp(o.max)}). استنى موافقته قبل ما تشتري، هيوصلك إشعار.</div>`;
+  if (o.st === 'picked') act = `<a class="btn line wide" href="${gmaps(o.to)}" target="_blank" rel="noopener"><i class="ph-duotone ph-navigation-arrow"></i>الطريق لبيت الزبون</a><button class="btn gold big wide" style="margin-top:8px" data-a="arrive" data-id="${o.id}"><i class="ph-duotone ph-map-pin"></i>وصلت عند الزبون</button>`;
+  if (o.st === 'arrived') act = o.lock ? '<div class="alert">الطلب اتقفل بعد ٣ محاولات كود غلط. كلّم الإدارة.</div>' : `<label for="k${o.id}">كود الزبون (٤ أرقام)</label><input id="k${o.id}" inputmode="numeric" maxlength="4" style="text-align:center;font-size:28px;letter-spacing:12px"><button class="btn gold big wide" style="margin-top:10px" data-a="deliver" data-id="${o.id}"><i class="ph-duotone ph-key"></i>سلّمت الطلب</button>`;
+  return `<div class="job fade ${o.st === 'offered' ? 'offer' : ''}"><div class="hd"><b>#${ar(o.id)} · ${esc(STAT[o.st])}</b><span class="b" style="direction:ltr" data-left="${o.id}">${o.st === 'offered' ? '⏱ ' + offerLeft + 's' : left != null ? mmss(left) : ''}</span></div><div class="bd">
+   <div class="leg"><img src="/i/shop.webp" alt=""><div style="flex:1"><span class="mute sm">من</span><br><b>${esc(o.shop)}</b></div>${o.pickup && o.shop !== 'أي محل قريب' ? `<a class="btn line small" href="${gmaps(o.pickup)}" target="_blank" rel="noopener"><i class="ph-duotone ph-navigation-arrow"></i>الطريق</a>` : ''}</div>
+   <div class="leg"><img src="/i/home.webp" alt=""><div style="flex:1"><span class="mute sm">لحد</span><br><b>${esc(o.street || 'بيت الزبون')}</b><div class="sm">${esc(o.addr || '')}${o.landmark ? ' · جنب ' + esc(o.landmark) : ''}</div>${o.name ? `<div class="sm">${esc(o.name)}${o.phone ? ` · <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : ''}</div>` : ''}</div><span class="pill">${ar((o.km || 0).toFixed(1))} كم</span></div>
+   <div class="leg" style="border:0"><img src="/i/receipt.webp" alt=""><div style="flex:1"><span class="mute sm">المطلوب</span><br>${esc(o.items)}<div class="sm mute">الحجم: ${esc(SIZES[o.size] || '')} · أقصى تمن ${egp(o.max)} · ${o.pay === 'cash' ? 'كاش' : 'مدفوع مقدم'}</div></div></div>
+   ${act}
+   <details style="margin-top:12px"><summary class="mute sm">الفاتورة والبصمة</summary><div style="margin-top:8px">${receipt(o, 'c')}</div></details>
+  </div></div>`;
+}
+const photos = {};
+document.addEventListener('change', (e) => {
+  const inp = e.target.closest('[data-photo]'); if (!inp || !inp.files[0]) return;
+  const id = inp.dataset.photo, im = new Image(), u = URL.createObjectURL(inp.files[0]);
+  im.onload = () => { const k = Math.min(1, 1280 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = im.width * k; cv.height = im.height * k; cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); photos[id] = cv.toDataURL('image/jpeg', 0.72); URL.revokeObjectURL(u); $('#pl' + id).textContent = 'الصورة جاهزة ✓'; play('ok'); };
+  im.src = u;
+});
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const id = b.dataset.id, a = b.dataset.a, body = {};
+  if (a === 'bill') { body.amount = digits($('#b' + id).value); body.photo = photos[id]; if (!body.amount) { play('bad'); return toast('اكتب الحساب في المحل', 1); } }
+  if (a === 'deliver') body.code = digits($('#k' + id).value);
+  const keep = {}; $$('#jobs input[id]').forEach((i) => (keep[i.id] = i.value));
+  b.disabled = true;
+  try { await api(`/api/courier/orders/${id}/${a}`, body, K); delete photos[id]; clearInterval(ringing); D = await api('/api/courier/me', undefined, K); play(a === 'deliver' ? 'done' : 'ok'); if (a === 'deliver') toast('اتسلّم! تسلم إيدك'); render(); }
+  catch (er) { play('bad'); toast(er.message, 1); D = await api('/api/courier/me', undefined, K).catch(() => D); render(); for (const k in keep) { const i = document.getElementById(k); if (i) i.value = keep[k]; } }
+});
+setInterval(() => { if (!D) return; for (const el of $$('[data-left]')) { const o = D.open.find((x) => x.id === +el.dataset.left); if (!o) continue; if (o.st === 'offered') el.textContent = '⏱ ' + Math.max(0, 180 - Math.floor((Date.now() - o.offerAt) / 1000)) + 's'; else if (o.etaAt) el.textContent = mmss(o.etaAt - Date.now()); } }, 1000);
+boot();
+})();
+</script>
+</body>
+</html>
