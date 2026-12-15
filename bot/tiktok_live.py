@@ -1,13 +1,17 @@
-"""🎥 TikTok LIVE «ميكا بترد على أسئلة البورصة».
+"""🎥 TikTok LIVE «ميكا لايف» — Mika answers the comments of the owner's TikTok live.
 
-Runs on its own (Railway service, see live/Dockerfile), never inside the Telegram bot:
-- reads the comments of TIKTOK_USER's live (TikTokLive library),
-- answers only comments that name an Egyptian stock (same matching as the group replies),
-- numbers only when Yahoo and TradingView agree (analysis.get_history -> market.patch_today),
-- speaks the answer in an Egyptian voice (edge-tts, free; the page falls back to the phone's voice),
+Runs on its own (Railway service, see live/Dockerfile), never inside the Telegram bot, never touches state:
+- reads the comments, joins, follows, likes and gifts of TIKTOK_USER's live (TikTokLive library),
+- answers: stocks (confirmed numbers only), the market now (breadth from two agreeing TradingView scans),
+  top movers among the popular stocks (each confirmed by Yahoo + TradingView), market hours, beginner
+  questions (support, resistance, stop loss, RSI, how to start…), greetings; anything else gets one polite
+  "I only talk about the Egyptian stock market" line now and then,
+- popular stocks are prefetched and refreshed every few minutes, so a stock answer is instant,
+- speech: the phone's own voice (instant); an mp3 voice only if ELEVENLABS_API_KEY is set,
 - serves the page the owner opens on the phone and shares with TikTok's «ألعاب الهاتف المحمول».
 
-Env: TIKTOK_USER (without @), LIVE_KEY (secret for the owner's test link /ask), PORT.
+Env: TIKTOK_USER (without @), LIVE_KEY (secret for the owner's test link /ask), PORT,
+     optional ELEVENLABS_API_KEY + ELEVENLABS_VOICE.
 """
 import asyncio
 import json
@@ -15,7 +19,6 @@ import logging
 import os
 import re
 import time
-import uuid
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -24,25 +27,20 @@ from aiohttp import web
 
 log = logging.getLogger("tiktok_live")
 
-PAGE = Path(__file__).resolve().parent.parent / "live" / "page.html"
-VOICE = os.environ.get("TTS_VOICE", "ar-EG-ShakirNeural")
+LIVE_DIR = Path(__file__).resolve().parent.parent / "live"
 TIKTOK_USER = os.environ.get("TIKTOK_USER", "").lstrip("@").strip()
 LIVE_KEY = os.environ.get("LIVE_KEY", "").strip()
+ELEVEN_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
+ELEVEN_VOICE = os.environ.get("ELEVENLABS_VOICE", "").strip()
 
-SAME_STOCK = 180     # the same stock is answered at most once every 3 minutes
-PER_USER = 60        # one answered question per viewer per minute
-MAX_QUEUE = 6        # questions waiting; more than that are dropped (the live never lags minutes behind)
-GAP = 4              # seconds between two answers on screen
-IDLE_EVERY = 150     # with no questions, a short reminder line every 2.5 minutes
-
-ADVICE = ("اشتري ايه", "اشتري إيه", "اشتري اي", "انصحني", "توصية", "توصيه", "توصيات", "ادخل في ايه",
-          "ادخل ف ايه", "ابيع ولا", "اشتري ولا", "اخش في ايه")
-IDLE_LINES = [
-    "اكتب اسم السهم أو كوده في التعليقات، وأنا أقولك آخر سعر والدعم والمقاومة.",
-    "أي سهم في البورصة المصرية، اكتبه في التعليقات. زي التجاري الدولي أو طلعت مصطفى.",
-    "الأرقام هنا متأكدة من مصدرين، ولو مش متأكد مش هقول رقم.",
-    "تنبيه: الكلام هنا قراءة فنية آلية، مش توصية شراء أو بيع.",
-]
+SAME_STOCK = 90      # the same stock is spoken at most once every 90 s (the card still shows at once)
+PER_USER = 20        # one answer per viewer every 20 s
+MAX_QUEUE = 8
+GAP = 1.5            # seconds between two answers
+IDLE_EVERY = 75      # with no questions, Mika says something every 75 s
+CACHE_AGE = 240      # a confirmed stock answer is reused for 4 minutes
+POPULAR = ["COMI", "TMGH", "FWRY", "HRHO", "EFIH", "SWDY", "ETEL", "ABUK", "EAST", "ORAS", "PHDC", "EMFD",
+           "JUFO", "ESRS", "AMOC", "SKPC", "CIEB", "BTFH", "MASR", "OCDI", "EGAL", "ISPH", "CCAP", "ADIB", "ORWE"]
 
 
 def cairo_now() -> datetime:
@@ -54,12 +52,82 @@ def in_session(now: datetime | None = None) -> bool:
     return now.weekday() in (6, 0, 1, 2, 3) and (10, 0) <= (now.hour, now.minute) < (14, 30)
 
 
+# ---------------- what is the comment about? ----------------
+
+def _has(t: str, words) -> bool:
+    return any(w in t for w in words)
+
+
+ADVICE = ("اشتري ايه", "اشتري إيه", "اشتري اي", "انصحني", "توصية", "توصيه", "توصيات", "ادخل في ايه",
+          "ادخل ف ايه", "ابيع ولا", "اشتري ولا", "اخش في ايه", "هيطلع امتى", "هيطير", "اشتريه", "ابيعه")
+MARKET = ("السوق عامل", "السوق عامله", "السوق النهارده", "البورصه عامله", "البورصة عاملة", "البورصة النهارده",
+          "البورصه النهارده", "حال السوق", "السوق ايه", "السوق إيه", "المؤشر", "egx30", "EGX30", "egx 30",
+          "السوق طالع", "السوق نازل", "السوق اخضر", "السوق احمر", "السوق أخضر", "السوق أحمر", "اخبار السوق")
+TOP_UP = ("اعلى سهم", "أعلى سهم", "اكتر سهم طالع", "أكتر سهم طالع", "الاسهم الطالعه", "الأسهم الطالعة",
+          "ايه الطالع", "إيه الطالع", "مين طالع", "الاخضر", "الأخضر", "الصاعده", "الصاعدة", "اقوى سهم", "أقوى سهم")
+TOP_DOWN = ("اكتر سهم نازل", "أكتر سهم نازل", "الاسهم النازله", "الأسهم النازلة", "مين نازل", "الهابطه",
+            "الهابطة", "اضعف سهم", "أضعف سهم", "ايه النازل", "إيه النازل")
+GREET = ("السلام عليكم", "سلام عليكم", "صباح الخير", "مساء الخير", "هاي", "هلا", "اهلا", "أهلا", "ازيك",
+         "إزيك", "ازيكم", "مرحبا", "hello", "hi ", "منور", "منوره", "تحياتي")
+QUESTIONY = ("؟", "?", "ايه", "إيه", "ازاي", "إزاي", "امتى", "إمتى", "ليه", "فين", "مين", "كام", "هل ")
+
+FAQ = [
+    (("مواعيد", "بتفتح", "بتقفل", "الساعه كام", "الساعة كام", "امتى السوق", "إمتى السوق", "اجازه", "أجازة", "اجازة"),
+     "مواعيد البورصة", "البورصة المصرية بتفتح الساعة 10 الصبح وبتقفل 2 ونص الضهر، من الأحد للخميس. "
+                       "الجمعة والسبت أجازة."),
+    (("الدعم", "يعني دعم", "ايه الدعم", "إيه الدعم"), "يعني إيه دعم؟",
+     "الدعم هو سعر السهم نزل له قبل كده ورجع طلع منه، يعني فيه ناس بتشتري عنده. لو السهم كسره ونزل تحته، "
+     "ده بيبقى إشارة ضعف."),
+    (("المقاومه", "المقاومة", "يعني مقاومه", "يعني مقاومة"), "يعني إيه مقاومة؟",
+     "المقاومة سعر السهم طلع له قبل كده ورجع نزل منه، يعني فيه ناس بتبيع عنده. لو اخترقه بحجم تداول كبير، "
+     "ده بيبقى إشارة قوة."),
+    (("وقف الخساره", "وقف الخسارة", "ستوب", "stop loss", "الوقف"), "يعني إيه وقف خسارة؟",
+     "وقف الخسارة سعر بتحدده قبل ما تشتري، لو السهم نزل له تبيع وتخرج بخسارة صغيرة بدل ما تبقى خسارة كبيرة. "
+     "أهم قاعدة في البورصة."),
+    (("rsi", "RSI", "ار اس اي", "مؤشر القوه", "مؤشر القوة"), "يعني إيه RSI؟",
+     "RSI مؤشر بيقيس قوة حركة السهم من صفر لمية. فوق 70 يعني السهم طلع كتير وممكن يهدى، "
+     "وتحت 30 يعني نزل كتير وممكن يرتد. بس لوحده مش كفاية."),
+    (("ابدأ ازاي", "أبدأ إزاي", "ابدا ازاي", "ابدأ في البورصه", "ابدأ في البورصة", "ادخل البورصه", "ادخل البورصة",
+      "افتح حساب", "حساب في البورصه", "حساب في البورصة", "كود تداول", "شركه سمسره", "شركة سمسرة"),
+     "أبدأ في البورصة إزاي؟",
+     "أول خطوة: تفتح حساب وكود تداول عند شركة سمسرة مرخصة من الرقابة المالية، ببطاقتك. "
+     "بعدها ابدأ بمبلغ صغير، واتعلم قبل ما تزود."),
+    (("مضاربه", "مضاربة", "مضارب"), "يعني إيه مضاربة؟",
+     "المضاربة إنك تشتري وتبيع في وقت قصير عشان تكسب من حركة السعر. مخاطرتها عالية، "
+     "وما ينفعش من غير وقف خسارة."),
+    (("كوبون", "توزيعات", "ارباح السهم", "أرباح السهم"), "يعني إيه كوبون؟",
+     "الكوبون هو جزء من أرباح الشركة بتوزعه على المساهمين فلوس لكل سهم. "
+     "لازم تكون شايل السهم قبل تاريخ الاستحقاق عشان تاخده."),
+    (("مؤشر egx", "يعني egx30", "يعني المؤشر", "ايه المؤشر", "إيه المؤشر"), "يعني إيه EGX30؟",
+     "EGX30 هو المؤشر الرئيسي للبورصة المصرية، بيقيس حركة أكبر 30 شركة. لما يطلع يبقى السوق عموما طالع."),
+]
+
+ADVICE_LINE = ("أنا مش بدي توصيات شراء أو بيع، ومحدش يقدر يضمن سهم هيطلع. "
+               "اكتب اسم السهم اللي في بالك، وأنا أقولك سعره والدعم والمقاومة وقراءته الفنية.")
+OFFTOPIC_LINE = "أنا بتكلم في البورصة المصرية بس. اكتب اسم أي سهم أو اسأل عن السوق، وأنا أرد عليك على طول."
+IDLE_LINES = [
+    "اكتب اسم أي سهم مصري في التعليقات، وأنا أقولك سعره دلوقتي والدعم والمقاومة.",
+    "ممكن تسألني: السوق عامل إيه؟ أو إيه أكتر سهم طالع؟ أو يعني إيه وقف خسارة؟",
+    "الأرقام هنا متأكدة من مصدرين، ولو مش متأكدة مش هقول رقم.",
+    "لو عجبك اللايف، دوس متابعة عشان تعرف لما نفتح تاني.",
+    "تنبيه: الكلام هنا قراءة فنية آلية، مش توصية شراء أو بيع.",
+    "جرب تكتب كود السهم بالإنجليزي، زي COMI أو TMGH أو FWRY.",
+]
+
+
 def what_is_asked(text: str) -> tuple[str, str | None] | None:
-    """('stock', SYM) / ('advice', None) / None (not about the market: ignored)."""
+    """(kind, detail) — kinds: stock, market, top_up, top_down, faq, advice, greet, offtopic; None = ignore."""
     from .engage import group_mention
     t = (text or "").strip()
-    if not t or len(t) > 150:
+    if not t or len(t) > 160:
         return None
+    low = t.lower()
+    if _has(low, [m.lower() for m in MARKET]):
+        return "market", None
+    if _has(t, TOP_UP):
+        return "top_up", None
+    if _has(t, TOP_DOWN):
+        return "top_down", None
     sym = group_mention(t)
     if not sym:  # a comment that is only a ticker in small letters ("comi", "سعر fwry؟") still counts
         from .symbols import STOCKS
@@ -68,10 +136,19 @@ def what_is_asked(text: str) -> tuple[str, str | None] | None:
             sym = m.group(1).upper()
     if sym:
         return "stock", sym
-    if any(k in t for k in ADVICE):
+    for i, (keys, _title, _text) in enumerate(FAQ):
+        if _has(low, [k.lower() for k in keys]):
+            return "faq", str(i)
+    if _has(t, ADVICE):
         return "advice", None
+    if _has(low + " ", GREET) and len(t) <= 40:
+        return "greet", None
+    if _has(t, QUESTIONY) and len(t) >= 6:
+        return "offtopic", None
     return None
 
+
+# ---------------- answers ----------------
 
 def stock_answer(sym: str, hist=None) -> dict | None:
     """Confirmed numbers for one stock, or None (then nothing is said about it)."""
@@ -87,8 +164,7 @@ def stock_answer(sym: str, hist=None) -> dict | None:
     if not (m["last"] > 0 and abs(m["chg"]) <= MAX_DAY_MOVE):
         return None
     sc = score(m)[0]
-    today = cairo_now().strftime("%Y-%m-%d")
-    live = m["date"] == today
+    live = m["date"] == cairo_now().strftime("%Y-%m-%d")
     when = "النهارده" if live else f"آخر إقفال يوم {m['date']}"
     move = "ثابت" if abs(m["chg"]) < 0.005 else (f"طالع {abs(m['chg']):.2f} في المية" if m["chg"] > 0
                                                  else f"نازل {abs(m['chg']):.2f} في المية")
@@ -103,31 +179,46 @@ def stock_answer(sym: str, hist=None) -> dict | None:
             "verdict": v, "score": sc, "speech": speech}
 
 
-def advice_answer() -> dict:
-    return {"kind": "info", "title": "مش بدي توصيات",
-            "text": "اكتب اسم السهم اللي في بالك، وأنا أقولك سعره والدعم والمقاومة وقراءته الفنية.",
-            "speech": "أنا مش بدي توصيات شراء أو بيع. اكتب اسم السهم اللي في بالك، "
-                      "وأنا أقولك سعره والدعم والمقاومة وقراءته الفنية."}
+def market_answer() -> dict | None:
+    """Breadth and turnover of today's session from two TradingView scans that agree, or None."""
+    from .session import _agree, _scan
+    if not in_session() and cairo_now().hour < 10 or cairo_now().weekday() in (4, 5):
+        return info("السوق دلوقتي", "البورصة مقفولة دلوقتي. بتفتح الساعة 10 الصبح من الأحد للخميس. "
+                                    "اسألني عن أي سهم وأقولك آخر إقفال له.")
+    a = _scan()
+    time.sleep(2)
+    b = _scan()
+    if not a or not b or not _agree(a, b) or a["up"] + a["down"] < 50:
+        return None
+    up, down = b["up"], b["down"]
+    mood = ("أغلب الأسهم طالعة، السوق إيجابي" if up > 1.5 * down else
+            "أغلب الأسهم نازلة، فيه ضغط بيع" if down > 1.5 * up else "السوق متوازن، طالع ونازل قريبين من بعض")
+    closed = "" if in_session() else " الجلسة خلصت، ودي أرقام النهارده."
+    text = f"🟢 {up} سهم طالع · 🔴 {down} نازل · ⚪ {b['flat']} ثابت\n💰 التداول حوالي {b['value'] / 1e9:.1f} مليار جنيه"
+    speech = (f"السوق النهارده: {up} سهم طالع، و{down} سهم نازل. {mood}. قيمة التداول حوالي "
+              f"{b['value'] / 1e9:.1f} مليار جنيه.{closed} ده مش توصية شراء أو بيع.")
+    return {"kind": "info", "title": f"📊 السوق النهارده: {mood}", "text": text, "speech": speech}
+
+
+def info(title: str, text: str, speech: str | None = None) -> dict:
+    return {"kind": "info", "title": title, "text": text, "speech": speech or text}
 
 
 async def tts(text: str) -> bytes | None:
-    """Egyptian voice mp3 (edge-tts). None -> the page uses the phone's own Arabic voice."""
-    import edge_tts
-    for attempt in range(3):
-        try:
-            out = bytearray()
-
-            async def _get():
-                async for chunk in edge_tts.Communicate(text, VOICE, rate="+5%").stream():
-                    if chunk["type"] == "audio":
-                        out.extend(chunk["data"])
-            await asyncio.wait_for(_get(), timeout=10)
-            if out:
-                return bytes(out)
-        except Exception as e:
-            log.warning("edge-tts try %d failed (%s)", attempt + 1, type(e).__name__)
-        await asyncio.sleep(1)
-    log.warning("edge-tts failed, the page will use the phone's voice")
+    """mp3 voice from ElevenLabs if a key is set; otherwise None and the phone speaks (instant)."""
+    if not (ELEVEN_KEY and ELEVEN_VOICE):
+        return None
+    import aiohttp
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=6)) as s:
+            async with s.post(f"https://api.elevenlabs.io/v1/text-to-speech/{ELEVEN_VOICE}",
+                              headers={"xi-api-key": ELEVEN_KEY},
+                              json={"text": text, "model_id": "eleven_flash_v2_5"}) as r:
+                if r.status == 200:
+                    return await r.read()
+                log.warning("ElevenLabs answered %s", r.status)
+    except Exception as e:
+        log.warning("ElevenLabs failed (%s): phone voice", type(e).__name__)
     return None
 
 
@@ -136,39 +227,114 @@ class Live:
         self.listeners: set[asyncio.Queue] = set()
         self.queue: asyncio.Queue = asyncio.Queue(maxsize=MAX_QUEUE)
         self.audio: dict[str, bytes] = {}
-        self.last_stock: dict[str, float] = {}
+        self.cache: dict[str, tuple[float, dict]] = {}   # sym -> (time, confirmed answer)
+        self.spoken: dict[str, float] = {}
         self.last_user: dict[str, float] = {}
+        self.last_kind: dict[str, float] = {}
         self.last_said = time.monotonic()
         self.idle_i = 0
         self.connected = False
         self.answered = 0
+        self.viewers = 0
         self.history: list[dict] = []
         self.seq = 0
 
-    # ----- incoming comments -----
+    # ----- push to the page -----
+    def push(self, ev: dict):
+        self.seq += 1
+        ev["seq"], ev["t"] = self.seq, time.monotonic()
+        if ev.get("kind") not in ("toast", "ticker"):
+            self.history = (self.history + [ev])[-20:]
+        for q in list(self.listeners):
+            q.put_nowait(ev)
+
+    def toast(self, text: str):
+        self.push({"kind": "toast", "text": text})
+
+    # ----- incoming -----
     def comment(self, user: str, nick: str, text: str, test: bool = False) -> str:
         asked = what_is_asked(text)
         if not asked:
             return "ignored"
-        kind, sym = asked
+        kind, detail = asked
         now = time.monotonic()
         if not test and now - self.last_user.get(user, -1e9) < PER_USER:
             return "user cooldown"
-        key = sym or kind
-        if not test and now - self.last_stock.get(key, -1e9) < SAME_STOCK:
-            return "answered recently"
+        # greetings and off-topic lines are said now and then, not to every comment
+        gap = {"greet": 25, "offtopic": 60, "advice": 45, "market": 60, "top_up": 60, "top_down": 60}.get(kind, 0)
+        if not test and gap and now - self.last_kind.get(kind, -1e9) < gap:
+            return "kind cooldown"
         try:
-            self.queue.put_nowait({"kind": kind, "sym": sym, "nick": nick, "q": text[:80]})
+            self.queue.put_nowait({"kind": kind, "detail": detail, "nick": nick, "q": text[:80]})
         except asyncio.QueueFull:
             return "queue full"
-        self.last_user[user] = self.last_stock[key] = now
+        self.last_user[user] = now
+        if gap:
+            self.last_kind[kind] = now
         return "queued"
 
-    # ----- answering loop -----
+    # ----- answers -----
+    async def get_stock(self, sym: str) -> dict | None:
+        hit = self.cache.get(sym)
+        if hit and time.monotonic() - hit[0] < CACHE_AGE:
+            return dict(hit[1])
+        try:
+            ans = await asyncio.wait_for(asyncio.to_thread(stock_answer, sym), timeout=25)
+        except asyncio.TimeoutError:
+            log.warning("%s: data took too long, no answer", sym)
+            return None
+        if ans:
+            self.cache[sym] = (time.monotonic(), ans)
+            return dict(ans)
+        return None
+
+    async def build(self, item: dict) -> dict | None:
+        kind, nick = item["kind"], item["nick"]
+        if kind == "stock":
+            ans = await self.get_stock(item["detail"])
+            if not ans:
+                return None
+            if time.monotonic() - self.spoken.get(ans["sym"], -1e9) < SAME_STOCK:
+                ans["speech"] = f"{ans['name']}، السعر {ans['price']} زي ما قلت من شوية."
+            self.spoken[ans["sym"]] = time.monotonic()
+            ans["speech"] = f"{nick} بيسأل عن " + ans["speech"]
+            return ans
+        if kind == "market":
+            try:
+                return await asyncio.wait_for(asyncio.to_thread(market_answer), timeout=30)
+            except asyncio.TimeoutError:
+                return None
+        if kind in ("top_up", "top_down"):
+            rows = [a for t, a in self.cache.values() if time.monotonic() - t < CACHE_AGE * 2 and a["live"]]
+            if len(rows) < 8:
+                return info("الأسهم الطالعة والنازلة", "لسه بجمع أسعار الأسهم المتأكدة، اسألني كمان دقيقة.")
+            rows.sort(key=lambda a: a["pct"], reverse=(kind == "top_up"))
+            pick = [a for a in rows if (a["pct"] > 0 if kind == "top_up" else a["pct"] < 0)][:3]
+            if not pick:
+                return info("دلوقتي", "مفيش سهم " + ("طالع" if kind == "top_up" else "نازل")
+                            + " من الأسهم المشهورة دلوقتي.")
+            word = "الأقوى" if kind == "top_up" else "الأضعف"
+            lines = "\n".join(f"{'🟢' if a['pct'] > 0 else '🔴'} {a['name']}  {a['price']}  ({a['pct']:+.2f}%)" for a in pick)
+            speech = f"{word} من الأسهم المشهورة دلوقتي: " + "، ".join(
+                f"{a['name']} {'طالع' if a['pct'] > 0 else 'نازل'} {abs(a['pct']):.1f} في المية" for a in pick)
+            return info(f"{'🚀' if kind == 'top_up' else '📉'} {word} من أشهر 25 سهم", lines,
+                        speech + ". ده مش توصية شراء أو بيع.")
+        if kind == "faq":
+            _k, title, text = FAQ[int(item["detail"])]
+            return info(f"💡 {title}", text)
+        if kind == "advice":
+            return info("⚠️ مش بدي توصيات", ADVICE_LINE)
+        if kind == "greet":
+            return info(f"👋 أهلا يا {nick}", "اكتب اسم أي سهم وأنا أرد عليك على طول.",
+                        f"أهلا يا {nick}، منور اللايف. اكتب اسم أي سهم وأنا أرد عليك على طول.")
+        if kind == "offtopic":
+            return info("🙏 أنا بتكلم في البورصة بس", OFFTOPIC_LINE)
+        return None
+
     async def worker(self):
         while True:
             try:
-                item = await asyncio.wait_for(self.queue.get(), timeout=10)
+                item = await asyncio.wait_for(self.queue.get(), timeout=5)
             except asyncio.TimeoutError:
                 if time.monotonic() - self.last_said > IDLE_EVERY and self.listeners:
                     line = IDLE_LINES[self.idle_i % len(IDLE_LINES)]
@@ -176,18 +342,11 @@ class Live:
                     await self.say({"kind": "idle", "text": line, "speech": line})
                 continue
             try:
-                if item["kind"] == "stock":
-                    try:
-                        ans = await asyncio.wait_for(asyncio.to_thread(stock_answer, item["sym"]), timeout=40)
-                    except asyncio.TimeoutError:
-                        log.warning("%s: data took too long, no answer", item["sym"])
-                        ans = None
-                    if not ans:
-                        continue  # not confirmed: say nothing about it
-                else:
-                    ans = advice_answer()
+                self.push({"kind": "thinking", "nick": item["nick"], "q": item["q"]})
+                ans = await self.build(item)
+                if not ans:
+                    continue  # not confirmed: say nothing
                 ans.update(nick=item["nick"], q=item["q"])
-                ans["speech"] = f"{item['nick']} بيسأل. " + ans["speech"]
                 await self.say(ans)
                 self.answered += 1
                 await asyncio.sleep(GAP)
@@ -195,21 +354,37 @@ class Live:
                 log.exception("answer failed")
 
     async def say(self, ans: dict):
-        ans["id"] = uuid.uuid4().hex[:12]
-        log.info("saying: %s", ans["speech"][:80])
+        log.info("saying: %s", ans["speech"][:90])
         mp3 = await tts(ans["speech"])
+        ans["id"] = f"{time.monotonic_ns():x}"
         if mp3:
             self.audio[ans["id"]] = mp3
             ans["audio"] = f"/audio/{ans['id']}.mp3"
             while len(self.audio) > 30:
                 self.audio.pop(next(iter(self.audio)))
         ans["at"] = cairo_now().strftime("%H:%M")
-        self.seq += 1
-        ans["seq"], ans["t"] = self.seq, time.monotonic()
-        self.history = (self.history + [ans])[-20:]
         self.last_said = time.monotonic()
-        for q in list(self.listeners):
-            q.put_nowait(ans)
+        self.push(ans)
+
+    # ----- popular stocks, kept fresh: instant answers + the ticker on screen -----
+    async def prefetch(self):
+        while True:
+            for sym in POPULAR:
+                hit = self.cache.get(sym)
+                if hit and time.monotonic() - hit[0] < CACHE_AGE - 30:
+                    continue
+                try:
+                    ans = await asyncio.wait_for(asyncio.to_thread(stock_answer, sym), timeout=25)
+                    if ans:
+                        self.cache[sym] = (time.monotonic(), ans)
+                except Exception:
+                    pass
+                await asyncio.sleep(1)
+            rows = [a for t, a in self.cache.values() if time.monotonic() - t < CACHE_AGE * 2]
+            if rows:
+                self.push({"kind": "ticker", "items": [{"sym": a["sym"], "price": a["price"], "pct": a["pct"]}
+                                                       for a in rows]})
+            await asyncio.sleep(60)
 
     # ----- TikTok connection -----
     async def tiktok(self):
@@ -217,9 +392,13 @@ class Live:
             log.warning("TIKTOK_USER not set: only the /ask test link works")
             return
         from TikTokLive import TikTokLiveClient
-        from TikTokLive.events import CommentEvent, ConnectEvent, DisconnectEvent
+        from TikTokLive.events import (CommentEvent, ConnectEvent, DisconnectEvent, FollowEvent, GiftEvent,
+                                       JoinEvent, RoomUserSeqEvent)
         while True:
             client = TikTokLiveClient(unique_id=f"@{TIKTOK_USER}")
+
+            def nick_of(u) -> str:
+                return (getattr(u, "nickname", "") or getattr(u, "unique_id", "") or "صديق").strip()[:24]
 
             @client.on(ConnectEvent)
             async def _on_connect(_):
@@ -234,24 +413,59 @@ class Live:
             async def _on_comment(ev):
                 u = ev.user
                 uid = str(getattr(u, "id", "") or getattr(u, "unique_id", ""))
-                nick = (getattr(u, "nickname", "") or getattr(u, "unique_id", "") or "واحد").strip()[:24]
-                r = self.comment(uid, nick, ev.comment or "")
+                r = self.comment(uid, nick_of(u), ev.comment or "")
                 if r != "ignored":
                     log.info("comment %r -> %s", (ev.comment or "")[:60], r)
+
+            @client.on(JoinEvent)
+            async def _on_join(ev):
+                self.toast(f"👋 {nick_of(ev.user)} دخل اللايف")
+
+            @client.on(FollowEvent)
+            async def _on_follow(ev):
+                self.toast(f"❤️ {nick_of(ev.user)} عمل متابعة، شكرا!")
+
+            @client.on(GiftEvent)
+            async def _on_gift(ev):
+                try:
+                    if getattr(ev.gift, "streakable", False) and getattr(ev, "streaking", False):
+                        return
+                except Exception:
+                    pass
+                self.toast(f"🎁 شكرا يا {nick_of(ev.user)} على الهدية!")
+
+            @client.on(RoomUserSeqEvent)
+            async def _on_viewers(ev):
+                self.viewers = int(getattr(ev, "total_user", 0) or getattr(ev, "m_total", 0) or 0)
 
             try:
                 await client.connect()  # returns when the live ends
             except Exception as e:
-                log.info("not live yet / disconnected (%s): retrying in 30s", type(e).__name__)
+                log.info("not live yet / disconnected (%s): retrying in 20s", type(e).__name__)
             self.connected = False
-            await asyncio.sleep(30)
+            await asyncio.sleep(20)
 
 
 LIVE = Live()
 
 
 async def page(_req):
-    return web.FileResponse(PAGE, headers={"Cache-Control": "no-store"})
+    return web.FileResponse(LIVE_DIR / "page.html", headers={"Cache-Control": "no-store"})
+
+
+async def manifest(_req):
+    return web.json_response({"name": "ميكا لايف", "short_name": "ميكا لايف", "start_url": "/",
+                              "display": "fullscreen", "orientation": "portrait",
+                              "background_color": "#050b07", "theme_color": "#050b07",
+                              "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}]})
+
+
+async def icon(_req):
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" '
+           'fill="#050b07"/><rect x="18" y="16" width="64" height="68" rx="14" fill="none" stroke="#b6ff3b" '
+           'stroke-width="6"/><circle cx="38" cy="42" r="7" fill="#fff"/><circle cx="62" cy="42" r="7" fill="#fff"/>'
+           '<rect x="38" y="60" width="24" height="6" rx="3" fill="#b6ff3b"/></svg>')
+    return web.Response(text=svg, content_type="image/svg+xml")
 
 
 async def events(req):
@@ -262,15 +476,20 @@ async def events(req):
     LIVE.listeners.add(q)
     try:
         await resp.write(f"event: status\ndata: {json.dumps(status_dict())}\n\n".encode())
-        # the phone's connection drops now and then: replay what it missed (last 90 s only)
-        last = int(req.headers.get("Last-Event-ID") or req.query.get("last") or 0)
-        for ans in LIVE.history:
-            if ans["seq"] > last and time.monotonic() - ans["t"] < 90:
-                q.put_nowait(ans)
+        rows = [a for t, a in LIVE.cache.values() if time.monotonic() - t < CACHE_AGE * 2]
+        if rows:
+            q.put_nowait({"kind": "ticker", "seq": 0,
+                          "items": [{"sym": a["sym"], "price": a["price"], "pct": a["pct"]} for a in rows]})
+        # the phone's connection drops now and then: replay what it missed (last 60 s only)
+        last = int(req.headers.get("Last-Event-ID") or 0)
+        for ev in LIVE.history:
+            if ev["seq"] > last and time.monotonic() - ev["t"] < 60 and ev["kind"] != "thinking":
+                q.put_nowait(ev)
         while True:
             try:
-                ans = await asyncio.wait_for(q.get(), timeout=15)
-                await resp.write(f"id: {ans['seq']}\ndata: {json.dumps(ans, ensure_ascii=False)}\n\n".encode())
+                ev = await asyncio.wait_for(q.get(), timeout=10)
+                data = json.dumps(ev, ensure_ascii=False)
+                await resp.write((f"id: {ev['seq']}\n" if ev.get("seq") else "").encode() + f"data: {data}\n\n".encode())
             except asyncio.TimeoutError:
                 await resp.write(f"event: status\ndata: {json.dumps(status_dict())}\n\n".encode())
     except (ConnectionResetError, asyncio.CancelledError):
@@ -288,7 +507,8 @@ async def audio(req):
 
 
 def status_dict() -> dict:
-    return {"tiktok": LIVE.connected, "user": TIKTOK_USER, "answered": LIVE.answered, "session": in_session()}
+    return {"tiktok": LIVE.connected, "user": TIKTOK_USER, "answered": LIVE.answered, "viewers": LIVE.viewers,
+            "session": in_session()}
 
 
 async def status(_req):
@@ -299,17 +519,23 @@ async def ask(req):
     """Owner's test: /ask?key=LIVE_KEY&q=سعر COMI — goes through the same checks as a real comment."""
     if not LIVE_KEY or req.query.get("key") != LIVE_KEY:
         raise web.HTTPForbidden()
+    if req.query.get("join"):
+        LIVE.toast(f"👋 {req.query['join']} دخل اللايف")
+        return web.json_response({"result": "toast"})
     r = LIVE.comment("owner-test", req.query.get("name", "تجربة"), req.query.get("q", ""), test=True)
     return web.json_response({"result": r})
 
 
 async def start_bg(app):
-    app["tasks"] = [asyncio.create_task(LIVE.worker()), asyncio.create_task(LIVE.tiktok())]
+    app["tasks"] = [asyncio.create_task(LIVE.worker()), asyncio.create_task(LIVE.tiktok()),
+                    asyncio.create_task(LIVE.prefetch())]
 
 
 def make_app() -> web.Application:
     app = web.Application()
     app.router.add_get("/", page)
+    app.router.add_get("/manifest.json", manifest)
+    app.router.add_get("/icon.svg", icon)
     app.router.add_get("/events", events)
     app.router.add_get("/audio/{id}.mp3", audio)
     app.router.add_get("/status", status)
