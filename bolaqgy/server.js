@@ -46,6 +46,8 @@ function save() {
   }, 150);
 }
 save();
+function flush() { try { clearTimeout(saveT); const tmp = FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(db)); fs.renameSync(tmp, FILE); } catch (e) { console.error('flush', e.message); } }
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { flush(); process.exit(0); });
 
 /* ---------------- crypto helpers ---------------- */
 const b64u = (b) => Buffer.from(b).toString('base64url');
@@ -72,7 +74,7 @@ function checkPin(pin, stored) {
 }
 if (!db.admin) {
   const pin = process.env.ADMIN_PIN || '1234';
-  db.admin = { pinH: hashPin(pin), mustChange: !process.env.ADMIN_PIN, fails: 0, lockUntil: 0 };
+  db.admin = { pinH: hashPin(pin), mustChange: true, fails: 0, lockUntil: 0 };
   save();
 }
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
