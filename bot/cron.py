@@ -1161,36 +1161,61 @@ async def video_post(bot: Bot, state: dict, today: str, hm: str) -> None:
         await send(bot, admin, f"🎬 فيديو «صاروا 4» نزل في {sent} جروب/قناة")
 
 
-# 📅 One-off "2027 outlook" post in the groups (owner's order, 2026-12-15, after the close).
-# Owner's format ("current price → expected"), but honest: the doubling target is labelled the optimistic
-# scenario, with the normal scenario and the condition next to it. Prices = today's official close,
-# confirmed by Yahoo + a separate TradingView fetch; an unconfirmed stock is left out.
-FORECAST_POST = {"key": "fc2027_20261215", "date": "2026-12-15", "from": "17:00", "until": "20:00"}
-FORECASTS = [  # (symbol, name, normal scenario, optimistic scenario, "gets there if…")
-    ("TMGH", "طلعت مصطفى", 115, 168, "المبيعات المسبقة والفنادق كملت نمو"),
-    ("PHDC", "بالم هيلز", 15.5, 22, "كسر قمة السنة 16.43"),
-    ("EMFD", "إعمار مصر", 17, 24.7, "مراسي ومشاريع الساحل ماشية"),
-    ("HELI", "مصر الجديدة للإسكان", 8.5, 12.2, "بيع الأراضي / شراكة هليوبوليس الجديدة اتنفذت"),
-    ("MASR", "مدينة مصر", 8.3, 12, "النزول هدي والمبيعات كملت"),
-    ("COMI", "التجاري الدولي CIB", 165, 210, "الفايدة نزلت — سهم قيادي كبير والدبل فيه صعب"),
-    ("HRHO", "إي إف جي هيرميس", 33, 46, "نشاط السوق والطروحات زاد"),
-    ("FWRY", "فوري", 24, 33, "نمو المدفوعات الرقمية استمر"),
-    ("ABUK", "أبو قير للأسمدة", 88, 120, "أسعار اليوريا العالمية طلعت"),
-    ("EGAL", "مصر للألومنيوم", 360, 500, "سعر الألومنيوم العالمي فضل عالي"),
-    ("SWDY", "السويدي إليكتريك", 145, 200, "عقود البنية التحتية والتصدير كملت"),
-    ("ISPH", "ابن سينا فارما", 13, 18.3, "ارتد من نزول الـ 3 شهور اللي فاتوا"),
-    ("GBCO", "جي بي كوربوريشن", 26, 38, "مبيعات العربيات رجعت"),
-    ("AMOC", "أموك", 14, 19, "هوامش التكرير اتحسنت"),
-    ("RAYA", "راية القابضة", 8.5, 12, "الشركات التابعة كملت نمو"),
+# One-off "2027 outlook" posts in the groups (owner's order, 2026-12-15, after the close), in a plain,
+# professional style (owner: no emojis at the start of lines). Owner's format ("current price → expected"), but
+# honest: the high target is labelled the optimistic scenario, with the normal scenario and the condition.
+# Prices = today's official close, confirmed by Yahoo + a separate TradingView fetch and within 15% of the 14-12
+# close the targets were set on (split / bad data → left out). Too few confirmed → nothing posted, admin told.
+# Items: (symbol, name, 14-12 close, normal scenario, optimistic scenario, "gets there if…")
+FORECAST_POSTS = [
+    {"key": "fc2027_20261215", "date": "2026-12-15", "from": "17:00", "until": "20:00", "min": 12,
+     "title": "حسب توقعي لبعض الأسهم في 2027 (الجزء الأول)", "items": [
+        ("TMGH", "طلعت مصطفى", 84.01, 115, 168, "استمرار نمو المبيعات المسبقة والفنادق"),
+        ("PHDC", "بالم هيلز", 11.0, 15.5, 22, "اختراق قمة السنة 16.43"),
+        ("EMFD", "إعمار مصر", 12.36, 17, 24.7, "استمرار مبيعات مراسي ومشاريع الساحل"),
+        ("HELI", "مصر الجديدة للإسكان", 6.1, 8.5, 12.2, "تنفيذ بيع الأراضي / شراكة هليوبوليس الجديدة"),
+        ("MASR", "مدينة مصر", 6.03, 8.3, 12, "توقف النزول واستمرار المبيعات"),
+        ("COMI", "التجاري الدولي", 124.98, 165, 210, "خفض الفائدة؛ سهم قيادي كبير والدبل فيه صعب"),
+        ("HRHO", "إي إف جي هيرميس", 24.41, 33, 46, "زيادة نشاط السوق والطروحات"),
+        ("FWRY", "فوري", 17.5, 24, 33, "استمرار نمو المدفوعات الرقمية"),
+        ("ABUK", "أبو قير للأسمدة", 68.0, 88, 120, "ارتفاع أسعار اليوريا العالمية"),
+        ("EGAL", "مصر للألومنيوم", 277.05, 360, 500, "بقاء سعر الألومنيوم العالمي مرتفع"),
+        ("SWDY", "السويدي إليكتريك", 107.55, 145, 200, "استمرار عقود البنية التحتية والتصدير"),
+        ("ISPH", "ابن سينا فارما", 9.15, 13, 18.3, "ارتداد بعد هبوط الـ 3 شهور الماضية"),
+        ("GBCO", "جي بي كوربوريشن", 19.29, 26, 38, "تعافي مبيعات السيارات"),
+        ("AMOC", "أموك", 10.77, 14, 19, "تحسن هوامش التكرير"),
+        ("RAYA", "راية القابضة", 5.9, 8.5, 12, "استمرار نمو الشركات التابعة"),
+     ],
+     "note": "الأقرب للسيناريو المتفائل لو السوق تعافى: العقارات وابن سينا وجي بي ومصر للألومنيوم (مكررات ربحية "
+             "منخفضة وبعيدة عن قممها)."},
+    {"key": "fc2027b_20261215", "date": "2026-12-15", "from": "18:00", "until": "20:30", "min": 15,
+     "title": "حسب توقعي لبعض الأسهم في 2027 (الجزء الثاني)", "items": [
+        ("CIEB", "كريدي أجريكول", 22.95, 30, 42, "خفض الفائدة مع ثبات الأرباح"),
+        ("ADIB", "أبوظبي الإسلامي مصر", 45.2, 60, 85, "استمرار نمو المحفظة الائتمانية"),
+        ("HDBK", "بنك التعمير والإسكان", 95.06, 125, 175, "استمرار الأرباح الحالية (مكرر منخفض)"),
+        ("CCAP", "القلعة", 5.59, 7.5, 10.5, "استقرار أرباح المصرية للتكرير"),
+        ("EFIH", "إي فاينانس", 23.59, 30, 40, "نمو الإيرادات يبرر المكرر المرتفع"),
+        ("BTFH", "بلتون", 2.09, 2.8, 4.0, "تحسن الربحية؛ مكرر مرتفع ومخاطرة أعلى"),
+        ("OCDI", "سوديك", 23.16, 31, 44, "استمرار المبيعات بعد هبوط 24%"),
+        ("MFPC", "موبكو", 36.16, 46, 64, "ارتفاع أسعار الأسمدة وثبات الغاز"),
+        ("SKPC", "سيدي كرير", 14.53, 18.5, 25, "تحسن هوامش البتروكيماويات"),
+        ("ETEL", "المصرية للاتصالات", 136.0, 165, 210, "نمو الإيرادات؛ جزء من الأرباح الأخيرة استثنائي"),
+        ("EAST", "الشرقية للدخان", 33.29, 40, 50, "سهم دفاعي، الدبل غير متوقع"),
+        ("JUFO", "جهينة", 21.05, 28, 38, "تحسن الهوامش بعد هبوط 21%"),
+        ("ORWE", "النساجون الشرقيون", 22.34, 30, 42, "نمو التصدير"),
+        ("CLHO", "مستشفى كليوباترا", 12.21, 16, 22, "توسعات جديدة وتحسن الأرباح"),
+        ("EFID", "إيديتا", 21.2, 27, 38, "تعافي الهوامش"),
+        ("CIRA", "سيرا للتعليم", 36.78, 46, 62, "زيادة أعداد الطلاب والجامعات الجديدة"),
+        ("ACGC", "العربية لحليج الأقطان", 13.5, 17.5, 24, "استمرار الأرباح الحالية"),
+        ("EXPA", "بنك تنمية الصادرات", 12.8, 17, 24, "ارتداد بعد هبوط 38%"),
+        ("MTIE", "إم إم جروب", 6.63, 8.5, 12, "نمو مبيعات الأجهزة والسيارات"),
+     ],
+     "note": "في القائمة دي أسهم دفاعية (الشرقية والمصرية للاتصالات) أهدافها أقل، وأسهم مضاربية (بلتون) مخاطرتها أعلى."},
 ]
-FC_REF = {"TMGH": 84.01, "PHDC": 11.0, "EMFD": 12.36, "HELI": 6.1, "MASR": 6.03, "COMI": 124.98, "HRHO": 24.41,
-          "FWRY": 17.5, "ABUK": 68.0, "EGAL": 277.05, "SWDY": 107.55, "ISPH": 9.15, "GBCO": 19.29, "AMOC": 10.77,
-          "RAYA": 5.9}  # 14-12 closes the targets were set on; >15% away (split, bad data) → the stock is left out
-FORECAST_MIN = 12  # fewer confirmed prices than this → nothing is posted
-FC_TRY = -1e9
+FC_TRY: dict[str, float] = {}
 
 
-def forecast_price(sym: str, today: str) -> float | None:
+def forecast_price(sym: str, ref: float, today: str) -> float | None:
     """Today's close, only if Yahoo's history (patched + confirmed) and a separate TradingView fetch agree."""
     from .market import tv_quote, PRICE_TOL
     hist = get_history(sym)
@@ -1200,63 +1225,86 @@ def forecast_price(sym: str, today: str) -> float | None:
     q = tv_quote(sym)
     if not q or q.get("day") != today or not last or abs(q["close"] - last) > PRICE_TOL * last:
         return None
-    if abs(last / FC_REF[sym] - 1) > 0.15:
-        log.warning("forecast %s: %.3f too far from the reference close", sym, last)
+    if abs(last / ref - 1) > 0.15:
+        log.warning("forecast %s: %.3f too far from the reference close %.3f", sym, last, ref)
         return None
     return last
 
 
-def build_forecast(today: str, prices: dict[str, float]) -> str:
-    rows = [f for f in FORECASTS if prices.get(f[0])]
-    if len(rows) < FORECAST_MIN:
-        return ""
-    lines = ["📅 <b>حسب توقعي لبعض الأسهم في 2027</b>",
-             f"<i>السعر الحالي = إقفال النهارده {today[8:]}/{today[5:7]} (متأكد من مصدرين) · الأهداف لنهاية 2027</i>", ""]
-    for sym, name, base, bull, cond in rows:
+def build_forecast(f: dict, today: str, prices: dict[str, float]) -> list[str]:
+    """The post as Telegram messages (split under 4096 chars), or [] if too few prices are confirmed."""
+    rows = [it for it in f["items"] if prices.get(it[0])]
+    if len(rows) < f["min"]:
+        return []
+    head = [f"<b>{escape(f['title'])}</b>",
+            f"السعر الحالي = إقفال جلسة {today[8:]}/{today[5:7]} الرسمي، مؤكد من مصدرين. الأهداف حتى نهاية 2027.", ""]
+    blocks = []
+    for sym, name, _ref, base, bull, cond in rows:
         p = prices[sym]
-        lines += [f"🏢 <b>{escape(name)} {sym}</b> / السعر الحالي {px(p)}",
-                  f"🎯 متوقع يروح {px(bull)} ({(bull / p - 1) * 100:+.0f}%) في السيناريو المتفائل"
-                  f" · العادي {px(base)} ({(base / p - 1) * 100:+.0f}%)",
-                  f"🔑 لو: {escape(cond)}", ""]
-    lines += ["🧠 الأقرب للدبل لو السوق اتعدل: العقارات وابن سينا وجي بي ومصر للألومنيوم — مكررات ربحية واطية "
-              "وبعيدة عن قممها. السيناريو العادي هو الأقرب للواقع لأغلبهم، والدبل محتاج نزول فايدة واستقرار الجنيه "
-              "وسيولة جديدة. تعويم جديد أو رفع فايدة = الأهداف تتأجل.",
-              "",
-              "<i>⚠️ دي توقعات وسيناريوهات مش وعد بصعود، ومش توصية شراء أو بيع. وزّع فلوسك وحط وقف خسارة. "
-              "القرار قرارك.</i>"]
-    return "\n".join(lines)
+        blocks.append(f"<b>{escape(name)} ({sym})</b> — السعر الحالي {px(p)}\n"
+                      f"متوقع يروح {px(bull)} ({(bull / p - 1) * 100:+.0f}%) في السيناريو المتفائل، "
+                      f"والسيناريو العادي {px(base)} ({(base / p - 1) * 100:+.0f}%)\n"
+                      f"الشرط: {escape(cond)}")
+    tail = ["", escape(f["note"]),
+            "السيناريو العادي هو الأقرب للواقع لأغلب الأسهم. السيناريو المتفائل يحتاج خفض الفائدة واستقرار الجنيه "
+            "ودخول سيولة جديدة، وأي تعويم أو رفع للفائدة يؤجل الأهداف.",
+            "",
+            "<i>تنويه: توقعات وسيناريوهات وليست وعدًا بالصعود، وليست توصية بالشراء أو البيع. "
+            "وزّع استثماراتك والتزم بوقف الخسارة.</i>"]
+    msgs, cur = [], "\n".join(head)
+    for blk in blocks:
+        if len(cur) + len(blk) + 2 > 3800:
+            msgs.append(cur)
+            cur = blk
+        else:
+            cur += ("\n\n" if not cur.endswith("\n") else "\n") + blk
+    t = "\n".join(tail)
+    if len(cur) + len(t) + 1 > 4000:
+        msgs.append(cur)
+        cur = t.lstrip("\n")
+    else:
+        cur += "\n" + t
+    msgs.append(cur)
+    return msgs
 
 
 async def forecast_post(bot: Bot, state: dict, today: str, hm: str) -> None:
-    global FC_TRY
-    f = FORECAST_POST
+    for f in FORECAST_POSTS:
+        await forecast_one(bot, state, today, hm, f)
+
+
+async def forecast_one(bot: Bot, state: dict, today: str, hm: str, f: dict) -> None:
     done = state.setdefault("oneoff_done", [])
-    if today != f["date"] or hm < f["from"] or f["key"] in done or time.monotonic() - FC_TRY < 120:
+    if (today != f["date"] or hm < f["from"] or f["key"] in done
+            or time.monotonic() - FC_TRY.get(f["key"], -1e9) < 120):
         return
-    FC_TRY = time.monotonic()
+    FC_TRY[f["key"]] = time.monotonic()
     if hm > f["until"]:
         done.append(f["key"])
         for admin in ADMIN_IDS | set(state["admins"]):
-            await send(bot, admin, f"⚠️ بوست «توقعات 2027» ما نزلش: الأسعار ما اتأكدتش لحد {f['until']}")
+            await send(bot, admin, f"⚠️ بوست «{f['title']}» ما نزلش: الأسعار ما اتأكدتش لحد {f['until']}")
         return
     prices = {}
-    for sym, *_ in FORECASTS:
-        p = await asyncio.to_thread(forecast_price, sym, today)
+    for sym, _n, ref, *_ in f["items"]:
+        p = await asyncio.to_thread(forecast_price, sym, ref, today)
         if p:
             prices[sym] = p
-    text = build_forecast(today, prices)
-    if not text:
-        log.warning("forecast post: only %d prices confirmed", len(prices))
+    msgs = build_forecast(f, today, prices)
+    if not msgs:
+        log.warning("forecast %s: only %d prices confirmed", f["key"], len(prices))
         return
     done.append(f["key"])
-    kb = symbols_keyboard([s for s, *_ in FORECASTS if s in prices][:6], False, BOT_USERNAME)
+    kb = symbols_keyboard([it[0] for it in f["items"] if it[0] in prices][:6], False, BOT_USERNAME)
     sent = 0
     for cid in await groups_only(bot, state):
-        sent += bool(await send(bot, cid, text, markup=kb))
-        await asyncio.sleep(SEND_DELAY)
-    left = [s for s, *_ in FORECASTS if s not in prices]
+        ok = True
+        for i, m in enumerate(msgs):
+            ok = bool(await send(bot, cid, m, markup=kb if i == len(msgs) - 1 else None)) and ok
+            await asyncio.sleep(SEND_DELAY)
+        sent += ok
+    left = [it[0] for it in f["items"] if it[0] not in prices]
     for admin in ADMIN_IDS | set(state["admins"]):
-        await send(bot, admin, f"📅 «توقعات 2027» نزلت في {sent} جروب"
+        await send(bot, admin, f"📅 «{f['title']}» نزلت في {sent} جروب"
                                + (f" (اتشال لعدم تأكيد السعر: {', '.join(left)})" if left else ""))
 
 
