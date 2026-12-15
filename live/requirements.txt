@@ -1,0 +1,4 @@
+-r ../requirements.txt
+TikTokLive==7.0.1
+edge-tts>=6.1
+aiohttp>=3.9

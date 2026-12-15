@@ -84,6 +84,12 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   educational, questions. No fear/FOMO manipulation, no profit promises (owner asked; declined).
 - 🗞 /khabar (admin, private): the owner relays an official EGX disclosure (text or reply) → posted in the
   groups with the stock button. The EGX site blocks automated access (bot-protection challenge): don't scrape it.
+- 🎥 TikTok LIVE «MikaLive» (`bot/tiktok_live.py` + `live/page.html`, its own Railway service built from
+  `live/Dockerfile`, never inside the Telegram bot, never touches state): reads @TIKTOK_USER's live comments, answers
+  ONLY comments naming an Egyptian stock (+ a fixed "no recommendations" line), confirmed numbers only
+  (`get_history` → `patch_today` confirmed, else silence), Egyptian voice (edge-tts, phone voice fallback), same stock
+  once / 3 min, one question / viewer / min. The owner has no PC: opens the page on the phone and goes live with
+  TikTok's «ألعاب الهاتف المحمول» screen share. Owner test link: /ask?key=LIVE_KEY&q=...
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - Private follow-ups: anyone who asked about a stock (3 days) gets one DM if it moves ±4% today or
