@@ -230,3 +230,32 @@ def key_button(bot_username: str, private: bool) -> InlineKeyboardMarkup:
     if private:
         return InlineKeyboardMarkup([[InlineKeyboardButton("🔑 خد مفتاحك ولينكك", callback_data="key")]])
     return InlineKeyboardMarkup([[InlineKeyboardButton("🔑 خد مفتاحك من البوت", url=f"https://t.me/{bot_username}?start=key")]])
+
+
+def stats_text(state: dict) -> str:
+    """Admin: how the referral key is doing (who invited, who came, who is stuck halfway)."""
+    r = R(state)
+    users = state.get("users", {})
+    name = lambda k: escape(users.get(str(k), {}).get("name", "") or f"عضو {k}")
+    by, done = r["by"], set(map(str, r["done"]))
+    senders = {}
+    for new, ref in by.items():
+        senders.setdefault(str(ref), [0, 0])[0] += 1
+        if new in done:
+            senders[str(ref)][1] += 1
+    week = sum(sum(v.values()) for v in r["day"].values())
+    vips = {k: e for k, e in r["vip"].items() if e >= today()}
+    lines = ["🔑 <b>مفتاح ميكا — الأرقام</b>", "",
+             f"👥 أصحاب دخلوا من لينكات: <b>{len(by)}</b>",
+             f"✅ اتحسبوا (اختاروا نوعهم): <b>{len(done)}</b> · ⏳ دخلوا ومكملوش: <b>{len(by) - len(done & set(by))}</b>",
+             f"📅 آخر 7 أيام: <b>{week}</b> · النهارده: <b>{sum(r['day'].get(today(), {}).values())}</b>",
+             f"📤 عدد اللي بعتوا لينكهم وجه منه حد: <b>{len(senders)}</b>",
+             f"👑 VIP دلوقتي: <b>{len(vips)}</b> · مستنيين لينك الجروب الخاص: <b>{len(r['pending'])}</b>",
+             "🔒 الجروب الخاص: " + ("متظبط ✅" if r["vip_chat"] else "<b>لسه متظبطش</b> — ضيف البوت أدمن فيه واكتب /vip")]
+    if senders:
+        lines += ["", "<b>🏆 أكتر اللي جابوا ناس:</b>"]
+        for k, (came, counted) in sorted(senders.items(), key=lambda kv: (-kv[1][1], -kv[1][0]))[:10]:
+            lines.append(f"• {name(k)} — دخل {came} · اتحسب {counted}" + (" 👑" if k in vips else ""))
+    else:
+        lines += ["", "😶 لحد دلوقتي محدش جه من لينك حد."]
+    return "\n".join(lines)

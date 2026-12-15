@@ -327,6 +327,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await send(bot, chat.id, f"User ID: <code>{user.id if user else '-'}</code>\nChat ID: <code>{chat.id}</code>")
     elif not admin:
         return
+    elif cmd in ("/refs", "/keys") and private:
+        await send(bot, chat.id, M.stats_text(state))
     elif cmd in ("/stats", "/insights", "/panel"):
         await send(bot, chat.id, F.insights(state), markup=InlineKeyboardMarkup(
             [[InlineKeyboardButton("🔄 تحديث", callback_data="ins")]]))
@@ -1750,6 +1752,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
             await morning_post(bot, state, today)
         except Exception:
             log.exception("morning post failed")
+    if today == "2026-12-15" and "refstats_20261215" not in state.setdefault("oneoff_done", []):
+        state["oneoff_done"].append("refstats_20261215")
+        for admin in ADMIN_IDS | set(state["admins"]):
+            await send(bot, admin, M.stats_text(state) + "\n\n<i>بعد كده اكتب /refs في الخاص في أي وقت.</i>")
     try:
         await video_post(bot, state, today, hm)
     except Exception:
