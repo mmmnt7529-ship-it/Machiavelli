@@ -44,6 +44,7 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   A friend counts only if NEW to the bot and picks a type. Every 3 = 14 days VIP in the private group
   (one-person invite link; set the group with /vip inside it). Expired VIPs removed + told how to renew.
   Daily top-5 inviters board in groups at 16:00. Launched 2026-12-14 (groups + subscribers).
+  Admin /refs (private): who invited, who came / got counted, VIPs, pending, whether the VIP group is set (`mika.stats_text`).
 - Welcome new members (keeps only the latest welcome).
 - 📧 Email opt-in (`bot/optin.py`, `state["mail"]`, private only): menu button / /email → consent text → the user types
   their own email; change or delete anytime (/noemail). Admin-only /emails exports the CSV. Opt-in only: never add
