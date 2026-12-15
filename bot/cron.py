@@ -1016,6 +1016,11 @@ async def spotlight_one(bot: Bot, state: dict, today: str, hm: str, sp: dict) ->
     if not text:
         return
     done.append(sp["key"])
+    ss = state.get("spot_sent")
+    if not ss or ss.get("day") != today:
+        ss = state["spot_sent"] = {"day": today, "syms": []}
+    if sp["sym"] not in ss["syms"]:
+        ss["syms"].append(sp["sym"])
     kb = symbols_keyboard([sp["sym"]], False, BOT_USERNAME)
     for cid in list(state["channels"]):
         if not await send(bot, cid, text, markup=kb):
@@ -1026,6 +1031,101 @@ async def spotlight_one(bot: Bot, state: dict, today: str, hm: str, sp: dict) ->
         for admin in ADMIN_IDS | set(state["admins"]):
             await send(bot, admin, f"👀 «عين على {sp['sym']}» نزلت في {len(state['channels'])} جروب و{sent} في الخاص")
     background(private_part())
+
+
+# 📋 After the session wrap: how every stock the bot named today closed (morning scenario picks and
+# spotlights), up AND down, with official closes confirmed by two sources (owner's ask, 2026-12-15).
+PICKS_FROM, PICKS_UNTIL = "15:10", "20:00"
+PICKS_TRY = -1e9
+
+
+def pick_close(sym: str, day: str) -> tuple[float, float] | None:
+    """(close, day %) from Yahoo's history patched with TradingView only where the two agree,
+    then a second, separate TradingView fetch must give the same close. Else None."""
+    from .market import tv_quote, PRICE_TOL, MAX_DAY_MOVE
+    hist = get_history(sym)
+    if hist is None or not hist.attrs.get("confirmed") or hist.index[-1].strftime("%Y-%m-%d") != day:
+        return None
+    c = hist["Close"].dropna()
+    last, prev = float(c.iloc[-1]), float(c.iloc[-2])
+    q = tv_quote(sym)
+    if not q or q.get("day") != day or abs(q["close"] - last) > PRICE_TOL * last or not prev:
+        return None
+    pct = (last / prev - 1) * 100
+    return (last, pct) if abs(pct) <= MAX_DAY_MOVE else None
+
+
+def picks_sections(state: dict, today: str) -> list[tuple[str, list[str]]]:
+    sc = state.get("scenario_syms") or {}
+    if sc.get("day") == today:
+        big, up, down = sc.get("big", []), sc.get("up", []), sc.get("down", [])
+    else:  # scenario sent before these were stored: rebuild the upside picks from the record
+        pre = state.get("pre", {})
+        big = [p["sym"] for p in pre.get("big_open", []) if p.get("day") == today]
+        up = [p["sym"] for p in pre.get("open", []) if p.get("day") == today and p["sym"] not in big][:4]
+        down = []
+    ss = state.get("spot_sent") or {}
+    spots = ss.get("syms", []) if ss.get("day") == today else []
+    if today == "2026-12-15":  # the 4 stocks were named in the groups today (video + «عين على»)
+        spots = list(dict.fromkeys(spots + [sp["sym"] for sp in SPOTLIGHTS if sp["date"] == today]))
+    return [("🚀 مرشحة الصبح لحركة كبيرة", big), ("📈 مرشحة الصبح لصعود عادي", up),
+            ("📉 مرشحة الصبح للهبوط", down), ("👀 أسهم سلطنا عليها الضوء النهارده", spots)]
+
+
+EXTRA_NAMES = {"ICID": "العالمية للاستثمار والتنمية", "FERC": "فيركيم مصر للأسمدة", "AJWA": "أجواء للصناعات الغذائية"}
+
+
+def build_picks_wrap(day: str, sections: list[tuple[str, list[str]]]) -> tuple[str, list[str]]:
+    from .symbols import display
+    lines = [f"📋 <b>الأسهم اللي ميكافيلي ذكرها النهارده — قفلت إزاي؟</b>",
+             f"<i>{day} · بأسعار الإقفال الرسمية، متأكدة من مصدرين · الطالع والنازل</i>"]
+    syms, up, down, missing = [], 0, 0, []
+    for title, group in sections:
+        rows = []
+        for s in dict.fromkeys(group):
+            r = pick_close(s, day)
+            if not r:
+                missing.append(s)
+                continue
+            last, pct = r
+            up += pct > 0
+            down += pct < 0
+            arrow = "🟢" if pct > 0 else "🔴" if pct < 0 else "⚪"
+            name = EXTRA_NAMES.get(s) if display(s) == s else display(s)
+            rows.append(f"{arrow} <b>{s}</b> {escape(name or '')} · {px(last)} · {pct:+.2f}%")
+            syms.append(s)
+        if rows:
+            lines += ["", f"<b>{title}:</b>"] + rows
+    if not syms:
+        return "", []
+    lines += ["", f"🧾 الحصيلة: 🟢 {up} قفلوا طالعين · 🔴 {down} قفلوا نازلين"]
+    if missing:
+        lines.append("<i>ما ذكرناش: " + " · ".join(dict.fromkeys(missing)) + " — رقم الإقفال ما اتأكدش من مصدرين.</i>")
+    lines += ["", "<i>بنعرض اللي طلع واللي نزل علشان السجل يبقى حقيقي. يوم واحد مش حكم، "
+              "والترشيحات بتتتابع 5 جلسات. مش توصية شراء أو بيع.</i>"]
+    return "\n".join(lines), list(dict.fromkeys(syms))[:8]
+
+
+async def picks_wrap(bot: Bot, state: dict, today: str, hm: str) -> None:
+    global PICKS_TRY
+    if (state.get("last_picks_wrap") == today or state.get("last_wrap") != today
+            or not (PICKS_FROM <= hm <= PICKS_UNTIL) or time.monotonic() - PICKS_TRY < 600):
+        return
+    PICKS_TRY = time.monotonic()
+    sections = picks_sections(state, today)
+    if not any(g for _, g in sections):
+        state["last_picks_wrap"] = today
+        return
+    text, syms = await asyncio.to_thread(build_picks_wrap, today, sections)
+    if not text:
+        if hm >= "19:30":
+            state["last_picks_wrap"] = today
+        return
+    state["last_picks_wrap"] = today
+    for cid in list(state["channels"]):
+        await send(bot, cid, text, markup=symbols_keyboard(syms, False, BOT_USERNAME))
+        await asyncio.sleep(SEND_DELAY)
+    log.info("picks wrap posted: %s", ", ".join(syms))
 
 
 # 🎬 One-off video post in the groups (owner's order, 2026-12-15): the 4-stocks football edit.
@@ -1804,6 +1904,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
                 sent = await personal_summaries(bot, state)
                 for admin in ADMIN_IDS | set(state["admins"]):
                     await send(bot, admin, summary + f"\n👤 ملخصات شخصية: {sent}")
+    try:
+        await picks_wrap(bot, state, today, hm)
+    except Exception:
+        log.exception("picks wrap failed")
     if hm >= WRAP_UNTIL and state["last_report"] != today:
         state["last_report"] = today
         for admin in ADMIN_IDS | set(state["admins"]):
@@ -1853,6 +1957,7 @@ async def premarket(bot: Bot, state: dict, today: str, hm: str) -> None:
                 await send(bot, admin, part, markup=symbols_keyboard(res["syms"], True, BOT_USERNAME) if last else None)
     if group_due:
         state["last_scenario"] = today
+        state["scenario_syms"] = dict(res["scen"], day=today)
         parts = res["group"]
         for cid in list(state["channels"]):
             for i, part in enumerate(parts):

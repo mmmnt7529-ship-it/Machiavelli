@@ -582,4 +582,6 @@ def build(state_pre: dict, data=None, today: str | None = None, prior: bool = Fa
             "open": (still + new_picks)[-60:], "done": history, "latest": latest,
             "group": split_messages("\n".join(g).split("\n\n")),
             "group_syms": [s for s, _, _ in big_syms + normal + falling][:8],
+            "scen": {"big": [s for s, _, _ in big_syms], "up": [s for s, _, _ in normal],
+                     "down": [s for s, _, _ in falling]},
             "big_open": (big_still + new_big)[-30:], "big_done": big_hist}

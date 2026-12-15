@@ -111,3 +111,7 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   `market.final_ready` — also requires TradingView's closes unchanged for 8+ minutes, so ~15:00 at the earliest). Then 🔔 session wrap in groups (market + how today's alerted stocks closed +
   targets hit + record), then the private daily report (from 15:30). Nothing by 20:00 → admin is told,
   nothing is posted. Thursday weekly wrap only after that day's wrap.
+- 📋 After the wrap (15:10–20:00, once a day, `picks_wrap`, `state["last_picks_wrap"]`): how every stock the bot named
+  that day closed — morning scenario picks (`state["scenario_syms"]`) and sent spotlights (`state["spot_sent"]`) —
+  up AND down, official closes confirmed by Yahoo-patched history + a second TradingView fetch (`pick_close`).
+  Never call a stock «our recommendation» unless it really was one.
