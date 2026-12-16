@@ -201,9 +201,12 @@ def _words(text: str) -> list[str]:
 def resolve(text: str) -> tuple[str | None, bool]:
     """Find the stock meant in `text`. Returns (symbol, exact). exact=False means a fuzzy guess."""
     # 1) a ticker typed directly
+    from .phonetic import TICKER_ALIAS
     for w in re.findall(r"[A-Za-z]{3,5}", text):
         if w.upper() in STOCKS:
             return w.upper(), True
+        if w.upper() in TICKER_ALIAS:
+            return TICKER_ALIAS[w.upper()], True
     words = _words(text)
     if not words:
         return None, False

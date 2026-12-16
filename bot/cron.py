@@ -495,7 +495,11 @@ async def chat_reply(bot: Bot, msg) -> None:
                    "<i>عندك سؤال تاني؟ اكتبه زي ما بتتكلم، أو اكتب اسم أي سهم.</i>", reply_to=reply_to,
                    markup=help_keyboard() if private else None)
     elif reply == "H":
-        await send(bot, msg.chat.id, HELP_FALLBACK, reply_to=reply_to, markup=help_keyboard() if private else None)
+        text = await ai_reply(msg) if private else None
+        if text:
+            await send(bot, msg.chat.id, f"🧠 {escape(text)}", reply_to=reply_to, markup=help_keyboard())
+        else:
+            await send(bot, msg.chat.id, HELP_FALLBACK, reply_to=reply_to, markup=help_keyboard() if private else None)
     elif reply:
         await send(bot, msg.chat.id, reply, reply_to=reply_to,
                    markup=menu_keyboard(private, BOT_USERNAME) if private else None)
@@ -504,6 +508,30 @@ async def chat_reply(bot: Bot, msg) -> None:
 def display_name(sym: str) -> str:
     from .symbols import display
     return display(sym)
+
+
+async def ai_reply(msg) -> str | None:
+    """🧠 Any other question in private → Mika (Claude), numbers only from confirmed data."""
+    from . import ai
+    uid = msg.from_user.id if msg.from_user else msg.chat.id
+    if not ai.enabled() or not ai.allowed(STATE, uid):
+        return None
+    from .symbols import resolve
+    sym, _ = resolve(msg.text)
+    data = await asyncio.to_thread(ai.stock_data, sym) if sym else ""
+    try:
+        await bot_typing(msg)
+    except Exception:
+        pass
+    text = await ai.answer(msg.text, data)
+    if text:
+        ai.count(STATE, uid)
+    return text
+
+
+async def bot_typing(msg) -> None:
+    from telegram.constants import ChatAction
+    await msg.get_bot().send_chat_action(msg.chat.id, ChatAction.TYPING)
 
 
 HELP_FALLBACK = ("♟️ <b>ملحقتش أفهم قصدك</b>، بس جرّب كده:\n\n"
@@ -761,7 +789,8 @@ async def show_stock(bot: Bot, chat_id, sym: str, private: bool = True, reply_to
     if hist is None:
         from .phonetic import EGX_ALL, has_ticker
         if sym in EGX_ALL:
-            code = sym if has_ticker(sym) else f"كوده الدولي {sym}"
+            from .phonetic import short
+            code = sym if has_ticker(sym) else (short(sym) if short(sym) != sym else f"كوده الدولي {sym}")
             await send(bot, chat_id,
                        f"♟️ لقيته: <b>{escape(EGX_ALL[sym])}</b> ({code})، سهم مقيد في البورصة المصرية.\n\n"
                        "بس مصادر البيانات اللي بنتأكد منها (Yahoo + TradingView مع بعض) مش مغطياه دلوقتي، "
