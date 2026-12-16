@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from difflib import SequenceMatcher
+from functools import lru_cache
 
 from .symbols import norm
 
@@ -569,11 +570,35 @@ _RAW = [
      "بنفتح لايف في أيام البورصة. دوس متابعة عشان يجيلك إشعار أول ما نفتح.", False),
 ]
 
+from .kb_more import load as _load_more
+_RAW += _load_more()
+
 # entries in their final, searchable form: (normalized keys, title, text, stock_ok)
-KB: list[tuple[tuple[str, ...], str, str, bool]] = [
-    (tuple(sorted({norm(k) for k in keys.split("|") if norm(k)}, key=len, reverse=True)), title, text, stock_ok)
-    for keys, title, text, stock_ok in _RAW
-]
+def _build(raw):
+    """Normalized entries; a key already used by an earlier entry is skipped (the first one wins),
+    and an entry left with no key is dropped."""
+    seen: set[str] = set()
+    out: list = []
+    by_title: dict[str, int] = {}
+    for keys, title, text, stock_ok in raw:
+        ks = []
+        for k in keys.split("|"):
+            k = norm(k)
+            if k and k not in seen:
+                seen.add(k)
+                ks.append(k)
+        if title in by_title:  # the same topic again: its new keys and wordings join the first entry
+            j = by_title[title]
+            okeys, otitle, otext, ook = out[j]
+            out[j] = (tuple(sorted(set(okeys) | set(ks), key=len, reverse=True)), otitle,
+                      f"{otext} || {text}", ook)
+        elif ks:
+            by_title[title] = len(out)
+            out.append((tuple(sorted(set(ks), key=len, reverse=True)), title, text, stock_ok))
+    return out
+
+
+KB: list[tuple[tuple[str, ...], str, str, bool]] = _build(_RAW)
 
 
 def _variants(w: str) -> set[str]:
@@ -586,7 +611,11 @@ def _variants(w: str) -> set[str]:
     return out
 
 
+@lru_cache(maxsize=50000)
 def _ratio(a: str, b: str) -> float:
+    la, lb = len(a), len(b)
+    if 2 * min(la, lb) < 0.82 * (la + lb):
+        return 0.0  # lengths too far apart to ever reach the fuzzy threshold
     return SequenceMatcher(None, a, b).ratio()
 
 
@@ -609,15 +638,17 @@ def match(text: str, fuzzy: bool = True) -> tuple[int, int] | None:
         for k in keys:
             kw = k.split()
             score = 0
+            # «يعني ايه …» is only the question's frame: the topic words decide which key is more specific
+            wl = len(k) - 9 if k.startswith("يعني ايه ") else len(k)
             if f" {k} " in padded or (len(kw) == 1 and any(k in v for v in wvars)):
-                score = 100 + len(k)
+                score = 100 + wl
             elif len(kw) > 1 and all(any(x in v for v in wvars) for x in kw):
-                score = 90 + len(k)  # all the words are there, in another order
+                score = 90 + wl  # all the words are there, in another order
             elif fuzzy and any(len(x) >= 4 for x in kw) and len(kw) <= len(words):
                 # short words must be there as they are, longer ones may carry a typo
                 if all(any(x in v for v in wvars) if len(x) < 4 else
                        any(_ratio(x, y) >= 0.82 for v in wvars for y in v) for x in kw):
-                    score = 50 + len(k)
+                    score = 50 + wl
             if score and (best is None or score > best[1]):
                 best = (i, score)
             if score >= 100:
@@ -626,5 +657,10 @@ def match(text: str, fuzzy: bool = True) -> tuple[int, int] | None:
 
 
 def entry(i: int) -> tuple[str, str, bool]:
+    """(title, text, stock_ok). A text may hold alternatives separated by ' || ': one is picked at random,
+    so the same question doesn't always get the same words."""
+    import random
     _k, title, text, ok = KB[i]
+    if "||" in text:
+        text = random.choice([t.strip() for t in text.split("||") if t.strip()])
     return title, text, ok

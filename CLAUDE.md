@@ -97,7 +97,7 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   (MTEE→MTIE, `ticker_typo`; ties → popular/bot stocks, else silence). Stock answers = confirmed
   numbers only (`get_history` → `patch_today` confirmed, else silence). Also: "how's the market" (breadth + turnover from
   two agreeing TradingView scans, no EGX30 number), top/bottom movers among 25 popular stocks (prefetched, confirmed,
-  also the on-screen ticker), built-in answers (`bot/mika_kb.py`, ~135 topics: basics, accounts, orders, corporate actions, valuation,
+  also the on-screen ticker), built-in answers (`bot/mika_kb.py`, ~760 topics (`bot/kb_more/` parts a–n; same topic twice = merged; « || » = alternative wordings picked at random, ~1450 in all): basics, accounts, orders, corporate actions, valuation,
   indices, technical analysis, risk, scams, economy, Mika/the live; typo-tolerant `match`; no changing numbers like fees/taxes),
   no-recommendation line, greetings. Any other question → Claude (`ai_answer`,
   claude-opus-5-5, effort low, server-side fallbacks) only if ANTHROPIC_API_KEY is set on the service; every number in
@@ -113,7 +113,7 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   any stock by how it sounds in Arabic letters («فيوتشر كير» → Future Care) or English, after the bot's own aliases
   (`symbols.resolve` step 4; chat words in `phonetic.CHAT` never match; 3-letter skeletons must be exact; a short
   piece inside a long sentence doesn't count). Listed stocks without two-source data get an honest «found it, no
-  confirmed numbers» reply (never a single-source price). Questions → Mika's ~135 built-in answers (`mika_kb`,
+  confirmed numbers» reply (single-source TV prices only via tvonly, below). Questions → Mika's ~760 built-in answers (`mika_kb`,
   marker `K:`) before fuzzy stock guesses. Unknown text → help with buttons (`HELP_FALLBACK`, `help_keyboard`).
   Stock card buttons: watch, refresh, alerts, 📰 the stock's news (`n:SYM`, 14 days), 🏭 its sector, 📤 share link.
   `phonetic.TICKER_ALIAS` maps codes people use to ISIN-only listings (FCMD → Future Care; Yahoo has no FCMD.CA).
