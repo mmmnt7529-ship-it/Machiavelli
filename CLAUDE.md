@@ -88,6 +88,8 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   the headline on the page), uploaded to main under facebook/live/ (GITHUB_TOKEN) — static cards are the fallback.
   💬 Engagement posts for Egyptian traders at 09:20/13:20/17:30/21:00 (`ENGAGE`): relatable, honest,
   educational, questions. No fear/FOMO manipulation, no profit promises (owner asked; declined).
+- 🗓 One-off company-events posts (`CORP_POSTS` in cron.py, `state["oneoff_done"]`): coupons / assemblies / free shares gathered
+  from published EGX disclosures (Mubasher, Youm7), sources named, no prices, no advice. First: 2026-12-16 10:30–14:20, groups.
 - 🗞 /khabar (admin, private): the owner relays an official EGX disclosure (text or reply) → posted in the
   groups with the stock button. The EGX site blocks automated access (bot-protection challenge): don't scrape it.
 - 🎥 TikTok LIVE «ميكا لايف» (`bot/tiktok_live.py` + `live/page.html`, its own Railway service `tiktok-live` built from

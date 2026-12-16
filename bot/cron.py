@@ -1585,6 +1585,51 @@ async def forecast_one(bot: Bot, state: dict, today: str, hm: str, f: dict) -> N
                                + (f" (اتشال لعدم تأكيد السعر: {', '.join(left)})" if left else ""))
 
 
+# 🗓 One-off company-events posts (coupons, general assemblies, free shares), gathered from published EGX
+# disclosures as reported by Mubasher / Youm7 (sources named in the post). Dates and amounts copied as published;
+# no prices, no advice. Sent once to the groups, tracked in state["oneoff_done"].
+CORP_POSTS = [
+    {"key": "corp_20261216", "date": "2026-12-16", "from": "10:30", "until": "14:20",
+     "syms": ["ZEOT", "EFIH", "CIRA", "CAED"],
+     "text": (
+         "🗓 <b>أجندة الشركات: كوبونات وجمعيات وأسهم مجانية</b>\n\n"
+         "⏰ <b>النهارده الأربعاء 16 ديسمبر آخر يوم:</b>\n"
+         "• <b>مطاحن مصر العليا (UEFM):</b> آخر يوم شرا للي عاوز ياخد الكوبون رقم 31، بواقع 18 جنيه للسهم، "
+         "والصرف من 21 ديسمبر.\n"
+         "• <b>المصرية العربية «ثمار» للوساطة:</b> آخر يوم لحق التوزيع المجاني، سهم مجاني لكل 4 أسهم، "
+         "والسهم يتداول بسعر مرجعي جديد من بكرة الخميس 17 ديسمبر.\n\n"
+         "🏛 <b>بكرة الخميس 17 ديسمبر، جمعيات عامة عادية:</b>\n"
+         "• <b>الزيوت المستخلصة (ZEOT):</b> نتايج سنة 2025/2026 (المنتهية 30 يونيو) وقايمة التوزيعات المقترحة.\n"
+         "• <b>القاهرة للخدمات التعليمية (CAED):</b> قوايم سنة 2025/2026 (المنتهية 31 أغسطس) وتشكيل مجلس الإدارة.\n\n"
+         "💰 <b>كوبونات جاية:</b>\n"
+         "• <b>سيرا للتعليم (CIRA):</b> الحق لحد نهاية جلسة الاثنين 21 ديسمبر، كوبون رقم 30 بحوالي 0.535 جنيه "
+         "للسهم، والصرف من 24 ديسمبر.\n"
+         "• <b>قناة السويس لتوطين التكنولوجيا (SCTS):</b> الحق لحد نهاية جلسة الخميس 24 ديسمبر، كوبون رقم 28 "
+         "بـ 6.3 جنيه للسهم، والصرف من 29 ديسمبر.\n"
+         "• <b>إي فاينانس (EFIH):</b> الحق لحد نهاية جلسة الأحد 27 ديسمبر، كوبون رقم 20 بحوالي 0.114 جنيه "
+         "للسهم، والصرف من 30 ديسمبر.\n\n"
+         "💡 <b>تفكرة:</b> عشان تاخد الكوبون لازم تكون شاري السهم لحد نهاية جلسة «آخر يوم للحق». "
+         "وتاني يوم السهم بيفتح بعد خصم قيمة الكوبون، فالنزول ده مش خسارة حقيقية.\n\n"
+         "<i>المصدر: إفصاحات البورصة المصرية زي ما نشرتها «مباشر» و«اليوم السابع». "
+         "قبل أي قرار اتأكد من الإفصاح الرسمي ومن شركة السمسرة. ده مش توصية شراء أو بيع.</i>")},
+]
+
+
+async def corp_posts(bot: Bot, state: dict, today: str, hm: str) -> None:
+    done = state.setdefault("oneoff_done", [])
+    for f in CORP_POSTS:
+        if today != f["date"] or not (f["from"] <= hm <= f["until"]) or f["key"] in done:
+            continue
+        done.append(f["key"])
+        kb = symbols_keyboard(f["syms"], False, BOT_USERNAME)
+        sent = 0
+        for cid in await groups_only(bot, state):
+            sent += bool(await send(bot, cid, f["text"], markup=kb))
+            await asyncio.sleep(SEND_DELAY)
+        for admin in ADMIN_IDS | set(state["admins"]):
+            await send(bot, admin, f"🗓 أجندة الشركات نزلت في {sent} جروب")
+
+
 NEWS_EVERY = 15 * 60
 NEWS_LAST = -1e9
 
@@ -2292,6 +2337,7 @@ async def scheduled(bot: Bot, state: dict) -> None:
         log.exception("video post failed")
     try:
         await forecast_post(bot, state, today, hm)
+        await corp_posts(bot, state, today, hm)
     except Exception:
         log.exception("forecast post failed")
     try:
