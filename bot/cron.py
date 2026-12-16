@@ -26,7 +26,7 @@ from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 from telegram.error import Forbidden, RetryAfter, TelegramError
 
-from .symbols import px
+from .symbols import norm, px, resolve
 from . import mika as M
 from . import optin as EM
 from .config import (
@@ -453,6 +453,74 @@ def subscribe_post() -> tuple[str, InlineKeyboardMarkup]:
     return text, InlineKeyboardMarkup(rows)
 
 
+NEWS_WORDS = {"اخبار", "الاخبار", "خبر", "الخبر", "اخبار السوق", "news"}
+NEWS_FILLER = {"اي", "ايه", "في", "فيه", "عن", "بتاع", "بتاعت", "اخر", "الجديد", "جديد", "النهارده", "انهارده",
+               "يا", "ميكا", "هات", "عاوز", "عايز", "ابعت", "ابعتلي", "قولي", "شوف", "السوق", "البورصه", "سهم", "شركه"}
+
+
+def news_ask(text: str) -> tuple[bool, str | None]:
+    """«اي الاخبار» / «أخبار COMI» → (True, symbol or None). «اخبارك» (how are you) is not a news ask."""
+    words = [w for w in re.sub(r"[^\w\s]", " ", norm(text)).split()]
+    if not words or len(words) > 7 or not any(w in NEWS_WORDS for w in words):
+        return False, None
+    rest = " ".join(w for w in words if w not in NEWS_WORDS and w not in NEWS_FILLER)
+    if not rest:
+        return True, None
+    sym, exact = resolve(rest)
+    return (True, sym) if sym and exact else (False, None)
+
+
+# private shortcuts: what people type instead of pressing a menu button (whole phrases, short messages)
+ACTIONS = [
+    ("report", ["السوق عامل ايه", "السوق النهارده", "السوق انهارده", "حال السوق النهارده", "الاسهم الطالعه",
+                "الاسهم النازله", "اكتر سهم طالع", "اكتر الاسهم طالعه", "اكتر سهم نازل", "مين طالع", "مين نازل",
+                "الطالع والنازل", "egx30 عامل ايه", "المؤشر عامل ايه", "مؤشر البورصه", "البورصه عامله ايه",
+                "التقرير", "تقرير النهارده", "تقرير السوق", "الماركت", "ايه الاحوال", "الاحوال ايه", "ايه الجديد",
+                "في جديد", "فيه جديد", "اخر الاخبار في السوق"]),
+    ("spec", ["رادار المضاربه", "اسهم المضاربه", "اسهم مضاربه", "المضاربه النهارده"]),
+    ("key", ["المفتاح", "مفتاح ميكا", "ازاي ادعو صحابي", "ادعو صحابي", "لينك الدعوه", "اللينك بتاعي",
+             "الجروب الخاص", "ادخل الجروب الخاص", "14 يوم", "vip", "الفي اي بي"]),
+    ("help", ["ساعدني", "مساعده", "help", "الاوامر", "كل الاوامر", "بتعمل ايه", "تعرف تعمل ايه", "start"]),
+    ("menu", ["menu", "المنيو", "كل الاسهم", "قايمه الاسهم", "الاسهم كلها"]),
+    ("glossary", ["شرح المؤشرات", "المؤشرات الفنيه"]),
+    ("watch", ["قايمه المتابعه", "الاسهم اللي بتابعها", "المتابعه بتاعتي"]),
+    ("portfolio", ["محفظتي", "المحفظه بتاعتي", "محفظتي عامله ايه"]),
+    ("alerts", ["تنبيهاتي", "التنبيهات بتاعتي"]),
+]
+
+
+def action_ask(text: str) -> str | None:
+    """A short private message that is really a button («السوق عامل ايه», «ساعدني») → the button's action."""
+    t = " ".join(re.sub(r"[^\w\s]", " ", norm(text)).split())
+    t = re.sub(r"\b(يا )?ميكا\b", " ", t)
+    t = " ".join(t.split())
+    if not t or len(t.split()) > 6:
+        return None
+    padded = f" {t} "
+    for act, phrases in ACTIONS:
+        if any(f" {norm(p)} " in padded for p in phrases):
+            if act != "report":  # «السوق عامل ايه» is never a stock, but «COMI عامل ايه» must stay the stock card
+                return act
+            sym, exact = resolve(t)
+            return None if sym and exact else act
+    return None
+
+
+async def send_stock_news(bot: Bot, chat_id: int, sym: str, reply_to: int | None = None) -> None:
+    from . import news as N
+    cut = time.time() - 14 * 86400
+    items = [x for x in await asyncio.to_thread(N.fetch, sym) if x.get("published", 0) >= cut]
+    if items:
+        text = (f"📰 <b>آخر أخبار {escape(sym if len(sym) <= 6 else display_name(sym))}</b> (آخر أسبوعين)\n\n"
+                + "\n\n".join(N.item_text(x) for x in items[:6])
+                + "\n\n<i>أخبار منقولة من مصادرها. مش توصية شراء أو بيع.</i>")
+    else:
+        text = "📰 مفيش أخبار عن السهم ده في آخر أسبوعين على مصادرنا."
+    await send(bot, chat_id, text, reply_to=reply_to, markup=InlineKeyboardMarkup(
+        [[InlineKeyboardButton("🔍 تحليل السهم", callback_data=f"a:{sym}"),
+          InlineKeyboardButton("📋 كل الأسهم", callback_data="m")]]))
+
+
 async def chat_reply(bot: Bot, msg) -> None:
     """Auto-reply to free text: always in private; in groups only for questions it knows,
     replies to the bot, or mentions of the bot."""
@@ -475,6 +543,48 @@ async def chat_reply(bot: Bot, msg) -> None:
         sym = group_mention(msg.text)
         if sym:
             await mention_reply(bot, msg, sym)
+            return
+    if private or to_bot or mentioned:
+        is_news, nsym = news_ask(msg.text.replace(f"@{BOT_USERNAME}", " "))
+        if is_news:
+            reply_to = None if private else msg.message_id
+            if nsym:
+                await send_stock_news(bot, msg.chat.id, nsym, reply_to)
+            else:
+                from . import news as N
+                items = await asyncio.to_thread(N.latest, 72)
+                await send(bot, msg.chat.id, N.digest_text(items), reply_to=reply_to)
+            return
+    if private:
+        act = action_ask(msg.text)
+        u = F.user(STATE, msg.from_user.id, msg.from_user.first_name) if msg.from_user else None
+        if act == "report":
+            await send_report(bot, msg.chat.id, True)
+            return
+        if act == "spec":
+            await send_spec(bot, msg.chat.id, True)
+            return
+        if act == "key" and msg.from_user:
+            text, kb = M.key_text(STATE, BOT_USERNAME, msg.from_user.id)
+            await send(bot, msg.chat.id, text, markup=kb)
+            return
+        if act == "help":
+            await send(bot, msg.chat.id, F.HELP, markup=menu_keyboard(True, BOT_USERNAME))
+            return
+        if act == "menu":
+            await send(bot, msg.chat.id, MENU_TEXT, markup=menu_keyboard(True, BOT_USERNAME))
+            return
+        if act == "glossary":
+            await send(bot, msg.chat.id, F.GLOSSARY, markup=quick_menu())
+            return
+        if act == "watch" and u is not None:
+            await send_watch(bot, msg.chat.id, u)
+            return
+        if act == "portfolio":
+            await send_portfolio(bot, STATE, msg.chat.id)
+            return
+        if act == "alerts":
+            await send_alerts(bot, STATE, msg.chat.id)
             return
     reply = await asyncio.to_thread(auto_reply, msg.text, private or to_bot or mentioned)
     reply_to = None if private else msg.message_id
@@ -880,19 +990,7 @@ async def on_button(bot: Bot, q) -> None:
         except TelegramError:
             await send(bot, chat_id, text, markup=sector_keyboard(i))
     elif data.startswith("n:"):
-        from . import news as N
-        sym = data[2:]
-        cut = time.time() - 14 * 86400
-        items = [x for x in await asyncio.to_thread(N.fetch, sym) if x.get("published", 0) >= cut]
-        if items:
-            text = (f"📰 <b>آخر أخبار {escape(sym if len(sym) <= 6 else display_name(sym))}</b> (آخر أسبوعين)\n\n"
-                    + "\n\n".join(N.item_text(x) for x in items[:6])
-                    + "\n\n<i>أخبار منقولة من مصادرها. مش توصية شراء أو بيع.</i>")
-        else:
-            text = "📰 مفيش أخبار عن السهم ده في آخر أسبوعين على مصادرنا."
-        await send(bot, chat_id, text, markup=InlineKeyboardMarkup(
-            [[InlineKeyboardButton("🔍 تحليل السهم", callback_data=f"a:{sym}"),
-              InlineKeyboardButton("📋 كل الأسهم", callback_data="m")]]))
+        await send_stock_news(bot, chat_id, data[2:])
     elif data.startswith("a:"):
         await show_stock(bot, chat_id, data[2:])
     elif data.startswith("im:"):
