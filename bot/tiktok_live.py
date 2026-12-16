@@ -34,6 +34,8 @@ ELEVEN_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
 ELEVEN_VOICE = os.environ.get("ELEVENLABS_VOICE", "").strip()
 AI_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
 AI_MODEL = os.environ.get("AI_MODEL", "claude-opus-5-5").strip()
+GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "").strip()   # free Google AI (used when there is no Anthropic key)
+AI_ON = bool(AI_KEY or GEMINI_KEY)
 
 SAME_STOCK = 90      # the same stock is spoken at most once every 90 s (the card still shows at once)
 PER_USER = 20        # one answer per viewer every 20 s
@@ -70,7 +72,7 @@ TOP_UP = ("اعلى سهم", "أعلى سهم", "اكتر سهم طالع", "أ�
 TOP_DOWN = ("اكتر سهم نازل", "أكتر سهم نازل", "الاسهم النازله", "الأسهم النازلة", "مين نازل", "الهابطه",
             "الهابطة", "اضعف سهم", "أضعف سهم", "ايه النازل", "إيه النازل")
 GREET = ("السلام عليكم", "سلام عليكم", "صباح الخير", "مساء الخير", "هاي", "هلا", "اهلا", "أهلا", "ازيك",
-         "إزيك", "ازيكم", "مرحبا", "hello", "hi ", "منور", "منوره", "تحياتي")
+         "إزيك", "ازيكم", "مرحبا", "hello", "hi ", "منور", "منوره", "تحياتي", "عامل ايه", "عامله ايه", "عاملين ايه", "اخبارك", "كيفك", "ايه الدنيا")
 QUESTIONY = ("؟", "?", "ايه", "إيه", "ازاي", "إزاي", "امتى", "إمتى", "ليه", "فين", "مين", "كام", "هل ")
 
 # the built-in answers (FAQ) live in bot/mika_kb.py
@@ -234,14 +236,21 @@ def what_is_asked(text: str) -> tuple[str, str | None] | None:
     if not t or len(t) > 200:
         return None
     low = t.lower()
-    if _has(low, [m.lower() for m in MARKET]):
+    from .engage import colloq
+    c = colloq(t)
+    cw = set(c.split())
+    if _has(low, [m.lower() for m in MARKET]) or (
+            cw & {"السوق", "سوق", "البورصه", "بورصه", "الموشر", "الماركت"}
+            and cw & {"ماله", "مالو", "عامل", "عامله", "ايه", "اخباره", "حال", "وضع", "رايح", "النهارده", "دلوقتي",
+                      "الايام", "اليومين", "احمر", "اخضر"}
+            and not cw & {"يعني", "معني", "اشرح"} and not find_stock(t)):
         return "market", None
     if _has(t, TOP_UP):
         return "top_up", None
     if _has(t, TOP_DOWN):
         return "top_down", None
     from . import mika_kb
-    kb = mika_kb.match(t, fuzzy=False)
+    kb = mika_kb.match(t, fuzzy=False) or (mika_kb.match(c, fuzzy=False) if c != t else None)
     sym = find_stock(t)
     if sym and kb and not mika_kb.entry(kb[0])[2] and kb[1] >= 100 and not re.search(r"\b[A-Z]{3,5}\b", t):
         # both a stock name and a topic: the longer exact phrase wins («ام ام جروب» is a stock, not «جروب»)
@@ -256,11 +265,13 @@ def what_is_asked(text: str) -> tuple[str, str | None] | None:
         return "advice", None
     if kb:
         return "faq", str(kb[0])
-    if _has(low + " ", GREET) and len(t) <= 40:
+    if (_has(low + " ", GREET) or _has(c + " ", GREET)) and len(t) <= 40:
         return "greet", None
-    kb = mika_kb.match(t, fuzzy=True)  # typos in the question: «وقف الخصاره», «الكبون»
+    kb = mika_kb.match(t, fuzzy=True) or mika_kb.match(c, fuzzy=True)  # typos: «وقف الخصاره», «الكبون»
     if kb:
         return "faq", str(kb[0])
+    if AI_ON and len(cw) >= 3 and re.search(r"[\u0600-\u06FF]", t):
+        return "ask", None   # a real sentence with the AI on: Mika tries (the AI says politely if it's off-topic)
     if (_has(t, QUESTIONY) and len(t) >= 5) or _has(low, MIKA) or (_has(low, MONEY) and len(t) >= 6):
         return "ask", None
     return None
@@ -382,11 +393,15 @@ def numbers_ok(reply: str, data: str) -> bool:
 
 async def ai_answer(nick: str, question: str, data: str) -> str | None:
     """Claude answers a viewer's question in Egyptian Arabic, or None (no key, refusal, error, bad numbers)."""
-    if not AI_KEY:
+    if not AI_ON:
         return None
+    user = f"بيانات متأكدة (الأرقام الوحيدة المسموح تقولها):\n{data}\n\nالمشاهد «{nick}» كتب في التعليقات:\n{question}"
+    if not AI_KEY:
+        from .ai import _gemini
+        text = await asyncio.to_thread(_gemini, user, AI_SYSTEM, 300, 12)
+        return _clean_live(text, data)
     import anthropic
     client = anthropic.AsyncAnthropic(api_key=AI_KEY, timeout=15.0, max_retries=1)
-    user = f"بيانات متأكدة (الأرقام الوحيدة المسموح تقولها):\n{data}\n\nالمشاهد «{nick}» كتب في التعليقات:\n{question}"
     try:
         r = await client.beta.messages.create(
             model=AI_MODEL, max_tokens=1024,
@@ -404,7 +419,13 @@ async def ai_answer(nick: str, question: str, data: str) -> str | None:
     if r.stop_reason == "refusal":
         return None
     text = " ".join(b.text for b in r.content if b.type == "text").strip()
-    text = re.sub(r"[*#_`>]", "", text)
+    return _clean_live(text, data)
+
+
+def _clean_live(text: str | None, data: str) -> str | None:
+    if not text:
+        return None
+    text = re.sub(r"[*#_`>]", "", text).strip()
     if not text or len(text) > 400:
         return None
     if not numbers_ok(text, data):
@@ -454,7 +475,7 @@ class Live:
             return "user cooldown"
         # greetings and off-topic lines are said now and then, not to every comment
         gap = {"greet": 25, "advice": 45, "market": 60, "top_up": 60, "top_down": 60,
-               "ask": 6 if AI_KEY else 60}.get(kind, 0)
+               "ask": 6 if AI_ON else 60}.get(kind, 0)
         if not test and gap and now - self.last_kind.get(kind, -1e9) < gap:
             return "kind cooldown"
         try:
@@ -753,7 +774,8 @@ async def ask(req):
 
 async def start_bg(app):
     log.info("EGX list: %d stocks", await asyncio.to_thread(load_egx_list))
-    log.info("AI answers: %s", "on (" + AI_MODEL + ")" if AI_KEY else "off (no ANTHROPIC_API_KEY)")
+    log.info("AI answers: %s", ("on (" + AI_MODEL + ")") if AI_KEY else ("on (Gemini, free)" if GEMINI_KEY
+         else "off (no ANTHROPIC_API_KEY / GEMINI_API_KEY)"))
     app["tasks"] = [asyncio.create_task(LIVE.worker()), asyncio.create_task(LIVE.tiktok()),
                     asyncio.create_task(LIVE.prefetch())]
 

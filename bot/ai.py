@@ -57,18 +57,19 @@ def enabled() -> bool:
     return bool(KEY or _gkey())
 
 
-def _gemini(user: str) -> str | None:
-    """One Gemini call (blocking; run in a thread). Tries the configured models in order."""
+def _gemini(user: str, system: str | None = None, max_tokens: int = 700, timeout: float = 25) -> str | None:
+    """One Gemini call (blocking; run in a thread). Tries the configured models in order.
+    Also used by the TikTok live (its own system prompt, shorter answers, shorter timeout)."""
     import requests
     for model in GEMINI_MODELS:
-        gen = {"maxOutputTokens": 700, "temperature": 0.6}
+        gen = {"maxOutputTokens": max_tokens, "temperature": 0.6}
         if model.startswith("gemini-2.5"):
             gen["thinkingConfig"] = {"thinkingBudget": 0}   # fast, and leaves the quota for answers
-        body = {"system_instruction": {"parts": [{"text": SYSTEM}]},
+        body = {"system_instruction": {"parts": [{"text": system or SYSTEM}]},
                 "contents": [{"role": "user", "parts": [{"text": user}]}],
                 "generationConfig": gen}
         try:
-            r = requests.post(GEMINI_URL.format(model=model), json=body, timeout=25,
+            r = requests.post(GEMINI_URL.format(model=model), json=body, timeout=timeout,
                               headers={"x-goog-api-key": _gkey(), "Content-Type": "application/json"})
         except Exception as e:
             log.warning("Gemini call failed: %s", type(e).__name__)

@@ -120,7 +120,24 @@
   body.safe #cta { margin:.8vh 2vw 0; padding:.7vh 8px; font-size:clamp(19px,6vw,29px); border-radius:14px; }
   body.safe #toasts { top:auto; bottom:13vh; left:2vw; }
   #spacer { display:none; height:28vh; align-items:center; justify-content:center; }
-  #spacer .w { font-size:clamp(40px,13vw,70px); font-weight:900; color:var(--neon); opacity:.22; text-shadow:0 0 20px var(--neon); }
+  #spacer .w { font-size:clamp(40px,13vw,70px); font-weight:900; color:var(--neon); opacity:.55; text-shadow:0 0 20px var(--neon); }
+  /* ?big=1 — for viewers who see the stream small: bigger words, no avatar row, the card takes the room */
+  body.big #hero { height:9vh; }
+  body.big #avatar, body.big .avatar { transform:scale(.7); }
+  body.big #card { min-height:34vh; max-height:47vh; }
+  body.big .q { font-size:clamp(18px,5.6vw,25px); }
+  body.big .name { font-size:clamp(32px,10vw,50px); }
+  body.big .px { flex-wrap:nowrap; white-space:nowrap; }
+  body.big .px .v { font-size:clamp(48px,14vw,76px); }
+  body.big .px .c { font-size:clamp(20px,6vw,32px); white-space:nowrap; }
+  body.big .grid { font-size:clamp(21px,6.6vw,31px); }
+  body.big .verdict { font-size:clamp(21px,6.6vw,31px); }
+  body.big .info .t { font-size:clamp(28px,8.6vw,42px); }
+  body.big .info .x { font-size:clamp(23px,7vw,34px); }
+  body.big .think .x { font-size:clamp(28px,8.6vw,42px); }
+  body.big #cta { font-size:clamp(21px,6.4vw,32px); white-space:nowrap; }
+  body.big #tapeIn span { font-size:clamp(19px,6vw,28px); }
+  body.big #bubble { font-size:clamp(19px,6vw,27px); }
 </style>
 </head>
 <body>
@@ -166,6 +183,7 @@
 <script>
 const $ = s => document.querySelector(s);
 if (!/[?&]safe=0/.test(location.search)) document.body.classList.add("safe");
+if (/[?&]big=1/.test(location.search)) document.body.classList.add("big");
 const queue = [], seen = new Set(); let busy = false, ctx, analyser, data, talking = false, thinking = null;
 const audioEl = new Audio();
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));

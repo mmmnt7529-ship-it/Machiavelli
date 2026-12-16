@@ -100,11 +100,13 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   also the on-screen ticker), built-in answers (`bot/mika_kb.py`, ~760 topics (`bot/kb_more/` parts a–n; same topic twice = merged; « || » = alternative wordings picked at random, ~1450 in all): basics, accounts, orders, corporate actions, valuation,
   indices, technical analysis, risk, scams, economy, Mika/the live; typo-tolerant `match`; no changing numbers like fees/taxes),
   no-recommendation line, greetings. Any other question → Claude (`ai_answer`,
-  claude-opus-5-5, effort low, server-side fallbacks) only if ANTHROPIC_API_KEY is set on the service; every number in
+  claude-opus-5-5, effort low, server-side fallbacks) if ANTHROPIC_API_KEY is set on the service, else free Gemini
+  (GEMINI_API_KEY on the Railway service, `ai._gemini`, 12 s timeout; with AI on, any Arabic sentence of 3+ words is tried); every number in
   its reply must appear in the confirmed data block (`numbers_ok`), else the reply is dropped. No key → polite
   "stock market only" line. Voice = the phone's own (instant); ElevenLabs mp3 only if ELEVENLABS_API_KEY +
   ELEVENLABS_VOICE are set. Default layout keeps everything between ~29% and ~88% of the height (TikTok's floating
-  panel covers the streamer's top third; other phones crop top/bottom); ?safe=0 = old full layout.
+  panel covers the streamer's top third; other phones crop top/bottom); ?safe=0 = old full layout; ?big=1 = bigger words
+  for viewers who see the stream small. Live understanding also uses `engage.colloq` («عامل اي», «سوق مالو»).
   The owner has no PC: opens the page on the phone and goes live with TikTok's «ألعاب الهاتف المحمول».
   Owner test link: /ask?key=LIVE_KEY&q=... (&join=name shows a join message).
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
