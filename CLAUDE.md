@@ -67,6 +67,8 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   is never posted as such.
 - 🎬 One-off video (`VIDEO_POST` in cron.py, 2026-12-15 from 09:50, groups/channels except VIP): the «صاروا 4» football
   edit (`videos/machiavelli_4stocks_v2.mp4`). The owner chose to keep the drop %s in it as-is although they didn't match the data.
+  `VIDEO_POSTS` list (each once, file uploaded once then sent by file_id). 2026-12-16 from 10:00: the bot explainer
+  «إنت نايم… وميكا صاحي» (`videos/mika_explainer.mp4`, the 11 tools, honest claims only, «مش توصية» in caption).
 - 📅 «توقعات 2027» posts (`FORECAST_POSTS` in cron.py) — CANCELLED by the owner before sending (date "off"); the owner
   wanted the text only, not a group post. Kept for reference: part 1 (15 stocks) from 17:00,
   part 2 (19 more) from 18:00. Plain professional style (owner: no emojis at line starts). Owner's format (current price →
