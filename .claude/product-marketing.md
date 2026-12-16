@@ -33,3 +33,7 @@ over anything a skill suggests.
 - 2026-12-16: reminder texts (`mika.REMIND`) rewritten with the copywriting + referrals skills: the
   "new friend + picks a type" condition is now stated (a dropped condition is an unsupported claim),
   what the friend gets is said (double-sided value), contrast reveals and friend-shaming removed.
+- 2026-12-16: Facebook page rebalanced with the social skill: news capped at 16/day, six non-news pillar
+  slots a day (question, lesson, humor, rule, how-the-bot-works), the daily session wrap posted on the page.
+  Bot link only in the «من جوه ميكا» pillar (links in the body cut Facebook reach). Check reach/comments per
+  pillar after ~2 weeks before changing the mix again.
