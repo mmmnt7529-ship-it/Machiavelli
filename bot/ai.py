@@ -1,6 +1,6 @@
 """🧠 Mika answers any free question in private (Claude), when the built-in answers don't cover it.
 
-Only if ANTHROPIC_API_KEY is set (GitHub secret → bot.yml). Rules: Egyptian Arabic, no buy/sell
+Only if ANTHROPIC_API_KEY is set (GitHub secret → bot.yml), or else the free GEMINI_API_KEY. Rules: Egyptian Arabic, no buy/sell
 advice, no predictions, no invented facts, and EVERY number in the reply must appear in the confirmed
 data block sent with the question (two-source numbers from get_history/patch_today); a reply with any
 other number is dropped and the help message is shown instead. Daily caps per person and overall."""
@@ -16,8 +16,15 @@ log = logging.getLogger(__name__)
 
 KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
 MODEL = os.environ.get("AI_MODEL", "claude-opus-5-5").strip()
+# Free alternative (owner can't pay): Google Gemini's free API tier, key from aistudio.google.com.
+# Used only when there is no Anthropic key. Free tier = Google may use the prompts to improve its products,
+# so only the member's question and public market numbers are sent (no names, no ids).
+GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+GEMINI_MODELS = [m.strip() for m in os.environ.get(
+    "GEMINI_MODEL", "gemini-2.5-flash,gemini-flash-latest,gemini-2.0-flash").split(",") if m.strip()]
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 PER_USER = 25        # answers per person per day
-PER_DAY = 1500       # answers per day for everyone
+PER_DAY = 1500 if KEY else 200   # the free Gemini tier has a small daily quota
 
 SYSTEM = """إنت «ميكا»، مساعد بوت «ميكافيلي البورصة» على تليجرام، متخصص في البورصة المصرية والاستثمار والاقتصاد والفلوس.
 بترد على رسالة خاصة من عضو.
@@ -41,7 +48,38 @@ SYSTEM = """إنت «ميكا»، مساعد بوت «ميكافيلي البو�
 
 
 def enabled() -> bool:
-    return bool(KEY)
+    return bool(KEY or GEMINI_KEY)
+
+
+def _gemini(user: str) -> str | None:
+    """One Gemini call (blocking; run in a thread). Tries the configured models in order."""
+    import requests
+    for model in GEMINI_MODELS:
+        gen = {"maxOutputTokens": 700, "temperature": 0.6}
+        if model.startswith("gemini-2.5"):
+            gen["thinkingConfig"] = {"thinkingBudget": 0}   # fast, and leaves the quota for answers
+        body = {"system_instruction": {"parts": [{"text": SYSTEM}]},
+                "contents": [{"role": "user", "parts": [{"text": user}]}],
+                "generationConfig": gen}
+        try:
+            r = requests.post(GEMINI_URL.format(model=model), json=body, timeout=25,
+                              headers={"x-goog-api-key": GEMINI_KEY, "Content-Type": "application/json"})
+        except Exception as e:
+            log.warning("Gemini call failed: %s", type(e).__name__)
+            return None
+        if r.status_code == 404:        # model name retired → try the next one
+            continue
+        if r.status_code != 200:
+            log.warning("Gemini answer failed: HTTP %s", r.status_code)
+            return None
+        try:
+            c = r.json()["candidates"][0]
+            if c.get("finishReason") not in (None, "STOP", "MAX_TOKENS"):
+                return None             # blocked for safety etc.
+            return " ".join(p.get("text", "") for p in c["content"]["parts"]).strip()
+        except (KeyError, IndexError, ValueError, TypeError):
+            return None
+    return None
 
 
 def _numbers(text: str) -> list[str]:
@@ -97,8 +135,14 @@ def count(state: dict, uid: int) -> None:
 
 async def answer(question: str, data: str = "") -> str | None:
     """Mika's reply, or None (no key, refusal, error, a number not in the confirmed data)."""
-    if not KEY:
+    if not KEY and not GEMINI_KEY:
         return None
+    if not KEY:
+        import asyncio
+        user = (f"بيانات متأكدة (الأرقام الوحيدة المسموح تقولها):\n{data or 'مفيش أرقام متأكدة مع السؤال ده.'}\n\n"
+                f"رسالة العضو:\n{question[:1500]}")
+        text = await asyncio.to_thread(_gemini, user)
+        return _clean(text, data, question)
     import anthropic
     client = anthropic.AsyncAnthropic(api_key=KEY, timeout=25.0, max_retries=1)
     user = (f"بيانات متأكدة (الأرقام الوحيدة المسموح تقولها):\n{data or 'مفيش أرقام متأكدة مع السؤال ده.'}\n\n"
@@ -116,7 +160,13 @@ async def answer(question: str, data: str = "") -> str | None:
     if r.stop_reason == "refusal":
         return None
     text = " ".join(b.text for b in r.content if b.type == "text").strip()
-    text = re.sub(r"[*#_`]", "", text)
+    return _clean(text, data, question)
+
+
+def _clean(text: str | None, data: str, question: str) -> str | None:
+    if not text:
+        return None
+    text = re.sub(r"[*#_`]", "", text).strip()
     if not text or len(text) > 1200:
         return None
     if not numbers_ok(text, data, question):
