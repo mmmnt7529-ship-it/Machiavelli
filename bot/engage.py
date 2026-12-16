@@ -10,15 +10,24 @@ from .market import ALL_NAMES as WATCHLIST
 # ---------- auto-replies ----------
 
 # (keywords, reply). The first rule with any keyword in the message wins.
-SOCIAL = 5  # the first 5 rules are greetings/thanks: only answered when talking to the bot
+SOCIAL = 6  # the first 6 rules are greetings/thanks/ok: only answered when talking to the bot
 
 FAQ = [
+    (["تمام", "ماشي", "اوك", "اوكي", "ok", "okay", "حاضر", "طيب", "حلو", "جميل", "عظيم", "فهمت", "تمام كده",
+      "👍", "👌", "هههه", "ههههه", "😂", "🤣", "❤️", "🙏", "ربنا يخليك", "حبيبي", "يا حبيبي", "ايوه", "لا", "اه"],
+     "👌 تحت أمرك. اكتب اسم أي سهم أو أي سؤال في البورصة وقت ما تحب. || "
+     "تمام يا باشا ♟️ أنا هنا لو احتجت حاجة. || "
+     "😄 أي خدمة. جرب تكتب «السوق عامل ايه» أو اسم سهم."),
     (["السلام عليكم", "سلام عليكم"], "وعليكم السلام ورحمة الله 🌹 أهلًا بيك في ميكافيلي البورصة ♟️"),
     (["صباح الخير", "صباح الفل", "صباحو"], "صباح الأرباح والفلوس 💰☀️"),
     (["مساء الخير", "مساء الفل"], "مساء الخير والأخضر 🟢🌙"),
     (["شكرا", "شكرًا", "متشكر", "تسلم", "ميرسي"], "العفو يا باشا 🙏 إحنا في الخدمة دايمًا"),
-    (["ازيك", "إزيك", "عامل ايه", "عامل إيه", "اخبارك", "أخبارك", "هاي", "اهلا", "أهلا"],
-     "الحمد لله تمام 🙏 تحب أحللك سهم؟ اكتب اسمه وبس، زي «جهينة» أو «COMI»."),
+    (["ازيك", "إزيك", "ازيكم", "عامل ايه", "عامل إيه", "عامله ايه", "عاملين ايه", "اخبارك", "أخبارك", "هاي",
+      "اهلا", "أهلا", "هلا", "كيفك", "شلونك", "ايه الدنيا", "الدنيا عامله ايه", "انت كويس", "انت تمام",
+      "ايه الاحوال يا ميكا", "hello", "hi", "hey"],
+     "الحمد لله تمام 🙏 تحب أحللك سهم؟ اكتب اسمه وبس، زي «جهينة» أو «COMI». || "
+     "تمام والحمد لله 👌 وإنت؟ لو في سهم شاغلك اكتب اسمه وأنا أجيبلك أرقامه. || "
+     "فل الفل ♟️ السوق شغال وأنا صاحي. اسألني عن أي سهم أو أي كلمة مش فاهمها."),
     (["التقرير امتى", "التقرير إمتى", "بتبعت امتى", "بتبعتو امتى", "ميعاد التقرير", "الساعة كام"],
      "📬 التقرير بيوصل كل يوم تداول (من الأحد للخميس) الساعة 3:30 العصر بعد قفلة السوق."),
     (["اشترك ازاي", "اشترك إزاي", "ازاي اشترك", "إزاي أشترك", "عاوز اشترك", "عايز اشترك"],
@@ -67,6 +76,51 @@ def quote(sym: str) -> str:
             "<i>البيانات قد تتأخر، ومش توصية شراء أو بيع.</i>")
 
 
+# how people actually spell it: «عامل اي», «ايش», «اييييه», «عاملل ايه» → one form
+_COLLOQ_WORDS = {"اي": "ايه", "ايش": "ايه", "اية": "ايه", "ايه؟": "ايه", "اى": "ايه", "عايز": "عاوز",
+                 "عايزه": "عاوز", "عاوزه": "عاوز", "انتا": "انت", "انتي": "انت", "ازاى": "ازاي", "ازاي؟": "ازاي",
+                 "دلوقت": "دلوقتي", "النهرده": "النهارده", "انهارده": "النهارده", "النهاردة": "النهارده"}
+
+
+def colloq(text: str) -> str:
+    """Normalized text with everyday Egyptian spelling variants folded together (for chat and questions only,
+    never for stock names: «اي فاينانس» is resolved from the original text)."""
+    from .symbols import norm
+    t = norm(text)
+    t = re.sub(r"(.)\1{2,}", r"\1", t)          # stretched letters: «ايييه» → «ايه», «هههههه» stays «ه»-ish
+    words = [_COLLOQ_WORDS.get(w, w) for w in t.split()]
+    words = [w[:-1] if len(w) > 3 and w[-1] == w[-2] and w[-1] != "ه" else w for w in words]  # «عاملل»
+    return " ".join(words)
+
+
+_FAQ_NORM: list | None = None
+
+
+def faq_reply(t: str, c: str, addressed: bool) -> str | None:
+    """The chat/FAQ rule for a message: raw keys on the raw text, or normalized keys as whole words."""
+    global _FAQ_NORM
+    if _FAQ_NORM is None:
+        _FAQ_NORM = [[colloq(k) for k in keys if colloq(k)] for keys, _ in FAQ]
+    padded = f" {c} "
+    short = len(c.split()) <= 3
+    for i, (keys, reply) in enumerate(FAQ):
+        if not (addressed or i >= SOCIAL):
+            continue
+        # the «تمام / ماشي / 👍» rule only for a short message that is just that
+        if i == 0:
+            raw = t.strip()
+            if (short and any(f" {k} " in padded for k in _FAQ_NORM[0])) or raw in keys or (raw and not c):
+                return _pick(reply)
+            continue
+        if any(k in t for k in keys) or any(f" {k} " in padded for k in _FAQ_NORM[i]):
+            return _pick(reply)
+    return None
+
+
+def _pick(reply: str) -> str:
+    return random.choice([r.strip() for r in reply.split(" || ")]) if " || " in reply else reply
+
+
 def auto_reply(text: str, addressed: bool) -> str | None:
     """Reply for a free-text message, or None to stay quiet.
     `addressed`: private chat, a reply to the bot, or a mention — then we always answer.
@@ -76,14 +130,15 @@ def auto_reply(text: str, addressed: bool) -> str | None:
     if any(k in t for k in ("مضاربة", "مضاربه", "مضاربات")):
         return "SPEC"
     asks_price = any(w in t for w in PRICE_WORDS)
+    c = colloq(t)
     if not asks_price:  # chit-chat and FAQs first, so 'شكرا' never becomes a stock
-        for i, (keys, reply) in enumerate(FAQ):
-            if any(k in t for k in keys) and (addressed or i >= SOCIAL):
-                return reply
+        r = faq_reply(t, c, addressed)
+        if r:
+            return r
     kb = None
     if addressed:
         from .mika_kb import match
-        kb = match(t)
+        kb = match(c) or match(t)
     if asks_price or addressed:
         sym, exact = resolve(t)
         if sym and exact:
@@ -98,9 +153,9 @@ def auto_reply(text: str, addressed: bool) -> str | None:
     if kb:
         return f"K:{kb[0]}"
     if asks_price:
-        for i, (keys, reply) in enumerate(FAQ):
-            if any(k in t for k in keys) and (addressed or i >= SOCIAL):
-                return reply
+        r = faq_reply(t, c, addressed)
+        if r:
+            return r
     if addressed:
         return "H"
     return None
