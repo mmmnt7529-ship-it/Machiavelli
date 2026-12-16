@@ -24,6 +24,9 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - **Never delete or reset bot data** (`state/state.enc`: subscribers, users, portfolios, alerts, calls).
   Code changes must keep every existing state key.
 - Never cancel a running bot run without the owner's OK (state is saved, but ask first).
+- Marketing skills (MIT, coreyhaines31/marketingskills) live in `.claude/skills/` (social, copywriting, copy-editing,
+  referrals, community-marketing, marketing-psychology). Their context file `.claude/product-marketing.md` carries
+  the group's hard limits (no advice, no promises, no FOMO/fake scarcity, real numbers only); those limits win.
 
 ## What the bot does in groups (keep this list current)
 - 🌅 09:00–09:58 pre-session (`bot/premarket.py`): per-stock study on the last official close.
