@@ -21,10 +21,15 @@ MODEL = os.environ.get("AI_MODEL", "claude-opus-5-5").strip()
 # so only the member's question and public market numbers are sent (no names, no ids).
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 GEMINI_MODELS = [m.strip() for m in os.environ.get(
-    "GEMINI_MODEL", "gemini-2.5-flash,gemini-flash-latest,gemini-2.0-flash").split(",") if m.strip()]
+    "GEMINI_MODEL", "gemini-3.5-flash-lite,gemini-flash-lite-latest,gemini-flash-latest").split(",") if m.strip()]
+STATE_KEY = ""       # the owner can also send it to the bot with /aikey (kept encrypted in state["aikey"])
+
+
+def _gkey() -> str:
+    return GEMINI_KEY or STATE_KEY
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 PER_USER = 25        # answers per person per day
-PER_DAY = 1500 if KEY else 200   # the free Gemini tier has a small daily quota
+PER_DAY = 1500 if KEY else 300   # the free Gemini tier has a daily quota
 
 SYSTEM = """إنت «ميكا»، مساعد بوت «ميكافيلي البورصة» على تليجرام، متخصص في البورصة المصرية والاستثمار والاقتصاد والفلوس.
 بترد على رسالة خاصة من عضو.
@@ -42,13 +47,14 @@ SYSTEM = """إنت «ميكا»، مساعد بوت «ميكافيلي البو�
 - أي رقم (سعر، نسبة، نقاط، تاريخ، قيمة، رسوم، ضرايب) مش مكتوب بالحرف في «بيانات متأكدة» اللي جاية مع السؤال. لو الإجابة محتاجة رقم مش موجود، قول إنك مش متأكد من الرقم، أو قوله يكتب اسم السهم عشان يجيله تحليله بأرقام متأكدة، أو يسأل شركة السمسرة أو موقع البورصة الرسمي.
 - توصيات شراء أو بيع، أو توقع إن سهم أو السوق هيطلع أو هينزل، أو وعود بمكسب. لو حد طلب ده قول إنك مش بتدي توصيات، واشرحله يفكر إزاي (الاتجاه، الدعم والمقاومة، السيولة، وقف الخسارة، حجم المخاطرة).
 - تخترع أخبار أو معلومات عن شركة. لو مش متأكد قول إنك مش متأكد.
+- توصف حال السوق أو سهم دلوقتي أو الفترة دي (طالع، نازل، عرضي، متذبذب، فيه سيولة...) إلا لو مكتوب في «بيانات متأكدة». لو اتسألت عن حال السوق ومفيش بيانات، قول إنك ما بتتكلمش عن السوق من غير أرقام مؤكدة، واطلب منه يدوس زرار «📊 السوق النهارده» أو يكتب «السوق عامل ايه».
 - تقول إنك نموذج ذكاء اصطناعي من شركة معينة؛ إنت «ميكا» من بوت ميكافيلي البورصة.
 
 لو كلامك عن سهم معين أو قرار استثمار، اختم بـ «ده مش توصية شراء أو بيع»."""
 
 
 def enabled() -> bool:
-    return bool(KEY or GEMINI_KEY)
+    return bool(KEY or _gkey())
 
 
 def _gemini(user: str) -> str | None:
@@ -63,11 +69,12 @@ def _gemini(user: str) -> str | None:
                 "generationConfig": gen}
         try:
             r = requests.post(GEMINI_URL.format(model=model), json=body, timeout=25,
-                              headers={"x-goog-api-key": GEMINI_KEY, "Content-Type": "application/json"})
+                              headers={"x-goog-api-key": _gkey(), "Content-Type": "application/json"})
         except Exception as e:
             log.warning("Gemini call failed: %s", type(e).__name__)
             return None
-        if r.status_code == 404:        # model name retired → try the next one
+        if r.status_code in (404, 429, 500, 503):   # retired model / busy / over its quota → try the next one
+            log.warning("Gemini %s: HTTP %s, trying the next model", model, r.status_code)
             continue
         if r.status_code != 200:
             log.warning("Gemini answer failed: HTTP %s", r.status_code)
@@ -135,7 +142,7 @@ def count(state: dict, uid: int) -> None:
 
 async def answer(question: str, data: str = "") -> str | None:
     """Mika's reply, or None (no key, refusal, error, a number not in the confirmed data)."""
-    if not KEY and not GEMINI_KEY:
+    if not KEY and not _gkey():
         return None
     if not KEY:
         import asyncio
