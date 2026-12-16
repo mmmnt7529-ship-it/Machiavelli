@@ -1851,9 +1851,102 @@ async def handle_channel(bot: Bot, state: dict, post) -> None:
     await post_intro(bot, state, post.chat.id)
 
 
+# 🤫 Quiet groups (owner's order, 2026-12-16): an admin types /quiet inside a group → the bot sends NOTHING there
+# any more (no posts, replies, welcomes, pins, join handling) but keeps working everywhere else. /unquiet undoes it.
+# state["quiet"] = list of chat ids. QuietBot is the safety net: any send/pin to a quiet chat raises Forbidden,
+# which every sender already treats as "can't post here".
+QUIET_CMDS = ("/quiet", "/unquiet")
+
+
+def quiet_ids() -> set:
+    return {int(c) for c in (STATE or {}).get("quiet", [])}
+
+
+class QuietBot(Bot):
+    def _blocked(self, args, kwargs):
+        cid = kwargs.get("chat_id", args[0] if args else None)
+        try:
+            return cid is not None and int(cid) in quiet_ids()
+        except (TypeError, ValueError):
+            return False
+
+    async def _guarded(self, name, args, kwargs):
+        if self._blocked(args, kwargs):
+            raise Forbidden("quiet group: the owner asked the bot to stay silent here")
+        return await getattr(super(), name)(*args, **kwargs)
+
+    async def send_message(self, *a, **k): return await self._guarded("send_message", a, k)
+    async def send_photo(self, *a, **k): return await self._guarded("send_photo", a, k)
+    async def send_video(self, *a, **k): return await self._guarded("send_video", a, k)
+    async def send_animation(self, *a, **k): return await self._guarded("send_animation", a, k)
+    async def send_document(self, *a, **k): return await self._guarded("send_document", a, k)
+    async def send_poll(self, *a, **k): return await self._guarded("send_poll", a, k)
+    async def send_media_group(self, *a, **k): return await self._guarded("send_media_group", a, k)
+    async def send_audio(self, *a, **k): return await self._guarded("send_audio", a, k)
+    async def send_voice(self, *a, **k): return await self._guarded("send_voice", a, k)
+    async def send_sticker(self, *a, **k): return await self._guarded("send_sticker", a, k)
+    async def copy_message(self, *a, **k): return await self._guarded("copy_message", a, k)
+    async def forward_message(self, *a, **k): return await self._guarded("forward_message", a, k)
+    async def pin_chat_message(self, *a, **k): return await self._guarded("pin_chat_message", a, k)
+    async def unpin_chat_message(self, *a, **k): return await self._guarded("unpin_chat_message", a, k)
+    async def approve_chat_join_request(self, *a, **k): return await self._guarded("approve_chat_join_request", a, k)
+    async def decline_chat_join_request(self, *a, **k): return await self._guarded("decline_chat_join_request", a, k)
+
+
+def _group_admin(state: dict, msg) -> bool:
+    user = msg.from_user
+    if user and user.id in (ADMIN_IDS | set(state["admins"])):
+        return True
+    # anonymous group admins post as the group itself (only admins can)
+    return bool(msg.sender_chat and msg.sender_chat.id == msg.chat.id)
+
+
+async def quiet_command(bot: Bot, state: dict, msg) -> bool:
+    """/quiet or /unquiet typed in a group or channel by an admin. True = handled."""
+    text = (msg.text or "").strip()
+    if not text.startswith("/"):
+        return False
+    cmd = text.split()[0].split("@")[0].lower()
+    if cmd not in QUIET_CMDS or msg.chat.type == "private":
+        return False
+    if msg.chat.type != "channel" and not _group_admin(state, msg):
+        return True
+    q = state.setdefault("quiet", [])
+    cid = msg.chat.id
+    title = escape(msg.chat.title or str(cid))
+    if cmd == "/quiet":
+        if cid not in q:
+            q.append(cid)
+        if cid in state["channels"]:
+            state["channels"].remove(cid)
+        note = f"🤫 خلاص: البوت مش هيبعت أي حاجة في «{title}» تاني (ولا بوستات ولا ردود ولا ترحيب).\nترجّعه بـ /unquiet جوه الجروب."
+    else:
+        if cid in q:
+            q.remove(cid)
+        if cid not in state["channels"] and cid not in M.vip_ids(state):
+            state["channels"].append(cid)
+        note = f"🔊 البوت رجع يشتغل في «{title}» زي الأول."
+    try:
+        await bot.delete_message(cid, msg.message_id)
+    except TelegramError:
+        pass
+    for admin in ADMIN_IDS | set(state["admins"]):
+        await send(bot, admin, note)
+    log.info("quiet %s: %s", cmd, cid)
+    return True
+
+
 async def process(bot: Bot, state: dict, u) -> None:
     state["offset"] = u.update_id + 1
     try:
+        qm = u.message or u.channel_post
+        if qm and await quiet_command(bot, state, qm):
+            return
+        q = set(state.get("quiet", []))
+        chat = (u.my_chat_member or u.chat_join_request or u.channel_post or u.message)
+        chat = getattr(chat, "chat", None)
+        if chat is not None and chat.id in q:
+            return  # quiet group: the bot ignores everything there
         if u.my_chat_member:
             await on_membership(bot, state, u.my_chat_member)
         if u.chat_join_request:
@@ -2621,11 +2714,12 @@ async def run() -> None:
         return
     state = load_state()
     state["channels"] = [c for c in state["channels"] if c < 0]  # groups/channels only
+    state["channels"] = [c for c in state["channels"] if c not in set(state.get("quiet", []))]
     before = json.dumps(state, sort_keys=True)
     global BOT_USERNAME, STATE
     STATE = state
     deadline = time.monotonic() + RUN_MINUTES * 60
-    async with Bot(TELEGRAM_BOT_TOKEN) as bot:
+    async with QuietBot(TELEGRAM_BOT_TOKEN) as bot:
         BOT_USERNAME = (await bot.get_me()).username
         log.info("running as @%s for %.0f min", BOT_USERNAME, RUN_MINUTES)
         await bot.delete_webhook()
