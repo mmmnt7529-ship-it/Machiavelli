@@ -1405,37 +1405,61 @@ async def picks_wrap(bot: Bot, state: dict, today: str, hm: str) -> None:
     log.info("picks wrap posted: %s", ", ".join(syms))
 
 
-# 🎬 One-off video post in the groups (owner's order, 2026-12-15): the 4-stocks football edit.
-VIDEO_POST = {"key": "vid_4stocks_20261215", "date": "2026-12-15", "from": "09:50", "until": "20:00",
-              "file": "videos/machiavelli_4stocks_v2.mp4"}
-VIDEO_CAPTION = ("⚽📉 <b>صاروا 4… والكورة ضاعت!</b>\n"
+# 🎬 One-off video posts in the groups (owner's orders). Each once (state["oneoff_done"]), VIP group skipped.
+# The file is uploaded once; the other groups get Telegram's file_id (fast, no re-upload).
+VIDEO_POSTS = [
+    {"key": "vid_4stocks_20261215", "date": "2026-12-15", "from": "09:50", "until": "20:00",
+     "file": "videos/machiavelli_4stocks_v2.mp4", "w": 768, "h": 576, "name": "صاروا 4",
+     "caption": ("⚽📉 <b>صاروا 4… والكورة ضاعت!</b>\n"
                  "أجواء · الزيوت المستخلصة · العالمية للاستثمار والتنمية · فيركيم\n"
                  "البورصة وقعت… وهنا تدخّل ميكافيلي بالتحليل الفني 🧠\n\n"
                  "📲 @Machiavelli_Borsa_bot\n"
-                 "<i>⚠️ فيديو للترفيه والمتابعة، مش توصية شراء أو بيع. القرار قرارك.</i>")
+                 "<i>⚠️ فيديو للترفيه والمتابعة، مش توصية شراء أو بيع. القرار قرارك.</i>")},
+    # 2026-12-16: the bot explainer (11 tools), owner asked to post it in the groups.
+    {"key": "vid_explainer_20261216", "date": "2026-12-16", "from": "10:00", "until": "20:00",
+     "file": "videos/mika_explainer.mp4", "w": 1080, "h": 1920, "name": "شرح ميكا",
+     "caption": ("🤖 <b>إنت نايم… وميكا صاحي</b>\n"
+                 "في دقيقة ونص: الـ 11 أداة اللي جوه بوت ميكافيلي البورصة 👇\n\n"
+                 "🔍 تحليل أي سهم باسمه زي ما بتنطقه\n"
+                 "🌅 سيناريو الصبح قبل الجلسة\n"
+                 "🚦 حالة الجلسة لحظة بلحظة\n"
+                 "🚀 الحركات اللحظية ±3% و±6%\n"
+                 "🎲 رادار المضاربة · 🔔 تنبيه السعر · 💼 محفظتك\n"
+                 "⚖️ قارن سهمين · 📰 الأخبار · 💡 اسأل ميكا · 🎯 سجل بأمانة\n\n"
+                 "✅ ولا رقم إلا لما يتأكد من مصدرين، ولو مش متأكد بيسكت.\n"
+                 "🆓 كله ببلاش — دوس Start 👇\n"
+                 "📲 @Machiavelli_Borsa_bot\n\n"
+                 "<i>⚠️ ده مش توصية شراء أو بيع. القرار قرارك.</i>")},
+]
 
 
 async def video_post(bot: Bot, state: dict, today: str, hm: str) -> None:
-    v = VIDEO_POST
     done = state.setdefault("oneoff_done", [])
-    if today != v["date"] or not (v["from"] <= hm <= v["until"]) or v["key"] in done:
-        return
-    done.append(v["key"])  # once, even if a send fails
-    sent = 0
-    vip = M.vip_ids(state)
-    for cid in list(state["channels"]):
-        if cid in vip:
+    for v in VIDEO_POSTS:
+        if today != v["date"] or not (v["from"] <= hm <= v["until"]) or v["key"] in done:
             continue
-        try:
-            with open(v["file"], "rb") as f:
-                await bot.send_video(cid, f, caption=VIDEO_CAPTION, parse_mode=ParseMode.HTML, supports_streaming=True,
-                                     width=768, height=576, read_timeout=120, write_timeout=120)
-            sent += 1
-        except TelegramError as e:
-            log.warning("video post to %s failed: %s", cid, e)
-        await asyncio.sleep(SEND_DELAY)
-    for admin in ADMIN_IDS | set(state["admins"]):
-        await send(bot, admin, f"🎬 فيديو «صاروا 4» نزل في {sent} جروب/قناة")
+        done.append(v["key"])  # once, even if a send fails
+        sent, file_id = 0, None
+        vip = M.vip_ids(state)
+        for cid in list(state["channels"]):
+            if cid in vip:
+                continue
+            try:
+                kw = dict(caption=v["caption"], parse_mode=ParseMode.HTML, supports_streaming=True,
+                          width=v["w"], height=v["h"], read_timeout=180, write_timeout=180)
+                if file_id:
+                    await bot.send_video(cid, file_id, **kw)
+                else:
+                    with open(v["file"], "rb") as f:
+                        msg = await bot.send_video(cid, f, **kw)
+                    if msg and msg.video:
+                        file_id = msg.video.file_id
+                sent += 1
+            except TelegramError as e:
+                log.warning("video post %s to %s failed: %s", v["key"], cid, e)
+            await asyncio.sleep(SEND_DELAY)
+        for admin in ADMIN_IDS | set(state["admins"]):
+            await send(bot, admin, f"🎬 فيديو «{v['name']}» نزل في {sent} جروب/قناة")
 
 
 # One-off "2027 outlook" posts in the groups (owner's order, 2026-12-15, after the close), in a plain,
