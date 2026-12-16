@@ -77,7 +77,10 @@ CHAT = set("""سوق السوق بورصه البورصه نازل نازله ط
 بعت داخل خارج نزل طلع وقع واقع ماشي خلاص يعني عايز عاوز ممكن لازم كل حاجه حاجات صباح مساء الخير السلام عليكم
 وعليكم ازيك عامل اخبار الاخبار ربنا يارب الحمد لله صح غلط فاهم مش""".split())
 
-AR_EXTRA = {"ICID": ["العالميه للاستثمار والتنميه", "العالميه للاستثمار"]}  # names with no phonetic link
+AR_EXTRA = {"ICID": ["العالميه للاستثمار والتنميه", "العالميه للاستثمار"],
+            "EGS3I0S1C019": ["فيوتشر كير", "فيوتشر كير للصناعات الطبيه"]}
+# tickers people use that TradingView lists only by ISIN
+TICKER_ALIAS = {"FCMD": "EGS3I0S1C019"}  # names with no phonetic link
 
 
 def candidates(text: str, stop: set[str] = frozenset()) -> list[tuple[float, str, bool]]:
@@ -128,6 +131,11 @@ def find(text: str, stop: set[str] = frozenset(), min_score: float = 0.86) -> tu
 
 def name(sym: str) -> str:
     return EGX_ALL.get(sym, sym)
+
+
+def short(sym: str) -> str:
+    """The code people know: the ticker, or the common one for ISIN-only listings (FCMD)."""
+    return next((t for t, s in TICKER_ALIAS.items() if s == sym), sym)
 
 
 def has_ticker(sym: str) -> bool:
