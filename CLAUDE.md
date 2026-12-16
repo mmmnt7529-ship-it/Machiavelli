@@ -117,7 +117,8 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   marker `K:`) before fuzzy stock guesses. Unknown text → «قصدك؟» buttons with the closest topics (`mika_kb.closest`,
   `k:i`), else help with buttons (`HELP_FALLBACK`). Unanswered private texts kept in `state["unknown"]` (last 300, text only)
   → admin /unknown, so answers can be added. AI: the owner can't pay, so the free GEMINI_API_KEY secret (Google AI Studio,
-  `ai._gemini`, models from GEMINI_MODEL, 200/day) is used when ANTHROPIC_API_KEY is absent; same rules + `numbers_ok`.
+  `ai._gemini`, models from GEMINI_MODEL, 200/day) is used when ANTHROPIC_API_KEY is absent (or the key the owner sent with /aikey in private, `state["aikey"]`,
+  message deleted; default model gemini-3.5-flash-lite — 2.5 is closed to new users); same rules + `numbers_ok`.
   Stock card buttons: watch, refresh, alerts, 📰 the stock's news (`n:SYM`, 14 days), 🏭 its sector, 📤 share link.
   `phonetic.TICKER_ALIAS` maps codes people use to ISIN-only listings (FCMD → Future Care; Yahoo has no FCMD.CA).
   Owner's decision (2026-12-16): a listed stock Yahoo gives no data for → private card from TradingView ONLY

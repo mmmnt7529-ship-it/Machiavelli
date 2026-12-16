@@ -371,6 +371,25 @@ async def handle(bot: Bot, state: dict, msg) -> None:
                 n += 1
             await asyncio.sleep(SEND_DELAY)
         await send(bot, chat.id, f"✅ الخبر نزل في {n} جروب")
+    elif cmd == "/aikey" and private:
+        # Owner sets the free Gemini key from the phone (GitHub secrets are hard there); kept encrypted in state
+        from . import ai
+        k = arg.strip()
+        if msg.message_id:
+            try:
+                await bot.delete_message(chat.id, msg.message_id)   # don't leave the key in the chat
+            except TelegramError:
+                pass
+        if k.lower() in ("off", "delete", "مسح"):
+            state.pop("aikey", None)
+            await send(bot, chat.id, "🗑 مفتاح الذكاء الاصطناعي اتمسح.")
+        elif re.fullmatch(r"[A-Za-z0-9._\-]{20,200}", k):
+            state["aikey"] = k
+            ai.STATE_KEY = k
+            await send(bot, chat.id, "✅ المفتاح اتحفظ (متشفر) ورسالتك اتمسحت. ميكا هيرد بالذكاء الاصطناعي على أي سؤال في الخاص.")
+        else:
+            await send(bot, chat.id, f"🧠 الذكاء الاصطناعي: {'شغال ✅' if (state.get('aikey') or ai.enabled()) else 'مش شغال ❌'}\n"
+                       "علشان تحط المفتاح: /aikey وبعدها المفتاح في نفس الرسالة.")
     elif cmd == "/fbhook" and private:
         # Owner sets the private Zapier webhook that publishes on the Facebook page (kept encrypted in state)
         if arg.startswith("https://hooks.zapier.com/"):
@@ -679,6 +698,7 @@ async def ai_reply(msg) -> str | None:
     """🧠 Any other question in private → Mika (Claude), numbers only from confirmed data."""
     from . import ai
     uid = msg.from_user.id if msg.from_user else msg.chat.id
+    ai.STATE_KEY = STATE.get("aikey", "")
     if not ai.enabled() or not ai.allowed(STATE, uid):
         return None
     from .symbols import resolve
