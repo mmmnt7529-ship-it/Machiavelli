@@ -109,6 +109,13 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   Owner test link: /ask?key=LIVE_KEY&q=... (&join=name shows a join message).
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
+- 🔎 Private understanding (`bot/phonetic.py`, `bot/egx_data/egx_all.json` = all 298 EGX stocks from TradingView):
+  any stock by how it sounds in Arabic letters («فيوتشر كير» → Future Care) or English, after the bot's own aliases
+  (`symbols.resolve` step 4; chat words in `phonetic.CHAT` never match; 3-letter skeletons must be exact; a short
+  piece inside a long sentence doesn't count). Listed stocks without two-source data get an honest «found it, no
+  confirmed numbers» reply (never a single-source price). Questions → Mika's ~135 built-in answers (`mika_kb`,
+  marker `K:`) before fuzzy stock guesses. Unknown text → help with buttons (`HELP_FALLBACK`, `help_keyboard`).
+  Stock card buttons: watch, refresh, alerts, 📰 the stock's news (`n:SYM`, 14 days), 🏭 its sector, 📤 share link.
 - Private follow-ups: anyone who asked about a stock (3 days) gets one DM if it moves ±4% today or
   hits a target (max 3/day/person, mute button, skips people who already watch/hold it).
 - 🔬 Deep analysis of the most-requested stocks (ADX, regression, Stochastic, Sharpe, OBV, pivots,

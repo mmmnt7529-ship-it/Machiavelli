@@ -488,9 +488,42 @@ async def chat_reply(bot: Bot, msg) -> None:
         syms = reply[2:].split(",")
         await send(bot, msg.chat.id, "🤔 <b>تقصد أنهي سهم؟</b>", reply_to=reply_to,
                    markup=symbols_keyboard(syms, private, BOT_USERNAME))
+    elif reply and reply.startswith("K:"):
+        from .mika_kb import entry
+        title, body, _ = entry(int(reply[2:]))
+        await send(bot, msg.chat.id, f"💡 <b>{escape(title)}</b>\n\n{escape(body)}\n\n"
+                   "<i>عندك سؤال تاني؟ اكتبه زي ما بتتكلم، أو اكتب اسم أي سهم.</i>", reply_to=reply_to,
+                   markup=help_keyboard() if private else None)
+    elif reply == "H":
+        await send(bot, msg.chat.id, HELP_FALLBACK, reply_to=reply_to, markup=help_keyboard() if private else None)
     elif reply:
         await send(bot, msg.chat.id, reply, reply_to=reply_to,
                    markup=menu_keyboard(private, BOT_USERNAME) if private else None)
+
+
+def display_name(sym: str) -> str:
+    from .symbols import display
+    return display(sym)
+
+
+HELP_FALLBACK = ("♟️ <b>ملحقتش أفهم قصدك</b>، بس جرّب كده:\n\n"
+                 "🔎 <b>اسم أي سهم زي ما بتنطقه:</b> «جهينة»، «فيوتشر كير»، «سيدي كرير»، أو كوده COMI\n"
+                 "❓ <b>اسأل زي ما بتتكلم:</b> «يعني إيه وقف خسارة؟»، «إزاي أفتح حساب؟»، «يعني إيه توزيع كوبون؟»\n"
+                 "⚖️ <b>قارن سهمين:</b> «قارن COMI و HRHO»\n"
+                 "🔔 <b>نبهني:</b> «نبهني لو جهينة وصل 20»\n\n"
+                 "أو دوس على زرار من تحت 👇")
+
+
+def help_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("📊 السوق النهارده", callback_data="report"),
+         InlineKeyboardButton("🎲 رادار المضاربة", callback_data="spec")],
+        [InlineKeyboardButton("📰 آخر الأخبار", callback_data="news"),
+         InlineKeyboardButton("📋 كل الأسهم", callback_data="m")],
+        [InlineKeyboardButton("🔑 ادخل الجروب الخاص مجانًا", callback_data="key")],
+        [InlineKeyboardButton("📚 شرح المؤشرات", callback_data="g"),
+         InlineKeyboardButton("❓ كل الأوامر", callback_data="h")],
+    ])
 
 
 MENTION_SEEN: dict = {}   # (chat, symbol) -> last reply time
@@ -674,7 +707,7 @@ async def personal_button(bot: Bot, state: dict, q, data: str, cid: int) -> None
         msg = F.toggle_watch(u, sym)
         try:
             await q.answer(msg)
-            await q.edit_message_reply_markup(F.card_keyboard(sym, u, None))
+            await q.edit_message_reply_markup(F.card_keyboard(sym, u, None, BOT_USERNAME or 'Machiavelli_Borsa_bot'))
         except TelegramError:
             await send(bot, cid, msg)
     elif data.startswith("al:"):
@@ -726,7 +759,19 @@ async def show_stock(bot: Bot, chat_id, sym: str, private: bool = True, reply_to
                    if private else menu_keyboard(False, BOT_USERNAME))
     hist = await asyncio.to_thread(get_history, sym)
     if hist is None:
-        await send(bot, chat_id, f"⚠️ مش لاقي بيانات للسهم {sym}. اتأكد من الكود (زي COMI أو TMGH).",
+        from .phonetic import EGX_ALL, has_ticker
+        if sym in EGX_ALL:
+            code = sym if has_ticker(sym) else f"كوده الدولي {sym}"
+            await send(bot, chat_id,
+                       f"♟️ لقيته: <b>{escape(EGX_ALL[sym])}</b> ({code})، سهم مقيد في البورصة المصرية.\n\n"
+                       "بس مصادر البيانات اللي بنتأكد منها (Yahoo + TradingView مع بعض) مش مغطياه دلوقتي، "
+                       "وأنا مش بقول سعر أو تحليل غير لما يتأكد من مصدرين. أول ما البيانات تتوفر هتلاقي تحليله هنا.",
+                       markup=InlineKeyboardMarkup([[InlineKeyboardButton("📰 أخباره", callback_data=f"n:{sym}")],
+                                                    [InlineKeyboardButton("📋 كل الأسهم", callback_data="m")]])
+                       if private else None, reply_to=reply_to)
+            return
+        await send(bot, chat_id, f"⚠️ مش لاقي سهم بالاسم ده ({escape(sym)}). اكتب اسمه زي ما بتنطقه "
+                   "(«جهينة»، «فيوتشر كير») أو كوده (COMI).",
                    markup=menu_keyboard(private, BOT_USERNAME), reply_to=reply_to)
         return
     STATE.setdefault("hits", {})[sym] = STATE.get("hits", {}).get(sym, 0) + 1
@@ -740,7 +785,7 @@ async def show_stock(bot: Bot, chat_id, sym: str, private: bool = True, reply_to
             log.warning("chart send failed: %s", e)
     if private:
         u = F.user(STATE, chat_id)
-        markup = F.card_keyboard(sym, u, metrics(hist))
+        markup = F.card_keyboard(sym, u, metrics(hist), BOT_USERNAME or 'Machiavelli_Borsa_bot')
     else:
         markup = InlineKeyboardMarkup([[InlineKeyboardButton(
             "⭐ تابع السهم ونبهني", url=f"https://t.me/{BOT_USERNAME}?start=a_{sym}")]])
@@ -796,6 +841,20 @@ async def on_button(bot: Bot, q) -> None:
             await q.edit_message_text(text, reply_markup=sector_keyboard(i))
         except TelegramError:
             await send(bot, chat_id, text, markup=sector_keyboard(i))
+    elif data.startswith("n:"):
+        from . import news as N
+        sym = data[2:]
+        cut = time.time() - 14 * 86400
+        items = [x for x in await asyncio.to_thread(N.fetch, sym) if x.get("published", 0) >= cut]
+        if items:
+            text = (f"📰 <b>آخر أخبار {escape(sym if len(sym) <= 6 else display_name(sym))}</b> (آخر أسبوعين)\n\n"
+                    + "\n\n".join(N.item_text(x) for x in items[:6])
+                    + "\n\n<i>أخبار منقولة من مصادرها. مش توصية شراء أو بيع.</i>")
+        else:
+            text = "📰 مفيش أخبار عن السهم ده في آخر أسبوعين على مصادرنا."
+        await send(bot, chat_id, text, markup=InlineKeyboardMarkup(
+            [[InlineKeyboardButton("🔍 تحليل السهم", callback_data=f"a:{sym}"),
+              InlineKeyboardButton("📋 كل الأسهم", callback_data="m")]]))
     elif data.startswith("a:"):
         await show_stock(bot, chat_id, data[2:])
     elif data.startswith("im:"):
