@@ -489,6 +489,12 @@ ACTIONS = [
 ]
 
 
+MARKET_WORDS = {"سوق", "السوق", "البورصه", "بورصه", "المؤشر", "مؤشر", "egx30", "egx", "الماركت", "الشاشه"}
+STATE_WORDS = {"ماله", "مالو", "مالها", "عامل", "عامله", "ايه", "اخباره", "اخبارها", "حاله", "حال", "وضع", "وضعه",
+               "رايح", "رايحه", "نازل", "نازله", "طالع", "طالعه", "واقع", "واقعه", "ليه", "النهارده", "دلوقتي",
+               "اليومين", "الايام", "احمر", "اخضر", "هادي", "متوتر", "خربان", "بايظ", "مقلوب"}
+
+
 def action_ask(text: str) -> str | None:
     """A short private message that is really a button («السوق عامل ايه», «ساعدني») → the button's action."""
     t = " ".join(re.sub(r"[^\w\s]", " ", norm(text)).split())
@@ -497,6 +503,15 @@ def action_ask(text: str) -> str | None:
     if not t or len(t.split()) > 6:
         return None
     padded = f" {t} "
+    # «سوق مالو الايام دي», «البورصه عامله ايه», «المؤشر واقع ليه» → today's market, not a lesson
+    from .engage import colloq
+    cw = set(colloq(t).split())
+    mw = {colloq(w) for w in MARKET_WORDS}
+    sw = {colloq(w) for w in STATE_WORDS}
+    if (cw & mw) and (cw & sw) and not (cw & {"يعني", "معني", "اتعلم", "اشرح"}):
+        sym, exact = resolve(t)
+        if not (sym and exact):
+            return "report"
     for act, phrases in ACTIONS:
         if any(f" {norm(p)} " in padded for p in phrases):
             if act != "report":  # «السوق عامل ايه» is never a stock, but «COMI عامل ايه» must stay the stock card
