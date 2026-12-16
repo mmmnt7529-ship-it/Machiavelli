@@ -620,8 +620,8 @@ def match(text: str, fuzzy: bool = True) -> tuple[int, int] | None:
                     score = 50 + len(k)
             if score and (best is None or score > best[1]):
                 best = (i, score)
-            if score:
-                break  # keys are longest first: the first hit is the best for this entry
+            if score >= 100:
+                break  # keys are longest first: the first exact hit is the best for this entry
     return best
 
 

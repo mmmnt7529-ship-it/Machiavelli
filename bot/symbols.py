@@ -188,6 +188,12 @@ for _sym, (_ar, _en, _extra) in STOCKS.items():
             ALIASES.setdefault(_n, _sym)
 
 
+from .phonetic import AR_EXTRA as _AR_EXTRA  # Arabic names of stocks outside the list above
+for _sym, _names in _AR_EXTRA.items():
+    for _a in _names:
+        ALIASES.setdefault(norm(_a), _sym)
+
+
 def _words(text: str) -> list[str]:
     return [w for w in norm(text).split() if w not in STOP and not w.replace(".", "").isdigit()]
 
@@ -224,7 +230,12 @@ def resolve(text: str) -> tuple[str | None, bool]:
                 score, sym = r, s
     if score >= 0.78:
         return sym, False
-    # 4) an unknown ticker typed in Latin letters: let the data source try it
+    # 4) any EGX stock by how it sounds («فيوتشر كير» → Future Care), incl. stocks outside the bot's list
+    from .phonetic import find as _ph_find
+    ph, _ = _ph_find(text, STOP)
+    if ph:
+        return ph, False
+    # 5) an unknown ticker typed in Latin letters: let the data source try it
     for w in re.findall(r"\b[A-Za-z]{4}\b", text):
         return w.upper(), False
     return None, False
@@ -275,9 +286,13 @@ def suggest(text: str, limit: int = 6) -> list[str]:
         for alias, sym in ALIASES.items():
             if (w in alias.split() or _strip_al(w) in alias.split()) and sym not in out:
                 out.append(sym)
+    if not out:
+        from .phonetic import find as _ph_find
+        out = _ph_find(text, STOP)[1]
     return out[:limit]
 
 
 def display(sym: str) -> str:  # noqa: F811  (falls back to the report's short names)
     from .market import ALL_NAMES
-    return NAMES.get(sym) or ALL_NAMES.get(sym) or sym
+    from .phonetic import EGX_ALL
+    return NAMES.get(sym) or ALL_NAMES.get(sym) or EGX_ALL.get(sym) or sym

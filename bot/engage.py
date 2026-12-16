@@ -80,20 +80,29 @@ def auto_reply(text: str, addressed: bool) -> str | None:
         for i, (keys, reply) in enumerate(FAQ):
             if any(k in t for k in keys) and (addressed or i >= SOCIAL):
                 return reply
+    kb = None
+    if addressed:
+        from .mika_kb import match
+        kb = match(t)
     if asks_price or addressed:
         sym, exact = resolve(t)
-        if sym and (exact or asks_price or len(t) <= 25):
-            return f"A:{sym}" if exact else f"A~:{sym}"
+        if sym and exact:
+            return f"A:{sym}"
+        if kb and kb[1] >= 90:          # a real question («يعني إيه وقف خسارة») beats a fuzzy stock guess
+            return f"K:{kb[0]}"
+        if sym and (asks_price or len(t) <= 25):
+            return f"A~:{sym}"
         options = suggest(t)
         if options and (asks_price or addressed):
             return "S:" + ",".join(options)
+    if kb:
+        return f"K:{kb[0]}"
     if asks_price:
         for i, (keys, reply) in enumerate(FAQ):
             if any(k in t for k in keys) and (addressed or i >= SOCIAL):
                 return reply
     if addressed:
-        return ("♟️ مش فاهمك أوي 😅 جرّب:\n"
-                "• «تحليل COMI» أو «سعر طلعت مصطفى» أو اسم أي سهم\n• /stocks كل الأسهم بالأزرار\n• /help كل الأوامر")
+        return "H"
     return None
 
 

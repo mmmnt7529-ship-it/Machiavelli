@@ -89,7 +89,7 @@ def watch_text(u: dict) -> str:
 
 # ---------- stock card buttons ----------
 
-def card_keyboard(sym: str, u: dict, m: dict | None) -> InlineKeyboardMarkup:
+def card_keyboard(sym: str, u: dict, m: dict | None, bot_username: str = "Machiavelli_Borsa_bot") -> InlineKeyboardMarkup:
     star = "❌ إلغاء المتابعة" if sym in u["watch"] else "⭐ تابع السهم"
     rows = [[InlineKeyboardButton(star, callback_data=f"w:{sym}"),
              InlineKeyboardButton("🔄 تحديث", callback_data=f"a:{sym}")]]
@@ -98,6 +98,17 @@ def card_keyboard(sym: str, u: dict, m: dict | None) -> InlineKeyboardMarkup:
               ("🔔 +5%", m["last"] * 1.05), ("🔔 -5%", m["last"] * 0.95)]
         rows.append([InlineKeyboardButton(f"{t} {px(p)}", callback_data=f"al:{sym}:{p:.2f}") for t, p in lv[:2]])
         rows.append([InlineKeyboardButton(f"{t} {px(p)}", callback_data=f"al:{sym}:{p:.2f}") for t, p in lv[2:]])
+    from urllib.parse import quote
+    from .analysis import SECTORS
+    row = [InlineKeyboardButton("📰 أخبار السهم", callback_data=f"n:{sym}")]
+    sec = next((i for i, (_, syms) in enumerate(SECTORS) if sym in syms), None)
+    if sec is not None:
+        row.append(InlineKeyboardButton("🏭 أسهم قطاعه", callback_data=f"s:{sec}"))
+    rows.append(row)
+    if bot_username:
+        link = quote(f"https://t.me/{bot_username}?start=a_{sym}", safe="")
+        msg = quote(f"شوف تحليل سهم {sym} على بوت ميكافيلي البورصة (مجاني)", safe="")
+        rows.append([InlineKeyboardButton("📤 ابعت التحليل لصاحبك", url=f"https://t.me/share/url?url={link}&text={msg}")])
     rows.append([InlineKeyboardButton("❓ يعني إيه المؤشرات دي", callback_data="g"),
                  InlineKeyboardButton("📋 كل الأسهم", callback_data="m")])
     return InlineKeyboardMarkup(rows)
