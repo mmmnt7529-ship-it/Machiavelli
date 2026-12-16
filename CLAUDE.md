@@ -50,6 +50,9 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   Reminder in groups Monday + Thursday 14:40 (first 2026-12-15), 3 rotating human-toned texts
   (`mika.REMIND`, `ref["remind_on"/"remind_i"]`), with the key button.
   Admin /refs (private): who invited, who came / got counted, VIPs, pending, whether the VIP group is set (`mika.stats_text`).
+- 🤫 Quiet groups (owner's order 2026-12-16): an admin types /quiet@<bot> inside a group → the bot sends NOTHING there
+  (no posts, replies, welcomes, pins, join approvals; `state["quiet"]`, removed from channels; `QuietBot` blocks any send
+  to those chats with Forbidden). Keeps working everywhere else. /unquiet@<bot> undoes it. Admin is told in private.
 - Welcome new members (keeps only the latest welcome).
 - 📧 Email opt-in (`bot/optin.py`, `state["mail"]`, private only): menu button / /email → consent text → the user types
   their own email; change or delete anytime (/noemail). Admin-only /emails exports the CSV. Opt-in only: never add
