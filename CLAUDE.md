@@ -84,15 +84,18 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   economy (no Gulf roundups), last 6 hours, every 15 min 08:30–20:00, max 4 group posts a day, each once
   (`state["news"]`). /news and the menu button show the last 72 hours in private.
 - 📘 Facebook page «بوت ميكافيلي البورصة» (`bot/facebook.py`): news around the clock, every day incl. nights (Egypt market,
-  deals, gold, silver, big global economy; no crypto/Gulf roundups), max 26/day, checked every 3 min, ≥20 min apart (news under 20 min old may go after 8 min), each once
+  deals, gold, silver, big global economy; no crypto/Gulf roundups), max 16 news/metal posts a day (was 26; owner 2026-12-16: less news, more variety), checked every 3 min, ≥20 min apart (news under 20 min old may go after 8 min), each once
   (`state["fb"]`); the same event in other wording/source is never posted twice (`same_story`, `fb["recent"]`);
   every news post has «💡 يعني إيه الخبر ده؟» — a plain, generic explanation of why such news matters in Egypt (`explain`). 🟡 Gold/silver moves: the ounce crossing ±1/2/3% on the day → a page post at once, any hour
   (`metal_once`; OANDA spot and TVC must agree within 0.3%; closed Sat; `fb["metal"]`). Posts go to a private Zapier webhook (set by the owner with /fbhook <url> in private; stored
   encrypted in state) whose workflow publishes on the page. No Facebook groups: Meta's API can't post there.
   Every post gets its own editorial «newspaper» image (`bot/fbimage.py`, Pillow + Amiri, masthead «ميكافيلي»,
   the headline on the page), uploaded to main under facebook/live/ (GITHUB_TOKEN) — static cards are the fallback.
-  💬 Engagement posts for Egyptian traders at 09:20/13:20/17:30/21:00 (`ENGAGE`): relatable, honest,
-  educational, questions. No fear/FOMO manipulation, no profit promises (owner asked; declined).
+  💬 Non-news posts by pillar (`ENGAGE_SLOTS`/`ENGAGE`, own rotation each in `fb["eng_ix"]`): 09:20 question,
+  11:40 one-minute lesson, 13:20 trader humor, 17:30 investor rule, 19:30 «من جوه ميكا» (how the bot works, the only
+  pillar with the bot link: links cut Facebook reach), 21:00 question; Fri/Sat skip 11:40 + 13:20. Written with the
+  social/copywriting skills: no AI tells, no emoji bullets. No fear/FOMO manipulation, no profit promises (owner asked; declined).
+  🔔 The session wrap (same confirmed official closes as the groups) also goes on the page once a day (`post_wrap`, `fb["wrap"]`).
 - 🗓 One-off company-events posts (`CORP_POSTS` in cron.py, `state["oneoff_done"]`): coupons / assemblies / free shares gathered
   from published EGX disclosures (Mubasher, Youm7), sources named, no prices, no advice. First: 2026-12-16 10:30–14:20, groups.
 - 🗞 /khabar (admin, private): the owner relays an official EGX disclosure (text or reply) → posted in the

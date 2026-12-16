@@ -214,6 +214,11 @@ async def session_wrap(bot: Bot, state: dict, today: str) -> bool:
     for target in ([GROUP_CHAT_ID] if GROUP_CHAT_ID else []) + list(state["channels"]):
         await send(bot, target, text, markup=symbols_keyboard(syms, False, BOT_USERNAME))
         await asyncio.sleep(SEND_DELAY)
+    from . import facebook as FB
+    try:
+        await asyncio.to_thread(FB.post_wrap, state, text)
+    except Exception:
+        log.exception("facebook wrap failed")
     return True
 
 
