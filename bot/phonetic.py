@@ -79,6 +79,7 @@ CHAT = set("""سوق السوق بورصه البورصه نازل نازله ط
 
 AR_EXTRA = {"ICID": ["العالميه للاستثمار والتنميه", "العالميه للاستثمار"],
             "EGS3I0S1C019": ["فيوتشر كير", "فيوتشر كير للصناعات الطبيه"]}
+AR_NAME = {"EGS3I0S1C019": "فيوتشر كير للصناعات الطبية"}
 # tickers people use that TradingView lists only by ISIN
 TICKER_ALIAS = {"FCMD": "EGS3I0S1C019"}  # names with no phonetic link
 

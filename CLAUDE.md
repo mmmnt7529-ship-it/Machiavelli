@@ -116,8 +116,10 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   confirmed numbers» reply (never a single-source price). Questions → Mika's ~135 built-in answers (`mika_kb`,
   marker `K:`) before fuzzy stock guesses. Unknown text → help with buttons (`HELP_FALLBACK`, `help_keyboard`).
   Stock card buttons: watch, refresh, alerts, 📰 the stock's news (`n:SYM`, 14 days), 🏭 its sector, 📤 share link.
-  `phonetic.TICKER_ALIAS` maps codes people use to ISIN-only listings (FCMD → Future Care; Yahoo has no FCMD.CA, so
-  no numbers for it). 🧠 Anything else in private → Claude (`bot/ai.py`, only if the ANTHROPIC_API_KEY secret is set;
+  `phonetic.TICKER_ALIAS` maps codes people use to ISIN-only listings (FCMD → Future Care; Yahoo has no FCMD.CA).
+  Owner's decision (2026-12-16): a listed stock Yahoo gives no data for → private card from TradingView ONLY
+  (`bot/tvonly.py`: two separate TV fetches within 1%, bar date shown, labelled «one source, check with your broker»).
+  Only for on-demand private cards / Mika's data block — never group alerts, picks or records. 🧠 Anything else in private → Claude (`bot/ai.py`, only if the ANTHROPIC_API_KEY secret is set;
   25/person/day, 1500/day, `state["ai"]`): Egyptian Arabic, no advice/predictions, every number must be in the
   confirmed data block or the question (`ai.numbers_ok`), else dropped → help message.
 - Private follow-ups: anyone who asked about a stock (3 days) gets one DM if it moves ±4% today or

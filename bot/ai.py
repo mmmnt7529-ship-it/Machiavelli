@@ -67,7 +67,13 @@ def stock_data(sym: str) -> str:
     from .analysis import get_history, metrics
     from .symbols import display, px
     hist = get_history(sym)
-    if hist is None or not hist.attrs.get("confirmed"):
+    if hist is None:
+        from .phonetic import EGX_ALL, short
+        if sym in EGX_ALL:
+            from .tvonly import data_line
+            return data_line(sym, short(sym))
+        return ""
+    if not hist.attrs.get("confirmed"):
         return ""
     m = metrics(hist)
     return (f"سهم {display(sym)} ({sym}) بتاريخ {m['date']}: آخر سعر {px(m['last'])} جنيه، التغير اليومي {m['chg']:+.2f}%، "

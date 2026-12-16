@@ -790,7 +790,16 @@ async def show_stock(bot: Bot, chat_id, sym: str, private: bool = True, reply_to
         from .phonetic import EGX_ALL, has_ticker
         if sym in EGX_ALL:
             from .phonetic import short
+            from . import tvonly
             code = sym if has_ticker(sym) else (short(sym) if short(sym) != sym else f"كوده الدولي {sym}")
+            from .phonetic import AR_NAME
+            text = await asyncio.to_thread(tvonly.card, sym, short(sym), AR_NAME.get(sym, EGX_ALL[sym]))
+            if text:   # owner's decision: Yahoo doesn't carry it → TradingView only, labelled as one source
+                await send(bot, chat_id, text, reply_to=reply_to, markup=InlineKeyboardMarkup(
+                    [[InlineKeyboardButton("🔄 تحديث", callback_data=f"a:{sym}"),
+                      InlineKeyboardButton("📰 أخباره", callback_data=f"n:{sym}")],
+                     [InlineKeyboardButton("📋 كل الأسهم", callback_data="m")]]) if private else None)
+                return
             await send(bot, chat_id,
                        f"♟️ لقيته: <b>{escape(EGX_ALL[sym])}</b> ({code})، سهم مقيد في البورصة المصرية.\n\n"
                        "بس مصادر البيانات اللي بنتأكد منها (Yahoo + TradingView مع بعض) مش مغطياه دلوقتي، "
