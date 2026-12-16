@@ -114,7 +114,9 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   (`symbols.resolve` step 4; chat words in `phonetic.CHAT` never match; 3-letter skeletons must be exact; a short
   piece inside a long sentence doesn't count). Listed stocks without two-source data get an honest «found it, no
   confirmed numbers» reply (single-source TV prices only via tvonly, below). Questions → Mika's ~760 built-in answers (`mika_kb`,
-  marker `K:`) before fuzzy stock guesses. Unknown text → help with buttons (`HELP_FALLBACK`, `help_keyboard`).
+  marker `K:`) before fuzzy stock guesses. Unknown text → «قصدك؟» buttons with the closest topics (`mika_kb.closest`,
+  `k:i`), else help with buttons (`HELP_FALLBACK`). Unanswered private texts kept in `state["unknown"]` (last 300, text only)
+  → admin /unknown, so answers can be added (the AI needs a paid key the owner does not have).
   Stock card buttons: watch, refresh, alerts, 📰 the stock's news (`n:SYM`, 14 days), 🏭 its sector, 📤 share link.
   `phonetic.TICKER_ALIAS` maps codes people use to ISIN-only listings (FCMD → Future Care; Yahoo has no FCMD.CA).
   Owner's decision (2026-12-16): a listed stock Yahoo gives no data for → private card from TradingView ONLY

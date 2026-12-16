@@ -644,7 +644,9 @@ def match(text: str, fuzzy: bool = True) -> tuple[int, int] | None:
                 score = 100 + wl
             elif len(kw) > 1 and all(any(x in v for v in wvars) for x in kw):
                 score = 90 + wl  # all the words are there, in another order
-            elif fuzzy and any(len(x) >= 4 for x in kw) and len(kw) <= len(words):
+            elif fuzzy and any(len(x) >= 4 for x in kw) and len(kw) <= len(words) and not (
+                    len(kw) == 1 and len(kw[0][2:] if kw[0].startswith("ال") else kw[0]) < 5):
+                # (a lone short word like «السكور» must not catch «الكوره» by a typo guess)
                 # short words must be there as they are, longer ones may carry a typo
                 if all(any(x in v for v in wvars) if len(x) < 4 else
                        any(_ratio(x, y) >= 0.82 for v in wvars for y in v) for x in kw):
@@ -664,3 +666,41 @@ def entry(i: int) -> tuple[str, str, bool]:
     if "||" in text:
         text = random.choice([t.strip() for t in text.split("||") if t.strip()])
     return title, text, ok
+
+
+_STOP = {"انا", "انت", "هو", "هي", "ده", "دي", "دا", "في", "من", "على", "علي", "عن", "مع", "يا", "ميكا", "و", "او",
+         "ايه", "ازاي", "ليه", "امتي", "فين", "مين", "كام", "هل", "اللي", "بس", "كده", "يعني", "عاوز", "ممكن",
+         "لو", "ما", "مش", "لا", "اه", "كان", "يكون", "حاجه", "شويه", "اوي", "قوي", "جدا", "النهارده", "دلوقتي",
+         "الايام", "اليوم", "بقي", "خلاص", "طب", "طيب", "عشان", "علشان", "بتاع", "بتاعي", "بتاعت", "ايوه",
+         "فاهم", "عارف", "اعرف", "افهم", "رايك", "قولي", "شايف", "امبارح", "بكره", "حد", "الناس", "كل", "دايما"}
+_DF: dict[str, int] = {}
+for _keys, *_r in KB:
+    for _w in {x for k in _keys for x in k.split()}:
+        _DF[_w] = _DF.get(_w, 0) + 1
+
+
+def closest(text: str, n: int = 3) -> list[int]:
+    """Entries that share the most meaningful words with a message nothing matched (typo-tolerant),
+    to offer as «قصدك حاجة من دول؟» buttons. Empty if nothing is close enough."""
+    words = [w for w in norm(text).split() if w not in _STOP and len(w) >= 3]
+    if not words or len(words) > 20:
+        return []
+    wvars = [_variants(w) for w in words]
+    scores: list[tuple[float, int]] = []
+    for i, (keys, _t, _x, _ok) in enumerate(KB):
+        best = 0.0
+        for k in keys:
+            kw = [x for x in k.split() if x not in _STOP and len(x) >= 3 and _DF.get(x, 0) <= 12]
+            if not kw:
+                continue
+            hit = 0.0
+            for x in kw:
+                r = max((1.0 if x in v else max((_ratio(x, y) for y in v if len(y) >= 4 and len(x) >= 4),
+                                                 default=0)) for v in wvars)
+                hit += r if r >= 0.86 else 0
+            score = hit / len(kw) + 0.15 * min(hit, 2)
+            best = max(best, score)
+        if best >= 0.85:
+            scores.append((best, i))
+    scores.sort(reverse=True)
+    return [i for _s, i in scores[:n]]

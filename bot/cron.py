@@ -327,6 +327,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await send(bot, chat.id, f"User ID: <code>{user.id if user else '-'}</code>\nChat ID: <code>{chat.id}</code>")
     elif not admin:
         return
+    elif cmd == "/unknown" and private:
+        await send(bot, chat.id, unknown_text(state))
     elif cmd in ("/refs", "/keys") and private:
         await send(bot, chat.id, M.stats_text(state))
     elif cmd in ("/stats", "/insights", "/panel"):
@@ -624,10 +626,48 @@ async def chat_reply(bot: Bot, msg) -> None:
         if text:
             await send(bot, msg.chat.id, f"🧠 {escape(text)}", reply_to=reply_to, markup=help_keyboard())
         else:
-            await send(bot, msg.chat.id, HELP_FALLBACK, reply_to=reply_to, markup=help_keyboard() if private else None)
+            from .mika_kb import KB, closest
+            near = closest(msg.text) if private else []
+            if private:
+                note_unknown(STATE, msg.text, bool(near))
+            if near:
+                rows = [[InlineKeyboardButton(f"💡 {KB[i][1]}", callback_data=f"k:{i}")] for i in near]
+                rows.append([InlineKeyboardButton("📊 السوق النهارده", callback_data="report"),
+                             InlineKeyboardButton("❓ كل الأوامر", callback_data="h")])
+                await send(bot, msg.chat.id, "🤔 <b>قصدك حاجة من دول؟</b>\nدوس على الموضوع، أو اكتب اسم أي سهم.",
+                           reply_to=reply_to, markup=InlineKeyboardMarkup(rows))
+            else:
+                await send(bot, msg.chat.id, HELP_FALLBACK, reply_to=reply_to,
+                           markup=help_keyboard() if private else None)
     elif reply:
         await send(bot, msg.chat.id, reply, reply_to=reply_to,
                    markup=menu_keyboard(private, BOT_USERNAME) if private else None)
+
+
+def note_unknown(state: dict, text: str, near: bool) -> None:
+    """Keep what members typed that the bot had no answer for (text only, no names), so the owner can see
+    it with /unknown and we can add answers. Last 300, same text counted once."""
+    log_ = state.setdefault("unknown", [])
+    t = " ".join(text.split())[:200]
+    for e in log_:
+        if e["t"] == t:
+            e["n"] = e.get("n", 1) + 1
+            e["d"] = datetime.now(ZoneInfo(TIMEZONE)).date().isoformat()
+            return
+    log_.append({"t": t, "n": 1, "d": datetime.now(ZoneInfo(TIMEZONE)).date().isoformat(), "near": near})
+    del log_[:-300]
+
+
+def unknown_text(state: dict) -> str:
+    items = state.get("unknown", [])
+    if not items:
+        return "📝 لسه مفيش رسايل البوت ما فهمهاش."
+    top = sorted(items, key=lambda e: (e.get("n", 1), e.get("d", "")), reverse=True)[:40]
+    lines = [f"{'🟡' if e.get('near') else '🔴'} {escape(e['t'])}" + (f" ×{e['n']}" if e.get("n", 1) > 1 else "")
+             for e in top]
+    return ("📝 <b>رسايل البوت ما لقاش ليها رد جاهز</b> (الأكتر تكرارًا الأول)\n"
+            "🔴 مالقاش حاجة قريبة · 🟡 اقترح مواضيع\n\n" + "\n".join(lines)
+            + "\n\n<i>ابعتها لـ Claude Code علشان يضيف ليها ردود.</i>")
 
 
 def display_name(sym: str) -> str:
@@ -1004,6 +1044,13 @@ async def on_button(bot: Bot, q) -> None:
             await q.edit_message_text(text, reply_markup=sector_keyboard(i))
         except TelegramError:
             await send(bot, chat_id, text, markup=sector_keyboard(i))
+    elif data.startswith("k:"):
+        from .mika_kb import KB, entry
+        i = int(data[2:]) if data[2:].isdigit() else -1
+        if 0 <= i < len(KB):
+            title, body, _ = entry(i)
+            await send(bot, chat_id, f"💡 <b>{escape(title)}</b>\n\n{escape(body)}\n\n"
+                       "<i>عندك سؤال تاني؟ اكتبه زي ما بتتكلم، أو اكتب اسم أي سهم.</i>", markup=help_keyboard())
     elif data.startswith("n:"):
         await send_stock_news(bot, chat_id, data[2:])
     elif data.startswith("a:"):
