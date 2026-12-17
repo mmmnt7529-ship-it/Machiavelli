@@ -132,7 +132,9 @@ def allowed(state: dict, uid: int) -> bool:
     if a.get("day") != today:
         a.clear()
         a.update(day=today, n={}, total=0)
-    return a["n"].get(str(uid), 0) < PER_USER and a["total"] < PER_DAY
+    from . import pro
+    cap = pro.PRO["ai"] if pro.is_pro(state, uid) else PER_USER
+    return a["n"].get(str(uid), 0) < cap and a["total"] < PER_DAY
 
 
 def count(state: dict, uid: int) -> None:

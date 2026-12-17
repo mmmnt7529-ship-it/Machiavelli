@@ -28,6 +28,7 @@ from telegram.error import Forbidden, RetryAfter, TelegramError
 
 from .symbols import norm, px, resolve
 from . import mika as M
+from . import pro as PRO
 from . import optin as EM
 from .config import (
     ADMIN_IDS, BOT_NAME, DAILY_TIME, GROUP_CHAT_ID, LOGO_PATH, TELEGRAM_BOT_TOKEN,
@@ -233,6 +234,10 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     if msg.new_chat_members and msg.chat.type in ("group", "supergroup"):
         await welcome_members(bot, state, msg)
         return
+    if (msg.chat.type == "private" and msg.from_user and (msg.photo or msg.document)
+            and PRO.wants(state, msg.from_user.id)):
+        await pro_payment(bot, state, msg)  # 👑 a Vodafone Cash screenshot for ميكا برو
+        return
     if not msg.text:
         return
     if not msg.text.startswith("/"):
@@ -287,6 +292,9 @@ async def handle(bot: Bot, state: dict, msg) -> None:
             elif arg == "email":
                 text, kb = EM.menu(state, user.id)
                 await send(bot, chat.id, text, markup=kb)
+            elif arg == "pro":
+                text, kb = PRO.menu(state, user.id)
+                await send(bot, chat.id, text, markup=kb)
             else:
                 await send(bot, chat.id, welcome(), photo=True, markup=menu_keyboard(True, BOT_USERNAME))
                 u = F.user(state, user.id, user.first_name)
@@ -336,6 +344,23 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await send(bot, chat.id, unknown_text(state))
     elif cmd in ("/refs", "/keys") and private:
         await send(bot, chat.id, M.stats_text(state))
+    elif cmd == "/prostats" and private:
+        await send(bot, chat.id, PRO.stats_text(state))
+    elif cmd == "/pronumber" and private:
+        if arg:
+            PRO.S(state)["numbers"] = arg[:80]
+        await send(bot, chat.id, f"📱 رقم الدفع اللي بيظهر للناس: <code>{escape(PRO.numbers(state))}</code>"
+                                 "\nتغيّره كده: <code>/pronumber 010xxxxxxxx أو 010xxxxxxxx</code>")
+    elif cmd == "/progive" and private:
+        parts = arg.split()
+        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit() and 0 < int(parts[1]) <= 400:
+            uid, days = int(parts[0]), int(parts[1])
+            exp = PRO.extend(state, uid, days)
+            await send(bot, uid, f"👑 اتفعلك <b>ميكا برو</b> لحد <b>{exp}</b>.\n\n{PRO.FEATURES}\n\n{PRO.DISCLAIMER}")
+            await PRO.invite(bot, state, uid, exp, send)
+            await send(bot, chat.id, f"✅ {uid} بقى برو لحد {exp}")
+        else:
+            await send(bot, chat.id, "اكتب كده: <code>/progive 123456789 30</code> (رقم الشخص وعدد الأيام)")
     elif cmd in ("/stats", "/insights", "/panel"):
         await send(bot, chat.id, F.insights(state), markup=InlineKeyboardMarkup(
             [[InlineKeyboardButton("🔄 تحديث", callback_data="ins")]]))
@@ -828,6 +853,11 @@ async def personal_command(bot: Bot, state: dict, msg, cmd: str, arg: str, u: di
     menu = quick_menu()
     if cmd in ("/help", "/commands"):
         await send(bot, cid, F.HELP, markup=menu)
+    elif cmd in ("/pro", "/vipro", "/bro"):
+        text, kb = PRO.menu(state, msg.from_user.id)
+        await send(bot, cid, text, markup=kb)
+    elif cmd == "/deep" and (arg or msg.from_user.id not in (ADMIN_IDS | set(state["admins"]))):
+        await pro_deep(bot, state, msg.from_user.id, cid, arg)
     elif cmd == "/learn":
         await send(bot, cid, F.GLOSSARY, markup=menu)
     elif cmd == "/profile":
@@ -836,7 +866,7 @@ async def personal_command(bot: Bot, state: dict, msg, cmd: str, arg: str, u: di
     elif cmd == "/watch":
         from .symbols import resolve
         if arg and resolve(arg)[0]:
-            await send(bot, cid, F.toggle_watch(u, resolve(arg)[0]), markup=menu)
+            await send(bot, cid, watch_toggle(state, u, resolve(arg)[0]), markup=menu)
         else:
             await send_watch(bot, cid, u)
     elif cmd in ("/portfolio", "/pf"):
@@ -893,7 +923,7 @@ async def personal_text(bot: Bot, state: dict, msg, u: dict) -> bool:
     elif t.startswith("تابع"):
         from .symbols import resolve
         sym = resolve(t[4:])[0]
-        await send(bot, cid, F.toggle_watch(u, sym) if sym else "اكتب كده: <code>تابع COMI</code> أو <code>تابع جهينة</code>", markup=menu)
+        await send(bot, cid, watch_toggle(state, u, sym) if sym else "اكتب كده: <code>تابع COMI</code> أو <code>تابع جهينة</code>", markup=menu)
     elif t in ("محفظتي", "المحفظة", "محفظه"):
         await send_portfolio(bot, state, cid)
     elif t in ("تنبيهاتي", "التنبيهات"):
@@ -905,6 +935,64 @@ async def personal_text(bot: Bot, state: dict, msg, u: dict) -> bool:
     else:
         return False
     return True
+
+
+def watch_toggle(state: dict, u: dict, sym: str) -> str:
+    uid = u.get("id") or next((k for k, v in state["users"].items() if v is u), 0)
+    return F.toggle_watch(u, sym, PRO.limit(state, uid, "watch"), PRO.upsell(state, uid, "watch"))
+
+
+async def pro_payment(bot: Bot, state: dict, msg) -> None:
+    """👑 a member sent the transfer screenshot → to every admin with ✅/❌."""
+    user = msg.from_user
+    file_id = msg.photo[-1].file_id if msg.photo else msg.document.file_id
+    pid, pay = PRO.new_payment(state, user.id, user.full_name or user.first_name or "", user.username, file_id)
+    cap, kb = PRO.admin_caption(pid, pay), PRO.admin_buttons(pid)
+    for admin in ADMIN_IDS | set(state["admins"]):
+        try:
+            if msg.photo:
+                await bot.send_photo(admin, file_id, caption=cap, parse_mode=ParseMode.HTML, reply_markup=kb)
+            else:
+                await bot.send_document(admin, file_id, caption=cap, parse_mode=ParseMode.HTML, reply_markup=kb)
+        except TelegramError as e:
+            log.warning("PRO: forwarding payment %s to %s failed: %s", pid, admin, e)
+    await send(bot, msg.chat.id, "✅ وصلتنا صورة التحويل. بنراجعها ونفعّلك، وهيوصلك هنا رسالة أول ما يتفعل 👑")
+
+
+PRO_DEEP_PER_DAY = 10
+
+
+async def pro_deep(bot: Bot, state: dict, uid: int, cid: int, arg: str) -> None:
+    """🔬 /deep SYM in private: ميكا برو (and admins). Confirmed numbers only, sent to this person only."""
+    admin = uid in (ADMIN_IDS | set(state["admins"]))
+    if not admin and not PRO.is_pro(state, uid):
+        text, kb = PRO.menu(state, uid)
+        await send(bot, cid, "🔬 التحليل العميق لأي سهم من أدوات <b>ميكا برو</b> 👑\n\n" + text, markup=kb)
+        return
+    sym = resolve(arg)[0] if arg else None
+    if not sym:
+        await send(bot, cid, "اكتب كود السهم أو اسمه، مثلًا: <code>/deep COMI</code> أو <code>/deep جهينة</code>")
+        return
+    d = PRO.S(state).setdefault("deep", {})
+    today = datetime.now(ZoneInfo(TIMEZONE)).strftime("%Y-%m-%d")
+    if d.get("day") != today:
+        d.clear()
+        d["day"] = today
+    if not admin and d.get(str(uid), 0) >= PRO_DEEP_PER_DAY:
+        await send(bot, cid, f"⚠️ خلصت الـ {PRO_DEEP_PER_DAY} تحليلات بتوع النهارده. بكرة تقدر تكمل.")
+        return
+    await send(bot, cid, f"⏳ بحضّر التحليل العميق لـ {sym} وبراجع الأرقام من مصدرين...")
+    head = (f"🔬 <b>التحليل العميق — {escape(sym)}</b> 👑\n\n"
+            "اتجاه (ADX وانحدار السعر)، زخم (RSI وستوكاستك وMACD)، تذبذب ومخاطرة (بولنجر وATR وشارب وأقصى تراجع)، "
+            "سيولة (OBV)، ومستويات (بيفوت وفيبوناتشي).")
+    msgs, done = await asyncio.to_thread(build_deep_post, [sym], head)
+    if not msgs:
+        await send(bot, cid, f"⚠️ ما قدرتش أأكد أرقام {escape(sym)} من مصدرين دلوقتي، فمش هبعت أرقام مش متأكد منها. "
+                             "جرب تاني بعد شوية.")
+        return
+    d[str(uid)] = d.get(str(uid), 0) + 1
+    for i, text in enumerate(msgs):
+        await send(bot, cid, text, markup=symbols_keyboard(done, True, BOT_USERNAME) if i == len(msgs) - 1 else None)
 
 
 async def send_watch(bot: Bot, cid: int, u: dict) -> None:
@@ -935,7 +1023,10 @@ async def personal_button(bot: Bot, state: dict, q, data: str, cid: int) -> None
     u = F.user(state, q.from_user.id, q.from_user.first_name)
     if data.startswith("w:"):
         sym = data[2:]
-        msg = F.toggle_watch(u, sym)
+        msg = watch_toggle(state, u, sym)
+        if "👑" in msg:
+            await send(bot, cid, msg)
+            msg = msg.split("\n")[0]
         try:
             await q.answer(msg)
             await q.edit_message_reply_markup(F.card_keyboard(sym, u, None, BOT_USERNAME or 'Machiavelli_Borsa_bot'))
@@ -1047,7 +1138,7 @@ async def on_button(bot: Bot, q) -> None:
     """Inline button presses (private chats)."""
     data = q.data or ""
     try:
-        if not data.startswith(("w:", "al:", "da:", "im:")):  # these answer with their own toast
+        if not data.startswith(("w:", "al:", "da:", "im:", "pro:ok:", "pro:no:")):  # these answer with their own toast
             await q.answer("⏳ ثانية واحدة..." if data.startswith(("a:", "spec", "report")) else None)
     except TelegramError:
         pass  # too old to answer; still handle it
@@ -1070,6 +1161,21 @@ async def on_button(bot: Bot, q) -> None:
     elif data == "em":
         text, kb = EM.menu(STATE, q.from_user.id)
         await send(bot, chat_id, text, markup=kb)
+    elif data == "pro":
+        text, kb = PRO.menu(STATE, q.from_user.id)
+        await send(bot, chat_id, text, markup=kb)
+    elif data.startswith("pro:plan:") and data[9:] in PRO.PLANS:
+        await send(bot, chat_id, PRO.choose(STATE, q.from_user.id, data[9:]))
+    elif data.startswith(("pro:ok:", "pro:no:")):
+        if q.from_user.id not in (ADMIN_IDS | set(STATE["admins"])):
+            return
+        note = await PRO.decide(bot, STATE, data[7:], data.startswith("pro:ok:"), send)
+        try:
+            await q.answer(note)
+            await q.edit_message_caption((q.message.caption_html or "") + f"\n\n<b>{escape(note)}</b> ← {escape(q.from_user.first_name or '')}",
+                                         parse_mode=ParseMode.HTML)
+        except TelegramError:
+            await send(bot, chat_id, f"#{data[7:]}: {note}")
     elif data == "em:new":
         await send(bot, chat_id, EM.ask(STATE, q.from_user.id))
     elif data == "em:del":
@@ -2260,6 +2366,16 @@ async def mika_jobs(bot: Bot, state: dict, today: str, hm: str) -> None:
     if r.get("expired_on") != today:
         r["expired_on"] = today
         await M.expire(bot, state, send, BOT_USERNAME)
+        await PRO.remind_expiring(bot, state, send)
+    p = PRO.S(state)
+    if not p.get("launched") and today >= PRO.LAUNCH_DAY and hm >= PRO.LAUNCH_TIME:
+        p["launched"] = today  # once: groups + subscribers, honest text
+        text = PRO.launch_text()
+        for cid in await groups_only(bot, state):
+            await send(bot, cid, text, markup=PRO.launch_button(BOT_USERNAME))
+            await asyncio.sleep(SEND_DELAY)
+        await broadcast(bot, state, text, markup=InlineKeyboardMarkup(
+            [[InlineKeyboardButton("👑 شوف ميكا برو", callback_data="pro")]]))
     if M.remind_due(r, today, hm, datetime.now(ZoneInfo(TIMEZONE)).weekday()):
         r["remind_on"] = today
         text = M.remind_text(r)
@@ -2359,7 +2475,7 @@ def top_requested(state: dict, n: int = 7) -> list[str]:
     return [s for s, _ in sorted(hits.items(), key=lambda kv: kv[1], reverse=True)[:n]]
 
 
-def build_deep_post(syms: list[str]) -> tuple[list[str], list[str]]:
+def build_deep_post(syms: list[str], header: str | None = None) -> tuple[list[str], list[str]]:
     """(messages, symbols that made it). A stock is left out if its numbers can't be confirmed."""
     from . import deep as D
     from .market import PRICE_TOL, PCT_TOL, cairo_today, second_look
@@ -2384,7 +2500,7 @@ def build_deep_post(syms: list[str]) -> tuple[list[str], list[str]]:
         done.append(sym)
     if not blocks:
         return [], []
-    return D.split_messages([D.HEADER] + blocks + [D.FOOTER]), done
+    return D.split_messages([header or D.HEADER] + blocks + [D.FOOTER]), done
 
 
 async def post_deep(bot: Bot, state: dict) -> str:

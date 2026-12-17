@@ -60,12 +60,13 @@ def profile_set(u: dict, kind: str) -> str:
 
 # ---------- watchlist ----------
 
-def toggle_watch(u: dict, sym: str) -> str:
+def toggle_watch(u: dict, sym: str, cap: int = MAX_WATCH, more: str = "") -> str:
+    """cap/more come from pro.limit/pro.upsell (👑 ميكا برو has a bigger list)."""
     if sym in u["watch"]:
         u["watch"].remove(sym)
         return f"❌ شلت {sym} من المتابعة"
-    if len(u["watch"]) >= MAX_WATCH:
-        return f"⚠️ بتتابع {MAX_WATCH} سهم بالفعل"
+    if len(u["watch"]) >= cap:
+        return f"⚠️ بتتابع {cap} سهم بالفعل" + more
     u["watch"].append(sym)
     return f"⭐ بقيت بتتابع {sym} — هيوصلك ملخصه كل يوم"
 
@@ -213,6 +214,7 @@ def big_moves(state: dict, ch: dict, today: str) -> list[tuple[int, str]]:
     """Heads-up when a watched/held stock moves more than BIG_MOVE% today (once per stock per day).
     Each move is double-checked (once per stock per run) before anyone is told."""
     from .personal import confirm_move
+    from . import pro
     seen: dict = {}
 
     def confirm(sym, p, pct):
@@ -230,7 +232,7 @@ def big_moves(state: dict, ch: dict, today: str) -> list[tuple[int, str]]:
                 continue
             p, pct = ch[sym]
             key = f"{uid_s}:{sym}"
-            if abs(pct) >= BIG_MOVE and key not in state["moved"]["keys"] and confirm(sym, p, pct):
+            if abs(pct) >= pro.move_threshold(state, uid_s) and key not in state["moved"]["keys"] and confirm(sym, p, pct):
                 state["moved"]["keys"].append(key)
                 why = "في محفظتك" if sym in held else "بتتابعه"
                 icon = "🚀" if pct > 0 else "⚠️"
@@ -248,6 +250,7 @@ HELP = (
     "⚖️ <code>قارن COMI و CIEB</code> مقارنة سهمين\n\n"
     "⭐ /watch أسهمك المتابعة · <code>تابع COMI</code>\n"
     "💼 /portfolio محفظتك · <code>اشتريت 100 COMI ب 85</code> · <code>بعت COMI</code>\n"
+    "👑 /pro ميكا برو: حدود أكبر، تنبيه أبدر، تحليل عميق لأي سهم <code>/deep COMI</code>\n"
     "🔔 /alerts تنبيهاتك · <code>نبهني COMI 90</code>\n"
     "🧮 الحاسبة: <code>اشتريت 100 ب 10 و 50 ب 8</code> · <code>من 10 ل 12 كام في المية</code> · <code>20 لو نزل 7%</code>\n\n"
     "👤 /profile غيّر نوعك (مستثمر / مضارب / مبتدئ)\n"
