@@ -154,12 +154,36 @@ def menu(state: dict, uid: int) -> tuple[str, InlineKeyboardMarkup]:
     return text, kb
 
 
+def wallet(state: dict) -> str:
+    import re
+    m = re.search(r"01\d{9}", numbers(state))
+    return m.group(0) if m else "01041492082"
+
+
+def ussd(state: dict, amount: int) -> str:
+    """Vodafone Cash money transfer: *9*7*wallet*amount#"""
+    return f"*9*7*{wallet(state)}*{amount}#"
+
+
 def pay_text(state: dict, plan: str) -> str:
     p = dict(PLANS[plan], price=price(state, plan))
     return (f"👑 اخترت <b>{p['name']} — {p['price']} ج</b>\n\n"
-            f"1️⃣ حوّل <b>{p['price']} ج</b> فودافون كاش على: <code>{escape(numbers(state))}</code>\n"
-            "2️⃣ ابعت <b>صورة التحويل</b> هنا في الشات 📸\n\n"
-            "هنراجعها ونفعّلك، وهيوصلك هنا رسالة أول ما يتفعل.")
+            "<b>1️⃣ حوّل في ثانية:</b> دوس «📋 انسخ كود التحويل» تحت، افتح الاتصال، الصق الكود واتصل، "
+            "واكتب الرقم السري بتاع محفظتك.\n"
+            f"الكود: <code>{ussd(state, p['price'])}</code>\n\n"
+            f"أو حوّل <b>{p['price']} ج</b> من أي محفظة أو إنستاباي على فودافون كاش: <code>{escape(numbers(state))}</code>\n\n"
+            "<b>2️⃣ ابعت هنا صورة التحويل</b> 📸 (أو صورة رسالة فودافون اللي جاتلك).\n\n"
+            "بنراجعها ونفعّلك، وهيوصلك هنا رسالة أول ما يتفعل.")
+
+
+def pay_markup(state: dict, plan: str, copy: bool = True) -> InlineKeyboardMarkup:
+    amount = price(state, plan)
+    rows = []
+    if copy:   # Bot API copy_text buttons (python-telegram-bot 21.6 has no class for them yet)
+        rows.append([InlineKeyboardButton("📋 انسخ كود التحويل", api_kwargs={"copy_text": {"text": ussd(state, amount)}})])
+        rows.append([InlineKeyboardButton("📋 انسخ رقم المحفظة", api_kwargs={"copy_text": {"text": wallet(state)}})])
+    rows.append([InlineKeyboardButton("↩️ غيّر الباقة", callback_data="pro")])
+    return InlineKeyboardMarkup(rows)
 
 
 def choose(state: dict, uid: int, plan: str) -> str:
@@ -317,3 +341,47 @@ def upgrade_text() -> str:
         "فودافون كاش، والتفعيل بعد ما نتأكد إن التحويل وصل.\n"
         f"🔑 عايز تجرب الأول؟ ابعت البوت لـ {M.GOAL} أصحاب وتاخد برو {M.VIP_DAYS} يوم ببلاش (/key).\n\n"
         "البوت المجاني فاضل مجاني زي ما هو.\n\n" + DISCLAIMER)
+
+
+# ---------- 📣 reminders (owner's order 2026-12-17: today, tomorrow, the day after) ----------
+# Each goes once to the groups (posted, not pinned) and once privately to subscribers. Real facts only.
+CAMPAIGN = [
+    ("fri", "2026-12-18", "13:00",
+     "🟡 <b>النهارده الجمعة: البورصة المصرية قافلة، بس الدهب وبيتكوين شغالين</b>\n\n"
+     "ولو الأونصة اتحركت 1% أو بيتكوين 3%، مشترك ميكا برو بتوصله رسالة في الخاص من غير ما يفتح شارت. "
+     "وبيقدر يكتب /gold يشوف السعر من مصدرين وأقرب دعم ومقاومة.\n\n"
+     "وفي البورصة المصرية: تنبيه لما سهم في محفظتك يتحرك 2.5%، و<code>/deep</code> لأي سهم قبل ما تقرر، "
+     "و50 سهم متابعة، والجروب الخاص.\n\n"
+     "💳 149 ج في الشهر (حوالي 5 جنيه في اليوم) أو 399 ج لـ 3 شهور، فودافون كاش بكود جاهز تنسخه.\n"
+     "🔑 أو جرّبه 14 يوم ببلاش لو بعت البوت لـ 3 أصحاب (/key)."),
+    ("sat", "2026-12-19", "20:00",
+     "📅 <b>بكرة الأحد الجلسة بتفتح الساعة 10</b>\n\n"
+     "لو عايز تبدأ الأسبوع وإنت شايف الأرقام قبل ما تدخل، ده اللي ميكا برو بيعمله:\n"
+     "🔬 <code>/deep COMI</code> لأي سهم: الاتجاه، التذبذب، الدعم والمقاومة، فيبوناتشي\n"
+     "⚡ تنبيه في الخاص لما سهم معاك أو بتتابعه يتحرك 2.5% (المجاني 4%)\n"
+     "🔔 40 تنبيه سعر و50 سهم متابعة\n"
+     "🌍 الدهب والكريبتو وأسهم أمريكا والأخبار العالمية\n\n"
+     "💳 149 ج في الشهر أو 399 ج لـ 3 شهور. بتنسخ كود فودافون كاش وتتصل، وتبعت صورة التحويل، وبيتفعّل بعد المراجعة.\n"
+     "🔑 أو 14 يوم ببلاش بمفتاح ميكا (/key)."),
+]
+CAMPAIGN_FOR_H = 2   # a reminder that missed its hour by more than this is skipped (no late-night sends)
+
+
+def campaign_due(state: dict, now) -> list[tuple[str, str]]:
+    done = S(state).setdefault("campaign", [])
+    out = []
+    for key, day, hm, text in CAMPAIGN:
+        if key in done:
+            continue
+        start = datetime.strptime(f"{day} {hm}", "%Y-%m-%d %H:%M").replace(tzinfo=M.TZ)
+        if start <= now:
+            done.append(key)
+            if (now - start).total_seconds() <= CAMPAIGN_FOR_H * 3600:
+                out.append((key, text + "\n\n" + DISCLAIMER))
+    return out
+
+
+def flash_reminder(end_hm: str) -> str:
+    return ("⏳ <b>سعر 99 ج لميكا برو بيخلص الساعة " + end_hm + "</b>\n\n"
+            "بعدها بيرجع 149. اللي يختار الباقة قبل " + end_hm + " بياخدها بـ 99 حتى لو حوّل بعدها.\n"
+            "التحويل بكود فودافون كاش جاهز تنسخه وتتصل بيه، وبعدين تبعت صورة التحويل للبوت.\n\n" + DISCLAIMER)
