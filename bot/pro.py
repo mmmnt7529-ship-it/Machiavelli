@@ -385,3 +385,38 @@ def flash_reminder(end_hm: str) -> str:
     return ("⏳ <b>سعر 99 ج لميكا برو بيخلص الساعة " + end_hm + "</b>\n\n"
             "بعدها بيرجع 149. اللي يختار الباقة قبل " + end_hm + " بياخدها بـ 99 حتى لو حوّل بعدها.\n"
             "التحويل بكود فودافون كاش جاهز تنسخه وتتصل بيه، وبعدين تبعت صورة التحويل للبوت.\n\n" + DISCLAIMER)
+
+
+# ---------- 🎁 host gift (owner's order 2026-12-17): admins of other stock groups add the bot themselves ----------
+# Whoever adds the bot to a real group (≥ HOST_MIN members) gets HOST_DAYS of Pro, once per person and once per group.
+HOST_MIN, HOST_DAYS = 300, 30
+HOST_CALL_DAY, HOST_CALL_TIME = "2026-12-18", "18:00"
+
+
+def add_link(bot_username: str) -> str:
+    """Opens Telegram's "add to group" picker with the admin rights the bot needs."""
+    return (f"https://t.me/{bot_username}?startgroup=host"
+            "&admin=delete_messages+invite_users+pin_messages+restrict_members")
+
+
+def host_gift(state: dict, uid: int, chat_id: int) -> str | None:
+    """Expiry date if this person/group earns the gift now, else None (and nothing changes)."""
+    h = S(state).setdefault("hosts", {})
+    if str(chat_id) in h or any(x.get("uid") == uid for x in h.values()):
+        return None
+    exp = extend(state, uid, HOST_DAYS)
+    h[str(chat_id)] = {"uid": uid, "day": M.today(), "exp": exp}
+    return exp
+
+
+def host_call_text() -> str:
+    return ("🤝 <b>عندك جروب بورصة أو قناة؟</b>\n\n"
+            "ضيف بوت ميكافيلي لجروبك ببلاش، وهو هيشيل عنك شغل الأدمن:\n"
+            "• يرد على أي عضو يسأل عن سهم بالسعر والدعم والمقاومة (السعر من مصدرين)\n"
+            "• 9:45 الصبح: إقفال امبارح ومستويات النهارده\n"
+            "• تنبيه لو سهم طلع أو نزل 3% خلال الجلسة، وملخص بعد الإقفال\n"
+            "• يمسح لينكات السبام والإعلانات لوحده، ويرحب بالأعضاء الجداد\n\n"
+            f"🎁 واللي يضيفه لجروب فيه {HOST_MIN} عضو أو أكتر ياخد <b>شهر ميكا برو هدية</b> "
+            "(مرة واحدة لكل شخص ولكل جروب).\n\n"
+            "دوس الزرار، اختار جروبك، ووافق على صلاحيات الأدمن. ولو ما عجبكش، تشيله في ثانية.\n\n"
+            "<i>البوت مابيقولش اشتري وبيع، وكل رسالة فيها إنها مش توصية.</i>")
