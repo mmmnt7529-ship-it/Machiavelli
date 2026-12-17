@@ -235,6 +235,8 @@ def what_is_asked(text: str) -> tuple[str, str | None] | None:
     t = (text or "").strip()
     if not t or len(t) > 200:
         return None
+    from .franco import to_arabic
+    t = to_arabic(t)          # «el borsa 3amla eh» → Arabic letters (tickers and other Latin words kept)
     low = t.lower()
     from .engage import colloq
     c = colloq(t)
