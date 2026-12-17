@@ -88,6 +88,7 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   (`gd:<sec>`): plan (quick + swing, exit rules, position size), levels (zones merged from pivots/MAs/BB/ranges), tech
   (4H/daily/weekly), dollar+silver, gold news, Egypt guide, rules. Prices/Egypt/rules free; plans/analysis Pro + admins.
   Scenarios with conditions only, never buy/sell calls; «مش توصية» on every screen.
+  ⌛ Once the 2-hour offer is over: one post in the groups «the offer is over, the price is back to 149/399» (owner's order 2026-12-18, `flash["over_sent"]`).
 - 🤫 Quiet groups (owner's order 2026-12-16): an admin types /quiet@<bot> inside a group → the bot sends NOTHING there
   (no posts, replies, welcomes, pins, join approvals; `state["quiet"]`, removed from channels; `QuietBot` blocks any send
   to those chats with Forbidden). Keeps working everywhere else. /unquiet@<bot> undoes it. Admin is told in private. Exception (owner 2026-12-17): /vip in a quiet group still makes it

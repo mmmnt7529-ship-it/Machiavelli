@@ -387,6 +387,15 @@ def flash_reminder(end_hm: str) -> str:
             "التحويل بكود فودافون كاش جاهز تنسخه وتتصل بيه، وبعدين تبعت صورة التحويل للبوت.\n\n" + DISCLAIMER)
 
 
+def flash_over_text() -> str:
+    """Owner's order 2026-12-18: say the offer is over and the normal price is back (true once flash ended)."""
+    return ("⌛ <b>عرض الـ 99 ج لميكا برو خلص، والسعر رجع لسعره العادي</b>\n\n"
+            f"💳 <b>{PLANS['m1']['price']} ج في الشهر</b> أو <b>{PLANS['m3']['price']} ج لـ 3 شهور</b>، فودافون كاش.\n"
+            "اللي كان اختار باقة وقت العرض ولسه ما بعتش صورة التحويل، لسه ليه سعر العرض.\n\n"
+            f"🔑 عايز تجرّب الأول؟ ابعت البوت لـ {M.GOAL} أصحاب وتاخد برو {M.VIP_DAYS} يوم ببلاش (/key).\n"
+            "والبوت المجاني فاضل مجاني زي ما هو.\n\n" + DISCLAIMER)
+
+
 # ---------- 🎁 host gift (owner's order 2026-12-17): admins of other stock groups add the bot themselves ----------
 # Whoever adds the bot to a real group (≥ HOST_MIN members) gets HOST_DAYS of Pro, once per person and once per group.
 HOST_MIN, HOST_DAYS = 300, 30
