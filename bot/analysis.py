@@ -1,6 +1,7 @@
 """One-stock technical read with a verdict, plus button menus for browsing stocks."""
 import logging
 from html import escape
+from urllib.parse import urlencode
 
 import yfinance as yf
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -325,7 +326,11 @@ def symbols_keyboard(syms: list[str], private: bool, bot_username: str) -> Inlin
     if private:
         rows.append([InlineKeyboardButton("📋 كل الأسهم بالقطاع", callback_data="m")])
     else:
-        rows.append([InlineKeyboardButton("📋 حلل أي سهم", url=f"https://t.me/{bot_username}?start=menu")])
+        share = "https://t.me/share/url?" + urlencode(
+            {"url": f"https://t.me/{bot_username}",
+             "text": "بوت مجاني للبورصة المصرية: اسأله عن أي سهم يرد بالسعر من مصدرين، وبيبعت تنبيه لو سهمك اتحرك 👇"})
+        rows.append([InlineKeyboardButton("📋 حلل أي سهم", url=f"https://t.me/{bot_username}?start=menu"),
+                     InlineKeyboardButton("📢 ابعته لصاحبك", url=share)])
     return InlineKeyboardMarkup(rows)
 
 
