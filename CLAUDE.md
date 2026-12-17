@@ -68,6 +68,11 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   moves crossing gold ±1/2/3%, silver ±2/4, BTC ±3/5/8, ETH ±4/7/10, S&P ±1.5/3, Nasdaq ±2/4 (`pro["wmoves"]`, first run
   only seeds), and up to 3 world news a day ≥2 h apart (`pro["wnews"]`). One-off upgrade message (`pro.upgrade_text`):
   subscribers privately on 2026-12-17 (`pro["upgrade_sent"]`), groups 2026-12-18 12:00 (`pro["upgrade_groups"]`).
+  ⏳ 2-hour offer (owner's order 2026-12-17, `cron.pro_flash`, `pro["flash"]` = start/end/pins): starts on the first run
+  between 09:00 and 21:30 from 2026-12-17 (else next day 12:00); 99 instead of 149 / 299 instead of 399 only inside the
+  window (`pro.price`), whoever picked a plan inside keeps that price. One post pinned WITH notification in every group
+  (unpinned at the end) + one DM to subscribers; it replaces the upgrade message. Real deadline only: the owner asked for
+  FOMO and for DMs to all 8000 group members; bots can't DM people who never pressed Start, and no fake scarcity.
 - 🤫 Quiet groups (owner's order 2026-12-16): an admin types /quiet@<bot> inside a group → the bot sends NOTHING there
   (no posts, replies, welcomes, pins, join approvals; `state["quiet"]`, removed from channels; `QuietBot` blocks any send
   to those chats with Forbidden). Keeps working everywhere else. /unquiet@<bot> undoes it. Admin is told in private.

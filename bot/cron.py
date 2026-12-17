@@ -16,7 +16,7 @@ import logging
 import os
 import re
 import time
-from datetime import datetime
+from datetime import datetime, timedelta as PRO_TD
 from pathlib import Path
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
@@ -988,6 +988,45 @@ async def pro_world(bot: Bot, state: dict, uid: int, cid: int, cmd: str, arg: st
         [InlineKeyboardButton("📰 أخبار عالمية", callback_data="pw:/worldnews")]]))
 
 
+async def pro_flash(bot: Bot, state: dict, now: datetime) -> None:
+    """⏳ The owner's 2-hour offer: one pinned post (with notification) in every group + one DM to every
+    subscriber; the lower price really ends at the end; the pin is removed then. Replaces the upgrade message."""
+    p = PRO.S(state)
+    f = p.get("flash")
+    hm, today = now.strftime("%H:%M"), now.strftime("%Y-%m-%d")
+    if f is None:
+        if today < "2026-12-17" or not (PRO.FLASH_FROM <= hm <= PRO.FLASH_LAST_START):
+            if not (today > "2026-12-17" and hm >= PRO.FLASH_NEXT):
+                return
+        end = now + PRO_TD(hours=PRO.FLASH_HOURS)
+        f = p["flash"] = {"start": now.strftime("%Y-%m-%d %H:%M"), "end": end.strftime("%Y-%m-%d %H:%M"), "pins": {}}
+        p["upgrade_sent"] = p.get("upgrade_sent") or today      # the offer text already covers the upgrade
+        p["upgrade_groups"] = p.get("upgrade_groups") or today
+        text = PRO.flash_text(f["end"][-5:])
+        kb = InlineKeyboardMarkup([[InlineKeyboardButton("👑 شوف العرض", url=f"https://t.me/{BOT_USERNAME}?start=pro")]])
+        for cid in await groups_only(bot, state):
+            try:
+                m = await bot.send_message(cid, text, parse_mode=ParseMode.HTML, reply_markup=kb, disable_web_page_preview=True)
+                await m.pin(disable_notification=False)   # pinned WITH a notification: reaches every member
+                f["pins"][str(cid)] = m.message_id
+            except TelegramError as e:
+                log.warning("flash post in %s failed: %s", cid, e)
+            await asyncio.sleep(SEND_DELAY)
+        await broadcast(bot, state, text, markup=InlineKeyboardMarkup(
+            [[InlineKeyboardButton("👑 اشترك بـ 99 ج", callback_data="pro")],
+             [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]]))
+        for admin in ADMIN_IDS | set(state["admins"]):
+            await send(bot, admin, f"⏳ عرض الساعتين بدأ ({f['start'][-5:]} → {f['end'][-5:]}) في "
+                                   f"{len(f['pins'])} جروب + المشتركين في الخاص. الصور هتوصلك هنا بزرار ✅.")
+    elif f.get("pins") and now.strftime("%Y-%m-%d %H:%M") >= f["end"]:
+        for cid, mid in list(f["pins"].items()):
+            try:
+                await bot.unpin_chat_message(int(cid), message_id=mid)
+            except TelegramError:
+                pass
+            del f["pins"][cid]
+
+
 WORLD_LAST = 0.0
 WORLD_EVERY = 5 * 60
 WNEWS_MAX, WNEWS_GAP = 3, 2 * 3600
@@ -1000,6 +1039,7 @@ async def pro_world_job(bot: Bot, state: dict, now: datetime) -> None:
     from . import world as W
     hm, today = now.strftime("%H:%M"), now.strftime("%Y-%m-%d")
     p = PRO.S(state)
+    await pro_flash(bot, state, now)
     if not p.get("upgrade_sent") and today >= PRO.UPGRADE_DAY and "08:30" <= hm < "22:30":
         p["upgrade_sent"] = today   # once, privately to every subscriber (they pressed Start)
         await broadcast(bot, state, PRO.upgrade_text(), markup=InlineKeyboardMarkup(
