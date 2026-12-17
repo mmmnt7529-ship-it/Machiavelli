@@ -1030,9 +1030,9 @@ async def pro_flash(bot: Bot, state: dict, now: datetime) -> None:
             except TelegramError as e:
                 log.warning("flash post in %s failed: %s", cid, e)
             await asyncio.sleep(SEND_DELAY)
-        await broadcast(bot, state, text, markup=InlineKeyboardMarkup(
+        background(broadcast(bot, state, text, markup=InlineKeyboardMarkup(
             [[InlineKeyboardButton("👑 اشترك بـ 99 ج", callback_data="pro")],
-             [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]]))
+             [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]])))
         for admin in ADMIN_IDS | set(state["admins"]):
             await send(bot, admin, f"⏳ عرض الساعتين بدأ ({f['start'][-5:]} → {f['end'][-5:]}) في "
                                    f"{len(f['pins'])} جروب + المشتركين في الخاص. الصور هتوصلك هنا بزرار ✅.")
@@ -1043,8 +1043,8 @@ async def pro_flash(bot: Bot, state: dict, now: datetime) -> None:
         for cid in await groups_only(bot, state):
             await send(bot, cid, text, markup=PRO.launch_button(BOT_USERNAME))
             await asyncio.sleep(SEND_DELAY)
-        await broadcast(bot, state, text, markup=InlineKeyboardMarkup(
-            [[InlineKeyboardButton("👑 اشترك بـ 99 ج", callback_data="pro")]]))
+        background(broadcast(bot, state, text, markup=InlineKeyboardMarkup(
+            [[InlineKeyboardButton("👑 اشترك بـ 99 ج", callback_data="pro")]])))
     elif f.get("pins") and now.strftime("%Y-%m-%d %H:%M") >= f["end"]:
         for cid, mid in list(f["pins"].items()):
             try:
@@ -1071,15 +1071,15 @@ async def pro_world_job(bot: Bot, state: dict, now: datetime) -> None:
         for cid in await groups_only(bot, state):
             await send(bot, cid, text, markup=PRO.launch_button(BOT_USERNAME))
             await asyncio.sleep(SEND_DELAY)
-        await broadcast(bot, state, text, markup=InlineKeyboardMarkup(
+        background(broadcast(bot, state, text, markup=InlineKeyboardMarkup(
             [[InlineKeyboardButton("👑 اشترك في ميكا برو", callback_data="pro")],
-             [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]]))
+             [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]])))
         log.info("pro reminder %s sent", key)
     if not p.get("upgrade_sent") and today >= PRO.UPGRADE_DAY and "08:30" <= hm < "22:30":
         p["upgrade_sent"] = today   # once, privately to every subscriber (they pressed Start)
-        await broadcast(bot, state, PRO.upgrade_text(), markup=InlineKeyboardMarkup(
+        background(broadcast(bot, state, PRO.upgrade_text(), markup=InlineKeyboardMarkup(
             [[InlineKeyboardButton("👑 اشترك في ميكا برو", callback_data="pro")],
-             [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]]))
+             [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]])))
     if not p.get("upgrade_groups") and today >= PRO.UPGRADE_GROUPS_DAY and hm >= PRO.UPGRADE_GROUPS_TIME:
         p["upgrade_groups"] = today
         for cid in await groups_only(bot, state):
@@ -2553,14 +2553,16 @@ async def mika_jobs(bot: Bot, state: dict, today: str, hm: str) -> None:
         await M.expire(bot, state, send, BOT_USERNAME)
         await PRO.remind_expiring(bot, state, send)
     p = PRO.S(state)
+    if not p.get("launched") and p.get("flash"):
+        p["launched"] = today   # the offer post already announced Pro: never a second launch message
     if not p.get("launched") and today >= PRO.LAUNCH_DAY and hm >= PRO.LAUNCH_TIME:
         p["launched"] = today  # once: groups + subscribers, honest text
         text = PRO.launch_text()
         for cid in await groups_only(bot, state):
             await send(bot, cid, text, markup=PRO.launch_button(BOT_USERNAME))
             await asyncio.sleep(SEND_DELAY)
-        await broadcast(bot, state, text, markup=InlineKeyboardMarkup(
-            [[InlineKeyboardButton("👑 شوف ميكا برو", callback_data="pro")]]))
+        background(broadcast(bot, state, text, markup=InlineKeyboardMarkup(
+            [[InlineKeyboardButton("👑 شوف ميكا برو", callback_data="pro")]])))
     if M.remind_due(r, today, hm, datetime.now(ZoneInfo(TIMEZONE)).weekday()):
         r["remind_on"] = today
         text = M.remind_text(r)
