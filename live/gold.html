@@ -5,8 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>مكتب الدهب</title>
 <meta name="theme-color" content="#14110a">
-<link rel="manifest" href="/gold/manifest.json">
-<link rel="icon" href="/gold/icon.svg">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="مكتب الدهب">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -289,7 +293,7 @@ for (const k of ["cap", "rk", "lev", "stp"]) { const v = store.get("g" + k); if 
 async function load(){
   if (!key) { gate(true); return; }
   try {
-    const r = await fetch("/gold/data?key=" + encodeURIComponent(key), {cache: "no-store"});
+    const r = await fetch("/data?key=" + encodeURIComponent(key), {cache: "no-store"});
     if (r.status === 403) { store.set("gkey", ""); key = ""; gate(true); $("kin").placeholder = "المفتاح غلط، جرب تاني"; return; }
     const d = await r.json();
     if (d.error) { $("upd").textContent = d.error; $("dot").className = "dot off"; return; }
