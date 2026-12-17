@@ -385,7 +385,7 @@ def analyze(d: dict, ext: dict | None = None) -> dict:
 
 # ---------------- 🔔 the owner's push alerts (sent by the Telegram bot, to the owner only) ----------------
 
-APP_URL = "https://tiktok-live-production-758b9903.up.railway.app/gold"
+APP_URL = "https://gold-app-production-b5baf406.up.railway.app/"
 DAILY_MAX = 15
 
 
