@@ -110,7 +110,7 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   (MTEE→MTIE, `ticker_typo`; ties → popular/bot stocks, else silence). Stock answers = confirmed
   numbers only (`get_history` → `patch_today` confirmed, else silence). Also: "how's the market" (breadth + turnover from
   two agreeing TradingView scans, no EGX30 number), top/bottom movers among 25 popular stocks (prefetched, confirmed,
-  also the on-screen ticker), built-in answers (`bot/mika_kb.py`, ~760 topics (`bot/kb_more/` parts a–n; same topic twice = merged; « || » = alternative wordings picked at random, ~1450 in all): basics, accounts, orders, corporate actions, valuation,
+  also the on-screen ticker), built-in answers (`bot/mika_kb.py`, ~830 topics (`bot/kb_more/` parts a–o; same topic twice = merged; « || » = alternative wordings picked at random, ~1450 in all): basics, accounts, orders, corporate actions, valuation,
   indices, technical analysis, risk, scams, economy, Mika/the live; typo-tolerant `match`; no changing numbers like fees/taxes),
   no-recommendation line, greetings. Any other question → Claude (`ai_answer`,
   claude-opus-5-5, effort low, server-side fallbacks) if ANTHROPIC_API_KEY is set on the service, else free Gemini
@@ -128,7 +128,7 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   any stock by how it sounds in Arabic letters («فيوتشر كير» → Future Care) or English, after the bot's own aliases
   (`symbols.resolve` step 4; chat words in `phonetic.CHAT` never match; 3-letter skeletons must be exact; a short
   piece inside a long sentence doesn't count). Listed stocks without two-source data get an honest «found it, no
-  confirmed numbers» reply (single-source TV prices only via tvonly, below). Questions → Mika's ~760 built-in answers (`mika_kb`,
+  confirmed numbers» reply (single-source TV prices only via tvonly, below). Questions → Mika's ~830 built-in answers (`mika_kb`,
   marker `K:`) before fuzzy stock guesses. Unknown text → «قصدك؟» buttons with the closest topics (`mika_kb.closest`,
   `k:i`), else help with buttons (`HELP_FALLBACK`). Unanswered private texts kept in `state["unknown"]` (last 300, text only)
   → admin /unknown, so answers can be added. AI: the owner can't pay, so the free GEMINI_API_KEY secret (Google AI Studio,
@@ -141,6 +141,12 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   Only for on-demand private cards / Mika's data block — never group alerts, picks or records. 🧠 Anything else in private → Claude (`bot/ai.py`, only if the ANTHROPIC_API_KEY secret is set;
   25/person/day, 1500/day, `state["ai"]`): Egyptian Arabic, no advice/predictions, every number must be in the
   confirmed data block or the question (`ai.numbers_ok`), else dropped → help message.
+- 🧮 حاسبة ميكا (`bot/calc.py`, private or when addressed in a group): average buy price, profit/loss, % between two
+  prices, price ± %, % needed after a loss. Only the member's own numbers; says fees/taxes not included + not advice.
+  «اشتريت …» that isn't a portfolio buy goes to the calculator.
+- 🔤 Franco-Arabic (`bot/franco.py`): «el borsa 3amla eh» → Arabic letters before understanding (Telegram + the live);
+  tickers and unknown Latin words kept as-is for the stock search. `engage.colloq` also folds English trading words
+  (ستوب/تارجت/فوليوم…) and no longer clips real doubled letters («مكرر», «egx33»).
 - Private follow-ups: anyone who asked about a stock (3 days) gets one DM if it moves ±4% today or
   hits a target (max 3/day/person, mute button, skips people who already watch/hold it).
 - 🔬 Deep analysis of the most-requested stocks (ADX, regression, Stochastic, Sharpe, OBV, pivots,

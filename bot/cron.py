@@ -585,8 +585,14 @@ async def chat_reply(bot: Bot, msg) -> None:
         if sym:
             await mention_reply(bot, msg, sym)
             return
+    from . import calc as CALC, franco as FR
+    txt = FR.to_arabic(msg.text)          # Franco («el borsa 3amla eh») → Arabic letters; anything else unchanged
     if private or to_bot or mentioned:
-        is_news, nsym = news_ask(msg.text.replace(f"@{BOT_USERNAME}", " "))
+        calc = CALC.answer(txt.replace(f"@{BOT_USERNAME}", " "))
+        if calc:
+            await send(bot, msg.chat.id, calc, reply_to=None if private else msg.message_id)
+            return
+        is_news, nsym = news_ask(txt.replace(f"@{BOT_USERNAME}", " "))
         if is_news:
             reply_to = None if private else msg.message_id
             if nsym:
@@ -597,7 +603,7 @@ async def chat_reply(bot: Bot, msg) -> None:
                 await send(bot, msg.chat.id, N.digest_text(items), reply_to=reply_to)
             return
     if private:
-        act = action_ask(msg.text)
+        act = action_ask(txt)
         u = F.user(STATE, msg.from_user.id, msg.from_user.first_name) if msg.from_user else None
         if act == "report":
             await send_report(bot, msg.chat.id, True)
@@ -627,7 +633,7 @@ async def chat_reply(bot: Bot, msg) -> None:
         if act == "alerts":
             await send_alerts(bot, STATE, msg.chat.id)
             return
-    reply = await asyncio.to_thread(auto_reply, msg.text, private or to_bot or mentioned)
+    reply = await asyncio.to_thread(auto_reply, txt, private or to_bot or mentioned)
     reply_to = None if private else msg.message_id
     if reply == "SPEC":
         await send_spec(bot, msg.chat.id, private, reply_to)
@@ -651,7 +657,7 @@ async def chat_reply(bot: Bot, msg) -> None:
             await send(bot, msg.chat.id, f"🧠 {escape(text)}", reply_to=reply_to, markup=help_keyboard())
         else:
             from .mika_kb import KB, closest
-            near = closest(msg.text) if private else []
+            near = closest(txt) if private else []
             if private:
                 note_unknown(STATE, msg.text, bool(near))
             if near:
@@ -868,8 +874,15 @@ async def personal_text(bot: Bot, state: dict, msg, u: dict) -> bool:
                    else "اكتب الكود والسعر، مثلًا: <code>نبهني COMI 90</code>", markup=menu)
     elif t.startswith(("اشتريت", "شريت")):
         p = P.parse_buy(t)
+        if not p:
+            from . import calc as CALC
+            c = CALC.answer(t)       # «اشتريت 100 ب 10 و 50 ب 8» / «اشتريت ب 10 والسعر 12» → the calculator
+            if c:
+                await send(bot, cid, c, markup=menu)
+                return True
         await send(bot, cid, P.buy(state, cid, *p) if p
-                   else "اكتب كده: <code>اشتريت 100 COMI ب 85</code>", markup=menu)
+                   else "اكتب كده: <code>اشتريت 100 COMI ب 85</code>\n"
+                        "ولو عاوز تحسب متوسطك: <code>اشتريت 100 ب 10 و 50 ب 8</code>", markup=menu)
     elif t.startswith(("بعت", "بيعت")):
         p = P.parse_sell(t)
         await send(bot, cid, P.sell(state, cid, *p) if p else "اكتب كده: <code>بعت COMI</code>", markup=menu)
