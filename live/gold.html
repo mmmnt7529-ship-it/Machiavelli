@@ -89,12 +89,17 @@ input{width:100%;min-height:44px;font:16px Cairo,sans-serif;border-radius:12px;b
 <main>
 <section id="gate" class="card">
   <h2>مكتب الدهب</h2>
-  <p>اكتب المفتاح السري (LIVE_KEY) مرة واحدة، والتطبيق هيفتكره على الموبايل ده.</p>
-  <form id="kf"><label for="kin">المفتاح</label><input id="kin" type="password" autocomplete="off">
+  <p id="gmsg">اكتب كلمة السر. كلمة السر بتتغير كل يوم، اطلبها من صاحب البرنامج.</p>
+  <form id="kf"><label for="kin">المفتاح</label><input id="kin" type="password" inputmode="text" autocomplete="off">
   <p><button class="btn" type="submit">ادخل</button></p></form>
 </section>
 
 <div id="app">
+  <section class="card" id="share" style="display:none">
+    <div class="row"><span>🔑 كلمة سر أصحابك النهارده: <b class="big" id="tcode"></b></span></div>
+    <p class="note" style="margin:4px 0 0">بتتغير لوحدها كل يوم الساعة 12 بالليل. إنت بس اللي شايف الخانة دي.</p>
+    <button class="btn" id="cpy" type="button" style="margin-top:8px">انسخ كلمة السر</button>
+  </section>
   <section class="card" id="head">
     <div class="top"><span><span class="dot" id="dot"></span><span id="upd">بيحمّل…</span></span><span id="cd"></span></div>
     <div class="price" id="price">—</div>
@@ -294,15 +299,24 @@ async function load(){
   if (!key) { gate(true); return; }
   try {
     const r = await fetch("/data?key=" + encodeURIComponent(key), {cache: "no-store"});
-    if (r.status === 403) { store.set("gkey", ""); key = ""; gate(true); $("kin").placeholder = "المفتاح غلط، جرب تاني"; return; }
+    if (r.status === 403) {
+      let why = "wrong"; try { why = (await r.json()).denied || why; } catch (e) {}
+      store.set("gkey", ""); key = ""; gate(true); $("kin").value = "";
+      $("gmsg").textContent = why === "blocked" ? "محاولات غلط كتير. استنى ربع ساعة وجرب تاني."
+        : "كلمة السر غلط أو اتغيرت (بتتغير كل يوم الساعة 12 بالليل). اطلب كلمة النهارده من صاحب البرنامج.";
+      return;
+    }
     const d = await r.json();
     if (d.error) { $("upd").textContent = d.error; $("dot").className = "dot off"; return; }
-    D = d; last = Date.now(); $("dot").className = "dot"; render();
+    D = d; last = Date.now();
+    $("share").style.display = d.today_code ? "block" : "none";
+    if (d.today_code) $("tcode").textContent = d.today_code; $("dot").className = "dot"; render();
     $("upd").textContent = "آخر تحديث " + d.time.slice(11) + " القاهرة";
   } catch (e) { $("dot").className = "dot off"; $("upd").textContent = "مفيش اتصال، بحاول تاني…"; }
 }
 setInterval(() => { next--; if (next <= 0) { next = 15; load(); } $("cd").textContent = "تحديث بعد " + next + " ث"; }, 1000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { next = 15; load(); } });
+$("cpy").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("tcode").textContent); $("cpy").textContent = "اتنسخت ✅"; } catch (e) { $("cpy").textContent = "انسخها بإيدك"; } });
 gate(!key); load();
 }
 </script>
