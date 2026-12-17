@@ -33,6 +33,12 @@ h2{font-size:19px;margin:26px 0 10px;color:var(--gold)}
 .mlab{display:flex;justify-content:space-between;font-size:13px;color:var(--dim)}
 .verdict{font-size:24px;font-weight:800;margin-top:4px}
 .best{border:2px solid var(--gold)}
+.call{font-size:clamp(34px,10vw,54px);font-weight:800;line-height:1.1;margin:2px 0 6px}
+.bar2{display:flex;height:30px;border-radius:10px;overflow:hidden;font-weight:800;font-size:14px;color:#111;margin:8px 0}
+.bar2 div{display:flex;align-items:center;justify-content:center}
+.eta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.eta div{background:#2a2316;border-radius:12px;padding:8px;font-size:13px;color:var(--dim)}
+.eta b{display:block;font-size:15px;color:var(--ink)}
 .side{display:inline-block;font-weight:800;font-size:22px;padding:2px 14px;border-radius:10px;color:#111}
 .side.b{background:var(--up)}.side.s{background:var(--dn)}
 .tag{font-size:13px;color:var(--dim);margin-inline-start:8px}
@@ -93,15 +99,17 @@ input{width:100%;min-height:44px;font:16px Cairo,sans-serif;border-radius:12px;b
     <div class="grams" id="grams"></div>
   </section>
 
-  <section class="card">
-    <div class="mlab"><span>شراء 🟢</span><span>اتفاق المدارس</span><span>🔴 بيع</span></div>
+  <section class="card best" id="hero">
+    <div class="tag" style="margin:0">المرشح الأقوى دلوقتي</div>
+    <div class="call" id="call">—</div>
+    <div class="mlab"><span>شراء</span><span id="strength"></span><span>بيع</span></div>
     <div class="meter"><i id="needle" style="left:50%"></i></div>
-    <div class="verdict" id="verdict"></div>
     <div class="row" id="agree"></div>
+    <div id="best"></div>
   </section>
 
-  <h2>أقوى صفقة دلوقتي</h2>
-  <section class="card best" id="best"></section>
+  <h2>مين بيشتري ومين بيبيع</h2>
+  <section class="card" id="flow"></section>
 
   <h2>المدارس بتقول إيه</h2>
   <section class="card" id="schools"></section>
@@ -118,9 +126,9 @@ input{width:100%;min-height:44px;font:16px Cairo,sans-serif;border-radius:12px;b
   <h2>سجل الصفقات (كل صفقة اتعرضت: كسبانة وخسرانة)</h2>
   <section class="card" id="journal"></section>
 
-  <h2>كل السيناريوهات</h2>
-  <div class="seg"><button id="sf" aria-pressed="true">⚡ سريع (نفس اليوم)</button><button id="ss" aria-pressed="false">📆 سوينج (أيام)</button></div>
-  <div id="trades"></div>
+  <details class="card"><summary style="min-height:44px;font-weight:800;cursor:pointer">كل السيناريوهات التانية (للمراجعة بس)</summary>
+  <div class="seg" style="margin-top:10px"><button id="sf" aria-pressed="true">⚡ سريع (نفس اليوم)</button><button id="ss" aria-pressed="false">📆 سوينج (أيام)</button></div>
+  <div id="trades"></div></details>
 
   <h2>الدعوم والمقاومات</h2>
   <section class="card" id="levels"></section>
@@ -196,8 +204,13 @@ function render(){
     .map(([n, v]) => `<div>${n}<b>${v.toLocaleString("en-US")}</b>ج خام</div>`).join("") :
     `<div style="grid-column:1/-1">سعر الجرام بالجنيه مستني تأكيد سعر الدولار من مصدرين</div>`;
   $("needle").style.left = (50 + d.confluence / 100 * 46) + "%";
-  $("verdict").textContent = d.verdict + " · " + (d.confluence > 0 ? "+" : "") + d.confluence + "%";
-  $("agree").innerHTML = `<span><b>${d.agree}</b> من ${d.total} مدارس متفقة مع الاتجاه ده</span><span>الاتجاه بالمتوسطات: <b>${esc(d.bias_txt)}</b></span>`;
+  $("call").textContent = d.verdict; $("call").className = "call " + (d.side > 0 ? "up" : "dn");
+  $("strength").textContent = "قوة الترشيح " + d.strength + "% · " + d.strength_txt;
+  $("agree").innerHTML = `<span><b>${d.agree}</b> من ${d.total} مدارس معاه</span><span>${esc(d.note)}</span>`;
+  const F = d.flow;
+  $("flow").innerHTML = `<div class="bar2"><div class="g" style="width:${F.buy}%">المشترين ${F.buy}%</div><div class="r" style="width:${100 - F.buy}%">${100 - F.buy}%</div></div>
+    <ul class="why" style="font-size:15px">${F.lines.map(l => `<li>• ${l.replace(/<(?!\/?b>)[^>]*>/g, "")}</li>`).join("")}</ul>
+    <p class="note">سوق الدهب العالمي مافيهوش سجل أوامر لكل واحد. دي قراءة تدفق الفلوس والأحجام من الأونصة، وصندوق GLD، وعقود COMEX.</p>`;
   $("schools").innerHTML = d.schools.map(x => `<div class="sig"><b class="${x.v > 0.15 ? "g" : x.v < -0.15 ? "r" : "n"}">${x.v > 0.15 ? "شراء" : x.v < -0.15 ? "بيع" : "محايد"}</b>
     <span style="flex:1"><b style="all:unset;font-weight:800">${esc(x.name)}</b><br><small style="color:var(--dim)">${esc(x.txt)}</small></span>
     <span class="pw">${Math.round(Math.abs(x.v) * 100)}%</span></div>`).join("");
@@ -214,8 +227,9 @@ function render(){
     ${[...J.live, ...J.last].map(r => `<div class="zl"><span><b class="${r.dir > 0 ? "up" : "dn"}">${esc(r.side)}</b> ${esc(r.mode)} · دخول ${f(r.entry)} · وقف ${f(r.stop)} · هدف ${f(r.t1)}
       <br><small>${esc(r.at)}</small></span><small>${ST[r.status] || esc(r.status)}</small></div>`).join("") || "<p>لسه مفيش صفقات متسجلة. أول ما تظهر «أقوى صفقة» هتتسجل وتتتابع لوحدها.</p>"}
     <p class="note">R = وحدة المخاطرة: صفقة ضربت الوقف = −1R. السجل بيتسجل لوحده حتى والتطبيق مقفول.</p>`;
-  $("best").innerHTML = d.best ? tradeCard(d.best, true) + lotLine(d.best) :
-    `<div class="verdict">⏸ استنى</div><p>${esc(d.wait_reason || "")}. البرنامج مش هيطلعلك صفقة غير لما المدارس تتفق والعائد يستاهل المخاطرة.</p>`;
+  $("best").innerHTML = d.best ? tradeCard(d.best, true) + `<div class="eta"><div>يوصل للدخول<b>${esc(d.best.eta_entry)}</b></div>
+    <div>بعد الدخول لهدف 1<b>${esc(d.best.eta_t1)}</b></div><div>لهدف 2<b>${esc(d.best.eta_t2)}</b></div></div>
+    <p class="note" style="margin-top:6px">الوقت تقدير من سرعة حركة الدهب المعتادة، مش موعد مضمون.</p>` + lotLine(d.best) : "مفيش مستويات كفاية دلوقتي.";
   $("alerts").innerHTML = d.alerts.length ? d.alerts.map(a => `<div class="sig"><b class="${a.dir > 0 ? "g" : "r"}">${a.dir > 0 ? "طالع" : "نازل"}</b>
     <span style="flex:1">${esc(a.txt)}</span><span class="pw">${"●".repeat(a.power)}</span></div>`).join("") :
     "مفيش إشارة قوية دلوقتي. السوق هادي، وده وقت استنى فيه.";
