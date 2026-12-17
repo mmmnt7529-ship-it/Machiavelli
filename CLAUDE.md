@@ -169,7 +169,13 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   /gold (page `live/gold.html`, asks for LIVE_KEY once, keeps it in the phone) + /gold/data?key=LIVE_KEY (JSON from
   `gold.app_data`, 8 s cache). Live price every 15 s (OANDA = TVC), EGP grams, trend meter (3 timeframes), «أقوى صفقة دلوقتي»
   (buy/sell side, entry zone, stop, 2 targets, R:R, condition, price ladder), strongest signals, all quick/swing scenarios,
-  support/resistance zones, indicator votes, position-size calculator. Owner-only: never posted to groups/members.
+  support/resistance zones, indicator votes, lot calculator. Owner-only: never posted to groups/members.
+  Engine `bot/goldpro.py`: candles judged ONLY on closed bars (`col[1]|tf`, 15m/1h/4h/D) with an anti-trap filter (key level,
+  bigger-timeframe trend, RSI, body/wick, size vs ATR, next bar confirms → real / waiting / weak / trap), false breakouts
+  and liquidity sweeps, 8 schools voting (trend, momentum ×8, Ichimoku, candles, S/R, traps, VWAP, TV consensus) →
+  confluence %; the best trade needs |confluence| ≥20, R:R ≥1.2 and no fresh trap at its level, else «استنى».
+  Lots: 1 lot = 100 oz, rounded down. Journal `bot/goldjournal.py` (service loop every 30 s, even with the page closed):
+  every best trade shown is followed to stop / t1 / t2 / expiry, losses included; file at GOLD_DB or /data (Railway volume).
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - 🔎 Private understanding (`bot/phonetic.py`, `bot/egx_data/egx_all.json` = all 298 EGX stocks from TradingView):
