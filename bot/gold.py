@@ -95,10 +95,10 @@ def confirm(rows: dict, egp_yahoo: float | None) -> dict | None:
 _egp: dict = {"t": 0.0, "v": None}
 
 
-def data(fresh: bool = False) -> dict | None:
+def data(fresh: bool = False, max_age: float = 30) -> dict | None:
     """Confirmed gold data, fast: both TradingView scans and Yahoo run in parallel; result cached 30 s,
     Yahoo's EGP (slow, barely moves) cached 10 min."""
-    if not fresh and _cache["v"] and time.time() - _cache["t"] < 30:
+    if not fresh and _cache["v"] and time.time() - _cache["t"] < max_age:
         return _cache["v"]
     from concurrent.futures import ThreadPoolExecutor
     need_egp = time.time() - _egp["t"] > 600 or not _egp["v"]
@@ -519,3 +519,106 @@ def section(sec: str, pro: bool) -> str:
 
 def is_ask(text: str) -> bool:
     return re.sub(r"[؟?!.\s]+$", "", text.strip().lower()) in WORDS
+
+
+# ---------------- 📱 the owner's personal gold app (served by the live service at /gold) ----------------
+
+def _votes(g: dict) -> list[dict]:
+    """Every indicator's vote on 3 timeframes: {"tf", "name", "v": +1/-1/0, "txt"}."""
+    out = []
+    for tf, suf in TF.items():
+        c = g.get("close" + suf)
+        if not _n(c):
+            continue
+        add = lambda name, v, txt: out.append({"tf": TF_NAME[tf], "name": name, "v": v, "txt": txt})  # noqa: E731
+        for k in (20, 50, 200):
+            e = g.get(f"EMA{k}{suf}")
+            if _n(e):
+                add(f"متوسط {k}", 1 if c > e else -1, f"{'فوق' if c > e else 'تحت'} {p(e)}")
+        m, sg = g.get("MACD.macd" + suf), g.get("MACD.signal" + suf)
+        if _n(m) and _n(sg):
+            add("MACD", 1 if m > sg else -1, "فوق الإشارة" if m > sg else "تحت الإشارة")
+        rsi = g.get("RSI" + suf)
+        if _n(rsi):
+            add("RSI", 1 if rsi > 55 else -1 if rsi < 45 else 0, f"{rsi:.0f}")
+        adx, dp, dm = g.get("ADX" + suf), g.get("ADX+DI" + suf), g.get("ADX-DI" + suf)
+        if _n(adx) and _n(dp) and _n(dm):
+            add("ADX", (1 if dp > dm else -1) if adx >= 20 else 0, f"{adx:.0f} {'مشترين' if dp > dm else 'بايعين'}")
+        k = g.get("Stoch.K" + suf)
+        if _n(k):
+            add("ستوكاستك", -1 if k >= 80 else 1 if k <= 20 else 0, f"{k:.0f}")
+    return out
+
+
+def alerts(g: dict) -> list[dict]:
+    """The strongest signals right now, strongest first: {"dir": +1/-1, "power": 1-3, "txt"}."""
+    out = []
+    c = g["close"]
+    for tf, suf in TF.items():
+        n = TF_NAME[tf]
+        rsi, up, lo = g.get("RSI" + suf), g.get("BB.upper" + suf), g.get("BB.lower" + suf)
+        if _n(rsi) and rsi >= 70:
+            out.append({"dir": -1, "power": 2 if tf != "4h" else 1, "txt": f"تشبع شرائي على {n} (RSI {rsi:.0f}): الصعود سخن، احتمال تهدئة"})
+        if _n(rsi) and rsi <= 30:
+            out.append({"dir": 1, "power": 2 if tf != "4h" else 1, "txt": f"تشبع بيعي على {n} (RSI {rsi:.0f}): النزول سخن، احتمال ارتداد"})
+        if _n(up) and c > up:
+            out.append({"dir": 1, "power": 1, "txt": f"السعر فوق حد بولنجر العلوي على {n}: زخم صعود قوي بس ممتد"})
+        if _n(lo) and c < lo:
+            out.append({"dir": -1, "power": 1, "txt": f"السعر تحت حد بولنجر السفلي على {n}: زخم هبوط قوي بس ممتد"})
+        adx, dp, dm = g.get("ADX" + suf), g.get("ADX+DI" + suf), g.get("ADX-DI" + suf)
+        if _n(adx) and adx >= 25 and _n(dp) and _n(dm):
+            d = 1 if dp > dm else -1
+            out.append({"dir": d, "power": 2 if tf != "4h" else 1,
+                        "txt": f"ترند قوي على {n} (ADX {adx:.0f}) لصالح {'المشترين' if d > 0 else 'البايعين'}"})
+    dirs = []
+    for suf in TF.values():
+        c2, e50, m, sg = g.get("close" + suf), g.get("EMA50" + suf), g.get("MACD.macd" + suf), g.get("MACD.signal" + suf)
+        if _n(c2) and _n(e50) and _n(m) and _n(sg):
+            dirs.append(1 if c2 > e50 and m > sg else -1 if c2 < e50 and m < sg else 0)
+    if len(dirs) == 3 and abs(sum(dirs)) == 3:
+        out.append({"dir": dirs[0], "power": 3,
+                    "txt": f"التلات فريمات متفقين على {'الصعود' if dirs[0] > 0 else 'الهبوط'}: أقوى إشارة اتجاه"})
+    up_z, dn_z = zones(g)
+    atr = g["ATR"]
+    if dn_z and c - dn_z[0]["hi"] <= 0.4 * atr and len(dn_z[0]["names"]) >= 2:
+        out.append({"dir": 1, "power": 2, "txt": f"السعر قريب من دعم قوي {_rng(dn_z[0]['lo'], dn_z[0]['hi'])}"})
+    if up_z and up_z[0]["lo"] - c <= 0.4 * atr and len(up_z[0]["names"]) >= 2:
+        out.append({"dir": -1, "power": 2, "txt": f"السعر قريب من مقاومة قوية {_rng(up_z[0]['lo'], up_z[0]['hi'])}"})
+    return sorted(out, key=lambda x: -x["power"])
+
+
+def _trade(x: dict, fast: bool) -> dict:
+    buy = x["kind"] != "breakdown"
+    return {"side": "شراء" if buy else "بيع", "dir": 1 if buy else -1, "title": x["title"], "mode": "سريع" if fast else "سوينج",
+            "with": x["with"], "when": x["trigger"], "zone": [round(min(x["zone"]), 2), round(max(x["zone"]), 2)],
+            "entry": round(x["entry"], 2), "stop": round(x["stop"], 2), "t1": round(x["t1"], 2), "t2": round(x["t2"], 2),
+            "rr1": round(x["rr1"], 2), "rr2": round(x["rr2"], 2),
+            "risk": round(abs(x["entry"] - x["stop"]), 2), "gain1": round(abs(x["t1"] - x["entry"]), 2)}
+
+
+def app_data(d: dict) -> dict:
+    """Everything the personal app shows, as JSON."""
+    g = d["g"]
+    c = g["close"]
+    s, _ = bias(g)
+    trades = [_trade(x, f) for f in (True, False) for x in scenarios(g, f)]
+    ok = [t for t in trades if t["rr1"] >= 1]
+    best = max(ok, key=lambda t: (t["with"], t["mode"] == "سريع", t["rr1"])) if ok else None
+    up_z, dn_z = zones(g)
+    z = lambda zz: [{"lo": round(x["lo"], 2), "hi": round(x["hi"], 2), "names": x["names"], "strong": len(x["names"]) >= 2,
+                     "pct": round((x["mid"] / c - 1) * 100, 2)} for x in zz[:6]]  # noqa: E731
+    out = {"price": c, "tvc": d["tvc"], "change": g["change"], "open": g.get("open"), "high": g["high"], "low": g["low"],
+           "atr": g["ATR"], "atr4": g.get("ATR|240"), "bias": s, "bias_txt": bias_text(s),
+           "perf": {k: g.get(v) for k, v in (("أسبوع", "Perf.W"), ("شهر", "Perf.1M"), ("3 شهور", "Perf.3M"),
+                                              ("السنة", "Perf.YTD"), ("12 شهر", "Perf.Y"))},
+           "ath": g.get("High.All"), "best": best, "trades": trades, "alerts": alerts(g), "votes": _votes(g),
+           "up": z(up_z), "down": z(dn_z), "time": datetime.now(TZ).strftime("%Y-%m-%d %H:%M:%S"),
+           "closed": "قافل" in _when(g)}
+    if "egp" in d:
+        e = d["egp"]
+        out["egp"] = {"usd": e, **{k: round(c * e / OZ * f) for k, f in KARATS}, "pound": round(c * e / OZ * 0.875 * 8)}
+    if "dxy" in d:
+        out["dxy"] = {"close": d["dxy"]["close"], "change": d["dxy"]["change"]}
+    if "silver" in d:
+        out["silver"] = {"close": d["silver"]["close"], "change": d["silver"]["change"], "ratio": c / d["silver"]["close"]}
+    return out
