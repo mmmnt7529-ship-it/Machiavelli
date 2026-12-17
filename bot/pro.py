@@ -97,24 +97,65 @@ FEATURES = (
 )
 
 
+# ---------- ⏳ real 2-hour offer (owner's order 2026-12-17) ----------
+# A real deadline: the lower price exists only inside the window, the code enforces it, and whoever picked a plan
+# inside the window keeps that price for the screenshot. No fake countdowns, no "last seats".
+FLASH = {"m1": 99, "m3": 299}
+FLASH_HOURS = 2
+FLASH_FROM, FLASH_LAST_START = "09:00", "21:30"   # outside this, the offer starts the next day at FLASH_NEXT
+FLASH_NEXT = "12:00"
+
+
+def flash_on(state: dict) -> bool:
+    f = S(state).get("flash") or {}
+    now = datetime.now(M.TZ).strftime("%Y-%m-%d %H:%M")
+    return bool(f.get("start") and f["start"] <= now < f["end"])
+
+
+def price(state: dict, plan: str) -> int:
+    return FLASH[plan] if flash_on(state) else PLANS[plan]["price"]
+
+
+def flash_end(state: dict) -> str:
+    return (S(state).get("flash") or {}).get("end", "")[-5:]
+
+
+def flash_text(end_hm: str) -> str:
+    return (
+        "👑 <b>ميكا برو بـ 99 ج بدل 149، لحد الساعة " + end_hm + " النهارده بس</b>\n\n"
+        "لو البورصة تعبتك السنة دي، فإنت مش لوحدك. الدخول على كلام وإحساس بيكلف كتير. "
+        "ميكا مش هيقولك تشتري إيه، هو بيوريك الأرقام قبل ما تقرر:\n\n"
+        "⚡ تنبيه في الخاص لما سهم في محفظتك أو متابعاتك يتحرك 2.5%، بدل ما تعرف من الجروب بعد ما الحركة تخلص\n"
+        "🔬 <code>/deep COMI</code>: تحليل عميق لأي سهم مصري (اتجاه، تذبذب، دعم ومقاومة، فيبوناتشي)\n"
+        "🌍 الدهب وبيتكوين وأسهم أمريكا: سعر من مصدرين + أقرب دعم ومقاومة، وتنبيه لما الدهب يتحرك 1%\n"
+        "📰 أهم الأخبار العالمية اللي بتحرك الدولار والبورصة\n"
+        "🔒 الجروب الخاص · 50 سهم متابعة · 40 تنبيه سعر · 100 سؤال لميكا في اليوم\n\n"
+        "💳 <b>99 ج للشهر الأول</b> (بعدها 149) أو <b>299 ج لـ 3 شهور</b> (بعدها 399)، فودافون كاش.\n"
+        "اللي يختار باقة قبل " + end_hm + " ياخدها بالسعر ده حتى لو بعت صورة التحويل بعدها.\n\n"
+        "مش عايز تدفع؟ البوت المجاني فاضل زي ما هو، وتقدر تاخد برو 14 يوم ببلاش لو بعت البوت لـ 3 أصحاب (/key).\n\n"
+        + DISCLAIMER)
+
+
 def menu(state: dict, uid: int) -> tuple[str, InlineKeyboardMarkup]:
     exp = until(state, uid)
     head = (f"👑 <b>إنت برو لحد {exp}</b> — كل الأدوات دي مفتوحة ليك.\nتقدر تجدد بدري والأيام بتتزاد على اللي فاضل."
             if exp else "👑 <b>ميكا برو</b>\nكل اللي في البوت مجاني هيفضل مجاني. برو بيزوّدلك دول:")
     text = (f"{head}\n\n{FEATURES}\n\n"
             "💳 <b>الاشتراك</b>\n" +
-            "\n".join(f"• {p['name']}: <b>{p['price']} ج</b>" for p in PLANS.values()) +
+            "\n".join(f"• {p['name']}: <b>{price(state, k)} ج</b>" + (f" بدل {p['price']}" if price(state, k) != p["price"] else "")
+                      for k, p in PLANS.items()) +
+            (f"\n⏳ السعر ده لحد الساعة {flash_end(state)} النهارده بس" if flash_on(state) else "") +
             f"\n\nالدفع بفودافون كاش، والتفعيل بعد ما نتأكد إن التحويل وصل.\n"
             f"🔑 أو ادخل ببلاش {M.VIP_DAYS} يوم: ابعت البوت لـ {M.GOAL} أصحاب (/key).\n\n{DISCLAIMER}")
     kb = InlineKeyboardMarkup(
-        [[InlineKeyboardButton(f"👑 {p['name']} — {p['price']} ج", callback_data=f"pro:plan:{k}")]
+        [[InlineKeyboardButton(f"👑 {p['name']} — {price(state, k)} ج", callback_data=f"pro:plan:{k}")]
          for k, p in PLANS.items()] +
         [[InlineKeyboardButton("🔑 أو ادخل ببلاش بمفتاح ميكا", callback_data="key")]])
     return text, kb
 
 
 def pay_text(state: dict, plan: str) -> str:
-    p = PLANS[plan]
+    p = dict(PLANS[plan], price=price(state, plan))
     return (f"👑 اخترت <b>{p['name']} — {p['price']} ج</b>\n\n"
             f"1️⃣ حوّل <b>{p['price']} ج</b> فودافون كاش على: <code>{escape(numbers(state))}</code>\n"
             "2️⃣ ابعت <b>صورة التحويل</b> هنا في الشات 📸\n\n"
@@ -122,7 +163,7 @@ def pay_text(state: dict, plan: str) -> str:
 
 
 def choose(state: dict, uid: int, plan: str) -> str:
-    S(state)["want"][str(uid)] = f"{plan}:{PLANS[plan]['price']}"  # the price the member saw
+    S(state)["want"][str(uid)] = f"{plan}:{price(state, plan)}"  # the price the member saw
     return pay_text(state, plan)
 
 
