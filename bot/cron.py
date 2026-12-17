@@ -301,7 +301,7 @@ async def handle(bot: Bot, state: dict, msg) -> None:
                 if not u["type"]:
                     text, kb = F.profile_question(u)
                     await send(bot, chat.id, text, markup=kb)
-        else:
+        elif arg != "host":   # "add to group" link: the intro is already posted
             await send(bot, chat.id, "اشترك من هنا علشان يوصلك التقرير اليومي 👇", markup=join)
     elif cmd in ("/news", "/akhbar"):
         from . import news as N
@@ -1067,6 +1067,13 @@ async def pro_world_job(bot: Bot, state: dict, now: datetime) -> None:
     hm, today = now.strftime("%H:%M"), now.strftime("%Y-%m-%d")
     p = PRO.S(state)
     await pro_flash(bot, state, now)
+    if (not p.get("host_call") and today >= PRO.HOST_CALL_DAY and hm >= PRO.HOST_CALL_TIME
+            and (today > PRO.HOST_CALL_DAY or hm < "21:00")):
+        p["host_call"] = today
+        kb = InlineKeyboardMarkup([[InlineKeyboardButton("➕ ضيف البوت لجروبك", url=PRO.add_link(BOT_USERNAME))]])
+        for cid in await groups_only(bot, state):
+            await send(bot, cid, PRO.host_call_text(), markup=kb)
+            await asyncio.sleep(SEND_DELAY)
     for key, text in PRO.campaign_due(state, now):
         for cid in await groups_only(bot, state):
             await send(bot, cid, text, markup=PRO.launch_button(BOT_USERNAME))
@@ -2188,10 +2195,40 @@ async def on_membership(bot: Bot, state: dict, upd) -> None:
     now_in = upd.new_chat_member.status in ("member", "administrator")
     if now_in and not was_in:
         await post_intro(bot, state, chat.id)
+        await host_thanks(bot, state, upd)
     elif now_in and upd.new_chat_member.status == "administrator" and chat.id not in state["channels"]:
         await post_intro(bot, state, chat.id)  # promoted to admin (channels add bots this way)
+        await host_thanks(bot, state, upd)
     elif not now_in and chat.id in state["channels"]:
         state["channels"].remove(chat.id)
+
+
+async def host_thanks(bot: Bot, state: dict, upd) -> None:
+    """🎁 the person who added the bot to a real group/channel gets a month of Pro (pro.host_gift)."""
+    user, chat = upd.from_user, upd.chat
+    if not user or user.is_bot or chat.id in set(state.get("quiet", [])):
+        return
+    try:
+        n = await bot.get_chat_member_count(chat.id)
+    except TelegramError:
+        return
+    admins = ADMIN_IDS | set(state["admins"])
+    title = escape(chat.title or str(chat.id))
+    exp = PRO.host_gift(state, user.id, chat.id) if n >= PRO.HOST_MIN and user.id not in admins else None
+    for a in admins:
+        await send(bot, a, f"🤝 البوت اتضاف لـ «{title}» ({n:,} عضو) بواسطة {escape(user.full_name or '')}"
+                           + (f" (@{escape(user.username)})" if user.username else "")
+                           + (f"\n🎁 خد شهر برو هدية لحد {exp}" if exp else ""))
+    if not exp:
+        return
+    ok = await send(bot, user.id, f"🎁 <b>شكرًا إنك ضفت ميكافيلي لـ «{title}»</b>\n\n"
+                                  f"اتفعلك <b>ميكا برو</b> هدية لحد <b>{exp}</b>.\n\n{PRO.FEATURES}\n\n{PRO.DISCLAIMER}")
+    if ok:
+        await PRO.invite(bot, state, user.id, exp, send)
+    else:   # never pressed Start: one short line in the group so they can claim it
+        await send(bot, chat.id, f"🎁 شكرًا يا {escape(user.first_name or '')} إنك ضفت البوت. اتفعلك شهر ميكا برو هدية: "
+                                 "دوس Start في البوت علشان توصلك أدواته.",
+                   markup=InlineKeyboardMarkup([[InlineKeyboardButton("▶️ Start", url=f"https://t.me/{BOT_USERNAME}?start=pro")]]))
 
 
 async def handle_channel(bot: Bot, state: dict, post) -> None:

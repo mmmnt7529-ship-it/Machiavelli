@@ -303,6 +303,8 @@ def menu_keyboard(private: bool, bot_username: str) -> InlineKeyboardMarkup:
                  InlineKeyboardButton("💼 محفظتي", callback_data="pf"),
                  InlineKeyboardButton("🔔 تنبيهاتي", callback_data="als")])
     rows.append([InlineKeyboardButton("📰 آخر الأخبار", callback_data="news")])
+    rows.append([InlineKeyboardButton("➕ ضيف البوت لجروبك (وخد شهر برو هدية)",
+                                      url=f"https://t.me/{bot_username}?startgroup=host&admin=delete_messages+invite_users+pin_messages+restrict_members")])
     rows.append([InlineKeyboardButton("📧 استلم التقرير على الإيميل", callback_data="em")])
     rows.append([InlineKeyboardButton("📚 شرح المؤشرات", callback_data="g"),
                  InlineKeyboardButton("❓ كل الأوامر", callback_data="h")])

@@ -77,6 +77,10 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   (`pro.CAMPAIGN`, `pro["campaign"]`): Fri 2026-12-18 13:00 and Sat 2026-12-19 20:00, groups + subscribers, skipped if
   missed by >2 h. Pay screen: Vodafone Cash transfer code `*9*7*<wallet>*<amount>#` + copy buttons (Bot API `copy_text`
   via api_kwargs; falls back to no copy buttons if Telegram refuses).
+  🎁 Host gift (`pro.host_gift`, `cron.host_thanks`, `pro["hosts"]`): whoever adds the bot to a group/channel with ≥300
+  members gets 30 days Pro (once per person, once per chat; admins told every time). Add-to-group link with admin rights
+  (`pro.add_link`, `?startgroup=host`) in the private menu + one group post Fri 2026-12-18 18:00 (`pro["host_call"]`).
+  Group stock buttons also carry «📢 ابعته لصاحبك» (share link).
 - 🤫 Quiet groups (owner's order 2026-12-16): an admin types /quiet@<bot> inside a group → the bot sends NOTHING there
   (no posts, replies, welcomes, pins, join approvals; `state["quiet"]`, removed from channels; `QuietBot` blocks any send
   to those chats with Forbidden). Keeps working everywhere else. /unquiet@<bot> undoes it. Admin is told in private. Exception (owner 2026-12-17): /vip in a quiet group still makes it
