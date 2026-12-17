@@ -315,9 +315,12 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     elif cmd in ("/key", "/mika") and private and user:
         text, kb = M.key_text(state, BOT_USERNAME, user.id)
         await send(bot, chat.id, text, markup=kb)
-    elif cmd == "/vip" and not private and admin:
+    elif cmd == "/vip" and not private and (admin or (msg.sender_chat and msg.sender_chat.id == chat.id)):
+        # an admin posting anonymously («إخفاء الهوية») comes as the group itself: only admins can do that
         n = await M.set_vip_chat(bot, state, chat.id, send)
         await send(bot, chat.id, f"👑 الجروب ده بقى جروب ميكا الخاص. اتبعت لينك دخول لـ {n} شخص كانوا مستنيين.")
+        for a_id in admins:
+            await send(bot, a_id, f"👑 «{escape(chat.title or '')}» بقى جروب ميكا الخاص. المشتركين في برو هيوصلهم لينك دخوله.")
     elif cmd == "/stop" and private:
         if chat.id in state["subscribers"]:
             state["subscribers"].remove(chat.id)
