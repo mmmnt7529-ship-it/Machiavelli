@@ -250,7 +250,7 @@ HELP = (
     "⚖️ <code>قارن COMI و CIEB</code> مقارنة سهمين\n\n"
     "⭐ /watch أسهمك المتابعة · <code>تابع COMI</code>\n"
     "💼 /portfolio محفظتك · <code>اشتريت 100 COMI ب 85</code> · <code>بعت COMI</code>\n"
-    "👑 /pro ميكا برو: حدود أكبر، تنبيه أبدر، تحليل عميق لأي سهم <code>/deep COMI</code>\n"
+    "👑 /pro ميكا برو: حدود أكبر، تحليل عميق <code>/deep COMI</code>، الدهب والكريبتو وأسهم أمريكا /world\n"
     "🔔 /alerts تنبيهاتك · <code>نبهني COMI 90</code>\n"
     "🧮 الحاسبة: <code>اشتريت 100 ب 10 و 50 ب 8</code> · <code>من 10 ل 12 كام في المية</code> · <code>20 لو نزل 7%</code>\n\n"
     "👤 /profile غيّر نوعك (مستثمر / مضارب / مبتدئ)\n"

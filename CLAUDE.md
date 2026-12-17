@@ -51,7 +51,8 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   (`mika.REMIND`, `ref["remind_on"/"remind_i"]`), with the key button.
   Admin /refs (private): who invited, who came / got counted, VIPs, pending, whether the VIP group is set (`mika.stats_text`).
 - 👑 ميكا برو (`bot/pro.py`, `state["pro"]`, launched 2026-12-17 17:15 with one honest post to groups + subscribers):
-  optional paid tier, everything free stays free. 99 EGP/month or 249/3 months, Vodafone Cash only (numbers in
+  optional paid tier, everything free stays free. 149 EGP/month or 399/3 months (was 99/249 until 2026-12-17 evening;
+  a pending payment keeps the price the member saw), Vodafone Cash only (numbers in
   `pro.DEFAULT_NUMBERS`, admin /pronumber overrides). /pro or the menu button → plan → the member sends the transfer
   screenshot in private → forwarded to every admin with ✅/❌ (`pro:ok:`/`pro:no:`); nothing is activated before an
   admin confirms the money arrived. Pro = `state["ref"]["vip"][uid]` (same expiry as the referral VIP, days add up),
@@ -59,6 +60,14 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   alerts 40 (10), portfolio 60 (20), big-move heads-up at ±2.5% (±4%), AI 100/day (25), and `/deep SYM` in private
   (confirmed numbers only, 10/day). Free members hitting a limit get one honest upsell line. Paid members get one
   reminder 3 days before the end. Admin: /prostats, /progive uid days. No profit promises, no FOMO, «مش توصية».
+  🌍 World add-on (`bot/world.py`, owner's order 2026-12-17): /world (gold, silver, BTC, ETH, S&P, Nasdaq-100, Dow, 7 big
+  US stocks), /gold /silver /btc /eth /crypto /spx /nasdaq and /us SYM = technical read (trend vs SMA20/50/200, RSI, ATR,
+  nearest support/resistance and «لو اخترق/لو كسر» levels, never buy/sell calls; the owner asked for «صفقات قوية», turned
+  into levels only), /worldnews. Two sources must agree: OANDA vs TVC metals, Binance vs Coinbase crypto, index vs its ETF
+  day change, TradingView vs Yahoo for US stocks; else nothing. Pro DMs (`pro_world_job`, every day 08:00–23:00, every 5 min):
+  moves crossing gold ±1/2/3%, silver ±2/4, BTC ±3/5/8, ETH ±4/7/10, S&P ±1.5/3, Nasdaq ±2/4 (`pro["wmoves"]`, first run
+  only seeds), and up to 3 world news a day ≥2 h apart (`pro["wnews"]`). One-off upgrade message (`pro.upgrade_text`):
+  subscribers privately on 2026-12-17 (`pro["upgrade_sent"]`), groups 2026-12-18 12:00 (`pro["upgrade_groups"]`).
 - 🤫 Quiet groups (owner's order 2026-12-16): an admin types /quiet@<bot> inside a group → the bot sends NOTHING there
   (no posts, replies, welcomes, pins, join approvals; `state["quiet"]`, removed from channels; `QuietBot` blocks any send
   to those chats with Forbidden). Keeps working everywhere else. /unquiet@<bot> undoes it. Admin is told in private.

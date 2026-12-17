@@ -29,8 +29,8 @@ from . import mika as M
 log = logging.getLogger(__name__)
 
 PLANS = {
-    "m1": {"price": 99, "days": 30, "name": "شهر"},
-    "m3": {"price": 249, "days": 90, "name": "3 شهور"},
+    "m1": {"price": 149, "days": 30, "name": "شهر"},   # was 99 (until 2026-12-17 evening)
+    "m3": {"price": 399, "days": 90, "name": "3 شهور"},  # was 249
 }
 DEFAULT_NUMBERS = "01041492082 أو 01029229932"
 
@@ -88,7 +88,12 @@ FEATURES = (
     f"⚡ تنبيه لما سهم بتتابعه أو في محفظتك يتحرك <b>±{MOVE_PRO:g}%</b> (بدل ±{MOVE_FREE:g}%)، يعني بتعرف بدري\n"
     f"🔬 <b>تحليل عميق لأي سهم</b> وقت ما تحب: <code>/deep COMI</code>\n"
     f"   (ADX، اتجاه، تذبذب، Sharpe، فيبوناتشي، دعم ومقاومة… بأرقام متأكد منها من مصدرين)\n"
-    f"🧠 <b>{PRO['ai']} سؤال في اليوم</b> لميكا (بدل {FREE['ai']})"
+    f"🧠 <b>{PRO['ai']} سؤال في اليوم</b> لميكا (بدل {FREE['ai']})\n"
+    f"🌍 <b>الأسواق العالمية</b> في رسالة: الدهب، الفضة، بيتكوين، إيثريوم، S&P وناسداك وداو، وأكبر 7 أسهم أمريكية (/world)\n"
+    f"📐 <b>قراءة فنية بمستويات</b> للدهب والفضة والكريبتو وأي سهم أمريكي: اتجاه، RSI، أقرب دعم ومقاومة، "
+    f"وسيناريو لو اخترق أو كسر (/gold · /btc · <code>/us NVDA</code>)\n"
+    f"🔔 <b>تنبيه في الخاص</b> لما الدهب يتحرك ±1% أو بيتكوين ±3% أو ناسداك ±2% في اليوم (من 8 الصبح لـ 11 بالليل)\n"
+    f"📰 <b>أهم الأخبار العالمية</b>: الفيدرالي والنفط والدولار ووول ستريت والكريبتو، لحد 3 في اليوم + /worldnews"
 )
 
 
@@ -117,7 +122,7 @@ def pay_text(state: dict, plan: str) -> str:
 
 
 def choose(state: dict, uid: int, plan: str) -> str:
-    S(state)["want"][str(uid)] = plan
+    S(state)["want"][str(uid)] = f"{plan}:{PLANS[plan]['price']}"  # the price the member saw
     return pay_text(state, plan)
 
 
@@ -129,17 +134,18 @@ def wants(state: dict, uid: int) -> str | None:
 
 def new_payment(state: dict, uid: int, name: str, username: str | None, file_id: str) -> tuple[str, dict]:
     p = S(state)
-    plan = p["want"].pop(str(uid))
+    plan, _, seen = p["want"].pop(str(uid)).partition(":")
+    price = int(seen) if seen.isdigit() else PLANS[plan]["price"]
     p["seq"] += 1
     pid = str(p["seq"])
     p["pay"][pid] = {"uid": uid, "name": name[:40], "user": username or "", "plan": plan,
-                     "price": PLANS[plan]["price"], "file": file_id, "status": "waiting",
+                     "price": price, "file": file_id, "status": "waiting",
                      "at": datetime.now(M.TZ).strftime("%Y-%m-%d %H:%M")}
     return pid, p["pay"][pid]
 
 
 def admin_caption(pid: str, pay: dict) -> str:
-    plan = PLANS[pay["plan"]]
+    plan = dict(PLANS[pay["plan"]], price=pay["price"])
     who = escape(pay["name"]) + (f" (@{escape(pay['user'])})" if pay["user"] else "")
     return (f"💳 <b>تحويل ميكا برو #{pid}</b>\n👤 {who} · <code>{pay['uid']}</code>\n"
             f"🎫 {plan['name']} — <b>{plan['price']} ج</b>\n🕒 {pay['at']}\n\n"
@@ -241,3 +247,32 @@ def launch_text() -> str:
 
 def launch_button(bot_username: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([[InlineKeyboardButton("👑 شوف ميكا برو", url=f"https://t.me/{bot_username}?start=pro")]])
+
+
+def pro_ids(state: dict) -> list[int]:
+    t = M.today()
+    return [int(k) for k, exp in M.R(state)["vip"].items() if exp >= t]
+
+
+UPGRADE_DAY = "2026-12-17"
+UPGRADE_GROUPS_DAY, UPGRADE_GROUPS_TIME = "2026-12-18", "12:00"
+
+
+def upgrade_text() -> str:
+    """The owner asked for a very convincing message. Convincing here = concrete and honest."""
+    return (
+        "👑 <b>ميكا برو بقى يغطي العالم كله</b>\n\n"
+        "لو بتتابع الدهب أو بيتكوين أو أسهم أمريكا، غالبًا بتقلب بين كذا تطبيق عشان تعرف إيه اللي حصل. "
+        "من النهارده ده كله بقى في البوت اللي بتسأله عن البورصة المصرية:\n\n"
+        "🌍 /world: الدهب والفضة وبيتكوين وإيثريوم وS&P وناسداك وداو وأكبر 7 أسهم أمريكية في رسالة واحدة\n"
+        "📐 /gold أو /btc أو <code>/us NVDA</code>: الاتجاه، RSI، أقرب دعم ومقاومة، والمسافة لكل واحد بالنسبة\n"
+        "🔔 لو الدهب اتحرك 1% أو بيتكوين 3% في اليوم، توصلك رسالة في الخاص من غير ما تفتح شارت\n"
+        "📰 أهم 3 أخبار عالمية في اليوم: الفيدرالي، النفط، الدولار، وول ستريت\n\n"
+        "وكمان كل أدوات البورصة المصرية بحدود أكبر: 50 سهم متابعة، 40 تنبيه سعر، تحليل عميق لأي سهم بـ /deep، "
+        "وتنبيه حركة من ±2.5%، والجروب الخاص.\n\n"
+        "كل سعر بيطلع لازم مصدرين يتفقوا عليه (مثلًا Binance وCoinbase لبيتكوين). لو مش متفقين، البوت بيقولك "
+        "إنه مش متأكد بدل ما يديك رقم غلط.\n\n"
+        f"💳 <b>{PLANS['m1']['price']} ج في الشهر</b>، يعني حوالي 5 جنيه في اليوم، أو {PLANS['m3']['price']} ج لـ 3 شهور. "
+        "فودافون كاش، والتفعيل بعد ما نتأكد إن التحويل وصل.\n"
+        f"🔑 عايز تجرب الأول؟ ابعت البوت لـ {M.GOAL} أصحاب وتاخد برو {M.VIP_DAYS} يوم ببلاش (/key).\n\n"
+        "البوت المجاني فاضل مجاني زي ما هو.\n\n" + DISCLAIMER)
