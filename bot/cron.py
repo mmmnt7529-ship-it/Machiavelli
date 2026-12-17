@@ -1100,7 +1100,14 @@ async def pro_flash(bot: Bot, state: dict, now: datetime) -> None:
             await asyncio.sleep(SEND_DELAY)
         background(broadcast(bot, state, text, markup=InlineKeyboardMarkup(
             [[InlineKeyboardButton("👑 اشترك بـ 99 ج", callback_data="pro")]])))
-    elif f.get("pins") and now.strftime("%Y-%m-%d %H:%M") >= f["end"]:
+    elif not f.get("over_sent") and now.strftime("%Y-%m-%d %H:%M") >= f["end"]:
+        f["over_sent"] = True   # owner's order 2026-12-18: one true "the offer is over, normal price is back" post
+        for cid in await groups_only(bot, state):
+            await send(bot, cid, PRO.flash_over_text(), markup=PRO.launch_button(BOT_USERNAME))
+            await asyncio.sleep(SEND_DELAY)
+        for admin in ADMIN_IDS | set(state["admins"]):
+            await send(bot, admin, "⌛ بوست «العرض خلص والسعر رجع» نزل في الجروبات")
+    if f and f.get("pins") and now.strftime("%Y-%m-%d %H:%M") >= f["end"]:
         for cid, mid in list(f["pins"].items()):
             try:
                 await bot.unpin_chat_message(int(cid), message_id=mid)
