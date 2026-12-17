@@ -75,7 +75,8 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   FOMO and for DMs to all 8000 group members; bots can't DM people who never pressed Start, and no fake scarcity.
 - 🤫 Quiet groups (owner's order 2026-12-16): an admin types /quiet@<bot> inside a group → the bot sends NOTHING there
   (no posts, replies, welcomes, pins, join approvals; `state["quiet"]`, removed from channels; `QuietBot` blocks any send
-  to those chats with Forbidden). Keeps working everywhere else. /unquiet@<bot> undoes it. Admin is told in private.
+  to those chats with Forbidden). Keeps working everywhere else. /unquiet@<bot> undoes it. Admin is told in private. Exception (owner 2026-12-17): /vip in a quiet group still makes it
+  the VIP group (one short reply allowed there, `quiet_command`); invites/removals work, the group stays quiet otherwise.
 - Welcome new members (keeps only the latest welcome).
 - 📧 Email opt-in (`bot/optin.py`, `state["mail"]`, private only): menu button / /email → consent text → the user types
   their own email; change or delete anytime (/noemail). Admin-only /emails exports the CSV. Opt-in only: never add

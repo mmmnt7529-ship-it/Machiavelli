@@ -2226,6 +2226,19 @@ async def quiet_command(bot: Bot, state: dict, msg) -> bool:
     if not text.startswith("/"):
         return False
     cmd = text.split()[0].split("@")[0].lower()
+    if (cmd == "/vip" and msg.chat.type != "private" and msg.chat.id in state.get("quiet", [])
+            and (msg.chat.type == "channel" or _group_admin(state, msg))):
+        # owner's order 2026-12-17: a quiet group can still become the VIP group; this one reply is allowed
+        n = await M.set_vip_chat(bot, state, msg.chat.id, send)
+        try:
+            await Bot.send_message(bot, msg.chat.id, "👑 الجروب ده بقى جروب ميكا الخاص.", parse_mode=ParseMode.HTML)
+        except TelegramError as e:
+            log.warning("vip reply in quiet group failed: %s", e)
+        for admin in ADMIN_IDS | set(state["admins"]):
+            await send(bot, admin, f"👑 «{escape(msg.chat.title or '')}» بقى جروب ميكا الخاص، وفاضل ساكت زي ما هو "
+                                   f"(مفيش بوستات فيه). اتبعت لينك دخول لـ {n} شخص كانوا مستنيين، "
+                                   "والمشتركين في برو هيوصلهم لينكه أول ما يتفعلوا.")
+        return True
     if cmd not in QUIET_CMDS or msg.chat.type == "private":
         return False
     if msg.chat.type != "channel" and not _group_admin(state, msg):
