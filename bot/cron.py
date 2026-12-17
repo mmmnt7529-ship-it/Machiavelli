@@ -347,6 +347,21 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await send(bot, chat.id, unknown_text(state))
     elif cmd in ("/refs", "/keys") and private:
         await send(bot, chat.id, M.stats_text(state))
+    elif cmd in ("/vipgroup", "/vipset") and private:
+        # pick the private group from the chat with the bot: nothing is typed inside the group
+        cands = []
+        for cid in dict.fromkeys(list(state["channels"]) + list(state.get("quiet", [])) + [M.R(state)["vip_chat"]]):
+            if not cid or cid > 0:
+                continue
+            try:
+                title = (await bot.get_chat(cid)).title or str(cid)
+            except TelegramError:
+                continue
+            mark = "✅ " if cid == M.R(state)["vip_chat"] else ""
+            cands.append([InlineKeyboardButton(f"{mark}{title}"[:60], callback_data=f"vg:{cid}")])
+        await send(bot, chat.id, "👑 اختار الجروب الخاص (جروب ميكا) من هنا:" if cands
+                   else "⚠️ البوت مش لاقي أي جروب هو فيه. ضيفه للجروب الخاص الأول وخليه أدمن.",
+                   markup=InlineKeyboardMarkup(cands) if cands else None)
     elif cmd == "/prostats" and private:
         await send(bot, chat.id, PRO.stats_text(state))
     elif cmd == "/pronumber" and private:
@@ -1285,6 +1300,17 @@ async def on_button(bot: Bot, q) -> None:
     elif data == "pro":
         text, kb = PRO.menu(STATE, q.from_user.id)
         await send(bot, chat_id, text, markup=kb)
+    elif data.startswith("vg:"):
+        if q.from_user.id not in (ADMIN_IDS | set(STATE["admins"])):
+            return
+        cid = int(data[3:])
+        n = await M.set_vip_chat(bot, STATE, cid, send)
+        try:
+            title = (await bot.get_chat(cid)).title
+        except TelegramError:
+            title = str(cid)
+        await send(bot, chat_id, f"✅ «{escape(title or '')}» بقى جروب ميكا الخاص. مانزلش فيه أي رسالة.\n"
+                                 f"اتبعت لينك دخول لـ {n} شخص كانوا مستنيين، وأي حد يشترك في برو هيوصله لينكه لوحده.")
     elif data.startswith("pw:/"):
         await pro_world(bot, STATE, q.from_user.id, chat_id, data[3:], "")
     elif data.startswith("pro:plan:") and data[9:] in PRO.PLANS:

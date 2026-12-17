@@ -77,6 +77,7 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   (no posts, replies, welcomes, pins, join approvals; `state["quiet"]`, removed from channels; `QuietBot` blocks any send
   to those chats with Forbidden). Keeps working everywhere else. /unquiet@<bot> undoes it. Admin is told in private. Exception (owner 2026-12-17): /vip in a quiet group still makes it
   the VIP group (one short reply allowed there, `quiet_command`); invites/removals work, the group stays quiet otherwise.
+  Easier: admin /vipgroup in private → buttons with every group the bot knows (`vg:<id>`) → nothing typed in the group.
 - Welcome new members (keeps only the latest welcome).
 - 📧 Email opt-in (`bot/optin.py`, `state["mail"]`, private only): menu button / /email → consent text → the user types
   their own email; change or delete anytime (/noemail). Admin-only /emails exports the CSV. Opt-in only: never add
