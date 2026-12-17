@@ -32,7 +32,9 @@ EXTRA = ([f"{c}[1]{s}" for s in CTF.values() for c in OHLC] + [f"{c}{s}" for s i
          + [f"{c}{s}" for s in ("|15", "|60") for c in ("ATR", "RSI", "EMA50", "EMA200")]
          + [f"{c}{s}" for s in ("", "|240") for c in ("Ichimoku.CLine", "Ichimoku.BLine", "Ichimoku.Lead1",
                                                        "Ichimoku.Lead2", "CCI20", "W.R", "AO", "Mom", "UO", "Stoch.D")]
-         + ["VWAP", "high|1", "low|1"] + [f"Recommend.All{s}" for s in ("|15", "|60", "|240", "", "|1W")])
+         + ["VWAP", "high|1", "low|1", "MoneyFlow", "MoneyFlow|60", "MoneyFlow|15", "ChaikinMoneyFlow",
+            "ChaikinMoneyFlow|60", "relative_volume_10d_calc", "relative_volume_intraday|5",
+            "volume|60", "volume[1]|60", "volume|15", "volume[1]|15"] + [f"Recommend.All{s}" for s in ("|15", "|60", "|240", "", "|1W")])
 for _c in EXTRA:                       # one TradingView call carries everything
     if _c not in G.COLS:
         G.COLS.append(_c)
@@ -162,9 +164,12 @@ def _clip(v: float) -> float:
     return max(-1.0, min(1.0, v))
 
 
-def schools(g: dict, cs: list[dict], tr: list[dict]) -> list[dict]:
+def schools(g: dict, cs: list[dict], tr: list[dict], fl: dict | None = None) -> list[dict]:
     c = g["close"]
     out = []
+    if fl and fl["lines"]:
+        out.append({"name": "مين بيشتري ومين بيبيع (تدفق الفلوس)", "w": 2, "v": fl["v"],
+                    "txt": f"المشترين {fl['buy']}% · البايعين {100 - fl['buy']}%"})
 
     s, _ = G.bias(g)
     out.append({"name": "الاتجاه (المتوسطات)", "w": 2, "v": _clip(s / 4),
@@ -243,6 +248,92 @@ def schools(g: dict, cs: list[dict], tr: list[dict]) -> list[dict]:
     return out
 
 
+FLOW_T = ["AMEX:GLD", "COMEX:GC1!"]
+FLOW_C = ["close", "change", "volume", "relative_volume_10d_calc", "MoneyFlow", "ChaikinMoneyFlow",
+          "MoneyFlow|60", "ChaikinMoneyFlow|60", "change|60"]
+
+
+def flow_rows() -> dict:
+    return G._scan(FLOW_T, FLOW_C)
+
+
+def flow(g: dict, ext: dict) -> dict:
+    """Who is in control: buyers vs sellers from money-flow and volume (no single orders exist for spot gold).
+    Returns {"v": -1..1, "buy": %, "lines": [...]}"""
+    votes, lines = [], []
+
+    def mfi(v, where):
+        if _n(v):
+            votes.append(_clip((v - 50) / 25))
+            lines.append(f"تدفق الفلوس MFI {where}: <b>{v:.0f}</b> ← "
+                         + ("المشترين داخلين بفلوس" if v >= 60 else "البايعين خارجين بفلوس" if v <= 40 else "متوازن"))
+
+    def cmf(v, where):
+        if _n(v):
+            votes.append(_clip(v / 0.15))
+            lines.append(f"تجميع/تصريف (Chaikin) {where}: <b>{v:+.2f}</b> ← "
+                         + ("تجميع (شراء هادي)" if v > 0.05 else "تصريف (بيع هادي)" if v < -0.05 else "مفيش سيطرة واضحة"))
+
+    mfi(g.get("MoneyFlow|60"), "على الساعة")
+    mfi(g.get("MoneyFlow"), "على اليومي")
+    cmf(g.get("ChaikinMoneyFlow|60"), "على الساعة")
+    cmf(g.get("ChaikinMoneyFlow"), "على اليومي")
+    for tf, n in (("|15", "ربع ساعة"), ("|60", "ساعة")):        # who closed the last CLOSED bar
+        o, h, l, c = (g.get(f"{k}[1]{tf}") for k in OHLC)
+        vo, vp = g.get("volume" + tf), g.get(f"volume[1]{tf}")
+        if all(_n(x) for x in (o, h, l, c)) and h > l:
+            pos = (c - l) / (h - l)
+            votes.append(_clip((pos - 0.5) * 2))
+            lines.append(f"آخر شمعة {n} مقفولة: قفلت عند {pos * 100:.0f}% من مداها ← "
+                         + ("المشترين قفلوها" if pos >= 0.65 else "البايعين قفلوها" if pos <= 0.35 else "تعادل"))
+    rv = g.get("relative_volume_10d_calc")
+    act = ""
+    if _n(rv):
+        act = "نشاط أعلى من العادي" if rv >= 1.2 else "نشاط أقل من العادي (حركة أضعف)" if rv < 0.8 else "نشاط عادي"
+        lines.append(f"حجم التداول النهارده: {rv:.1f}× المعتاد ← {act}")
+    for t, name in (("AMEX:GLD", "صندوق GLD (فلوس المؤسسات)"), ("COMEX:GC1!", "عقود COMEX الآجلة")):
+        x = ext.get(t) or {}
+        if not _n(x.get("change")):
+            continue
+        v = x.get("ChaikinMoneyFlow|60") if _n(x.get("ChaikinMoneyFlow|60")) else x.get("ChaikinMoneyFlow")
+        m = x.get("MoneyFlow|60") if _n(x.get("MoneyFlow|60")) else x.get("MoneyFlow")
+        r = x.get("relative_volume_10d_calc")
+        bits = []
+        if _n(m):
+            votes.append(_clip((m - 50) / 25) * 1.5)
+            bits.append(f"MFI {m:.0f}")
+        if _n(v):
+            votes.append(_clip(v / 0.15) * 1.5)
+            bits.append(f"Chaikin {v:+.2f}")
+        if _n(r):
+            bits.append(f"حجم {r:.1f}× المعتاد")
+        lines.append(f"{name}: {x['change']:+.2f}% · " + " · ".join(bits))
+    v = _clip(sum(votes) / len(votes)) if votes else 0.0
+    return {"v": v, "buy": round(50 + v * 50), "lines": lines, "activity": act}
+
+
+def eta(dist: float, g: dict) -> tuple[int, int] | None:
+    """Rough minutes to cover `dist` at gold's usual speed (1-hour ATR): straight trend (fast) … random walk (slow)."""
+    a60 = g.get("ATR|60")
+    if not _n(a60) or a60 <= 0 or dist <= 0:
+        return None
+    k = dist / a60
+    lo, hi = sorted((k * 60, min(k * k * 60, k * 180)))
+    return max(5, round(lo / 5) * 5), max(10, round(hi / 5) * 5)
+
+
+def eta_txt(m: tuple[int, int] | None) -> str:
+    if not m:
+        return "-"
+    lo, hi = m
+    if hi < 90:
+        return f"{lo} دقيقة" if lo == hi else f"{lo}–{hi} دقيقة"
+    h = lambda x: f"{x / 60:.1f}".rstrip("0").rstrip(".")  # noqa: E731
+    if lo < 90:
+        return f"{lo} دقيقة – {h(hi)} ساعة"
+    return f"{h(lo)}–{h(hi)} ساعة"
+
+
 def confluence(sc: list[dict]) -> int:
     w = sum(x["w"] for x in sc)
     return round(sum(x["v"] * x["w"] for x in sc) / w * 100) if w else 0
@@ -256,26 +347,37 @@ def lots(capital: float, risk_pct: float, stop_usd: float) -> float:
     return math.floor(capital * risk_pct / 100 / (stop_usd * LOT) * 100) / 100
 
 
-def analyze(d: dict) -> dict:
-    """Adds the schools, candles, traps and a confluence-gated best trade to gold.app_data."""
+def strength_txt(x: int) -> str:
+    return "قوي جدًا" if x >= 50 else "قوي" if x >= 30 else "متوسط" if x >= 15 else "ضعيف"
+
+
+def analyze(d: dict, ext: dict | None = None) -> dict:
+    """ONE decisive call: the stronger side (confluence of 9 schools incl. money flow), its best trade,
+    and a rough time to the entry and the targets. The strength is always shown, never hidden."""
     g = d["g"]
     a = G.app_data(d)
     cs, tr = candles(g), traps(g)
-    sc = schools(g, cs, tr)
+    fl = flow(g, ext or {})
+    sc = schools(g, cs, tr, fl)
     conf = confluence(sc)
-    agree = sum(1 for x in sc if x["v"] * conf > 0 and abs(x["v"]) >= 0.2)
-    best = None
-    if abs(conf) >= 20:
-        side = 1 if conf > 0 else -1
-        ok = [t for t in a["trades"] if t["dir"] == side and t["rr1"] >= 1.2]
-        for t in ok:            # a trade whose trigger was just faked on a closed bar is not taken
-            t["trap"] = any(x["dir"] == -side and abs(x["level"] - t["entry"]) <= 0.6 * g["ATR"] for x in tr)
-        ok = [t for t in ok if not t["trap"]]
-        if ok:
-            best = max(ok, key=lambda t: (t["mode"] == "سريع", t["rr1"]))
-    a.update(candles=cs, traps=tr, schools=sc, confluence=conf, agree=agree, total=len(sc), best=best,
-             verdict=("🟢 شراء قوي" if conf >= 50 else "🟢 ميل للشراء" if conf >= 20 else "🔴 بيع قوي" if conf <= -50
-                      else "🔴 ميل للبيع" if conf <= -20 else "⚪️ مفيش اتفاق: استنى"),
-             wait_reason=None if best else ("المدارس مش متفقة كفاية (أقل من 20%)" if abs(conf) < 20 else
-                                            "المدارس متفقة بس مفيش صفقة في اتجاهها عائدها ≥ 1.2 من مخاطرتها دلوقتي"))
+    side = 1 if conf > 0 else -1 if conf < 0 else (1 if fl["v"] >= 0 else -1)
+    agree = sum(1 for x in sc if x["v"] * side > 0 and abs(x["v"]) >= 0.2)
+    ts = [t for t in a["trades"] if t["dir"] == side]
+    for t in ts:
+        t["trap"] = any(x["dir"] == -side and abs(x["level"] - t["entry"]) <= 0.6 * g["ATR"] for x in tr)
+    pool = [t for t in ts if t["rr1"] >= 1 and not t["trap"]] or [t for t in ts if not t["trap"]] or ts
+    best = max(pool, key=lambda t: (t["rr1"] >= 1, t["mode"] == "سريع", t["rr1"])) if pool else None
+    c = a["price"]
+    if best:
+        inside = best["zone"][0] <= c <= best["zone"][1]
+        best["eta_entry"] = "السعر جوه منطقة الدخول دلوقتي" if inside else eta_txt(eta(min(abs(c - z) for z in best["zone"]), g))
+        best["eta_t1"] = eta_txt(eta(abs(best["t1"] - best["entry"]), g))
+        best["eta_t2"] = eta_txt(eta(abs(best["t2"] - best["entry"]), g))
+        best["weak"] = best["rr1"] < 1
+    st = abs(conf)
+    a.update(candles=cs, traps=tr, schools=sc, confluence=conf, agree=agree, total=len(sc), best=best, flow=fl,
+             side=side, strength=st, strength_txt=strength_txt(st),
+             verdict=f"{'صعود ↑ شراء' if side > 0 else 'هبوط ↓ بيع'}",
+             note=("الترشيح ضعيف: المدارس قريبة من التعادل، لو دخلت خليها بحجم صغير" if st < 15 else
+                   "ترشيح متوسط: التزم بالشرط والوقف" if st < 30 else "ترشيح قوي: المدارس متفقة"))
     return a

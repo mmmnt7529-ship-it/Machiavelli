@@ -803,7 +803,7 @@ def _gold_tick_locked() -> None:
     d = G.data(False, 8)
     if not d:
         return
-    a = P.analyze(d)
+    a = P.analyze(d, P.flow_rows())
     if GOLD["j"] is None:
         GOLD["j"] = J.load()
     g = d["g"]
