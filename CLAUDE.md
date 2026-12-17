@@ -73,6 +73,10 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   window (`pro.price`), whoever picked a plan inside keeps that price. One post pinned WITH notification in every group
   (unpinned at the end) + one DM to subscribers; it replaces the upgrade message. Real deadline only: the owner asked for
   FOMO and for DMs to all 8000 group members; bots can't DM people who never pressed Start, and no fake scarcity.
+  One true reminder 30 min before the offer ends (`flash["reminded"]`, groups + subscribers). Reminder campaign
+  (`pro.CAMPAIGN`, `pro["campaign"]`): Fri 2026-12-18 13:00 and Sat 2026-12-19 20:00, groups + subscribers, skipped if
+  missed by >2 h. Pay screen: Vodafone Cash transfer code `*9*7*<wallet>*<amount>#` + copy buttons (Bot API `copy_text`
+  via api_kwargs; falls back to no copy buttons if Telegram refuses).
 - 🤫 Quiet groups (owner's order 2026-12-16): an admin types /quiet@<bot> inside a group → the bot sends NOTHING there
   (no posts, replies, welcomes, pins, join approvals; `state["quiet"]`, removed from channels; `QuietBot` blocks any send
   to those chats with Forbidden). Keeps working everywhere else. /unquiet@<bot> undoes it. Admin is told in private. Exception (owner 2026-12-17): /vip in a quiet group still makes it

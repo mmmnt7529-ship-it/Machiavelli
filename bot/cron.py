@@ -1036,6 +1036,15 @@ async def pro_flash(bot: Bot, state: dict, now: datetime) -> None:
         for admin in ADMIN_IDS | set(state["admins"]):
             await send(bot, admin, f"⏳ عرض الساعتين بدأ ({f['start'][-5:]} → {f['end'][-5:]}) في "
                                    f"{len(f['pins'])} جروب + المشتركين في الخاص. الصور هتوصلك هنا بزرار ✅.")
+    elif (not f.get("reminded") and f.get("end", "") > now.strftime("%Y-%m-%d %H:%M")
+          and (now + PRO_TD(minutes=30)).strftime("%Y-%m-%d %H:%M") >= f["end"]):
+        f["reminded"] = True   # one true "ends at HH:MM" note, 30 minutes before the end
+        text = PRO.flash_reminder(f["end"][-5:])
+        for cid in await groups_only(bot, state):
+            await send(bot, cid, text, markup=PRO.launch_button(BOT_USERNAME))
+            await asyncio.sleep(SEND_DELAY)
+        await broadcast(bot, state, text, markup=InlineKeyboardMarkup(
+            [[InlineKeyboardButton("👑 اشترك بـ 99 ج", callback_data="pro")]]))
     elif f.get("pins") and now.strftime("%Y-%m-%d %H:%M") >= f["end"]:
         for cid, mid in list(f["pins"].items()):
             try:
@@ -1058,6 +1067,14 @@ async def pro_world_job(bot: Bot, state: dict, now: datetime) -> None:
     hm, today = now.strftime("%H:%M"), now.strftime("%Y-%m-%d")
     p = PRO.S(state)
     await pro_flash(bot, state, now)
+    for key, text in PRO.campaign_due(state, now):
+        for cid in await groups_only(bot, state):
+            await send(bot, cid, text, markup=PRO.launch_button(BOT_USERNAME))
+            await asyncio.sleep(SEND_DELAY)
+        await broadcast(bot, state, text, markup=InlineKeyboardMarkup(
+            [[InlineKeyboardButton("👑 اشترك في ميكا برو", callback_data="pro")],
+             [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]]))
+        log.info("pro reminder %s sent", key)
     if not p.get("upgrade_sent") and today >= PRO.UPGRADE_DAY and "08:30" <= hm < "22:30":
         p["upgrade_sent"] = today   # once, privately to every subscriber (they pressed Start)
         await broadcast(bot, state, PRO.upgrade_text(), markup=InlineKeyboardMarkup(
@@ -1314,7 +1331,13 @@ async def on_button(bot: Bot, q) -> None:
     elif data.startswith("pw:/"):
         await pro_world(bot, STATE, q.from_user.id, chat_id, data[3:], "")
     elif data.startswith("pro:plan:") and data[9:] in PRO.PLANS:
-        await send(bot, chat_id, PRO.choose(STATE, q.from_user.id, data[9:]))
+        plan = data[9:]
+        text = PRO.choose(STATE, q.from_user.id, plan)
+        try:   # copy buttons first; an older Telegram app/server answer → the same text without them
+            await bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, reply_markup=PRO.pay_markup(STATE, plan))
+        except TelegramError as e:
+            log.warning("pay message with copy buttons failed: %s", e)
+            await send(bot, chat_id, text, markup=PRO.pay_markup(STATE, plan, copy=False))
     elif data.startswith(("pro:ok:", "pro:no:")):
         if q.from_user.id not in (ADMIN_IDS | set(STATE["admins"])):
             return
