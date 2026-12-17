@@ -779,7 +779,7 @@ async def start_bg(app):
     log.info("AI answers: %s", ("on (" + AI_MODEL + ")") if AI_KEY else ("on (Gemini, free)" if GEMINI_KEY
          else "off (no ANTHROPIC_API_KEY / GEMINI_API_KEY)"))
     app["tasks"] = [asyncio.create_task(LIVE.worker()), asyncio.create_task(LIVE.tiktok()),
-                    asyncio.create_task(LIVE.prefetch())]
+                    asyncio.create_task(LIVE.prefetch()), asyncio.create_task(gold_loop())]
 
 
 async def gold_page(_req):
@@ -787,15 +787,55 @@ async def gold_page(_req):
     return web.FileResponse(LIVE_DIR / "gold.html", headers={"Cache-Control": "no-store"})
 
 
+GOLD: dict = {"a": None, "j": None}
+import threading as _threading
+_GOLD_LOCK = _threading.Lock()
+
+
+def _gold_tick() -> None:
+    with _GOLD_LOCK:
+        _gold_tick_locked()
+
+
+def _gold_tick_locked() -> None:
+    """Fetch + analyze + advance the journal (runs in a thread)."""
+    from . import gold as G, goldjournal as J, goldpro as P
+    d = G.data(False, 8)
+    if not d:
+        return
+    a = P.analyze(d)
+    if GOLD["j"] is None:
+        GOLD["j"] = J.load()
+    g = d["g"]
+    hi = max(x for x in (a["price"], g.get("high|1")) if G._n(x))
+    lo = min(x for x in (a["price"], g.get("low|1")) if G._n(x))
+    if J.update(GOLD["j"], a, hi, lo):
+        J.save(GOLD["j"])
+    a["journal"] = J.stats(GOLD["j"])
+    GOLD["a"] = a
+
+
+async def gold_loop() -> None:
+    """Keeps the gold app's analysis and journal moving even while the page is closed (every 30 s)."""
+    while True:
+        try:
+            await asyncio.to_thread(_gold_tick)
+        except Exception:
+            log.exception("gold tick failed")
+        await asyncio.sleep(30)
+
+
 async def gold_data(req):
     if not LIVE_KEY or req.query.get("key") != LIVE_KEY:
         raise web.HTTPForbidden()
-    from . import gold as G
-    d = await asyncio.to_thread(G.data, False, 8)
-    if not d:
+    try:
+        await asyncio.to_thread(_gold_tick)
+    except Exception:
+        log.exception("gold tick failed")
+    if not GOLD["a"]:
         return web.json_response({"error": "OANDA وTVC مش متفقين على السعر دلوقتي، مش هعرض أرقام مش متأكد منها."},
                                  headers={"Cache-Control": "no-store"})
-    return web.json_response(G.app_data(d), headers={"Cache-Control": "no-store"})
+    return web.json_response(GOLD["a"], headers={"Cache-Control": "no-store"})
 
 
 async def gold_manifest(_req):
