@@ -165,6 +165,11 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   for viewers who see the stream small. Live understanding also uses `engage.colloq` («عامل اي», «سوق مالو»).
   The owner has no PC: opens the page on the phone and goes live with TikTok's «ألعاب الهاتف المحمول».
   Owner test link: /ask?key=LIVE_KEY&q=... (&join=name shows a join message).
+- 📱 The owner's PERSONAL gold app (owner 2026-12-17: «أداة مخصوص ليا زي برنامج»), on the same `tiktok-live` service:
+  /gold (page `live/gold.html`, asks for LIVE_KEY once, keeps it in the phone) + /gold/data?key=LIVE_KEY (JSON from
+  `gold.app_data`, 8 s cache). Live price every 15 s (OANDA = TVC), EGP grams, trend meter (3 timeframes), «أقوى صفقة دلوقتي»
+  (buy/sell side, entry zone, stop, 2 targets, R:R, condition, price ladder), strongest signals, all quick/swing scenarios,
+  support/resistance zones, indicator votes, position-size calculator. Owner-only: never posted to groups/members.
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - 🔎 Private understanding (`bot/phonetic.py`, `bot/egx_data/egx_all.json` = all 298 EGX stocks from TradingView):

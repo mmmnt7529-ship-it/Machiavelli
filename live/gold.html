@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مكتب الدهب</title>
+<meta name="theme-color" content="#14110a">
+<link rel="manifest" href="/gold/manifest.json">
+<link rel="icon" href="/gold/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#14110a;--card:#1f1a10;--line:#3a3020;--ink:#f6efe0;--dim:#b9ab8f;--gold:#e2b23a;--up:#3ccf7a;--dn:#ff5b4f;--mid:#9a9080}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Cairo,Tahoma,sans-serif}
+body{padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 40px max(14px,env(safe-area-inset-left))}
+main{max-width:760px;margin:0 auto}
+h2{font-size:19px;margin:26px 0 10px;color:var(--gold)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:12px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;color:var(--dim)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--up);margin-inline-end:6px}
+.dot.off{background:var(--dn)}
+.price{font-size:clamp(46px,13vw,76px);font-weight:800;line-height:1.05;margin:6px 0 0;letter-spacing:-1px;direction:ltr;text-align:right}
+.chg{font-size:22px;font-weight:800;direction:ltr;display:inline-block}
+.up{color:var(--up)}.dn{color:var(--dn)}.mid{color:var(--mid)}
+.row{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:15px;color:var(--dim)}
+.row b{color:var(--ink)}
+.grams{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
+.grams div{background:#2a2316;border-radius:12px;padding:8px;text-align:center;font-size:13px;color:var(--dim)}
+.grams b{display:block;font-size:18px;color:var(--ink)}
+.meter{position:relative;height:16px;border-radius:9px;background:linear-gradient(90deg,var(--dn),#6b6355 50%,var(--up));margin:12px 0 4px;direction:ltr}
+.meter i{position:absolute;top:-6px;width:6px;height:28px;border-radius:3px;background:#fff;box-shadow:0 0 0 3px var(--bg);transform:translateX(-50%)}
+.mlab{display:flex;justify-content:space-between;font-size:13px;color:var(--dim)}
+.verdict{font-size:24px;font-weight:800;margin-top:4px}
+.best{border:2px solid var(--gold)}
+.side{display:inline-block;font-weight:800;font-size:22px;padding:2px 14px;border-radius:10px;color:#111}
+.side.b{background:var(--up)}.side.s{background:var(--dn)}
+.tag{font-size:13px;color:var(--dim);margin-inline-start:8px}
+.lv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:12px}
+.lv div{border-radius:12px;padding:8px 10px;background:#2a2316}
+.lv span{display:block;font-size:13px;color:var(--dim)}
+.lv b{font-size:21px;direction:ltr;display:inline-block}
+.when{margin-top:10px;font-size:15px}
+.ladder{position:relative;height:230px;margin-top:14px;border-inline-start:2px dashed var(--line)}
+.ladder div{position:absolute;inset-inline:0;display:flex;align-items:center;gap:8px;font-size:14px;transform:translateY(-50%)}
+.ladder div::before{content:"";flex:none;width:26px;height:3px;border-radius:2px;background:currentColor}
+.ladder em{font-style:normal;color:var(--dim)}
+.seg{display:flex;gap:8px;margin-bottom:10px}
+.seg button,.btn{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 16px Cairo,sans-serif}
+.seg button[aria-pressed=true]{background:var(--gold);color:#111;border-color:var(--gold)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.sig{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line)}
+.sig:last-child{border:0}
+.sig b{flex:none;font-size:13px;padding:2px 8px;border-radius:8px;color:#111}
+.pw{flex:none;color:var(--gold);letter-spacing:2px}
+.zl{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
+.zl small{color:var(--dim)}
+.now{background:var(--gold);color:#111;border-radius:10px;padding:6px 10px;font-weight:800;text-align:center;margin:6px 0}
+.votes{width:100%;border-collapse:collapse;font-size:14px}
+.votes td,.votes th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:center}
+.votes th{color:var(--dim);font-weight:600}
+.votes td:first-child{text-align:start}
+.chip{display:inline-block;min-width:44px;padding:2px 6px;border-radius:8px;font-size:13px;color:#111}
+.g{background:var(--up)}.r{background:var(--dn)}.n{background:#6b6355;color:var(--ink)}
+label{display:block;font-size:14px;color:var(--dim);margin-top:8px}
+input{width:100%;min-height:44px;font:16px Cairo,sans-serif;border-radius:12px;border:1px solid var(--line);background:#2a2316;color:var(--ink);padding:6px 12px;direction:ltr;text-align:right}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.big{font-size:26px;font-weight:800;color:var(--gold)}
+.note{font-size:13px;color:var(--dim);margin-top:18px}
+.err{border-color:var(--dn);color:#ffd2ce}
+#gate{display:none}
+.scroll{overflow-x:auto}
+@media(prefers-reduced-motion:no-preference){.flash{animation:f .8s}@keyframes f{from{background:#3a3020}}}
+</style>
+</head>
+<body>
+<main>
+<section id="gate" class="card">
+  <h2>مكتب الدهب</h2>
+  <p>اكتب المفتاح السري (LIVE_KEY) مرة واحدة، والتطبيق هيفتكره على الموبايل ده.</p>
+  <form id="kf"><label for="kin">المفتاح</label><input id="kin" type="password" autocomplete="off">
+  <p><button class="btn" type="submit">ادخل</button></p></form>
+</section>
+
+<div id="app">
+  <section class="card" id="head">
+    <div class="top"><span><span class="dot" id="dot"></span><span id="upd">بيحمّل…</span></span><span id="cd"></span></div>
+    <div class="price" id="price">—</div>
+    <div><span class="chg" id="chg"></span> <span class="tag" id="state"></span></div>
+    <div class="row" id="range"></div>
+    <div class="grams" id="grams"></div>
+  </section>
+
+  <section class="card">
+    <div class="mlab"><span>طالع 🟢</span><span>الاتجاه على 3 فريمات</span><span>🔴 نازل</span></div>
+    <div class="meter"><i id="needle" style="left:50%"></i></div>
+    <div class="verdict" id="verdict"></div>
+  </section>
+
+  <h2>أقوى صفقة دلوقتي</h2>
+  <section class="card best" id="best"></section>
+
+  <h2>أقوى الإشارات</h2>
+  <section class="card" id="alerts"></section>
+
+  <h2>كل السيناريوهات</h2>
+  <div class="seg"><button id="sf" aria-pressed="true">⚡ سريع (نفس اليوم)</button><button id="ss" aria-pressed="false">📆 سوينج (أيام)</button></div>
+  <div id="trades"></div>
+
+  <h2>الدعوم والمقاومات</h2>
+  <section class="card" id="levels"></section>
+
+  <h2>المؤشرات</h2>
+  <section class="card scroll"><table class="votes" id="votes"></table></section>
+
+  <h2>حاسبة حجم الصفقة</h2>
+  <section class="card">
+    <div class="two">
+      <div><label for="cap">رأس المال ($)</label><input id="cap" inputmode="decimal" value="10000"></div>
+      <div><label for="rk">المخاطرة في الصفقة (%)</label><input id="rk" inputmode="decimal" value="1"></div>
+    </div>
+    <p id="size"></p>
+  </section>
+
+  <h2>الدولار والفضة والأداء</h2>
+  <section class="card" id="extra"></section>
+
+  <p class="note">الأسعار بتتحدث لوحدها كل 15 ثانية، والسعر بيظهر بس لو OANDA وTVC متفقين عليه. الإشارات والصفقات حسابات فنية بشروط، مش ضمان. القرار والمخاطرة عليك، واحترم الوقف.</p>
+</div>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const f = v => v == null ? "-" : Math.abs(v) >= 1000 ? Math.round(v).toLocaleString("en-US") : (+v).toFixed(2);
+const sg = v => (v > 0 ? "+" : "") + (+v).toFixed(2) + "%";
+const cls = v => v > 0 ? "up" : v < 0 ? "dn" : "mid";
+const store = {get:k=>{try{return localStorage.getItem(k)}catch(e){return null}}, set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+let key = new URLSearchParams(location.search).get("key") || store.get("gkey") || "";
+let mode = store.get("gmode") || "سريع", D = null, last = 0, next = 15;
+
+function gate(show){ $("gate").style.display = show ? "block" : "none"; $("app").style.display = show ? "none" : "block"; }
+$("kf").addEventListener("submit", e => { e.preventDefault(); key = $("kin").value.trim(); store.set("gkey", key); gate(false); load(); });
+
+function tradeCard(t, big){
+  const b = t.dir > 0;
+  const w = {1:"✅ مع الاتجاه", 0:"⚪ الاتجاه محايد", "-1":"⚠️ عكس الاتجاه (حجم أصغر)"}[t.with];
+  const lv = [["منطقة الدخول", f(t.zone[0]) + " – " + f(t.zone[1]), ""], ["الوقف (خروج لو غلط)", f(t.stop), "dn"],
+              ["هدف 1 (اقفل النص)", f(t.t1), "up"], ["هدف 2", f(t.t2), "up"]];
+  let h = `<div><span class="side ${b ? "b" : "s"}">${b ? "شراء ↑" : "بيع ↓"}</span><span class="tag">${esc(t.title)} · ${esc(t.mode)} · ${w}</span></div>
+    <div class="lv">${lv.map(([n, v, c]) => `<div><span>${n}</span><b class="${c}">${v}</b></div>`).join("")}</div>
+    <div class="when">🔑 <b>الشرط:</b> ${esc(t.when)}</div>
+    <div class="row" style="margin-top:6px"><span>مخاطرة <b>${f(t.risk)}$</b></span><span>مكسب لهدف 1 <b>${f(t.gain1)}$</b></span>
+    <span>عائد/مخاطرة <b class="${t.rr1 >= 1.5 ? "up" : t.rr1 >= 1 ? "" : "dn"}">${(+t.rr1).toFixed(1)}</b> · ${(+t.rr2).toFixed(1)}</span></div>`;
+  if (t.rr1 < 1) h += `<div class="when dn">الهدف الأول أقل من المخاطرة، الصفقة دي ضعيفة دلوقتي.</div>`;
+  if (big && D) h += ladder(t);
+  return h;
+}
+
+function ladder(t){
+  const pts = [[t.t2,"هدف 2","var(--up)"],[t.t1,"هدف 1","var(--up)"],[t.entry,"الدخول","var(--gold)"],[D.price,"السعر الآن","#fff"],[t.stop,"الوقف","var(--dn)"]];
+  const vs = pts.map(p => p[0]), hi = Math.max(...vs), lo = Math.min(...vs), sp = hi - lo || 1;
+  let prev = -99;
+  const tops = pts.map(p => 6 + (hi - p[0]) / sp * 88).map(t => (prev = Math.max(t, prev + 11)));
+  const k = Math.min(1, 94 / Math.max(...tops));
+  return `<div class="ladder">${pts.map(([v, n, c], i) => `<div style="top:${tops[i] * k}%;color:${c}"><b>${f(v)}</b><em>${n}</em></div>`).join("")}</div>`;
+}
+
+function render(){
+  const d = D;
+  $("price").textContent = f(d.price);
+  $("price").classList.remove("flash"); void $("price").offsetWidth; $("price").classList.add("flash");
+  $("chg").textContent = sg(d.change); $("chg").className = "chg " + cls(d.change);
+  $("state").textContent = d.closed ? "السوق العالمي قافل، ده آخر سعر" : "TVC " + f(d.tvc);
+  $("range").innerHTML = `<span>أقل اليوم <b>${f(d.low)}</b></span><span>أعلى اليوم <b>${f(d.high)}</b></span>
+    <span>الحركة المعتادة <b>${f(d.atr)}$</b> يوميًا · <b>${f(d.atr4)}$</b> كل 4 ساعات</span>`;
+  $("grams").innerHTML = d.egp ? [["عيار 24", d.egp["24"]], ["عيار 21", d.egp["21"]], ["عيار 18", d.egp["18"]], ["الجنيه الدهب", d.egp.pound]]
+    .map(([n, v]) => `<div>${n}<b>${v.toLocaleString("en-US")}</b>ج خام</div>`).join("") :
+    `<div style="grid-column:1/-1">سعر الجرام بالجنيه مستني تأكيد سعر الدولار من مصدرين</div>`;
+  $("needle").style.left = (50 + d.bias / 6 * 46) + "%";
+  $("verdict").textContent = d.bias_txt + " (" + (d.bias > 0 ? "+" : "") + d.bias + " من 6)";
+  $("best").innerHTML = d.best ? tradeCard(d.best, true) :
+    "مفيش صفقة عائدها أكبر من مخاطرتها دلوقتي. السعر في النص بين المستويات، والأحسن تستنى.";
+  $("alerts").innerHTML = d.alerts.length ? d.alerts.map(a => `<div class="sig"><b class="${a.dir > 0 ? "g" : "r"}">${a.dir > 0 ? "طالع" : "نازل"}</b>
+    <span style="flex:1">${esc(a.txt)}</span><span class="pw">${"●".repeat(a.power)}</span></div>`).join("") :
+    "مفيش إشارة قوية دلوقتي. السوق هادي، وده وقت استنى فيه.";
+  drawTrades();
+  const zl = (z, up) => `<div class="zl"><span><b class="${up ? "dn" : "up"}">${z.hi - z.lo >= 1 ? f(z.lo) + " – " + f(z.hi) : f(z.lo)}</b>
+    ${z.strong ? " 💪" : ""} <small>${esc(z.names.slice(0, 3).join("، "))}</small></span><small>${sg(z.pct).replace("%", "%")}</small></div>`;
+  $("levels").innerHTML = `<b class="dn">مقاومات</b>${d.up.slice().reverse().map(z => zl(z, 1)).join("") || "<p>مفيش فوق السعر</p>"}
+    <div class="now">السعر ${f(d.price)}</div><b class="up">دعوم</b>${d.down.map(z => zl(z, 0)).join("") || "<p>مفيش تحت السعر</p>"}
+    <p class="note" style="margin-top:8px">💪 = أكتر من مستوى في نفس المكان، رد الفعل عنده أوضح. الإغلاق أهم من الذيل.</p>`;
+  const tfs = ["4 ساعات", "يومي", "أسبوعي"], names = [...new Set(d.votes.map(v => v.name))];
+  $("votes").innerHTML = `<tr><th>المؤشر</th>${tfs.map(t => `<th>${t}</th>`).join("")}</tr>` + names.map(n => `<tr><td>${esc(n)}</td>${tfs.map(t => {
+    const v = d.votes.find(x => x.name === n && x.tf === t); return `<td>${v ? `<span class="chip ${v.v > 0 ? "g" : v.v < 0 ? "r" : "n"}">${esc(v.txt)}</span>` : "-"}</td>`; }).join("")}</tr>`).join("");
+  const pf = Object.entries(d.perf).map(([k, v]) => `<span>${k} <b class="${cls(v)}">${v == null ? "-" : sg(v)}</b></span>`).join("");
+  $("extra").innerHTML = `<div class="row">${d.dxy ? `<span>مؤشر الدولار <b>${(+d.dxy.close).toFixed(2)}</b> <b class="${cls(d.dxy.change)}">${sg(d.dxy.change)}</b></span>` : ""}
+    ${d.silver ? `<span>الفضة <b>${(+d.silver.close).toFixed(2)}$</b> <b class="${cls(d.silver.change)}">${sg(d.silver.change)}</b></span><span>دهب/فضة <b>${(+d.silver.ratio).toFixed(1)}</b></span>` : ""}
+    ${d.egp ? `<span>الدولار <b>${(+d.egp.usd).toFixed(2)} ج</b></span>` : ""}</div>
+    <div class="row" style="margin-top:8px">${pf}</div>
+    ${d.ath ? `<div class="row" style="margin-top:8px"><span>أعلى سعر في التاريخ <b>${f(d.ath)}</b> · بعيد ${sg((d.price / d.ath - 1) * 100)}</span></div>` : ""}
+    <p class="note">الدولار لما يطلع غالبًا بيضغط على الدهب، ولما ينزل بيساعده.</p>`;
+  size();
+}
+
+function drawTrades(){
+  $("sf").setAttribute("aria-pressed", mode === "سريع"); $("ss").setAttribute("aria-pressed", mode !== "سريع");
+  const ts = D.trades.filter(t => t.mode === mode);
+  $("trades").innerHTML = ts.map(t => `<section class="card">${tradeCard(t, false)}</section>`).join("") || `<section class="card">مفيش مستويات كفاية.</section>`;
+}
+$("sf").addEventListener("click", () => { mode = "سريع"; store.set("gmode", mode); if (D) drawTrades(); });
+$("ss").addEventListener("click", () => { mode = "سوينج"; store.set("gmode", mode); if (D) drawTrades(); });
+
+function size(){
+  const cap = parseFloat($("cap").value) || 0, rk = parseFloat($("rk").value) || 0;
+  store.set("gcap", $("cap").value); store.set("grk", $("rk").value);
+  const t = D && D.best; if (!t) { $("size").textContent = "مفيش صفقة دلوقتي نحسب عليها."; return; }
+  const risk = cap * rk / 100, oz = t.risk ? risk / t.risk : 0;
+  $("size").innerHTML = `على أقوى صفقة (وقف ${f(t.risk)}$ للأونصة): مخاطرتك <b>${f(risk)}$</b><br>
+    الحجم <span class="big">${oz.toFixed(2)} أونصة</span> ≈ <b>${(oz * 31.1035).toFixed(0)} جرام</b> · لو ضرب هدف 1 المكسب حوالي <b class="up">${f(oz * t.gain1)}$</b>`;
+}
+$("cap").value = store.get("gcap") || $("cap").value; $("rk").value = store.get("grk") || $("rk").value;
+$("cap").addEventListener("input", size); $("rk").addEventListener("input", size);
+
+async function load(){
+  if (!key) { gate(true); return; }
+  try {
+    const r = await fetch("/gold/data?key=" + encodeURIComponent(key), {cache: "no-store"});
+    if (r.status === 403) { store.set("gkey", ""); key = ""; gate(true); $("kin").placeholder = "المفتاح غلط، جرب تاني"; return; }
+    const d = await r.json();
+    if (d.error) { $("upd").textContent = d.error; $("dot").className = "dot off"; return; }
+    D = d; last = Date.now(); $("dot").className = "dot"; render();
+    $("upd").textContent = "آخر تحديث " + d.time.slice(11) + " القاهرة";
+  } catch (e) { $("dot").className = "dot off"; $("upd").textContent = "مفيش اتصال، بحاول تاني…"; }
+}
+setInterval(() => { next--; if (next <= 0) { next = 15; load(); } $("cd").textContent = "تحديث بعد " + next + " ث"; }, 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { next = 15; load(); } });
+gate(!key); load();
+}
+</script>
+</body>
+</html>

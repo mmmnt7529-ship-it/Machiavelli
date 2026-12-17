@@ -782,6 +782,35 @@ async def start_bg(app):
                     asyncio.create_task(LIVE.prefetch())]
 
 
+async def gold_page(_req):
+    """📱 The owner's personal gold app (bot/gold.py data; the page asks for LIVE_KEY once and keeps it)."""
+    return web.FileResponse(LIVE_DIR / "gold.html", headers={"Cache-Control": "no-store"})
+
+
+async def gold_data(req):
+    if not LIVE_KEY or req.query.get("key") != LIVE_KEY:
+        raise web.HTTPForbidden()
+    from . import gold as G
+    d = await asyncio.to_thread(G.data, False, 8)
+    if not d:
+        return web.json_response({"error": "OANDA وTVC مش متفقين على السعر دلوقتي، مش هعرض أرقام مش متأكد منها."},
+                                 headers={"Cache-Control": "no-store"})
+    return web.json_response(G.app_data(d), headers={"Cache-Control": "no-store"})
+
+
+async def gold_manifest(_req):
+    return web.json_response({"name": "مكتب الدهب", "short_name": "الدهب", "start_url": "/gold",
+                              "display": "standalone", "orientation": "portrait",
+                              "background_color": "#14110a", "theme_color": "#14110a",
+                              "icons": [{"src": "/gold/icon.svg", "sizes": "any", "type": "image/svg+xml"}]})
+
+
+async def gold_icon(_req):
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#14110a"/>'
+           '<path d="M20 70 L32 46 H68 L80 70 Z" fill="#e2b23a"/><path d="M32 46 L40 30 H60 L68 46 Z" fill="#f6d77a"/></svg>')
+    return web.Response(text=svg, content_type="image/svg+xml")
+
+
 def make_app() -> web.Application:
     app = web.Application()
     app.router.add_get("/", page)
@@ -791,6 +820,10 @@ def make_app() -> web.Application:
     app.router.add_get("/audio/{id}.mp3", audio)
     app.router.add_get("/status", status)
     app.router.add_get("/ask", ask)
+    app.router.add_get("/gold", gold_page)
+    app.router.add_get("/gold/data", gold_data)
+    app.router.add_get("/gold/manifest.json", gold_manifest)
+    app.router.add_get("/gold/icon.svg", gold_icon)
     app.on_startup.append(start_bg)
     return app
 
