@@ -11,6 +11,7 @@ import asyncio
 import logging
 import os
 import threading
+import time
 from pathlib import Path
 
 from aiohttp import web
@@ -53,9 +54,32 @@ async def page(_req):
     return web.FileResponse(PAGE, headers={"Cache-Control": "no-store"})
 
 
+FAILS: dict = {}          # ip -> [timestamps of wrong keys]: 6-digit codes must not be guessable
+
+
+def allowed(req) -> str | None:
+    """'owner' for the master key, 'friend' for today's code, None otherwise (with a per-IP brake)."""
+    from . import goldpass as GP
+    ip = (req.headers.get("X-Forwarded-For") or req.remote or "?").split(",")[0].strip()
+    now = time.time()
+    bad = [t for t in FAILS.get(ip, []) if now - t < 900]
+    if len(bad) >= 8:
+        return "blocked"
+    k = (req.query.get("key") or "").strip()
+    if KEY and k == KEY:
+        return "owner"
+    if KEY and k == GP.code(KEY):
+        return "friend"
+    FAILS[ip] = bad + [now]
+    if len(FAILS) > 5000:
+        FAILS.clear()
+    return None
+
+
 async def data(req):
-    if not KEY or req.query.get("key") != KEY:
-        raise web.HTTPForbidden()
+    who = allowed(req)
+    if who in (None, "blocked"):
+        return web.json_response({"denied": who or "wrong"}, status=403, headers={"Cache-Control": "no-store"})
     try:
         await asyncio.to_thread(tick)
     except Exception:
@@ -63,7 +87,11 @@ async def data(req):
     if not STATE["a"]:
         return web.json_response({"error": "OANDA وTVC مش متفقين على السعر دلوقتي، مش هعرض أرقام مش متأكد منها."},
                                  headers={"Cache-Control": "no-store"})
-    return web.json_response(STATE["a"], headers={"Cache-Control": "no-store"})
+    out = dict(STATE["a"])
+    if who == "owner":
+        from . import goldpass as GP
+        out["today_code"] = GP.code(KEY)
+    return web.json_response(out, headers={"Cache-Control": "no-store"})
 
 
 async def manifest(_req):

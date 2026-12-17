@@ -874,6 +874,20 @@ async def personal_command(bot: Bot, state: dict, msg, cmd: str, arg: str, u: di
     elif cmd in ("/pro", "/vipro", "/bro"):
         text, kb = PRO.menu(state, msg.from_user.id)
         await send(bot, cid, text, markup=kb)
+    elif cmd in ("/goldkey", "/goldpass") and msg.from_user.id in ADMIN_IDS:
+        from . import goldpass as GPASS
+        ga = state.setdefault("goldapp", {})
+        if cmd == "/goldkey" and arg:
+            ga["k"] = arg.split()[0]
+            try:
+                await msg.delete()   # the master key never stays in the chat
+            except TelegramError:
+                pass
+        if not ga.get("k"):
+            await send(bot, cid, "ابعتلي مفتاح برنامج الدهب الأساسي مرة واحدة كده: <code>/goldkey المفتاح</code>\n"
+                                 "هحفظه متشفر وأمسح رسالتك، وبعدها أبعتلك كلمة سر أصحابك كل يوم الصبح.", markup=menu)
+        else:
+            await send(bot, cid, gold_code_text(ga["k"]), markup=menu)
     elif cmd == "/goldalerts" and msg.from_user.id in ADMIN_IDS:
         mem = state.setdefault("goldalert", {"on": True})
         if arg.lower() in ("off", "قفل", "stop"):
@@ -2885,6 +2899,25 @@ async def apologize_once(bot: Bot, state: dict) -> None:
 GOLD_LAST = 0.0
 
 
+def gold_code_text(master: str) -> str:
+    from . import goldpass as GPASS
+    from . import goldpro as GP
+    return (f"🔑 <b>كلمة سر برنامج الدهب النهارده</b> ({GPASS.today()}):\n\n<code>{GPASS.code(master)}</code>\n\n"
+            f"ابعتها لأصحابك مع اللينك: {GP.APP_URL}\n"
+            "بتتغير لوحدها الساعة 12 بالليل، والقديمة بتبطل. مفتاحك الأساسي شغال معاك على طول.")
+
+
+async def gold_code_job(bot: Bot, state: dict, now: datetime) -> None:
+    """Every morning from 07:30 Cairo: today's friends' code to the owner (once a day)."""
+    ga = state.get("goldapp") or {}
+    today = now.strftime("%Y-%m-%d")
+    if not ga.get("k") or ga.get("sent") == today or now.strftime("%H:%M") < "07:30":
+        return
+    ga["sent"] = today
+    for admin in ADMIN_IDS:
+        await send(bot, admin, gold_code_text(ga["k"]))
+
+
 async def gold_owner_job(bot: Bot, state: dict, now: datetime) -> None:
     """🔔 Push alerts from the owner's gold app (bot/goldpro.hot) to the owner (ADMIN_IDS) only, every minute,
     every day (gold trades nights and Sundays too; closed Saturday). /goldalerts on|off in private."""
@@ -2913,6 +2946,10 @@ async def gold_owner_job(bot: Bot, state: dict, now: datetime) -> None:
 async def scheduled(bot: Bot, state: dict) -> None:
     now = datetime.now(ZoneInfo(TIMEZONE))
     today = now.strftime("%Y-%m-%d")
+    try:
+        await gold_code_job(bot, state, now)    # 🔑 friends' daily code for the gold app, to the owner
+    except Exception:
+        log.exception("gold code job failed")
     try:
         await gold_owner_job(bot, state, now)   # 🔔 owner's gold push alerts: every minute, every day
     except Exception:
