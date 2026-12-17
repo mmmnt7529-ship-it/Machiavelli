@@ -874,7 +874,9 @@ async def personal_command(bot: Bot, state: dict, msg, cmd: str, arg: str, u: di
     elif cmd in ("/pro", "/vipro", "/bro"):
         text, kb = PRO.menu(state, msg.from_user.id)
         await send(bot, cid, text, markup=kb)
-    elif cmd in ("/world", "/gold", "/silver", "/btc", "/eth", "/crypto", "/us", "/worldnews", "/spx", "/nasdaq"):
+    elif cmd in ("/dahab", "/gold", "/xau"):
+        await gold_desk(bot, state, msg.from_user.id, cid, "home!")
+    elif cmd in ("/world", "/silver", "/btc", "/eth", "/crypto", "/us", "/worldnews", "/spx", "/nasdaq"):
         await pro_world(bot, state, msg.from_user.id, cid, cmd, arg)
     elif cmd == "/deep" and (arg or msg.from_user.id not in (ADMIN_IDS | set(state["admins"]))):
         await pro_deep(bot, state, msg.from_user.id, cid, arg)
@@ -918,6 +920,10 @@ async def personal_text(bot: Bot, state: dict, msg, u: dict) -> bool:
     """Natural-language personal requests in private chat."""
     t, cid = msg.text.strip(), msg.chat.id
     menu = quick_menu()
+    from . import gold as GOLD
+    if GOLD.is_ask(t):
+        await gold_desk(bot, state, msg.from_user.id, cid, "home!")
+        return True
     if t.startswith(("نبهني", "نبّهني", "ذكرني")):
         p = P.parse_alert(t)
         await send(bot, cid, await asyncio.to_thread(P.add_alert, state, cid, *p) if p
@@ -977,6 +983,29 @@ async def pro_payment(bot: Bot, state: dict, msg) -> None:
         except TelegramError as e:
             log.warning("PRO: forwarding payment %s to %s failed: %s", pid, admin, e)
     await send(bot, msg.chat.id, "✅ وصلتنا صورة التحويل. بنراجعها ونفعّلك، وهيوصلك هنا رسالة أول ما يتفعل 👑")
+
+
+async def gold_desk(bot: Bot, state: dict, uid: int, cid: int, sec: str, q=None) -> None:
+    """🟡 مكتب الدهب (bot/gold.py): prices + quick conditional entry/exit, then detail buttons.
+    Prices, the Egypt guide and the rules are free; entry plans and analysis are ميكا برو (+ admins).
+    A button tap edits the same message (no flood); a new message only if the edit fails."""
+    from . import gold as G
+    pro = uid in (ADMIN_IDS | set(state["admins"])) or PRO.is_pro(state, uid)
+    if not pro and sec.rstrip("!") not in G.FREE:
+        text, kb = PRO.menu(state, uid)
+        await send(bot, cid, "🟡 التحليل وخطة الدخول والخروج في مكتب الدهب من أدوات <b>ميكا برو</b> 👑\n"
+                             "الأسعار والجرام بالجنيه ودليل الدهب في مصر ببلاش.\n\n" + text, markup=kb)
+        return
+    text = await asyncio.to_thread(G.section, sec, pro)
+    kb = G.kb(pro)
+    if q is not None:
+        try:
+            await q.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=kb, disable_web_page_preview=True)
+            return
+        except TelegramError as e:
+            if "not modified" in str(e).lower():
+                return
+    await send(bot, cid, text, markup=kb)
 
 
 async def pro_world(bot: Bot, state: dict, uid: int, cid: int, cmd: str, arg: str) -> None:
@@ -1335,6 +1364,10 @@ async def on_button(bot: Bot, q) -> None:
             title = str(cid)
         await send(bot, chat_id, f"✅ «{escape(title or '')}» بقى جروب ميكا الخاص. مانزلش فيه أي رسالة.\n"
                                  f"اتبعت لينك دخول لـ {n} شخص كانوا مستنيين، وأي حد يشترك في برو هيوصله لينكه لوحده.")
+    elif data.startswith("gd:"):
+        await gold_desk(bot, STATE, q.from_user.id, chat_id, data[3:], q)
+    elif data == "pw:/gold":
+        await gold_desk(bot, STATE, q.from_user.id, chat_id, "home!")
     elif data.startswith("pw:/"):
         await pro_world(bot, STATE, q.from_user.id, chat_id, data[3:], "")
     elif data.startswith("pro:plan:") and data[9:] in PRO.PLANS:
