@@ -101,6 +101,9 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   🔔 The session wrap (same confirmed official closes as the groups) also goes on the page once a day (`post_wrap`, `fb["wrap"]`).
 - 🗓 One-off company-events posts (`CORP_POSTS` in cron.py, `state["oneoff_done"]`): coupons / assemblies / free shares gathered
   from published EGX disclosures (Mubasher, Youm7), sources named, no prices, no advice. First: 2026-12-16 10:30–14:20, groups.
+  📚 Same list: short-selling explainer series (owner's order), 4 posts on 2026-12-17 at 10:40/11:40/12:40/13:40, groups only:
+  what it is (example numbers), why the loss has no ceiling, short squeeze (GameStop 2021), Egypt + selling your own shares ≠ short.
+  KB got 6 matching short-selling topics (part o).
 - 🗞 /khabar (admin, private): the owner relays an official EGX disclosure (text or reply) → posted in the
   groups with the stock button. The EGX site blocks automated access (bot-protection challenge): don't scrape it.
 - 🎥 TikTok LIVE «ميكا لايف» (`bot/tiktok_live.py` + `live/page.html`, its own Railway service `tiktok-live` built from
