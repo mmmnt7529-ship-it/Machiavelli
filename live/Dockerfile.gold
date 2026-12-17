@@ -1,0 +1,8 @@
+# 📱 مكتب الدهب: the owner's personal gold app (bot/gold_app.py). Its own service; never touches the bot's state.
+FROM python:3.11-slim
+WORKDIR /app
+RUN pip install --no-cache-dir "aiohttp>=3.9" requests yfinance
+COPY bot ./bot
+COPY live/gold.html ./live/gold.html
+ENV PYTHONUNBUFFERED=1
+CMD ["python", "-m", "bot.gold_app"]
