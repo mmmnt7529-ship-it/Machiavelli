@@ -856,6 +856,8 @@ async def personal_command(bot: Bot, state: dict, msg, cmd: str, arg: str, u: di
     elif cmd in ("/pro", "/vipro", "/bro"):
         text, kb = PRO.menu(state, msg.from_user.id)
         await send(bot, cid, text, markup=kb)
+    elif cmd in ("/world", "/gold", "/silver", "/btc", "/eth", "/crypto", "/us", "/worldnews", "/spx", "/nasdaq"):
+        await pro_world(bot, state, msg.from_user.id, cid, cmd, arg)
     elif cmd == "/deep" and (arg or msg.from_user.id not in (ADMIN_IDS | set(state["admins"]))):
         await pro_deep(bot, state, msg.from_user.id, cid, arg)
     elif cmd == "/learn":
@@ -957,6 +959,82 @@ async def pro_payment(bot: Bot, state: dict, msg) -> None:
         except TelegramError as e:
             log.warning("PRO: forwarding payment %s to %s failed: %s", pid, admin, e)
     await send(bot, msg.chat.id, "✅ وصلتنا صورة التحويل. بنراجعها ونفعّلك، وهيوصلك هنا رسالة أول ما يتفعل 👑")
+
+
+async def pro_world(bot: Bot, state: dict, uid: int, cid: int, cmd: str, arg: str) -> None:
+    """🌍 world markets for ميكا برو (and admins): confirmed by two sources (bot/world.py)."""
+    from . import world as W
+    if uid not in (ADMIN_IDS | set(state["admins"])) and not PRO.is_pro(state, uid):
+        text, kb = PRO.menu(state, uid)
+        await send(bot, cid, "🌍 الدهب والكريبتو وأسهم أمريكا والأخبار العالمية من أدوات <b>ميكا برو</b> 👑\n\n" + text, markup=kb)
+        return
+    if cmd == "/world":
+        text = await asyncio.to_thread(W.board_text)
+    elif cmd == "/worldnews":
+        text = W.news_digest(await asyncio.to_thread(W.world_news, 24))
+    elif cmd == "/us":
+        if not arg:
+            text = "اكتب كود السهم الأمريكي، مثلًا: <code>/us NVDA</code> أو <code>/us AAPL</code>"
+        else:
+            text = await asyncio.to_thread(W.us_read, arg.split()[0])
+    elif cmd == "/crypto":
+        text = "\n\n".join([await asyncio.to_thread(W.asset_read, "btc"), await asyncio.to_thread(W.asset_read, "eth")])
+    else:
+        key = {"/gold": "gold", "/silver": "silver", "/btc": "btc", "/eth": "eth", "/spx": "spx", "/nasdaq": "ndx"}[cmd]
+        text = await asyncio.to_thread(W.asset_read, key)
+    await send(bot, cid, text, markup=InlineKeyboardMarkup([
+        [InlineKeyboardButton("🌍 العالم", callback_data="pw:/world"), InlineKeyboardButton("🟡 الدهب", callback_data="pw:/gold"),
+         InlineKeyboardButton("₿ بيتكوين", callback_data="pw:/btc")],
+        [InlineKeyboardButton("📰 أخبار عالمية", callback_data="pw:/worldnews")]]))
+
+
+WORLD_LAST = 0.0
+WORLD_EVERY = 5 * 60
+WNEWS_MAX, WNEWS_GAP = 3, 2 * 3600
+
+
+async def pro_world_job(bot: Bot, state: dict, now: datetime) -> None:
+    """Every day (crypto/gold trade on weekends too): Pro move alerts + up to 3 world news a day,
+    08:00–23:00 only; and the one-time upgrade message."""
+    global WORLD_LAST
+    from . import world as W
+    hm, today = now.strftime("%H:%M"), now.strftime("%Y-%m-%d")
+    p = PRO.S(state)
+    if not p.get("upgrade_sent") and today >= PRO.UPGRADE_DAY and "08:30" <= hm < "22:30":
+        p["upgrade_sent"] = today   # once, privately to every subscriber (they pressed Start)
+        await broadcast(bot, state, PRO.upgrade_text(), markup=InlineKeyboardMarkup(
+            [[InlineKeyboardButton("👑 اشترك في ميكا برو", callback_data="pro")],
+             [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]]))
+    if not p.get("upgrade_groups") and today >= PRO.UPGRADE_GROUPS_DAY and hm >= PRO.UPGRADE_GROUPS_TIME:
+        p["upgrade_groups"] = today
+        for cid in await groups_only(bot, state):
+            await send(bot, cid, PRO.upgrade_text(), markup=PRO.launch_button(BOT_USERNAME))
+            await asyncio.sleep(SEND_DELAY)
+    if time.monotonic() - WORLD_LAST < WORLD_EVERY or not ("08:00" <= hm < "23:00"):
+        return
+    WORLD_LAST = time.monotonic()
+    ids = PRO.pro_ids(state)
+    if not ids:
+        return
+    for text in await asyncio.to_thread(W.moves, state):
+        for uid in ids:
+            await send(bot, uid, text)
+            await asyncio.sleep(SEND_DELAY)
+    wn = p.setdefault("wnews", {"day": "", "n": 0, "last": 0, "ids": []})
+    if wn["day"] != today:
+        wn.update(day=today, n=0)
+    if "09:00" <= hm < "22:00" and wn["n"] < WNEWS_MAX and time.time() - wn["last"] > WNEWS_GAP:
+        fresh = [x for x in await asyncio.to_thread(W.world_news, 3) if x["id"] not in wn["ids"]]
+        if fresh:
+            x = fresh[-1] if len(fresh) > 1 else fresh[0]  # the oldest of the fresh ones first
+            wn["ids"] = (wn["ids"] + [x["id"]])[-300:]
+            wn["n"] += 1
+            wn["last"] = time.time()
+            text = ("📰 <b>خبر عالمي مهم</b> 👑\n\n" + W.news_line(x)
+                    + "\n\n<i>خبر منقول من مصدره زي ما هو. مش توصية شراء أو بيع.</i>")
+            for uid in ids:
+                await send(bot, uid, text)
+                await asyncio.sleep(SEND_DELAY)
 
 
 PRO_DEEP_PER_DAY = 10
@@ -1164,6 +1242,8 @@ async def on_button(bot: Bot, q) -> None:
     elif data == "pro":
         text, kb = PRO.menu(STATE, q.from_user.id)
         await send(bot, chat_id, text, markup=kb)
+    elif data.startswith("pw:/"):
+        await pro_world(bot, STATE, q.from_user.id, chat_id, data[3:], "")
     elif data.startswith("pro:plan:") and data[9:] in PRO.PLANS:
         await send(bot, chat_id, PRO.choose(STATE, q.from_user.id, data[9:]))
     elif data.startswith(("pro:ok:", "pro:no:")):
@@ -2620,6 +2700,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
         await fb_job(state)   # Facebook page news: every day, weekends too
     except Exception:
         log.exception("facebook job failed")
+    try:
+        await pro_world_job(bot, state, now)   # 👑 gold/crypto/US alerts + world news: every day
+    except Exception:
+        log.exception("pro world job failed")
     if now.weekday() not in TRADING_DAYS:
         return
     try:
