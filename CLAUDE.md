@@ -81,6 +81,13 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   members gets 30 days Pro (once per person, once per chat; admins told every time). Add-to-group link with admin rights
   (`pro.add_link`, `?startgroup=host`) in the private menu + one group post Fri 2026-12-18 18:00 (`pro["host_call"]`).
   Group stock buttons also carry «📢 ابعته لصاحبك» (share link).
+  🟡 مكتب الدهب (`bot/gold.py`, owner's order 2026-12-17: «أسعار ودخول سريع بلاش تأخير»): /dahab, /gold, /xau or the text
+  «دهب» in private → one fast message (~1 s, parallel fetches, 30 s cache): ounce (OANDA vs TVC must agree), raw EGP gram
+  24/21/18 + gold pound (only if TV USDEGP = Yahoo EGP=X within 0.7%), then ⚡️ quick intraday scenarios (4H ATR, 1-hour
+  close trigger, entry zone, stop, 2 targets ≥1 ATR away, R:R; scenarios with R:R <1 hidden). Buttons edit the same message
+  (`gd:<sec>`): plan (quick + swing, exit rules, position size), levels (zones merged from pivots/MAs/BB/ranges), tech
+  (4H/daily/weekly), dollar+silver, gold news, Egypt guide, rules. Prices/Egypt/rules free; plans/analysis Pro + admins.
+  Scenarios with conditions only, never buy/sell calls; «مش توصية» on every screen.
 - 🤫 Quiet groups (owner's order 2026-12-16): an admin types /quiet@<bot> inside a group → the bot sends NOTHING there
   (no posts, replies, welcomes, pins, join approvals; `state["quiet"]`, removed from channels; `QuietBot` blocks any send
   to those chats with Forbidden). Keeps working everywhere else. /unquiet@<bot> undoes it. Admin is told in private. Exception (owner 2026-12-17): /vip in a quiet group still makes it
