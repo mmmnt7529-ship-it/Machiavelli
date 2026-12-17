@@ -180,6 +180,11 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   always visible, weak = «حجم صغير»), its best trade + rough ETA to entry/t1/t2 (1-hour ATR: trend…random-walk range,
   labelled an estimate), other scenarios folded away. «مين بيشتري» = money flow (MFI, Chaikin, closed-bar close position,
   relative volume) on OANDA + GLD + COMEX GC1! → buyers %, also a school. Spot gold has no order book: said on screen.
+  🔔 Push alerts to the OWNER only (ADMIN_IDS, Telegram DM; `cron.gold_owner_job` every minute, every day except Saturday,
+  `goldpro.hot`, `state["goldalert"]`): 🔥 «فرصة نار» = strength ≥30, R:R ≥1.5, no trap, price in the entry zone AND money
+  flow agrees or a real confirmed candle; ⚡ «جهّز» within 1-hour ATR of the zone; 🕯 real candles (4h/D, 1h if ≥30);
+  ⚠️ closed-bar traps; 🔄 strong-side flip. Each once; max 15 a day; every 🔥 is followed to t1/t2/stop and the result
+  is always sent (record in `goldalert["record"]`). /goldalerts on|off (owner, private) shows status and record.
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - 🔎 Private understanding (`bot/phonetic.py`, `bot/egx_data/egx_all.json` = all 298 EGX stocks from TradingView):

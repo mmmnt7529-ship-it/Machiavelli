@@ -381,3 +381,99 @@ def analyze(d: dict, ext: dict | None = None) -> dict:
              note=("الترشيح ضعيف: المدارس قريبة من التعادل، لو دخلت خليها بحجم صغير" if st < 15 else
                    "ترشيح متوسط: التزم بالشرط والوقف" if st < 30 else "ترشيح قوي: المدارس متفقة"))
     return a
+
+
+# ---------------- 🔔 the owner's push alerts (sent by the Telegram bot, to the owner only) ----------------
+
+APP_URL = "https://tiktok-live-production-758b9903.up.railway.app/gold"
+DAILY_MAX = 15
+
+
+def _trade_lines(t: dict) -> str:
+    return (f"• الدخول: <b>{G.p(t['zone'][0])} – {G.p(t['zone'][1])}</b>\n"
+            f"• الوقف: <b>{G.p(t['stop'])}</b> ({t['risk']:,.0f}$)\n"
+            f"• هدف 1: <b>{G.p(t['t1'])}</b> · هدف 2: <b>{G.p(t['t2'])}</b> (عائد/مخاطرة {t['rr1']:.1f})\n"
+            f"• الشرط: {t['when']}")
+
+
+def hot(a: dict, g: dict, mem: dict, now) -> list[str]:
+    """New alerts for the owner, updating `mem` (state["goldalert"]). Pure apart from `now`.
+    Only strong, confirmed things: a weak call never pings."""
+    today, ts = now.strftime("%Y-%m-%d"), now.timestamp()
+    if mem.get("day") != today:
+        mem.update(day=today, n=0)
+    sent = mem.setdefault("sent", {})
+    for k in [k for k, v in sent.items() if ts - v > 12 * 3600]:
+        del sent[k]
+    out: list[str] = []
+    c, side, st = a["price"], a["side"], a["strength"]
+    atr4 = g["ATR|240"] if _n(g.get("ATR|240")) else g["ATR"]
+    atr1 = g["ATR|60"] if _n(g.get("ATR|60")) else atr4 / 2
+    hi = max(x for x in (c, g.get("high|1")) if _n(x))
+    lo = min(x for x in (c, g.get("low|1")) if _n(x))
+    word = "شراء ↑" if side > 0 else "بيع ↓"
+    fl = a.get("flow", {})
+    flow_ok = (fl.get("buy", 50) >= 58) if side > 0 else (fl.get("buy", 50) <= 42)
+    real = [x for x in a["candles"] if x["verdict"] == "real" and x["dir"] == side and x["tfk"] in ("60", "240", "D")]
+
+    def once(key: str, text: str) -> None:
+        if key not in sent:
+            sent[key] = ts
+            out.append(text)
+
+    # follow every «ادخل» alert to its end, honestly (wins and losses)
+    for r in mem.setdefault("open", []):
+        d = r["dir"]
+        stop = r["entry"] if r.get("t1") else r["stop"]
+        if (lo <= stop) if d > 0 else (hi >= stop):
+            r["done"] = "be" if r.get("t1") else "stop"
+            out.append(f"{'↩️ خرجت على الدخول بعد هدف 1' if r.get('t1') else '❌ ضربت الوقف'} · صفقة {r['side']} من "
+                       f"{G.p(r['entry'])} (وقف {G.p(r['stop'])})")
+        elif (hi >= r["t2"]) if d > 0 else (lo <= r["t2"]):
+            r["done"] = "t2"
+            out.append(f"✅✅ هدف 2 اتضرب: {G.p(r['t2'])} · صفقة {r['side']} من {G.p(r['entry'])}")
+        elif not r.get("t1") and ((hi >= r["t1v"]) if d > 0 else (lo <= r["t1v"])):
+            r["t1"] = True
+            out.append(f"✅ هدف 1 اتضرب: {G.p(r['t1v'])} · اقفل النص وانقل الوقف للدخول {G.p(r['entry'])}")
+    rec = mem.setdefault("record", {"t2": 0, "be": 0, "stop": 0})
+    for r in mem["open"]:
+        if r.get("done"):
+            rec[r["done"]] = rec.get(r["done"], 0) + 1
+    mem["open"] = [r for r in mem["open"] if not r.get("done")]
+
+    t = a.get("best")
+    if t and st >= 30 and t["rr1"] >= 1.5 and not t.get("trap"):
+        key = f"{side}:{round(t['entry'])}"
+        inside = t["zone"][0] - 0.1 * atr4 <= c <= t["zone"][1] + 0.1 * atr4
+        if inside and (flow_ok or real):
+            if f"fire:{key}" not in sent:
+                mem["open"].append({"dir": side, "side": t["side"], "entry": t["entry"], "stop": t["stop"],
+                                    "t1": False, "t1v": t["t1"], "t2": t["t2"], "at": now.strftime("%H:%M")})
+            why = []
+            if flow_ok:
+                why.append(f"المشترين {fl['buy']}%" if side > 0 else f"البايعين {100 - fl['buy']}%")
+            if real:
+                why.append(f"شمعة {real[0]['name']} {real[0]['tf']} حقيقية ومتأكدة")
+            once(f"fire:{key}", f"🔥 <b>فرصة نار: {word} دلوقتي</b>\n"
+                                f"السعر {G.p(c)} جوه منطقة الدخول · قوة الترشيح {st}% ({a['strength_txt']}) · "
+                                f"{a['agree']} من {a['total']} مدارس معاه\n" + _trade_lines(t)
+                 + f"\n• ليه: {' · '.join(why)}\n• هدف 1 خلال تقريبًا {t.get('eta_t1', '-')}")
+        elif not inside and min(abs(c - z) for z in t["zone"]) <= atr1:
+            once(f"near:{key}", f"⚡ <b>جهّز: {word} قرب</b>\nالسعر {G.p(c)} قريب من منطقة الدخول "
+                                f"(يوصلها تقريبًا خلال {t.get('eta_entry', '-')}) · قوة الترشيح {st}%\n" + _trade_lines(t))
+    for x in real:
+        if st >= 15 and x["tfk"] in ("240", "D") or (x["tfk"] == "60" and st >= 30):
+            once(f"candle:{x['tfk']}:{x['name']}:{now:%Y%m%d%H}" if x["tfk"] == "60" else f"candle:{x['tfk']}:{x['name']}:{today}",
+                 f"🕯 <b>شمعة حقيقية: {x['name']} على {x['tf']}</b> ({word})\n" + "\n".join(x["why"]) + f"\n{x['confirm']}")
+    for x in a["traps"]:
+        if not x.get("live") and x["tf"] in ("ساعة", "4 ساعات", "يومي"):
+            once(f"trap:{x['tf']}:{round(x['level'])}:{today}", f"⚠️ <b>فخ اتكشف</b>\n{x['txt']}")
+    if st >= 30:
+        if mem.get("strong_side") not in (None, side):
+            once(f"flip:{side}:{now:%Y%m%d%H}", f"🔄 <b>الاتجاه اتقلب: المرشح الأقوى بقى {word}</b> (قوة {st}%)")
+        mem["strong_side"] = side
+    room = DAILY_MAX - mem.get("n", 0)
+    keep = [m for m in out if m.startswith(("✅", "❌", "↩️"))]        # results always go out
+    rest = [m for m in out if m not in keep][:max(0, room)]
+    mem["n"] = mem.get("n", 0) + len(rest)
+    return keep + rest

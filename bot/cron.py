@@ -874,6 +874,18 @@ async def personal_command(bot: Bot, state: dict, msg, cmd: str, arg: str, u: di
     elif cmd in ("/pro", "/vipro", "/bro"):
         text, kb = PRO.menu(state, msg.from_user.id)
         await send(bot, cid, text, markup=kb)
+    elif cmd == "/goldalerts" and msg.from_user.id in ADMIN_IDS:
+        mem = state.setdefault("goldalert", {"on": True})
+        if arg.lower() in ("off", "قفل", "stop"):
+            mem["on"] = False
+        elif arg.lower() in ("on", "شغل", "start"):
+            mem["on"] = True
+        rec = mem.get("record", {})
+        await send(bot, cid, f"🔔 إشعارات الدهب: <b>{'شغالة' if mem.get('on', True) else 'مقفولة'}</b>\n"
+                             f"النهارده اتبعت {mem.get('n', 0)} من {15} · صفقات متابعة دلوقتي: {len(mem.get('open', []))}\n"
+                             f"سجل «فرصة نار»: هدف 2 {rec.get('t2', 0)} · هدف 1 ثم خروج على الدخول {rec.get('be', 0)} · "
+                             f"وقف {rec.get('stop', 0)}\n\n"
+                             "<code>/goldalerts off</code> للقفل · <code>/goldalerts on</code> للتشغيل", markup=menu)
     elif cmd in ("/dahab", "/gold", "/xau"):
         await gold_desk(bot, state, msg.from_user.id, cid, "home!")
     elif cmd in ("/world", "/silver", "/btc", "/eth", "/crypto", "/us", "/worldnews", "/spx", "/nasdaq"):
@@ -2870,9 +2882,41 @@ async def apologize_once(bot: Bot, state: dict) -> None:
         await send(bot, admin, f"🙏 اتبعت اعتذار لـ {sent} مشترك من الأوائل")
 
 
+GOLD_LAST = 0.0
+
+
+async def gold_owner_job(bot: Bot, state: dict, now: datetime) -> None:
+    """🔔 Push alerts from the owner's gold app (bot/goldpro.hot) to the owner (ADMIN_IDS) only, every minute,
+    every day (gold trades nights and Sundays too; closed Saturday). /goldalerts on|off in private."""
+    global GOLD_LAST
+    mem = state.setdefault("goldalert", {"on": True})
+    if not mem.get("on", True) or time.monotonic() - GOLD_LAST < 60 or not ADMIN_IDS:
+        return
+    GOLD_LAST = time.monotonic()
+    if now.weekday() == 5:
+        return
+    from . import gold as G, goldpro as GP
+
+    def work():
+        d = G.data(True)
+        if not d:
+            return []
+        a = GP.analyze(d, GP.flow_rows())
+        return GP.hot(a, d["g"], mem, now)
+    msgs = await asyncio.to_thread(work)
+    kb = InlineKeyboardMarkup([[InlineKeyboardButton("📱 افتح برنامج الدهب", url=GP.APP_URL)]])
+    for m in msgs:
+        for admin in ADMIN_IDS:
+            await send(bot, admin, m + "\n\n<i>حسابات فنية مش ضمان. احترم الوقف.</i>", markup=kb)
+
+
 async def scheduled(bot: Bot, state: dict) -> None:
     now = datetime.now(ZoneInfo(TIMEZONE))
     today = now.strftime("%Y-%m-%d")
+    try:
+        await gold_owner_job(bot, state, now)   # 🔔 owner's gold push alerts: every minute, every day
+    except Exception:
+        log.exception("gold owner job failed")
     try:
         await fb_job(state)   # Facebook page news: every day, weekends too
     except Exception:
