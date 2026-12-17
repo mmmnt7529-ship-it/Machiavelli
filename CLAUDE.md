@@ -50,6 +50,15 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   Reminder in groups Monday + Thursday 14:40 (first 2026-12-15), 3 rotating human-toned texts
   (`mika.REMIND`, `ref["remind_on"/"remind_i"]`), with the key button.
   Admin /refs (private): who invited, who came / got counted, VIPs, pending, whether the VIP group is set (`mika.stats_text`).
+- 👑 ميكا برو (`bot/pro.py`, `state["pro"]`, launched 2026-12-17 17:15 with one honest post to groups + subscribers):
+  optional paid tier, everything free stays free. 99 EGP/month or 249/3 months, Vodafone Cash only (numbers in
+  `pro.DEFAULT_NUMBERS`, admin /pronumber overrides). /pro or the menu button → plan → the member sends the transfer
+  screenshot in private → forwarded to every admin with ✅/❌ (`pro:ok:`/`pro:no:`); nothing is activated before an
+  admin confirms the money arrived. Pro = `state["ref"]["vip"][uid]` (same expiry as the referral VIP, days add up),
+  so it includes the private VIP group (`pro.invite`, or `ref["pending"]` if no /vip group). Pro gets: watch 50 (free 15),
+  alerts 40 (10), portfolio 60 (20), big-move heads-up at ±2.5% (±4%), AI 100/day (25), and `/deep SYM` in private
+  (confirmed numbers only, 10/day). Free members hitting a limit get one honest upsell line. Paid members get one
+  reminder 3 days before the end. Admin: /prostats, /progive uid days. No profit promises, no FOMO, «مش توصية».
 - 🤫 Quiet groups (owner's order 2026-12-16): an admin types /quiet@<bot> inside a group → the bot sends NOTHING there
   (no posts, replies, welcomes, pins, join approvals; `state["quiet"]`, removed from channels; `QuietBot` blocks any send
   to those chats with Forbidden). Keeps working everywhere else. /unquiet@<bot> undoes it. Admin is told in private.

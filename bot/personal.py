@@ -46,9 +46,11 @@ def _num(x: str) -> float | None:
 # ---------- alerts ----------
 
 def add_alert(state: dict, uid: int, sym: str, target: float) -> str:
+    from . import pro
     mine = [a for a in state["alerts"] if a["uid"] == uid]
-    if len(mine) >= MAX_ALERTS:
-        return f"⚠️ عندك {MAX_ALERTS} تنبيهات بالفعل. امسح واحد من /alerts الأول."
+    cap = pro.limit(state, uid, "alerts")
+    if len(mine) >= cap:
+        return f"⚠️ عندك {cap} تنبيهات بالفعل. امسح واحد من /alerts الأول." + pro.upsell(state, uid, "alerts")
     now = prices([sym]).get(sym)
     if now is None:
         return f"⚠️ مش لاقي سعر للسهم {escape(sym)}. اتأكد من الكود."
@@ -109,9 +111,11 @@ def due_alerts(state: dict) -> list[tuple[int, str]]:
 # ---------- portfolio ----------
 
 def buy(state: dict, uid: int, sym: str, qty: float, price: float) -> str:
+    from . import pro
     pf = state["pf"].setdefault(str(uid), {})
-    if sym not in pf and len(pf) >= MAX_POSITIONS:
-        return f"⚠️ محفظتك فيها {MAX_POSITIONS} سهم بالفعل."
+    cap = pro.limit(state, uid, "positions")
+    if sym not in pf and len(pf) >= cap:
+        return f"⚠️ محفظتك فيها {cap} سهم بالفعل." + pro.upsell(state, uid, "positions")
     q0, p0 = pf.get(sym, [0, 0])
     q = q0 + qty
     pf[sym] = [q, (q0 * p0 + qty * price) / q]

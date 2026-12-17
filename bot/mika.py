@@ -192,10 +192,11 @@ async def expire(bot: Bot, state: dict, send, bot_username: str) -> None:
                 await bot.unban_chat_member(chat, int(k))
             except TelegramError as e:
                 log.warning("VIP removal of %s from %s failed: %s", k, chat, e)
-        await send(bot, int(k), f"⏳ مدة الـ VIP خلصت. عايز ترجع؟ ابعت البوت لـ {GOAL} أصحاب جداد "
-                                f"وتاخد {VIP_DAYS} يوم كمان 🔑",
+        await send(bot, int(k), f"⏳ مدة الـ VIP / ميكا برو خلصت. عايز ترجع؟ ابعت البوت لـ {GOAL} أصحاب جداد "
+                                f"وتاخد {VIP_DAYS} يوم كمان 🔑، أو اشترك في 👑 ميكا برو (/pro)",
                    markup=InlineKeyboardMarkup([[InlineKeyboardButton("📤 ابعت لصحابك",
-                                                                      url=share_url(bot_username, int(k)))]]))
+                                                                      url=share_url(bot_username, int(k)))],
+                                                [InlineKeyboardButton("👑 ميكا برو", callback_data="pro")]]))
 
 
 def board_text(state: dict, bot_username: str) -> str:
