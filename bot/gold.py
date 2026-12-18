@@ -353,6 +353,13 @@ def scenarios(g: dict, fast: bool = False) -> list[dict]:
         out.append({"kind": "breakout", "title": "🚀 سيناريو اختراق صاعد", "with": side(1),
                     "trigger": f"إغلاق {candle} فوق {p(r1)}، ويفضل رجوع يختبرها من فوق ويثبت",
                     "zone": (r1, entry + 0.15 * atr), "entry": entry, "stop": r1 - 0.9 * atr, "t1": t1, "t2": t2})
+    if up:
+        lo_r, hi_r = up[0]["lo"], up[0]["hi"]
+        entry = lo_r - 0.1 * atr
+        t1, t2 = _targets(dn, entry, atr, -1)
+        out.append({"kind": "rally", "title": "🧲 سيناريو بيع من مقاومة", "with": side(-1),
+                    "trigger": f"السعر يطلع لـ {_rng(lo_r, hi_r)} ويقفل {candle} رفض تحتها",
+                    "zone": (entry, lo_r), "entry": entry, "stop": hi_r + 0.9 * atr, "t1": t1, "t2": t2})
     if dn:
         s1, top = dn[0]["lo"], dn[0]["hi"]
         entry = top + 0.1 * atr
@@ -588,8 +595,8 @@ def alerts(g: dict) -> list[dict]:
 
 
 def _trade(x: dict, fast: bool) -> dict:
-    buy = x["kind"] != "breakdown"
-    return {"side": "شراء" if buy else "بيع", "dir": 1 if buy else -1, "title": x["title"], "mode": "سريع" if fast else "سوينج",
+    buy = x["kind"] in ("breakout", "pullback")
+    return {"kind": x["kind"], "side": "شراء" if buy else "بيع", "dir": 1 if buy else -1, "title": x["title"], "mode": "سريع" if fast else "سوينج",
             "with": x["with"], "when": x["trigger"], "zone": [round(min(x["zone"]), 2), round(max(x["zone"]), 2)],
             "entry": round(x["entry"], 2), "stop": round(x["stop"], 2), "t1": round(x["t1"], 2), "t2": round(x["t2"], 2),
             "rr1": round(x["rr1"], 2), "rr2": round(x["rr2"], 2),
