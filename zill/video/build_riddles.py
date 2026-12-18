@@ -3,16 +3,16 @@ import json, os, subprocess, sys, urllib.parse
 ROOT = os.path.dirname(os.path.abspath(__file__)); W = os.environ.get('WORK', '/tmp/zill_r'); os.makedirs(W, exist_ok=True)
 FPS = 30
 def run(*a): subprocess.run(a, check=True)
-R = json.load(open(os.path.join(ROOT, 'riddles.json')))
+R = json.load(open(os.environ.get('RIDDLES', os.path.join(ROOT, 'riddles.json'))))
 if sys.argv[1:]: R = [r for r in R if r['id'] in sys.argv[1:]]
 def plan(r):  # (scene params, seconds, sfx)
-    return [({'s': 'hook', 't': r['hook'], 'fs': 150, 'a': 'ZILL<b>.</b> RIDDLES'}, 1.3, 'whoosh'),
-            ({'s': 'riddle', 't': r['q'], 'a': 'RIDDLE · ' + r['id'][1:]}, 3.4, 'whoosh'),
+    return [({'s': 'hook', 't': r['hook'], 'fs': 150, 'a': r.get('ha', 'ZILL<b>.</b> RIDDLES')}, 1.3, 'whoosh'),
+            ({'s': 'riddle', 't': r['q'], 'a': r.get('lbl', 'RIDDLE · ' + r['id'][1:])}, 3.4, 'whoosh'),
             ({'s': 'count', 'k': '3', 't': r['q'].replace('<br>', ' ')}, 0.8, 'tick'),
             ({'s': 'count', 'k': '2', 't': r['q'].replace('<br>', ' ')}, 0.8, 'tick'),
             ({'s': 'count', 'k': '1', 't': r['q'].replace('<br>', ' ')}, 0.8, 'tick'),
             ({'s': 'reveal', 'e': r['e'], 'a': r['a'], 'p': r.get('p', 'IT’S'), 't': r.get('t', 'Did you get it?')}, 2.2, 'thud'),
-            ({'s': 'ask', 't': 'Got it<span class="dot">?</span>'}, 1.4, 'whoosh')]
+            ({'s': 'ask', 't': r.get('ask', 'Got it<span class="dot">?</span>'), 'f': r.get('f', 'FOLLOW FOR DAILY FILES')}, 1.6, 'whoosh')]
 run('ffmpeg','-y','-v','error','-f','lavfi','-i',"aevalsrc='1.6*sin(2*PI*52*t)*exp(-5*t)+0.5*sin(2*PI*104*t)*exp(-9*t)':d=1.0",'-ar','44100','-ac','2',f'{W}/thud.wav')
 run('ffmpeg','-y','-v','error','-f','lavfi','-i',"aevalsrc='0.9*sin(2*PI*1900*t)*exp(-90*t)+0.5*sin(2*PI*900*t)*exp(-60*t)':d=0.25",'-ar','44100','-ac','2',f'{W}/tick.wav')
 run('ffmpeg','-y','-v','error','-f','lavfi','-i','anoisesrc=c=white:a=0.6:d=0.35','-af','highpass=f=800,lowpass=f=6000,afade=t=in:d=0.12,afade=t=out:st=0.12:d=0.23,volume=0.5','-ar','44100','-ac','2',f'{W}/whoosh.wav')
