@@ -2991,6 +2991,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
         await pro_world_job(bot, state, now)   # 👑 gold/crypto/US alerts + world news: every day
     except Exception:
         log.exception("pro world job failed")
+    try:
+        await corp_posts(bot, state, today, now.strftime("%H:%M"))   # one-off posts: each has its own date, any day
+    except Exception:
+        log.exception("one-off posts failed")
     if now.weekday() not in TRADING_DAYS:
         return
     try:
@@ -3036,7 +3040,6 @@ async def scheduled(bot: Bot, state: dict) -> None:
         log.exception("video post failed")
     try:
         await forecast_post(bot, state, today, hm)
-        await corp_posts(bot, state, today, hm)
     except Exception:
         log.exception("forecast post failed")
     try:
