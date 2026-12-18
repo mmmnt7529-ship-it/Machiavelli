@@ -2977,9 +2977,10 @@ async def gold_owner_job(bot: Bot, state: dict, now: datetime) -> None:
         t = (s.get("trend") or {}).get("cur")
         if t and seen.get("trend") != t.get("at"):
             seen["trend"] = t.get("at")
-            out.append(f"🏆 <b>الاتجاه الكبير: {t['side']} دلوقتي بسعر السوق</b>\n{t.get('sig', '')}\n"
+            out.append(f"🏆 <b>{'صفقة اختراق' if t.get('kind') != 'with' else 'صفقة مع الاتجاه'}: {t['side']} دلوقتي بسعر السوق</b>\n{t.get('sig', '')}\n"
                        f"دخول {q(t['entry'])} · وقف {q(t['stop'])}\nهدف 1 {q(t['t1'])} (اقفل النص والوقف على الدخول)"
-                       f" · هدف 2 {q(t['t2'])}\nأقصى مدة 48 ساعة. دي الإشارة اللي نجحت في الاختبار على سنتين ونص.")
+                       f" · هدف 2 {q(t['t2'])}\nأقصى مدة 48 ساعة."
+                       + ("\nدي أقوى إشارة في الاختبار على سنتين ونص." if t.get('kind') != 'with' else "\nميزتها أصغر من الاختراق: خلّي الحجم أصغر."))
         last = ((s.get("trend") or {}).get("stats") or {}).get("last") or []
         top = last[0].get("closed") if last else ""
         if "trend_done" not in seen:

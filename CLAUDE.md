@@ -216,6 +216,11 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   hourly close level that would trigger it. Backtest recomputed on the server every 12 h (`goldbt.server`) and shown on the
   page («🧪 اختبار على تاريخ حقيقي»). Telegram: `gold_owner_job` polls the app's /scalp with the master key (/goldkey) and
   DMs the owner each new 🏆/⚡ trade and every 🏆 result (`goldalert["app"]`).
+  📈 «مع الاتجاه» (owner 2026-12-18: «مش هقعد ساعتين… غباء اصطناعي»): when no breakout trade is open and the big trend is
+  clear (direction of the last 5-day breakout = side of the 200 h EMA, `regime()["with"]`), the trend card opens a trade at
+  the market price at once (`kind` "with"; same stop/targets; after any exit it waits for the next hourly close). Tested:
+  1072 trades, 52.6% wins, +0.04R avg, all 4 periods positive but max drawdown 44R → labelled weaker, smaller size. A trade
+  is closed at market if the big trend flips. Extending 5 m scalps to the whole trend LOST out of sample → still 24 h only.
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - 🔎 Private understanding (`bot/phonetic.py`, `bot/egx_data/egx_all.json` = all 298 EGX stocks from TradingView):

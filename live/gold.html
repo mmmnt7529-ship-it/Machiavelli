@@ -369,14 +369,16 @@ function drawTrend(){
   const T = SC.trend; if (!T) { $("tbody").textContent = "بيجهّز شموع الساعة…"; return; }
   if (T.cur) {
     const t = T.cur; alertNew(t.at, RT);
-    $("tbody").innerHTML = tradeHTML(t, SC.price, `${esc(t.sig)} · من ${t.age_h} ساعة · فاضل ${t.left_h} ساعة`) +
+    $("tbody").innerHTML = `<div class="tag" style="margin:0">${t.kind === "with" ? "📈 صفقة مع الاتجاه (ميزتها أصغر من الاختراق: حجم أصغر)" : "🚀 صفقة اختراق (الأقوى في الاختبار)"}</div>` +
+      tradeHTML(t, SC.price, `${esc(t.sig)} · من ${t.age_h} ساعة · فاضل ${t.left_h} ساعة`) +
       `<p class="note">صفقة أطول (ساعات، مش دقايق): الوقف أوسع والحجم لازم يبقى أصغر.</p>` + recHTML(T.stats, "الاتجاه الكبير");
     return;
   }
   const n = T.next, rg = T.reg;
-  let h = `<div class="verdict">⏳ مفيش اختراق جديد دلوقتي</div>`;
+  let h = rg && rg.with ? `<div class="verdict">⏳ الصفقة الجاية مع الاتجاه (${rg.with > 0 ? "شراء ↑" : "بيع ↓"}) ${rg.wait ? "بعد " + rg.wait + " دقيقة (بعد قفلة الساعة)" : "خلال ثواني"}</div>`
+    : `<div class="verdict">⏳ مفيش اتجاه كبير واضح دلوقتي</div><p class="note">آخر اختراق عكس جنب متوسط 200 ساعة، فمفيش صفقة. ده بيحميك من السوق المتلخبط.</p>`;
   if (n) h += `<div class="trig">${n.buy ? `🟢 لو شمعة ساعة قفلت <u>فوق</u> <b>${f(n.buy)}</b> ← <b class="up" style="font-size:18px">شراء فوري</b>` : `🔴 لو شمعة ساعة قفلت <u>تحت</u> <b>${f(n.sell)}</b> ← <b class="dn" style="font-size:18px">بيع فوري</b>`}
-      <div class="tag" style="margin:4px 0 0">${esc(n.side_txt)} (${f(rg.ema200)}) · الساعة دي بتقفل بعد ${n.mins_to_close} دقيقة · البرنامج هيرن أول ما تحصل</div></div>`;
+      <div class="tag" style="margin:4px 0 0">صفقة اختراق (الأقوى) · ${esc(n.side_txt)} (${f(rg.ema200)}) · الساعة دي بتقفل بعد ${n.mins_to_close} دقيقة · البرنامج هيرن أول ما تحصل</div></div>`;
   if (rg && rg.dir) h += `<p class="note">آخر اختراق: ${rg.dir > 0 ? "صعود" : "هبوط"} من ${rg.age_h} ساعة${rg.active ? " (لسه شغال: صفقات الـ 5 دقايق مسموحة في اتجاهه)" : " (قديم)"}.</p>`;
   if (T.note) h += `<p class="note">${esc(T.note)}</p>`;
   $("tbody").innerHTML = h + recHTML(T.stats, "الاتجاه الكبير");
@@ -407,6 +409,7 @@ function drawBT(){
   let h = "";
   if (b.trend) h += row(`🏆 الاتجاه الكبير (${b.trend.from} ← ${b.trend.to})`, b.trend) +
     `<p class="note">مقسوم 4 فترات، صافي كل فترة: ${b.trend.quarters.map(L).join(" ← ")} · حوالي ${b.trend.per_week} صفقة في الأسبوع · أسوأ تراجع ${b.trend.max_dd_r}R</p>`;
+  if (b.with) h += row(`📈 مع الاتجاه في أي ساعة`, b.with) + `<p class="note">صافي كل فترة: ${b.with.quarters.map(L).join(" ← ")} · حوالي ${b.with.per_week} صفقة في الأسبوع · أسوأ تراجع ${b.with.max_dd_r}R (كبير: عشان كده حجمها أصغر)</p>`;
   if (b.scalp) h += row(`⚡ 5 دقايق في اتجاه الاختراق (${b.scalp.from} ← ${b.scalp.to})`, b.scalp) +
     row("نفس الفلتر من غير شرط الاختراق", b.scalp.compare.no_trend) + row("أي إشارة (الطريقة القديمة)", b.scalp.compare.every_signal);
   $("btbody").innerHTML = h + `<p class="note">الدخول على قفلة الشمعة، ولو الشمعة لمست الوقف والهدف مع بعض اتحسبت خسارة، والسبريد مخصوم من كل صفقة. R = المسافة بين الدخول والوقف. مفيش نظام بيكسب كل صفقة، والماضي مش ضمان. آخر حساب ${esc(b.at)}.</p>`;

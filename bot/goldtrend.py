@@ -44,6 +44,14 @@ def regime(bars: list[dict], now: float | None = None) -> dict | None:
     a = I.atr(h, l, c)
     out = {"last_close": c[-1], "last_t": b[-1]["t"] + 3600, "ema200": e[-1], "atr": a[-1],
            "hi": max(h[-N:]), "lo": min(l[-N:]), "dir": 0}
+    st = 0
+    for i in range(N, len(b)):                 # the big trend = direction of the last 5-day breakout
+        if c[i] > max(h[i - N:i]):
+            st = 1
+        elif c[i] < min(l[i - N:i]):
+            st = -1
+    out["state"] = st
+    out["with"] = st if st and (c[-1] - e[-1]) * st > 0 else 0
     for i in range(len(b) - 1, max(len(b) - 1 - 72, N), -1):
         d = 1 if c[i] > max(h[i - N:i]) else -1 if c[i] < min(l[i - N:i]) else 0
         if d and (c[i] - e[i]) * d > 0:
@@ -100,6 +108,7 @@ class Trend:
         t.update(status=status, exit=round(px, 2), r=round(r, 2), closed=now.strftime("%Y-%m-%d %H:%M:%S"))
         self.d["done"].append(t)
         self.d["cur"] = None
+        self.d["wait_until"] = (time.time() // 3600 + 1) * 3600 + 120   # like the backtest: next hourly bar
 
     def step(self, x: dict, y: dict | None, reg: dict | None, now: datetime | None = None) -> bool:
         now = now or datetime.now(TZ)
@@ -118,22 +127,32 @@ class Trend:
                 t["half"], t["t1_at"] = True, now.strftime("%Y-%m-%d %H:%M")
             elif time.time() - t["ts"] > HOURS * 3600:
                 self._close(t, "time", c, now)
-            elif reg and reg.get("dir") == -d and reg.get("age_h", 99) < 1:
+            elif reg and ((reg.get("dir") == -d and reg.get("age_h", 99) < 1) or reg.get("state") == -d):
                 self._close(t, "flip", c, now)          # an opposite breakout: out at the market
             ch = True
-        if not self.d.get("cur") and reg and reg.get("dir") and reg.get("age_h", 99) <= 0.75 \
-                and reg["sig_t"] != self.d.get("last_sig") and now.weekday() != 5:
-            ok, why = confirm(x, y, reg["dir"])
-            self.note = why
-            if ok:
-                d = reg["dir"]
+        kind = None
+        if not self.d.get("cur") and reg and now.weekday() != 5:
+            if reg.get("dir") and reg.get("age_h", 99) <= 0.75 and reg["sig_t"] != self.d.get("last_sig"):
+                ok, why = confirm(x, y, reg["dir"])
+                kind, d = ("breakout", reg["dir"]) if ok else (None, 0)
+                self.note = why
+            if not kind and reg.get("with") and time.time() >= self.d.get("wait_until", 0):
+                d = reg["with"]
+                ok = all(_n(x.get(k)) for k in ("EMA200|60", "ATR|60")) and (c - x["EMA200|60"]) * d > 0 and \
+                    (not y or not _n(y.get("close")) or abs(c / y["close"] - 1) < 0.003)
+                kind = "with" if ok else None
+                self.note = "" if ok else "OANDA مش على نفس جنب متوسط 200 ساعة"
+            if kind:
                 risk = STOP * x["ATR|60"]
-                self.d["cur"] = {"dir": d, "side": "شراء" if d > 0 else "بيع", "entry": round(c, 2),
+                self.d["cur"] = {"dir": d, "kind": kind, "side": "شراء" if d > 0 else "بيع", "entry": round(c, 2),
                                  "stop": round(c - d * risk, 2), "t1": round(c + d * T1R * risk, 2),
                                  "t2": round(c + d * T2R * risk, 2), "risk": round(risk, 2), "ts": time.time(),
                                  "at": now.strftime("%Y-%m-%d %H:%M:%S"), "status": "live",
-                                 "sig": f"{'اختراق قمة' if d > 0 else 'كسر قاع'} 5 أيام على شمعة ساعة مقفولة"}
-                self.d["last_sig"] = reg["sig_t"]
+                                 "sig": f"{'اختراق قمة' if d > 0 else 'كسر قاع'} 5 أيام على شمعة ساعة مقفولة"
+                                 if kind == "breakout" else
+                                 f"مع الاتجاه الكبير ({'صاعد' if d > 0 else 'نازل'}: آخر اختراق {'لفوق' if d > 0 else 'لتحت'} والسعر {'فوق' if d > 0 else 'تحت'} متوسط 200 ساعة)"}
+                if kind == "breakout":
+                    self.d["last_sig"] = reg["sig_t"]
                 ch = True
         if ch:
             self.save()
@@ -145,7 +164,7 @@ class Trend:
         if t and x:
             c, d = x["close"], t["dir"]
             pl = (c - t["entry"]) * d
-            out["cur"] = {**{k: t.get(k) for k in ("side", "dir", "entry", "stop", "t1", "t2", "risk", "at", "sig")},
+            out["cur"] = {**{k: t.get(k) for k in ("side", "dir", "entry", "stop", "t1", "t2", "risk", "at", "sig", "kind")},
                           "half": bool(t.get("half")), "pl": round(pl, 2), "r": round(pl / t["risk"], 2),
                           "age_h": round((time.time() - t["ts"]) / 3600, 1),
                           "left_h": round(HOURS - (time.time() - t["ts"]) / 3600, 1),
@@ -154,6 +173,7 @@ class Trend:
             basis = x["close"] - reg["last_close"]          # Yahoo futures → OANDA spot, at today's spread
             up_ok = reg["last_close"] > reg["ema200"]
             out["reg"] = {"dir": reg.get("dir", 0), "age_h": reg.get("age_h"), "active": active(reg),
+                          "with": reg.get("with", 0), "wait": max(0, round((self.d.get("wait_until", 0) - time.time()) / 60)),
                           "ema200": round(reg["ema200"] + basis, 2)}
             out["next"] = {"buy": round(reg["hi"] + basis, 2) if up_ok else None,
                            "sell": round(reg["lo"] + basis, 2) if not up_ok else None,
@@ -167,16 +187,25 @@ class Trend:
         return out
 
 
-def backtest(bars: list[dict]) -> dict:
+def backtest(bars: list[dict], mode: str = "breakout") -> dict:
     """The rule above on hourly history, non-overlapping trades, stop first when a bar touches both."""
     n = len(bars)
     c = [b["c"] for b in bars]
     h = [b["h"] for b in bars]
     l = [b["l"] for b in bars]
     a, e = I.atr(h, l, c), I.ema(c, 200)
+    stt, s_ = [0] * n, 0
+    for k in range(N, n):
+        if c[k] > max(h[k - N:k]):
+            s_ = 1
+        elif c[k] < min(l[k - N:k]):
+            s_ = -1
+        stt[k] = s_
     tr, i = [], max(N, 210)
     while i < n - 1:
         d = 1 if c[i] > max(h[i - N:i]) else -1 if c[i] < min(l[i - N:i]) else 0
+        if mode == "with" and not d:
+            d = stt[i]
         if not d or (c[i] - e[i]) * d <= 0:
             i += 1
             continue

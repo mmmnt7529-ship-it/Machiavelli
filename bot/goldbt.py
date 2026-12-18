@@ -197,6 +197,7 @@ def server() -> dict:
     h1 = candles("GC=F", "730d", "1h")
     if len(h1) > 2000:
         out["trend"] = GT.backtest(h1)
+        out["with"] = GT.backtest(h1, "with")
     g, rows = load()
     if len(g) > 2000 and h1:
         out["scalp"] = combo(g, rows, h1)
