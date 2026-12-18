@@ -2084,6 +2084,25 @@ CORP_POSTS += [
          + SHORT_FOOT)},
 ]
 
+# 🤝 Owner's message to everyone (2026-12-18, owner's order: groups + subscribers, at once): calm answer to the
+# criticism of the last days; names no one.
+CORP_POSTS += [
+    {"key": "owner_msg_20261218", "date": "2026-12-18", "from": "14:00", "until": "21:00",
+     "label": "رسالة التوضيح", "syms": [], "private": True,
+     "text": (
+         "🤝 <b>كلمة للكل</b>\n\n"
+         "بخصوص الكلام اللي اتقال الأيام اللي فاتت، حابين نوضح كام حاجة بهدوء.\n\n"
+         "ميكا من أول يوم مش جروب توصيات، ولا عمرنا قلنا لحد اشتري أو بيع. اللي بنعمله إننا بنوريك الأرقام "
+         "من مصدرين، وبنشرح تتعامل إزاي: يعني إيه وقف خسارة، إزاي تحسب متوسطك، إمتى تبقى حذر، وإيه اللي "
+         "بيحصل في الجلسة وقت ما بيحصل.\n\n"
+         "وأغلب ده مجاني ولسه مجاني: الأسعار، التنبيهات، حالة الجلسة، الأخبار، الحاسبة، وأسئلتك لميكا في الخاص. "
+         "اللي عاوز أدوات زيادة ليه اختيار، واللي مش عاوز البوت المجاني موجود زي ما هو.\n\n"
+         "إحنا بشر وممكن نغلط، وبنعرض سجلنا كامل بالصح والغلط عشان كده. بس الفرق كبير بين حد بيغلط وهو "
+         "بيحاول يساعد، وحد مستني أي غلطة عشان يهد.\n\n"
+         "القرار في الآخر قرارك إنت، وفلوسك مسؤوليتك. إحنا دورنا نخليك تشوف أوضح قبل ما تقرر.\n\n"
+         "شكرًا لكل حد فاهم ده ومكمل معانا 🤝")},
+]
+
 
 async def corp_posts(bot: Bot, state: dict, today: str, hm: str) -> None:
     done = state.setdefault("oneoff_done", [])
@@ -2097,7 +2116,10 @@ async def corp_posts(bot: Bot, state: dict, today: str, hm: str) -> None:
             sent += bool(await send(bot, cid, f["text"], markup=kb))
             await asyncio.sleep(SEND_DELAY)
         for admin in ADMIN_IDS | set(state["admins"]):
-            await send(bot, admin, f"🗓 {f.get('label', 'أجندة الشركات')} نزلت في {sent} جروب")
+            await send(bot, admin, f"🗓 {f.get('label', 'أجندة الشركات')} نزلت في {sent} جروب"
+                                   + (" + المشتركين في الخاص" if f.get("private") else ""))
+        if f.get("private"):
+            background(broadcast(bot, state, f["text"]))
 
 
 NEWS_EVERY = 15 * 60
