@@ -37,6 +37,10 @@ h2{font-size:19px;margin:26px 0 10px;color:var(--gold)}
 .mlab{display:flex;justify-content:space-between;font-size:13px;color:var(--dim)}
 .verdict{font-size:24px;font-weight:800;margin-top:4px}
 .best{border:2px solid var(--gold)}
+.pl{font-size:clamp(30px,9vw,46px);font-weight:800;direction:ltr;text-align:right}
+.track{position:relative;height:14px;border-radius:7px;background:linear-gradient(90deg,var(--dn),#6b6355 40%,var(--up));margin:14px 0 22px;direction:ltr}
+.track i{position:absolute;top:-6px;width:6px;height:26px;border-radius:3px;background:#fff;transform:translateX(-50%)}
+.track span{position:absolute;top:16px;font-size:12px;color:var(--dim);transform:translateX(-50%);white-space:nowrap}
 .call{font-size:clamp(34px,10vw,54px);font-weight:800;line-height:1.1;margin:2px 0 6px}
 .bar2{display:flex;height:30px;border-radius:10px;overflow:hidden;font-weight:800;font-size:14px;color:#111;margin:8px 0}
 .bar2 div{display:flex;align-items:center;justify-content:center}
@@ -108,7 +112,12 @@ input{width:100%;min-height:44px;font:16px Cairo,sans-serif;border-radius:12px;b
     <div class="grams" id="grams"></div>
   </section>
 
-  <section class="card best" id="hero">
+  <section class="card best" id="scalp">
+    <div class="top"><span>⚡ صفقة دلوقتي (بسعر السوق)</span><button class="btn" id="snd" type="button" style="flex:none;min-height:36px;padding:0 12px">🔔 فعّل الصوت</button></div>
+    <div id="sbody">بيحمّل…</div>
+  </section>
+
+  <section class="card" id="hero">
     <div class="tag" style="margin:0">المرشح الأقوى دلوقتي</div>
     <div class="call" id="call">—</div>
     <div class="mlab"><span>شراء</span><span id="strength"></span><span>بيع</span></div>
@@ -318,8 +327,39 @@ async function load(){
 }
 setInterval(() => { next--; if (next <= 0) { next = 15; load(); } $("cd").textContent = "تحديث بعد " + next + " ث"; }, 1000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { next = 15; load(); } });
+let SC = null, lastAt = null, audio = null;
+$("snd").addEventListener("click", () => { try { audio = new (window.AudioContext || window.webkitAudioContext)(); beep(); $("snd").textContent = "🔔 الصوت شغال"; } catch (e) { $("snd").textContent = "الصوت مش مدعوم"; } });
+function beep(){ if (!audio) return; const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; o.connect(g); g.connect(audio.destination);
+  g.gain.setValueAtTime(0.25, audio.currentTime); o.start(); o.stop(audio.currentTime + 0.35); }
+function drawScalp(){
+  const s = SC; if (!s) return;
+  if (s.price != null) { $("price").textContent = f(s.price); if (s.change != null) { $("chg").textContent = sg(s.change); $("chg").className = "chg " + cls(s.change); } }
+  const t = s.cur, st = s.stats || {};
+  const rec = st.n != null ? `<p class="note">سجل صفقات دلوقتي: ${st.n} صفقة · كسبانة ${st.wins} · نسبة ${st.rate == null ? "-" : st.rate + "%"} · الصافي <b class="${cls(st.net_r)}">${st.net_r}R</b> · النهارده ${st.today_n} صفقة <b class="${cls(st.today_r)}">${st.today_r}R</b></p>` : "";
+  if (!t) { $("sbody").innerHTML = `<div class="verdict">${s.pause ? "⏸ استراحة " + s.pause + " ثانية بعد وقف (مفيش انتقام من السوق)" : "⏳ بيجهز الصفقة الجاية…"}</div>` + rec; return; }
+  if (t.at !== lastAt) { if (lastAt) { beep(); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {} } lastAt = t.at; }
+  const b = t.dir > 0, lo = Math.min(t.stop, t.t2), hi = Math.max(t.stop, t.t2), pos = v => ((v - lo) / (hi - lo) * 100).toFixed(1);
+  const L = lotsFor(t.risk), usd = L * 100 * t.pl;
+  $("sbody").innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:6px">
+      <span class="side ${b ? "b" : "s"}" style="font-size:28px">${b ? "شراء ↑" : "بيع ↓"}</span>
+      <span class="pl ${cls(t.pl)}">${t.pl > 0 ? "+" : ""}${f(t.pl)}$ <small style="font-size:16px">(${t.r > 0 ? "+" : ""}${t.r}R)</small></span></div>
+    <div class="tag" style="margin:6px 0 0">القوة ${t.strength}% · ${esc(t.label)} · من ${t.age} دقيقة · فاضل ${t.left} دقيقة</div>
+    <div class="track"><i style="left:${pos(s.price)}%"></i>
+      <span style="left:${pos(t.stop)}%">وقف</span><span style="left:${pos(t.entry)}%">دخول</span><span style="left:${pos(t.t1)}%">ه1</span><span style="left:${pos(t.t2)}%">ه2</span></div>
+    <div class="lv">${[["دخلت عند", f(t.entry), ""], ["الوقف دلوقتي", f(t.now_stop), "dn"], ["هدف 1 (" + esc(t.eta_t1) + ")", f(t.t1), "up"], ["هدف 2 (" + esc(t.eta_t2) + ")", f(t.t2), "up"]]
+      .map(([n, v, c]) => `<div><span>${n}</span><b class="${c}">${v}</b></div>`).join("")}</div>
+    ${t.half ? `<div class="when up"><b>✅ هدف 1 اتضرب: اقفل نص الصفقة، والوقف بقى على سعر الدخول</b></div>` : ""}
+    <div class="when">📦 ${L.toFixed(2)} لوت · دلوقتي ≈ <b class="${cls(usd)}">${usd > 0 ? "+" : ""}${f(usd)}$</b> · لو ضرب الوقف ≈ <b class="dn">${f(-L * 100 * t.risk)}$</b></div>
+    <ul class="why">${t.why.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` + rec +
+    `<p class="note">صفقات سريعة على فريمات صغيرة: الضوضاء عالية والخسارة واردة كتير. احترم الوقف، وخلّي الحجم صغير.</p>`;
+}
+async function loadScalp(){
+  if (!key) return;
+  try { const r = await fetch("/scalp?key=" + encodeURIComponent(key), {cache: "no-store"}); if (r.ok) { SC = await r.json(); drawScalp(); } } catch (e) {}
+}
+setInterval(loadScalp, 3000);
 $("cpy").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("tcode").textContent); $("cpy").textContent = "اتنسخت ✅"; } catch (e) { $("cpy").textContent = "انسخها بإيدك"; } });
-gate(!key); load();
+gate(!key); load(); loadScalp();
 }
 </script>
 </body>

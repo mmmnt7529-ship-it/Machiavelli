@@ -2,3 +2,4 @@ data/
 __pycache__/
 .env
 live/gold_journal.json
+live/gold_scalps.json

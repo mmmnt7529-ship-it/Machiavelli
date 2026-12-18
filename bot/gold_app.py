@@ -50,6 +50,36 @@ async def loop() -> None:
         await asyncio.sleep(30)
 
 
+SCALP: dict = {"s": None}
+SLOCK = threading.Lock()
+
+
+def scalp_tick() -> None:
+    from . import goldscalp as GS
+    with SLOCK:
+        if SCALP["s"] is None:
+            SCALP["s"] = GS.Scalper(GS.path())
+        SCALP["s"].step()
+
+
+async def scalp_loop() -> None:
+    """⚡ market-price scalps: every 3 s, even with the page closed (the record keeps going)."""
+    while True:
+        try:
+            await asyncio.to_thread(scalp_tick)
+        except Exception:
+            log.exception("scalp tick failed")
+        await asyncio.sleep(3)
+
+
+async def scalp(req):
+    who = allowed(req)
+    if who in (None, "blocked"):
+        return web.json_response({"denied": who or "wrong"}, status=403, headers={"Cache-Control": "no-store"})
+    s = SCALP["s"]
+    return web.json_response(s.view() if s else {"cur": None}, headers={"Cache-Control": "no-store"})
+
+
 async def page(_req):
     return web.FileResponse(PAGE, headers={"Cache-Control": "no-store"})
 
@@ -110,11 +140,12 @@ async def icon(_req):
 async def start(app):
     log.info("gold app: key %s", "set" if KEY else "MISSING (set GOLD_KEY)")
     app["loop"] = asyncio.create_task(loop())
+    app["scalp"] = asyncio.create_task(scalp_loop())
 
 
 def make_app() -> web.Application:
     app = web.Application()
-    for p, h in (("/", page), ("/gold", page), ("/data", data), ("/gold/data", data), ("/manifest.json", manifest),
+    for p, h in (("/", page), ("/gold", page), ("/data", data), ("/gold/data", data), ("/scalp", scalp), ("/manifest.json", manifest),
                  ("/gold/manifest.json", manifest), ("/icon.svg", icon), ("/gold/icon.svg", icon)):
         app.router.add_get(p, h)
     app.on_startup.append(start)
