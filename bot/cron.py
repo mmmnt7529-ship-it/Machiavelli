@@ -2930,12 +2930,50 @@ async def gold_owner_job(bot: Bot, state: dict, now: datetime) -> None:
         return
     from . import gold as G, goldpro as GP
 
+    master = (state.get("goldapp") or {}).get("k")
+
+    def app_trades() -> list[str]:
+        """🏆 big-trend trades and ⚡ scalps opened/closed on the gold-app server (needs /goldkey once)."""
+        if not master:
+            return []
+        import requests
+        try:
+            s = requests.get(GP.APP_URL + "scalp", params={"key": master}, timeout=10).json()
+        except Exception:
+            return []
+        out, seen = [], mem.setdefault("app", {})
+
+        def q(v):
+            return f"{v:,.2f}"
+        t = (s.get("trend") or {}).get("cur")
+        if t and seen.get("trend") != t.get("at"):
+            seen["trend"] = t.get("at")
+            out.append(f"🏆 <b>الاتجاه الكبير: {t['side']} دلوقتي بسعر السوق</b>\n{t.get('sig', '')}\n"
+                       f"دخول {q(t['entry'])} · وقف {q(t['stop'])}\nهدف 1 {q(t['t1'])} (اقفل النص والوقف على الدخول)"
+                       f" · هدف 2 {q(t['t2'])}\nأقصى مدة 48 ساعة. دي الإشارة اللي نجحت في الاختبار على سنتين ونص.")
+        last = ((s.get("trend") or {}).get("stats") or {}).get("last") or []
+        top = last[0].get("closed") if last else ""
+        if "trend_done" not in seen:
+            seen["trend_done"] = top                 # first look: remember, don't replay old results
+        elif top and seen["trend_done"] != top:
+            seen["trend_done"] = top
+            x = last[0]
+            out.append(f"🏁 <b>صفقة الاتجاه الكبير اتقفلت</b>: {x['side']} من {q(x['entry'])} لـ {q(x['exit'])}"
+                       f" = <b>{x['r']:+}R</b> ({x['status']})")
+        c = s.get("cur")
+        if c and str(c.get("label", "")).startswith("إعداد") and seen.get("scalp") != c.get("at"):
+            seen["scalp"] = c.get("at")
+            out.append(f"⚡ <b>صفقة سريعة: {c['side']} دلوقتي</b> (في اتجاه الاختراق)\nدخول {q(c['entry'])} · وقف {q(c['stop'])}"
+                       f" · هدف 1 {q(c['t1'])} · هدف 2 {q(c['t2'])}\nأقصى مدة 45 دقيقة.")
+        return out
+
     def work():
+        msgs = app_trades()
         d = G.data(True)
         if not d:
-            return []
+            return msgs
         a = GP.analyze(d, GP.flow_rows())
-        return GP.hot(a, d["g"], mem, now)
+        return msgs + GP.hot(a, d["g"], mem, now)
     msgs = await asyncio.to_thread(work)
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("📱 افتح برنامج الدهب", url=GP.APP_URL)]])
     for m in msgs:

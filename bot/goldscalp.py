@@ -24,8 +24,16 @@ COLS = ["close", "change", "high", "low", "high|1", "low|1", "VWAP",
         "EMA10|1", "EMA20|1", "RSI|1",
         "EMA20|5", "EMA50|5", "MACD.macd|5", "MACD.signal|5", "RSI|5", "ATR|5", "Stoch.K|5",
         "open[1]|5", "high[1]|5", "low[1]|5", "close[1]|5",
-        "EMA20|15", "EMA50|15", "MACD.macd|15", "MACD.signal|15", "ATR|15", "EMA50|60"]
-T1R, T2R, MAX_MIN, PAUSE = 1.5, 2.5, 30, 60
+        "EMA20|15", "EMA50|15", "MACD.macd|15", "MACD.signal|15", "ATR|15", "EMA50|60",
+        "ADX|5", "ADX|15", "ADX+DI|15", "ADX-DI|15",
+        "EMA200|60", "ATR|60", "High.5D", "Low.5D", "close[1]|60"]
+XCOLS = ["close", "EMA20|5", "change|15"]
+DXY, XAG, XAG2 = "TVC:DXY", "OANDA:XAGUSD", "TVC:SILVER"
+T1R, T2R, MAX_MIN, PAUSE = 1.0, 2.0, 45, 60
+# the A-setup rules (also used by the backtest, bot/goldbt.py)
+P = {"adx": 20, "chase": 1.0, "rsi_buy": (40, 68), "rsi_sell": (32, 60), "trig": 0.55, "soft_min": 2,
+     "stop_atr": 1.0, "stop_cap": 2.0, "vol_lo": 0.0003, "vol_hi": 0.004, "dead": (23, 2)}
+COST = 0.3          # $ per ounce spread/slippage, charged on every scalp in R
 
 
 def _n(v) -> bool:
@@ -39,7 +47,91 @@ def fetch() -> dict | None:
         return None
     if abs(x["close"] / y["close"] - 1) > 0.003 or not _n(x.get("ATR|5")):
         return None
+    x["_tvc"] = y
+    try:                                   # the dollar and silver: extra confirmation only, never required
+        o = G._scan([DXY, XAG, XAG2], XCOLS)
+        x["_dxy"] = o.get(DXY)
+        s1, s2 = o.get(XAG), o.get(XAG2)
+        if s1 and s2 and _n(s1.get("close")) and _n(s2.get("close")) and abs(s1["close"] / s2["close"] - 1) < 0.004:
+            x["_xag"] = s1
+    except Exception:
+        pass
     return x
+
+
+def setup(x: dict, hour: int | None = None, p: dict | None = None) -> dict:
+    """The A-setup: trade WITH the 15 m trend, only after a pullback, on a closed 5 m trigger bar.
+    Returns dir, grade (A = all hard checks + enough confirmations), checks [(ok, text, hard)]."""
+    p = p or P
+    c, a5 = x["close"], x.get("ATR|5")
+    d = 1 if (x.get("EMA20|15") or 0) > (x.get("EMA50|15") or 0) else -1
+    up = d > 0
+    ck: list[tuple[bool, str, bool]] = []
+
+    def add(ok, txt, hard=True):
+        ck.append((bool(ok), txt, hard))
+    e20, e50, dp, dm = x.get("EMA20|15"), x.get("EMA50|15"), x.get("ADX+DI|15"), x.get("ADX-DI|15")
+    add(_n(e20) and _n(e50) and (_n(dp) and _n(dm) and (dp - dm) * d > 0),
+        f"اتجاه ربع الساعة {'طالع' if up else 'نازل'} والقوة (DI) معاه")
+    ax = x.get("ADX|15")
+    add(_n(ax) and ax >= p["adx"], f"السوق في اتجاه مش متذبذب (ADX {ax:.0f} ≥ {p['adx']})" if _n(ax) else "ADX مش متاح")
+    add(_n(x.get("EMA50|60")) and (c - x["EMA50|60"]) * d > 0, f"الساعة متفقة (السعر {'فوق' if up else 'تحت'} متوسط 50)")
+    e5, e5b = x.get("EMA20|5"), x.get("EMA50|5")
+    if _n(e5) and _n(a5) and a5:
+        ext = (c - e5) * d / a5
+        add(ext <= p["chase"], f"مش مطاردة: السعر بعيد {ext:.1f} ATR عن متوسط 20 (لازم ≤ {p['chase']})")
+    else:
+        add(False, "متوسط 20 مش متاح")
+    add(_n(e5b) and (c - e5b) * d > 0, f"لسه {'فوق' if up else 'تحت'} متوسط 50 على الـ 5 دقايق (الهبوط تصحيح مش انعكاس)" if up
+        else "لسه تحت متوسط 50 على الـ 5 دقايق (الصعود تصحيح مش انعكاس)")
+    r5 = x.get("RSI|5")
+    lo, hi = p["rsi_buy"] if up else p["rsi_sell"]
+    add(_n(r5) and lo <= r5 <= hi, f"RSI {r5:.0f} في المنطقة الصحية ({lo}–{hi})" if _n(r5) else "RSI مش متاح")
+    o, h, l, cl = (x.get(f"{k}[1]|5") for k in ("open", "high", "low", "close"))
+    if all(_n(t) for t in (o, h, l, cl)) and h > l:
+        pos = (cl - l) / (h - l)
+        pos = pos if up else 1 - pos
+        add((cl - o) * d > 0 and pos >= p["trig"],
+            f"شمعة الدخول: آخر 5 دقايق مقفولة {'خضرا' if up else 'حمرا'} وقفلت قوية ({pos * 100:.0f}%)")
+    else:
+        add(False, "شمعة 5 دقايق مش متاحة")
+    if hour is not None:
+        a, b = p["dead"]
+        add(not (hour >= a or hour < b), "مش في ساعات السيولة الضعيفة (11 بالليل – 2 الفجر)")
+    if _n(a5) and c:
+        v = a5 / c
+        add(p["vol_lo"] <= v <= p["vol_hi"], "الحركة طبيعية (مش نايم ومش خبر مجنون)")
+    # confirmations (soft)
+    mm, ms = x.get("MACD.macd|5"), x.get("MACD.signal|5")
+    add(_n(mm) and _n(ms) and (mm - ms) * d > 0, f"الزخم (MACD 5 دقايق) {'طالع' if up else 'نازل'}", False)
+    add(_n(x.get("VWAP")) and (c - x["VWAP"]) * d > 0, f"السعر {'فوق' if up else 'تحت'} متوسط سعر اليوم VWAP", False)
+    dx = x.get("_dxy")
+    if dx and _n(dx.get("close")) and _n(dx.get("EMA20|5")):
+        add((dx["close"] - dx["EMA20|5"]) * d < 0, f"الدولار (DXY) {'ضعيف' if up else 'قوي'} على الـ 5 دقايق", False)
+    ag = x.get("_xag")
+    if ag and _n(ag.get("close")) and _n(ag.get("EMA20|5")):
+        add((ag["close"] - ag["EMA20|5"]) * d > 0, f"الفضة ماشية {'طالعة' if up else 'نازلة'} معاه", False)
+    hard = [k for k in ck if k[2]]
+    soft = [k for k in ck if not k[2]]
+    hard_ok = sum(k[0] for k in hard)
+    soft_ok = sum(k[0] for k in soft)
+    grade = "A" if hard_ok == len(hard) and soft_ok >= p["soft_min"] else \
+            "B" if hard_ok >= len(hard) - 1 else "-"
+    return {"dir": d, "side": "شراء" if up else "بيع", "grade": grade, "hard": [hard_ok, len(hard)],
+            "soft": [soft_ok, len(soft)], "checks": [{"ok": k[0], "txt": k[1], "hard": k[2]} for k in ck],
+            "pct": round((hard_ok + soft_ok) / max(1, len(ck)) * 100)}
+
+
+def levels(x: dict, d: int, p: dict | None = None) -> tuple[float, float, float, float]:
+    """entry, stop, t1, t2 — stop beyond the trigger bar, at least `stop_atr`·ATR5, at most `stop_cap`·ATR5."""
+    p = p or P
+    c, a5 = x["close"], x["ATR|5"]
+    ext = x.get("low[1]|5") if d > 0 else x.get("high[1]|5")
+    risk = p["stop_atr"] * a5
+    if _n(ext):
+        risk = max(risk, (c - ext) * d + 0.25 * a5)
+    risk = min(risk, p["stop_cap"] * a5)
+    return c, c - d * risk, c + d * T1R * risk, c + d * T2R * risk
 
 
 def score(x: dict) -> tuple[float, list[str]]:
@@ -86,20 +178,18 @@ def score(x: dict) -> tuple[float, list[str]]:
     return sc, why
 
 
-def make(x: dict, sc: float, why: list[str], now: datetime) -> dict:
-    d = 1 if sc > 0 else -1
-    c, a5 = x["close"], x["ATR|5"]
-    ext = x.get("low[1]|5") if d > 0 else x.get("high[1]|5")
-    risk = 1.2 * a5
-    if _n(ext):
-        risk = max(risk, abs(c - ext) + 0.3 * a5)
-    risk = min(risk, 1.5 * x["ATR|15"] if _n(x.get("ATR|15")) else 2.5 * a5, 2.5 * a5)
-    st = round(abs(sc) * 100)
-    return {"dir": d, "side": "شراء" if d > 0 else "بيع", "entry": round(c, 2), "stop": round(c - d * risk, 2),
-            "t1": round(c + d * T1R * risk, 2), "t2": round(c + d * T2R * risk, 2), "risk": round(risk, 2),
-            "at": now.strftime("%Y-%m-%d %H:%M:%S"), "ts": time.time(), "strength": st,
-            "label": "قوية" if st >= 45 else "متوسطة" if st >= 25 else "ضعيفة: حجم صغير جدًا",
-            "why": why[:5], "status": "live", "best": round(c, 2), "worst": round(c, 2)}
+def make(x: dict, su: dict, now: datetime) -> dict:
+    d = su["dir"]
+    c, st, t1, t2 = levels(x, d)
+    risk = abs(c - st)
+    ok = [k["txt"] for k in su["checks"] if k["ok"]]
+    return {"dir": d, "side": su["side"], "entry": round(c, 2), "stop": round(st, 2),
+            "t1": round(t1, 2), "t2": round(t2, 2), "risk": round(risk, 2),
+            "at": now.strftime("%Y-%m-%d %H:%M:%S"), "ts": time.time(), "strength": su["pct"],
+            "label": f"إعداد كامل A ({su['soft'][0]}/{su['soft'][1]} تأكيد)", "grade": su["grade"],
+            "why": ["✅ " + t for t in ok][:8], "checks": [k["ok"] for k in su["checks"]],
+            "status": "live", "best": round(c, 2), "worst": round(c, 2), "bar": int(time.time() // 300),
+            "t1r": T1R, "v": 2}
 
 
 def _eta(dist: float, a5: float) -> str:
@@ -120,6 +210,8 @@ class Scalper:
             self.d = {"cur": None, "done": [], "pause_until": 0}
         self.x = None
         self.sig = None
+        self.su = None
+        self.allow = 0
 
     def save(self) -> None:
         try:
@@ -134,20 +226,29 @@ class Scalper:
     def _close(self, t: dict, status: str, px: float, now: datetime) -> None:
         r = (px - t["entry"]) * t["dir"] / (t["risk"] or 1)
         if t.get("half"):                     # half was taken at t1
-            r = T1R / 2 + r / 2
+            r = t.get("t1r", 1.5) / 2 + r / 2
+        if t.get("v") == 2:
+            r -= COST / (t["risk"] or 1)          # spread + slippage, honestly charged
         t.update(status=status, exit=round(px, 2), r=round(r, 2), closed=now.strftime("%Y-%m-%d %H:%M:%S"))
         self.d["done"].append(t)
         self.d["cur"] = None
         if status == "stop":
             self.d["pause_until"] = time.time() + PAUSE
 
-    def step(self, now: datetime | None = None) -> None:
+    def step(self, reg: dict | None = None, now: datetime | None = None) -> None:
+        """reg = goldtrend.regime(): new scalps only in the direction of an hourly breakout from the last 24 h
+        (alone, 5-minute signals were a coin flip in the backtest)."""
         now = now or datetime.now(TZ)
         x = fetch()
         if not x:
             return
         self.x = x
         sc, why = score(x)
+        su = setup(x, now.hour)
+        from . import goldtrend as GT
+        self.allow = GT.active(reg)
+        su["trend_ok"] = self.allow == su["dir"]
+        self.su = su
         self.sig = {"score": round(sc * 100), "why": why}
         c = x["close"]
         hi = max(t for t in (c, x.get("high|1")) if _n(t))
@@ -169,9 +270,11 @@ class Scalper:
             elif time.time() - t["ts"] > MAX_MIN * 60:
                 self._close(t, "time", c, now)
             ch = True
-        if not self.d.get("cur") and time.time() >= self.d.get("pause_until", 0) and abs(sc) >= 0.05 \
-                and now.weekday() != 5:
-            self.d["cur"] = make(x, sc, why, now)
+        bar = int(time.time() // 300)
+        if not self.d.get("cur") and time.time() >= self.d.get("pause_until", 0) and su["grade"] == "A" and su["trend_ok"] \
+                and now.weekday() != 5 and bar != self.d.get("last_bar") and time.time() % 300 < 120:
+            self.d["cur"] = make(x, su, now)      # only in the first 2 min after a 5 m close: the trigger is fresh
+            self.d["last_bar"] = bar
             ch = True
         if ch:
             self.save()
@@ -180,7 +283,8 @@ class Scalper:
         x, t = self.x, self.d.get("cur")
         out = {"sig": self.sig, "price": x["close"] if x else None, "change": x.get("change") if x else None,
                "time": datetime.now(TZ).strftime("%H:%M:%S"), "cur": None,
-               "pause": max(0, round(self.d.get("pause_until", 0) - time.time()))}
+               "pause": max(0, round(self.d.get("pause_until", 0) - time.time())), "setup": self.su, "allow": self.allow,
+               "next_bar": round(300 - time.time() % 300), "bt": self.d.get("bt")}
         if t and x:
             c, d, a5 = x["close"], t["dir"], x["ATR|5"]
             pl = (c - t["entry"]) * d
@@ -191,15 +295,18 @@ class Scalper:
                           "eta_t1": _eta(abs(t["t1"] - c), a5) if not t.get("half") else "اتضرب ✅",
                           "eta_t2": _eta(abs(t["t2"] - c), a5),
                           "now_stop": t["entry"] if t.get("half") else t["stop"]}
-        done = self.d["done"]
         today = datetime.now(TZ).strftime("%Y-%m-%d")
-        dt = [r for r in done if r.get("closed", "").startswith(today)]
-        wins = [r for r in done if r.get("r", 0) > 0]
-        out["stats"] = {"n": len(done), "wins": len(wins), "rate": round(len(wins) / len(done) * 100) if done else None,
-                        "net_r": round(sum(r.get("r", 0) for r in done), 2),
-                        "today_n": len(dt), "today_r": round(sum(r.get("r", 0) for r in dt), 2),
-                        "last": [{k: r.get(k) for k in ("side", "entry", "exit", "status", "r", "closed", "strength")}
-                                 for r in done[-12:][::-1]]}
+
+        def st(done):
+            dt = [r for r in done if r.get("closed", "").startswith(today)]
+            wins = [r for r in done if r.get("r", 0) > 0]
+            return {"n": len(done), "wins": len(wins), "rate": round(len(wins) / len(done) * 100) if done else None,
+                    "net_r": round(sum(r.get("r", 0) for r in done), 2),
+                    "today_n": len(dt), "today_r": round(sum(r.get("r", 0) for r in dt), 2),
+                    "last": [{k: r.get(k) for k in ("side", "entry", "exit", "status", "r", "closed", "strength", "v")}
+                             for r in done[-12:][::-1]]}
+        out["stats"] = st(self.d["done"])                                   # everything, old engine included
+        out["stats2"] = st([r for r in self.d["done"] if r.get("v") == 2])  # the A-setup engine only
         return out
 
 

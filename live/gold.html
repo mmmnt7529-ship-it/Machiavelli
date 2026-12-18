@@ -81,6 +81,10 @@ input{width:100%;min-height:44px;font:16px Cairo,sans-serif;border-radius:12px;b
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .badge{display:inline-block;font-size:13px;padding:1px 8px;border-radius:8px;color:#111;margin-inline-end:6px}
 .why{font-size:14px;color:var(--dim);margin:4px 0 0;padding:0;list-style:none}
+.ck{list-style:none;margin:8px 0 0;padding:0;font-size:14px}
+.ck li{padding:3px 0;color:var(--dim)}.ck li.ok{color:var(--ink)}
+.trig{background:#2a2316;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:16px}
+.trig b{font-size:22px;direction:ltr;display:inline-block}
 .big{font-size:26px;font-weight:800;color:var(--gold)}
 .note{font-size:13px;color:var(--dim);margin-top:18px}
 .err{border-color:var(--dn);color:#ffd2ce}
@@ -112,9 +116,19 @@ input{width:100%;min-height:44px;font:16px Cairo,sans-serif;border-radius:12px;b
     <div class="grams" id="grams"></div>
   </section>
 
+  <section class="card best" id="trend">
+    <div class="top"><span>🏆 الاتجاه الكبير (الإشارة اللي نجحت في الاختبار)</span></div>
+    <div id="tbody">بيحمّل…</div>
+  </section>
+
   <section class="card best" id="scalp">
     <div class="top"><span>⚡ صفقة دلوقتي (بسعر السوق)</span><button class="btn" id="snd" type="button" style="flex:none;min-height:36px;padding:0 12px">🔔 فعّل الصوت</button></div>
     <div id="sbody">بيحمّل…</div>
+  </section>
+
+  <section class="card" id="bt">
+    <div class="top"><span>🧪 اختبار على تاريخ حقيقي (مش وعد بالمستقبل)</span></div>
+    <div id="btbody">بيحسب… (أول مرة بتاخد دقيقة)</div>
   </section>
 
   <section class="card" id="hero">
@@ -331,27 +345,71 @@ let SC = null, lastAt = null, audio = null;
 $("snd").addEventListener("click", () => { try { audio = new (window.AudioContext || window.webkitAudioContext)(); beep(); $("snd").textContent = "🔔 الصوت شغال"; } catch (e) { $("snd").textContent = "الصوت مش مدعوم"; } });
 function beep(){ if (!audio) return; const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; o.connect(g); g.connect(audio.destination);
   g.gain.setValueAtTime(0.25, audio.currentTime); o.start(); o.stop(audio.currentTime + 0.35); }
+function tradeHTML(t, px, extra){
+  const b = t.dir > 0, lo = Math.min(t.stop, t.t2), hi = Math.max(t.stop, t.t2), pos = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100)).toFixed(1);
+  const L = lotsFor(t.risk), usd = L * 100 * t.pl;
+  return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:6px">
+      <span class="side ${b ? "b" : "s"}" style="font-size:28px">${b ? "شراء ↑" : "بيع ↓"}</span>
+      <span class="pl ${cls(t.pl)}">${t.pl > 0 ? "+" : ""}${f(t.pl)}$ <small style="font-size:16px">(${t.r > 0 ? "+" : ""}${t.r}R)</small></span></div>
+    <div class="tag" style="margin:6px 0 0">${extra}</div>
+    <div class="track"><i style="left:${pos(px)}%"></i>
+      <span style="left:${pos(t.stop)}%">وقف</span><span style="left:${pos(t.entry)}%">دخول</span><span style="left:${pos(t.t1)}%">ه1</span><span style="left:${pos(t.t2)}%">ه2</span></div>
+    <div class="lv">${[["دخلت عند", f(t.entry), ""], ["الوقف دلوقتي", f(t.now_stop), "dn"], ["هدف 1" + (t.eta_t1 ? " (" + esc(t.eta_t1) + ")" : ""), f(t.t1), "up"], ["هدف 2" + (t.eta_t2 ? " (" + esc(t.eta_t2) + ")" : ""), f(t.t2), "up"]]
+      .map(([n, v, c]) => `<div><span>${n}</span><b class="${c}">${v}</b></div>`).join("")}</div>
+    ${t.half ? `<div class="when up"><b>✅ هدف 1 اتضرب: اقفل نص الصفقة، والوقف بقى على سعر الدخول</b></div>` : ""}
+    <div class="when">📦 ${L.toFixed(2)} لوت · دلوقتي ≈ <b class="${cls(usd)}">${usd > 0 ? "+" : ""}${f(usd)}$</b> · لو ضرب الوقف ≈ <b class="dn">${f(-L * 100 * t.risk)}$</b></div>`;
+}
+function recHTML(st, name){
+  if (!st || st.n == null) return "";
+  return `<p class="note">سجل ${name}: ${st.n} صفقة · كسبانة ${st.wins} · نسبة <b dir="ltr">${st.rate == null ? "-" : st.rate + "%"}</b> · الصافي <b dir="ltr" class="${cls(st.net_r)}">${st.net_r}R</b>${st.today_n != null ? ` · النهارده ${st.today_n} <b dir="ltr" class="${cls(st.today_r)}">${st.today_r}R</b>` : ""}</p>`;
+}
+function alertNew(at, ref){ if (at && at !== ref.v) { if (ref.v) { beep(); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {} } ref.v = at; } }
+const RT = {v: null}, RS = {v: null};
+function drawTrend(){
+  const T = SC.trend; if (!T) { $("tbody").textContent = "بيجهّز شموع الساعة…"; return; }
+  if (T.cur) {
+    const t = T.cur; alertNew(t.at, RT);
+    $("tbody").innerHTML = tradeHTML(t, SC.price, `${esc(t.sig)} · من ${t.age_h} ساعة · فاضل ${t.left_h} ساعة`) +
+      `<p class="note">صفقة أطول (ساعات، مش دقايق): الوقف أوسع والحجم لازم يبقى أصغر.</p>` + recHTML(T.stats, "الاتجاه الكبير");
+    return;
+  }
+  const n = T.next, rg = T.reg;
+  let h = `<div class="verdict">⏳ مفيش اختراق جديد دلوقتي</div>`;
+  if (n) h += `<div class="trig">${n.buy ? `🟢 لو شمعة ساعة قفلت <u>فوق</u> <b>${f(n.buy)}</b> ← <b class="up" style="font-size:18px">شراء فوري</b>` : `🔴 لو شمعة ساعة قفلت <u>تحت</u> <b>${f(n.sell)}</b> ← <b class="dn" style="font-size:18px">بيع فوري</b>`}
+      <div class="tag" style="margin:4px 0 0">${esc(n.side_txt)} (${f(rg.ema200)}) · الساعة دي بتقفل بعد ${n.mins_to_close} دقيقة · البرنامج هيرن أول ما تحصل</div></div>`;
+  if (rg && rg.dir) h += `<p class="note">آخر اختراق: ${rg.dir > 0 ? "صعود" : "هبوط"} من ${rg.age_h} ساعة${rg.active ? " (لسه شغال: صفقات الـ 5 دقايق مسموحة في اتجاهه)" : " (قديم)"}.</p>`;
+  if (T.note) h += `<p class="note">${esc(T.note)}</p>`;
+  $("tbody").innerHTML = h + recHTML(T.stats, "الاتجاه الكبير");
+}
 function drawScalp(){
   const s = SC; if (!s) return;
   if (s.price != null) { $("price").textContent = f(s.price); if (s.change != null) { $("chg").textContent = sg(s.change); $("chg").className = "chg " + cls(s.change); } }
-  const t = s.cur, st = s.stats || {};
-  const rec = st.n != null ? `<p class="note">سجل صفقات دلوقتي: ${st.n} صفقة · كسبانة ${st.wins} · نسبة ${st.rate == null ? "-" : st.rate + "%"} · الصافي <b class="${cls(st.net_r)}">${st.net_r}R</b> · النهارده ${st.today_n} صفقة <b class="${cls(st.today_r)}">${st.today_r}R</b></p>` : "";
-  if (!t) { $("sbody").innerHTML = `<div class="verdict">${s.pause ? "⏸ استراحة " + s.pause + " ثانية بعد وقف (مفيش انتقام من السوق)" : "⏳ بيجهز الصفقة الجاية…"}</div>` + rec; return; }
-  if (t.at !== lastAt) { if (lastAt) { beep(); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {} } lastAt = t.at; }
-  const b = t.dir > 0, lo = Math.min(t.stop, t.t2), hi = Math.max(t.stop, t.t2), pos = v => ((v - lo) / (hi - lo) * 100).toFixed(1);
-  const L = lotsFor(t.risk), usd = L * 100 * t.pl;
-  $("sbody").innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:6px">
-      <span class="side ${b ? "b" : "s"}" style="font-size:28px">${b ? "شراء ↑" : "بيع ↓"}</span>
-      <span class="pl ${cls(t.pl)}">${t.pl > 0 ? "+" : ""}${f(t.pl)}$ <small style="font-size:16px">(${t.r > 0 ? "+" : ""}${t.r}R)</small></span></div>
-    <div class="tag" style="margin:6px 0 0">القوة ${t.strength}% · ${esc(t.label)} · من ${t.age} دقيقة · فاضل ${t.left} دقيقة</div>
-    <div class="track"><i style="left:${pos(s.price)}%"></i>
-      <span style="left:${pos(t.stop)}%">وقف</span><span style="left:${pos(t.entry)}%">دخول</span><span style="left:${pos(t.t1)}%">ه1</span><span style="left:${pos(t.t2)}%">ه2</span></div>
-    <div class="lv">${[["دخلت عند", f(t.entry), ""], ["الوقف دلوقتي", f(t.now_stop), "dn"], ["هدف 1 (" + esc(t.eta_t1) + ")", f(t.t1), "up"], ["هدف 2 (" + esc(t.eta_t2) + ")", f(t.t2), "up"]]
-      .map(([n, v, c]) => `<div><span>${n}</span><b class="${c}">${v}</b></div>`).join("")}</div>
-    ${t.half ? `<div class="when up"><b>✅ هدف 1 اتضرب: اقفل نص الصفقة، والوقف بقى على سعر الدخول</b></div>` : ""}
-    <div class="when">📦 ${L.toFixed(2)} لوت · دلوقتي ≈ <b class="${cls(usd)}">${usd > 0 ? "+" : ""}${f(usd)}$</b> · لو ضرب الوقف ≈ <b class="dn">${f(-L * 100 * t.risk)}$</b></div>
-    <ul class="why">${t.why.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` + rec +
-    `<p class="note">صفقات سريعة على فريمات صغيرة: الضوضاء عالية والخسارة واردة كتير. احترم الوقف، وخلّي الحجم صغير.</p>`;
+  drawTrend(); drawBT();
+  const t = s.cur, st = s.stats2 && s.stats2.n ? s.stats2 : s.stats;
+  const rec = recHTML(st, s.stats2 && s.stats2.n ? "صفقات دلوقتي (المحرك الجديد)" : "صفقات دلوقتي");
+  if (!t) {
+    const su = s.setup;
+    let h = `<div class="verdict">${s.pause ? "⏸ استراحة " + s.pause + " ثانية بعد وقف" : !s.allow ? "⛔ مفيش صفقات سريعة دلوقتي" : "⏳ مستني إعداد كامل " + (s.allow > 0 ? "شراء ↑" : "بيع ↓")}</div>`;
+    if (!s.allow) h += `<p class="note">الاختبار على شهرين بيقول: صفقات الـ 5 دقايق لوحدها زي رمي العملة. بتشتغل بس في اتجاه اختراق ساعة حصل في آخر 24 ساعة، وده مش موجود دلوقتي. أول ما يحصل اختراق هتبدأ.</p>`;
+    if (su) h += `<div class="tag" style="margin:8px 0 0">${su.side === "شراء" ? "شراء ↑" : "بيع ↓"} · الشروط الأساسية ${su.hard[0]}/${su.hard[1]} · التأكيدات ${su.soft[0]}/${su.soft[1]} · شمعة 5 دقايق جاية بعد ${s.next_bar} ث</div>
+      <ul class="ck">${su.checks.map(c => `<li class="${c.ok ? "ok" : ""}">${c.ok ? "✅" : c.hard ? "❌" : "▫️"} ${esc(c.txt)}</li>`).join("")}</ul>`;
+    $("sbody").innerHTML = h + rec; return;
+  }
+  alertNew(t.at, RS);
+  $("sbody").innerHTML = tradeHTML(t, s.price, `${esc(t.label)} · من ${t.age} دقيقة · فاضل ${t.left} دقيقة`) +
+    `<ul class="why">${t.why.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` + rec +
+    `<p class="note">صفقات سريعة: الخسارة واردة كتير حتى مع الفلتر. احترم الوقف، وخلّي الحجم صغير.</p>`;
+}
+function drawBT(){
+  const b = SC.bt; if (!b) return;
+  const L = v => `<b dir="ltr" class="${cls(v)}">${v > 0 ? "+" : ""}${v}R</b>`;
+  const row = (n, x) => x && x.n ? `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div style="font-weight:700">${n}</div><div style="font-size:15px;color:var(--dim)">${x.n} صفقة · كسب <b dir="ltr">${x.win}%</b> · متوسط ${L(x.avg_r)} · صافي ${L(x.net_r)}</div></div>` : "";
+  let h = "";
+  if (b.trend) h += row(`🏆 الاتجاه الكبير (${b.trend.from} ← ${b.trend.to})`, b.trend) +
+    `<p class="note">مقسوم 4 فترات، صافي كل فترة: ${b.trend.quarters.map(L).join(" ← ")} · حوالي ${b.trend.per_week} صفقة في الأسبوع · أسوأ تراجع ${b.trend.max_dd_r}R</p>`;
+  if (b.scalp) h += row(`⚡ 5 دقايق في اتجاه الاختراق (${b.scalp.from} ← ${b.scalp.to})`, b.scalp) +
+    row("نفس الفلتر من غير شرط الاختراق", b.scalp.compare.no_trend) + row("أي إشارة (الطريقة القديمة)", b.scalp.compare.every_signal);
+  $("btbody").innerHTML = h + `<p class="note">الدخول على قفلة الشمعة، ولو الشمعة لمست الوقف والهدف مع بعض اتحسبت خسارة، والسبريد مخصوم من كل صفقة. R = المسافة بين الدخول والوقف. مفيش نظام بيكسب كل صفقة، والماضي مش ضمان. آخر حساب ${esc(b.at)}.</p>`;
 }
 async function loadScalp(){
   if (!key) return;

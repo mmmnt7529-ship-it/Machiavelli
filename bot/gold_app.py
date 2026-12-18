@@ -50,16 +50,48 @@ async def loop() -> None:
         await asyncio.sleep(30)
 
 
-SCALP: dict = {"s": None}
+SCALP: dict = {"s": None, "t": None, "reg": None, "bt": None}
 SLOCK = threading.Lock()
 
 
 def scalp_tick() -> None:
-    from . import goldscalp as GS
+    from . import goldscalp as GS, goldtrend as GT
     with SLOCK:
         if SCALP["s"] is None:
             SCALP["s"] = GS.Scalper(GS.path())
-        SCALP["s"].step()
+            SCALP["t"] = GT.Trend(GT.path())
+        s = SCALP["s"]
+        s.step(SCALP["reg"])
+        if s.x:
+            SCALP["t"].step(s.x, s.x.get("_tvc"), SCALP["reg"])
+
+
+def reg_tick() -> None:
+    """Hourly candles (Yahoo GC=F) → the breakout regime. Every minute; quicker right after the hour closes."""
+    from . import goldbt as B, goldtrend as GT
+    bars = B.candles("GC=F", "60d", "1h")
+    if bars:
+        SCALP["reg"] = GT.regime(bars)
+
+
+async def reg_loop() -> None:
+    while True:
+        try:
+            await asyncio.to_thread(reg_tick)
+        except Exception:
+            log.exception("regime tick failed")
+        await asyncio.sleep(20 if time.localtime().tm_min < 5 else 60)
+
+
+async def bt_loop() -> None:
+    """The honest backtest shown on the page: at start, then every 12 h."""
+    from . import goldbt as B
+    while True:
+        try:
+            SCALP["bt"] = await asyncio.to_thread(B.server)
+        except Exception:
+            log.exception("backtest failed")
+        await asyncio.sleep(12 * 3600)
 
 
 async def scalp_loop() -> None:
@@ -77,7 +109,11 @@ async def scalp(req):
     if who in (None, "blocked"):
         return web.json_response({"denied": who or "wrong"}, status=403, headers={"Cache-Control": "no-store"})
     s = SCALP["s"]
-    return web.json_response(s.view() if s else {"cur": None}, headers={"Cache-Control": "no-store"})
+    out = s.view() if s else {"cur": None}
+    if SCALP["t"]:
+        out["trend"] = SCALP["t"].view(s.x if s else None, SCALP["reg"])
+    out["bt"] = SCALP["bt"]
+    return web.json_response(out, headers={"Cache-Control": "no-store"})
 
 
 async def page(_req):
@@ -141,6 +177,8 @@ async def start(app):
     log.info("gold app: key %s", "set" if KEY else "MISSING (set GOLD_KEY)")
     app["loop"] = asyncio.create_task(loop())
     app["scalp"] = asyncio.create_task(scalp_loop())
+    app["reg"] = asyncio.create_task(reg_loop())
+    app["bt"] = asyncio.create_task(bt_loop())
 
 
 def make_app() -> web.Application:

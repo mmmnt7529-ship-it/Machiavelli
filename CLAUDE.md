@@ -201,6 +201,19 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   RSI with exhaustion flip, last closed 5m bar, VWAP); stop = max(1.2·ATR5, beyond the last 5m bar), T1 1.5R (half + stop
   to entry), T2 2.5R, 30-min time exit, 60 s pause after a stop. One scalp at a time; every result kept in R
   (GOLD_SCALP_DB or /data/gold_scalps.json). Page card at the top: live P/L, track bar, sound/vibration on a new scalp.
+  🧪 Smarter, tested (owner 2026-12-18: «أكثر ذكاء… نسبة نجاح أقوى»): backtests on real Yahoo candles (`bot/goldind.py` =
+  TradingView-formula indicators, `bot/goldbt.py`). Findings: the old any-signal scalps lost (44% wins, −58R in 2 months);
+  5-min indicators alone ≈ coin flip; pullback buys and RSI fades lost. What held up (GC=F hourly 2024-07→2026-12, 4 periods
+  all positive): 🏆 «الاتجاه الكبير» (`bot/goldtrend.py`): an hourly CLOSE beyond the 5-day (120 h) high/low on the side of
+  the 200-hour EMA → market entry, stop 1.5×ATR1h, half at 1R + stop to entry, rest 2R, 48 h max (~55% wins, +0.16R/trade,
+  ~2 a week). Source 1 = Yahoo GC=F hourly (gold-app reg_loop, every minute), source 2 = TradingView OANDA=TVC (same side
+  of their 200 h EMA, near their 5-day extreme); levels in OANDA spot; record in /data/gold_trend.json. ⚡ Scalps now open
+  only on a full A-setup (`goldscalp.setup`: 15 m trend + DI, ADX ≥20, 1 h agrees, no chase, RSI zone, closed 5 m trigger
+  bar, session, volatility; 2 of 4 confirmations: MACD, VWAP, DXY, silver) AND only in the direction of a breakout from the
+  last 24 h (~59% wins in 60 days); T1 1R + BE, T2 2R, 45 min, spread charged. No breakout → the page says so and shows the
+  hourly close level that would trigger it. Backtest recomputed on the server every 12 h (`goldbt.server`) and shown on the
+  page («🧪 اختبار على تاريخ حقيقي»). Telegram: `gold_owner_job` polls the app's /scalp with the master key (/goldkey) and
+  DMs the owner each new 🏆/⚡ trade and every 🏆 result (`goldalert["app"]`).
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - 🔎 Private understanding (`bot/phonetic.py`, `bot/egx_data/egx_all.json` = all 298 EGX stocks from TradingView):
