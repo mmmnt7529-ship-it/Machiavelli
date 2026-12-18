@@ -198,6 +198,11 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   pullback/rally preferred; `goldpro.fired` = the scenario's condition on the last CLOSED 1h/4h bar — the journal opens
   only then, at the real price (results in R from that fill), 🔥 alerts need it too; a strong opposite call closes a live
   record at market ("flip") and cancels waiting ones. Never two opposite trades at once.
+  ⚡ «صفقة دلوقتي» (owner 2026-12-18: «محتاج صفقة بصفقتها في ثانيتها», no waiting for zones): `bot/goldscalp.py`, gold-app
+  loop every 3 s + /scalp (same key rules). Market-price entry on the side of a weighted 1m/5m/15m/1h score (EMAs, MACD,
+  RSI with exhaustion flip, last closed 5m bar, VWAP); stop = max(1.2·ATR5, beyond the last 5m bar), T1 1.5R (half + stop
+  to entry), T2 2.5R, 30-min time exit, 60 s pause after a stop. One scalp at a time; every result kept in R
+  (GOLD_SCALP_DB or /data/gold_scalps.json). Page card at the top: live P/L, track bar, sound/vibration on a new scalp.
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - 🔎 Private understanding (`bot/phonetic.py`, `bot/egx_data/egx_all.json` = all 298 EGX stocks from TradingView):
