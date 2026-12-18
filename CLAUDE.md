@@ -192,6 +192,12 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   flow agrees or a real confirmed candle; ⚡ «جهّز» within 1-hour ATR of the zone; 🕯 real candles (4h/D, 1h if ≥30);
   ⚠️ closed-bar traps; 🔄 strong-side flip. Each once; max 15 a day; every 🔥 is followed to t1/t2/stop and the result
   is always sent (record in `goldalert["record"]`). /goldalerts on|off (owner, private) shows status and record.
+  Fix 2026-12-18 (owner: «إشارات عكسية»; real record then: 1 closed = 1 loss, a buy AND a sell open together): no entry
+  below 20% strength (lean shown only, `MIN_STRENGTH`); new «🧲 بيع من مقاومة» (rally) scenario so downtrends sell
+  bounces, not lows; `exhausted` = day ran ≥0.7 ATR and price at the edge → no breakout/breakdown chase; with-trend
+  pullback/rally preferred; `goldpro.fired` = the scenario's condition on the last CLOSED 1h/4h bar — the journal opens
+  only then, at the real price (results in R from that fill), 🔥 alerts need it too; a strong opposite call closes a live
+  record at market ("flip") and cancels waiting ones. Never two opposite trades at once.
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - 🔎 Private understanding (`bot/phonetic.py`, `bot/egx_data/egx_all.json` = all 298 EGX stocks from TradingView):

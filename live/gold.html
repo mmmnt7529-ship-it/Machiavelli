@@ -185,6 +185,7 @@ function tradeCard(t, big){
   let h = `<div><span class="side ${b ? "b" : "s"}">${b ? "شراء ↑" : "بيع ↓"}</span><span class="tag">${esc(t.title)} · ${esc(t.mode)} · ${w}</span></div>
     <div class="lv">${lv.map(([n, v, c]) => `<div><span>${n}</span><b class="${c}">${v}</b></div>`).join("")}</div>
     <div class="when">🔑 <b>الشرط:</b> ${esc(t.when)}</div>
+    ${t.fired === undefined ? "" : `<div class="when ${t.fired ? "up" : ""}"><b>${t.fired ? "✅ الشرط اتحقق على شمعة مقفولة" : "⏳ الشرط لسه ماتحققش: ماتدخلش قبله"}</b></div>`}
     <div class="row" style="margin-top:6px"><span>مخاطرة <b>${f(t.risk)}$</b></span><span>مكسب لهدف 1 <b>${f(t.gain1)}$</b></span>
     <span>عائد/مخاطرة <b class="${t.rr1 >= 1.5 ? "up" : t.rr1 >= 1 ? "" : "dn"}">${(+t.rr1).toFixed(1)}</b> · ${(+t.rr2).toFixed(1)}</span></div>`;
   if (t.rr1 < 1) h += `<div class="when dn">الهدف الأول أقل من المخاطرة، الصفقة دي ضعيفة دلوقتي.</div>`;
@@ -230,15 +231,16 @@ function render(){
     "مفيش نموذج شموع على آخر شمعة مقفولة في أي فريم. الشمعة اللي لسه بتتكوّن مش بنحكم عليها.";
   $("traps").innerHTML = d.traps.length ? d.traps.map(t => `<div class="sig"><b class="${t.dir > 0 ? "g" : "r"}">${t.dir > 0 ? "طالع" : "نازل"}</b><span>${esc(t.txt)}</span></div>`).join("") :
     "مفيش كسر كاذب ولا سحب سيولة دلوقتي.";
-  const J = d.journal, ST = {waiting:"مستنية الدخول", open:"مفتوحة", t1:"ضربت هدف 1", t2:"ضربت هدف 2 ✅", be:"هدف 1 ثم خرجت على الدخول ✅", stop:"ضربت الوقف ❌", expired:"ماتفعلتش"};
+  const J = d.journal, ST = {waiting:"مستنية الدخول", open:"مفتوحة", t1:"ضربت هدف 1", t2:"ضربت هدف 2 ✅", be:"هدف 1 ثم خرجت على الدخول ✅", stop:"ضربت الوقف ❌", expired:"ماتفعلتش", flip:"اتقفلت لما الاتجاه اتقلب", cancelled:"اتلغت (الاتجاه اتقلب قبل الدخول)"};
   if (J) $("journal").innerHTML = `<div class="row"><span>صفقات اتقفلت <b>${J.trades}</b></span><span>كسبانة <b class="up">${J.wins}</b></span>
       <span>خسرانة <b class="dn">${J.losses}</b></span><span>نسبة النجاح <b>${J.rate == null ? "-" : J.rate + "%"}</b></span><span>الصافي <b class="${cls(J.net_r)}">${J.net_r} R</b></span></div>
     ${[...J.live, ...J.last].map(r => `<div class="zl"><span><b class="${r.dir > 0 ? "up" : "dn"}">${esc(r.side)}</b> ${esc(r.mode)} · دخول ${f(r.entry)} · وقف ${f(r.stop)} · هدف ${f(r.t1)}
-      <br><small>${esc(r.at)}</small></span><small>${ST[r.status] || esc(r.status)}</small></div>`).join("") || "<p>لسه مفيش صفقات متسجلة. أول ما تظهر «أقوى صفقة» هتتسجل وتتتابع لوحدها.</p>"}
+      <br><small>${esc(r.at)}</small></span><small>${ST[r.status] || esc(r.status)}${r.r != null ? ` · ${r.r > 0 ? "+" : ""}${r.r}R` : ""}</small></div>`).join("") || "<p>لسه مفيش صفقات متسجلة. أول ما تظهر «أقوى صفقة» هتتسجل وتتتابع لوحدها.</p>"}
     <p class="note">R = وحدة المخاطرة: صفقة ضربت الوقف = −1R. السجل بيتسجل لوحده حتى والتطبيق مقفول.</p>`;
   $("best").innerHTML = d.best ? tradeCard(d.best, true) + `<div class="eta"><div>يوصل للدخول<b>${esc(d.best.eta_entry)}</b></div>
     <div>بعد الدخول لهدف 1<b>${esc(d.best.eta_t1)}</b></div><div>لهدف 2<b>${esc(d.best.eta_t2)}</b></div></div>
-    <p class="note" style="margin-top:6px">الوقت تقدير من سرعة حركة الدهب المعتادة، مش موعد مضمون.</p>` + lotLine(d.best) : "مفيش مستويات كفاية دلوقتي.";
+    <p class="note" style="margin-top:6px">الوقت تقدير من سرعة حركة الدهب المعتادة، مش موعد مضمون.</p>` + lotLine(d.best) :
+    `<div class="verdict">⏸ استنى، مفيش دخول</div><p>${esc(d.wait_reason || "")}</p>`;
   $("alerts").innerHTML = d.alerts.length ? d.alerts.map(a => `<div class="sig"><b class="${a.dir > 0 ? "g" : "r"}">${a.dir > 0 ? "طالع" : "نازل"}</b>
     <span style="flex:1">${esc(a.txt)}</span><span class="pw">${"●".repeat(a.power)}</span></div>`).join("") :
     "مفيش إشارة قوية دلوقتي. السوق هادي، وده وقت استنى فيه.";

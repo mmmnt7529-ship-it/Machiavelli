@@ -35,7 +35,7 @@ def tick() -> None:
         g = d["g"]
         hi = max(x for x in (a["price"], g.get("high|1")) if G._n(x))
         lo = min(x for x in (a["price"], g.get("low|1")) if G._n(x))
-        if J.update(STATE["j"], a, hi, lo):
+        if J.update(STATE["j"], a, hi, lo, g=g):
             J.save(STATE["j"])
         a["journal"] = J.stats(STATE["j"])
         STATE["a"] = a

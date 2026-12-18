@@ -347,6 +347,39 @@ def lots(capital: float, risk_pct: float, stop_usd: float) -> float:
     return math.floor(capital * risk_pct / 100 / (stop_usd * LOT) * 100) / 100
 
 
+MIN_STRENGTH = 20      # below this the app shows the lean only, no entry (weak calls flipped and lost)
+
+
+def fired(t: dict, g: dict) -> bool:
+    """The scenario's own condition, on the last CLOSED bar (1 h quick / 4 h swing):
+    breakout = closed above the level · breakdown = closed below · pullback = dipped into the zone and closed
+    back above it · rally = poked into the zone and closed back below it."""
+    suf = "|60" if t.get("mode") == "سريع" else "|240"
+    o, h, l, c = (g.get(f"{k}[1]{suf}") for k in OHLC)
+    if not all(_n(x) for x in (h, l, c)):
+        return False
+    z0, z1 = t["zone"]
+    k = t.get("kind")
+    if k == "breakout":
+        return c > z0
+    if k == "breakdown":
+        return c < z1
+    if k == "pullback":
+        return l <= z1 and c > z1
+    if k == "rally":
+        return h >= z0 and c < z0
+    return False
+
+
+def exhausted(g: dict, side: int) -> bool:
+    """The day already ran ≥0.7 ATR that way and the price sits at the edge: chasing it is how traps work."""
+    hi, lo, c, atr = g.get("high"), g.get("low"), g["close"], g["ATR"]
+    if not all(_n(x) for x in (hi, lo)) or hi - lo < 0.7 * atr:
+        return False
+    pos = (c - lo) / (hi - lo)
+    return pos <= 0.2 if side < 0 else pos >= 0.8
+
+
 def strength_txt(x: int) -> str:
     return "قوي جدًا" if x >= 50 else "قوي" if x >= 30 else "متوسط" if x >= 15 else "ضعيف"
 
@@ -365,8 +398,11 @@ def analyze(d: dict, ext: dict | None = None) -> dict:
     ts = [t for t in a["trades"] if t["dir"] == side]
     for t in ts:
         t["trap"] = any(x["dir"] == -side and abs(x["level"] - t["entry"]) <= 0.6 * g["ATR"] for x in tr)
-    pool = [t for t in ts if t["rr1"] >= 1 and not t["trap"]] or [t for t in ts if not t["trap"]] or ts
-    best = max(pool, key=lambda t: (t["rr1"] >= 1, t["mode"] == "سريع", t["rr1"])) if pool else None
+    chase = exhausted(g, side)
+    pool = [t for t in ts if t["rr1"] >= 1.2 and not t["trap"]
+            and not (chase and t["kind"] in ("breakout", "breakdown"))]
+    best = (max(pool, key=lambda t: (t["kind"] in ("pullback", "rally"), t["mode"] == "سريع", t["rr1"]))
+            if pool and abs(conf) >= MIN_STRENGTH else None)
     c = a["price"]
     if best:
         inside = best["zone"][0] <= c <= best["zone"][1]
@@ -374,12 +410,18 @@ def analyze(d: dict, ext: dict | None = None) -> dict:
         best["eta_t1"] = eta_txt(eta(abs(best["t1"] - best["entry"]), g))
         best["eta_t2"] = eta_txt(eta(abs(best["t2"] - best["entry"]), g))
         best["weak"] = best["rr1"] < 1
+        best["fired"] = fired(best, g)
     st = abs(conf)
     a.update(candles=cs, traps=tr, schools=sc, confluence=conf, agree=agree, total=len(sc), best=best, flow=fl,
              side=side, strength=st, strength_txt=strength_txt(st),
              verdict=f"{'صعود ↑ شراء' if side > 0 else 'هبوط ↓ بيع'}",
-             note=("الترشيح ضعيف: المدارس قريبة من التعادل، لو دخلت خليها بحجم صغير" if st < 15 else
-                   "ترشيح متوسط: التزم بالشرط والوقف" if st < 30 else "ترشيح قوي: المدارس متفقة"))
+             note=(f"الترشيح ضعيف ({st}%): ده ميل بس، مفيش دخول لحد ما القوة توصل {MIN_STRENGTH}%" if st < MIN_STRENGTH else
+                   "ترشيح متوسط: التزم بالشرط والوقف" if st < 30 else "ترشيح قوي: المدارس متفقة"),
+             chase=chase,
+             wait_reason=None if best else (
+                 f"قوة الترشيح {st}% أقل من {MIN_STRENGTH}%: السوق متلخبط، والدخول هنا زي رمي عملة" if st < MIN_STRENGTH else
+                 "السعر جري خلاص في الاتجاه ده وواقف على الطرف: الدخول دلوقتي مطاردة. استنى ارتداد لمستوى"
+                 if chase else "مفيش صفقة في الاتجاه ده عائدها ≥ 1.2 من مخاطرتها دلوقتي"))
     return a
 
 
@@ -444,8 +486,8 @@ def hot(a: dict, g: dict, mem: dict, now) -> list[str]:
     t = a.get("best")
     if t and st >= 30 and t["rr1"] >= 1.5 and not t.get("trap"):
         key = f"{side}:{round(t['entry'])}"
-        inside = t["zone"][0] - 0.1 * atr4 <= c <= t["zone"][1] + 0.1 * atr4
-        if inside and (flow_ok or real):
+        inside = t["zone"][0] - 0.25 * atr4 <= c <= t["zone"][1] + 0.25 * atr4
+        if inside and t.get("fired") and (flow_ok or real):
             if f"fire:{key}" not in sent:
                 mem["open"].append({"dir": side, "side": t["side"], "entry": t["entry"], "stop": t["stop"],
                                     "t1": False, "t1v": t["t1"], "t2": t["t2"], "at": now.strftime("%H:%M")})
@@ -455,7 +497,7 @@ def hot(a: dict, g: dict, mem: dict, now) -> list[str]:
             if real:
                 why.append(f"شمعة {real[0]['name']} {real[0]['tf']} حقيقية ومتأكدة")
             once(f"fire:{key}", f"🔥 <b>فرصة نار: {word} دلوقتي</b>\n"
-                                f"السعر {G.p(c)} جوه منطقة الدخول · قوة الترشيح {st}% ({a['strength_txt']}) · "
+                                f"الشرط اتحقق على شمعة مقفولة · السعر {G.p(c)} عند منطقة الدخول · قوة الترشيح {st}% ({a['strength_txt']}) · "
                                 f"{a['agree']} من {a['total']} مدارس معاه\n" + _trade_lines(t)
                  + f"\n• ليه: {' · '.join(why)}\n• هدف 1 خلال تقريبًا {t.get('eta_t1', '-')}")
         elif not inside and min(abs(c - z) for z in t["zone"]) <= atr1:
