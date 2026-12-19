@@ -950,6 +950,16 @@ async def personal_text(bot: Bot, state: dict, msg, u: dict) -> bool:
     if GOLD.is_ask(t):
         await gold_desk(bot, state, msg.from_user.id, cid, "home!")
         return True
+    if not t.startswith(("نبهني", "نبّهني", "ذكرني", "اشتريت", "شريت", "بعت", "/")):
+        from . import worldask as WA   # «بيتكوين», «تحليل الدهب», «اسهم امريكا» → the real tools, not «البورصة بس»
+        r = WA.route(t)
+        if r:
+            kind, what, arg = r
+            if kind == "gold":
+                await gold_desk(bot, state, msg.from_user.id, cid, what)
+            else:
+                await pro_world(bot, state, msg.from_user.id, cid, what, arg)
+            return True
     if t.startswith(("نبهني", "نبّهني", "ذكرني")):
         p = P.parse_alert(t)
         await send(bot, cid, await asyncio.to_thread(P.add_alert, state, cid, *p) if p

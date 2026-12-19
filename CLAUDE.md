@@ -88,6 +88,10 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   (`gd:<sec>`): plan (quick + swing, exit rules, position size), levels (zones merged from pivots/MAs/BB/ranges), tech
   (4H/daily/weekly), dollar+silver, gold news, Egypt guide, rules. Prices/Egypt/rules free; plans/analysis Pro + admins.
   Scenarios with conditions only, never buy/sell calls; «مش توصية» on every screen.
+  💬 Plain words in private (`bot/worldask.py`, owner 2026-12-19: «بيتكوين» used to get «البورصة بس»): short texts (≤8 words)
+  naming gold (+ section words: تحليل→tech, خطة/صفقة→plan, دعم/مقاومة→levels, أخبار→news, جرام/عيار→egypt), silver, BTC, ETH,
+  crypto, Nasdaq, S&P, US stocks («سهم امريكي NVDA»), world markets/news → `gold_desk` / `pro_world` (same Pro gates).
+  KB crypto/forex answers now point to these tools instead of «الأسهم المصرية بس».
   ⌛ Once the 2-hour offer is over: one post in the groups «the offer is over, the price is back to 149/399» (owner's order 2026-12-18, `flash["over_sent"]`).
 - 🤫 Quiet groups (owner's order 2026-12-16): an admin types /quiet@<bot> inside a group → the bot sends NOTHING there
   (no posts, replies, welcomes, pins, join approvals; `state["quiet"]`, removed from channels; `QuietBot` blocks any send
