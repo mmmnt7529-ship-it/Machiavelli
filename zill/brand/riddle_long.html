@@ -34,10 +34,10 @@ em,.dot{font-style:normal;color:#d3121b}
 const q=new URLSearchParams(location.search),s=q.get('s'),g=k=>q.get(k)||'';
 const L=x=>x.replace(/\*(.+?)\*/g,'<em>$1</em>');
 let h='<div class="st"><div class="beam"></div>';
-const head=`<div class="hl"><b>ZILL<span class="dot">.</span></b>&nbsp; RIDDLES</div><div class="hr">LEVEL ${g('lv')} · <b>${g('ln')}</b></div><div class="hc">${g('n')} / 40</div>`;
+const head=`<div class="hl"><b>ZILL<span class="dot">.</span></b>&nbsp; RIDDLES</div><div class="hr">LEVEL ${g('lv')} · <b>${g('ln')}</b></div><div class="hc">${g('n')} / ${g('tot')||40}</div>`;
 if(s==='intro'){h+=`<div class="hc" style="top:200px">ZILL<span class="dot">.</span> PRESENTS</div>
- <div class="wm" style="position:absolute;left:0;right:0;top:300px;text-align:center;font-size:250px">40 RIDDLES<span class="dot">.</span></div>
- <div style="position:absolute;left:0;right:0;top:620px;text-align:center;font-weight:700;font-size:54px">4 levels. Only <em>2%</em> solve all 40.</div>
+ <div class="wm" style="position:absolute;left:0;right:0;top:300px;text-align:center;font-size:250px">${g('tot')||40} RIDDLES<span class="dot">.</span></div>
+ <div style="position:absolute;left:0;right:0;top:620px;text-align:center;font-weight:700;font-size:54px">${g('sub')||'4 levels. Only <em>2%</em> solve all 40.'}</div>
  <div class="sub" style="bottom:170px">${L(g('t')||'Grab a pen. *Count your score.*')}</div>`}
 if(s==='level'){h+=`<div class="hc" style="top:250px">${g('r')}</div>
  <div class="wm" style="position:absolute;left:0;right:0;top:340px;text-align:center;font-size:230px">LEVEL ${g('lv')}</div>
@@ -46,23 +46,22 @@ if(s==='q'){const k=+g('k');h+=head+`<div class="q">${L(g('t'))}</div>`;
  if(k){h+=`<div class="num">${k}</div><div class="bar">${[1,2,3,4,5].map(i=>`<i class="${i<=k?'on':''}"></i>`).join('')}</div>`}
  else h+=`<div class="sub">Read it once.</div>`}
 if(s==='a'){const A=g('a');h+=head+`<div class="emo">${g('e')}</div><div class="ans" style="--fs:${A.length>16?90:130}px">THE ANSWER<b>${A}</b></div><div class="sub">Got it? <em>+1</em> point.</div>`}
-if(s==='score'){h+=`<div class="hc" style="top:120px">YOUR SCORE</div><div class="tiers">
- <div><span>0 – 10</span><span>Warming up.</span></div><div><span>11 – 20</span><span>Sharp.</span></div>
- <div><span>21 – 30</span><span>Top 10%.</span></div><div><span>31 – 39</span><span>Top <em>2%</em>.</span></div>
- <div style="border:0"><span><em>40</em></span><span>You might be ZILL<span class="dot">.</span></span></div></div>`}
+if(s==='score'){const T=+(g('tot')||40),r=T===30?[['0 – 10','Warming up.'],['11 – 20','Sharp.'],['21 – 29','Top <em>2%</em>.']]:[['0 – 10','Warming up.'],['11 – 20','Sharp.'],['21 – 30','Top 10%.'],['31 – 39','Top <em>2%</em>.']];
+ h+=`<div class="hc" style="top:120px">YOUR SCORE</div><div class="tiers">`+r.map(x=>`<div><span>${x[0]}</span><span>${x[1]}</span></div>`).join('')+
+ `<div style="border:0"><span><em>${T}</em></span><span>You might be ZILL<span class="dot">.</span></span></div></div>`}
 if(s==='end'){h+=`<div class="wm" style="position:absolute;left:0;right:0;top:190px;text-align:center;font-size:200px">ZILL<span class="dot">.</span></div>
  <div style="position:absolute;left:0;right:0;top:450px;text-align:center;font-weight:700;font-size:60px">Comment your score<span class="dot">.</span></div>
  <div style="position:absolute;left:0;right:0;top:550px;text-align:center;font-weight:500;font-size:36px;color:#cfc9bf">A new riddle every day. Be honest. I'll know.</div>
  <div style="position:absolute;left:200px;top:680px;width:620px;height:300px;border:2px dashed #333"></div>
  <div style="position:absolute;right:200px;top:680px;width:620px;height:300px;border:2px dashed #333"></div>
  <div style="position:absolute;left:0;right:0;bottom:30px;text-align:center;font-size:24px;letter-spacing:6px;color:#6f6a62">BRANDS: THEZILLFILES@GMAIL.COM</div>`}
-if(s==='thumb'){h+=`<div class="wm" style="position:absolute;left:70px;top:90px;font-size:640px;line-height:.8;color:#d3121b;text-shadow:0 30px 80px rgba(211,18,27,.35)">40</div>
+if(s==='thumb'){h+=`<div class="wm" style="position:absolute;left:70px;top:90px;font-size:640px;line-height:.8;color:#d3121b;text-shadow:0 30px 80px rgba(211,18,27,.35)">${g('tot')||40}</div>
  <div style="position:absolute;left:90px;top:640px;font-weight:700;font-size:96px;line-height:1.05">RIDDLES<span class="dot">.</span></div>
  <div style="position:absolute;right:80px;top:120px;width:860px;text-align:right">
   <div style="font-weight:700;font-size:58px;letter-spacing:6px;color:#cfc9bf">ONLY</div>
   <div class="wm" style="font-size:300px;line-height:.85">2%</div>
-  <div style="font-weight:700;font-size:70px;line-height:1.1">SOLVE ALL<br><em>40.</em></div></div>
- <div style="position:absolute;right:80px;bottom:90px;background:#f5f2ec;color:#111;font-weight:700;font-size:46px;padding:18px 30px;transform:rotate(-3deg);box-shadow:0 20px 50px rgba(0,0,0,.7)">“Say my name and I break.”</div>
+  <div style="font-weight:700;font-size:70px;line-height:1.1">SOLVE ALL<br><em>${g('tot')||40}.</em></div></div>
+ <div style="position:absolute;right:80px;bottom:90px;background:#f5f2ec;color:#111;font-weight:700;font-size:46px;padding:18px 30px;transform:rotate(-3deg);box-shadow:0 20px 50px rgba(0,0,0,.7)">${g('st')||'“Say my name and I break.”'}</div>
  <div style="position:absolute;left:90px;bottom:70px;font-family:Bodoni;font-weight:900;font-size:56px">ZILL<span class="dot">.</span></div>`}
 h+='<div class="grain"></div></div>';
 document.getElementById('r').innerHTML=h;
