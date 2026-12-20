@@ -590,6 +590,21 @@ def action_ask(text: str) -> str | None:
     return None
 
 
+async def send_fund(bot: Bot, chat_id: int, arg: str) -> None:
+    """📊 Fundamentals + fair-value range (owner's format, 2026-12-20): TradingView + Yahoo must agree, else omitted."""
+    from . import fundcard as FC
+    sym, _ = resolve(arg or "")
+    if not sym:
+        await send(bot, chat_id, "اكتب كود السهم أو اسمه، مثلًا: <code>/fund ETEL</code> أو «أساسيات جهينة»")
+        return
+    text, why = await asyncio.to_thread(FC.build, sym)
+    if not text:
+        text = f"📊 مش هقدر أطلع أساسيات {escape(sym)} دلوقتي: {escape(why.rstrip("."))}.\nمش بنكتب رقم إلا لو المصدرين متفقين."
+    await send(bot, chat_id, text, markup=InlineKeyboardMarkup(
+        [[InlineKeyboardButton("🔍 تحليل السهم", callback_data=f"a:{sym}"),
+          InlineKeyboardButton("📰 أخباره", callback_data=f"n:{sym}")]]))
+
+
 async def send_stock_news(bot: Bot, chat_id: int, sym: str, reply_to: int | None = None) -> None:
     from . import news as N
     cut = time.time() - 14 * 86400
@@ -904,6 +919,8 @@ async def personal_command(bot: Bot, state: dict, msg, cmd: str, arg: str, u: di
         await gold_desk(bot, state, msg.from_user.id, cid, "home!")
     elif cmd in ("/world", "/silver", "/btc", "/eth", "/crypto", "/us", "/worldnews", "/spx", "/nasdaq"):
         await pro_world(bot, state, msg.from_user.id, cid, cmd, arg)
+    elif cmd in ("/fund", "/qima"):
+        await send_fund(bot, cid, arg)
     elif cmd == "/deep" and (arg or msg.from_user.id not in (ADMIN_IDS | set(state["admins"]))):
         await pro_deep(bot, state, msg.from_user.id, cid, arg)
     elif cmd == "/learn":
@@ -949,6 +966,10 @@ async def personal_text(bot: Bot, state: dict, msg, u: dict) -> bool:
     from . import gold as GOLD
     if GOLD.is_ask(t):
         await gold_desk(bot, state, msg.from_user.id, cid, "home!")
+        return True
+    m_f = re.match(r"^(?:ال)?(?:اساسيات|أساسيات|السعر العادل|القيمه العادله|القيمة العادلة|قيمه عادله|قيمة عادلة|مكرر ربحيه|مكرر ربحية)\s+(?:سهم\s+)?(.+)$", t)
+    if m_f and resolve(m_f.group(1))[0]:
+        await send_fund(bot, cid, m_f.group(1))
         return True
     if not t.startswith(("نبهني", "نبّهني", "ذكرني", "اشتريت", "شريت", "بعت", "/")):
         from . import worldask as WA   # «بيتكوين», «تحليل الدهب», «اسهم امريكا» → the real tools, not «البورصة بس»
@@ -1452,6 +1473,8 @@ async def on_button(bot: Bot, q) -> None:
                        "<i>عندك سؤال تاني؟ اكتبه زي ما بتتكلم، أو اكتب اسم أي سهم.</i>", markup=help_keyboard())
     elif data.startswith("n:"):
         await send_stock_news(bot, chat_id, data[2:])
+    elif data.startswith("fd:"):
+        await send_fund(bot, chat_id, data[3:])
     elif data.startswith("a:"):
         await show_stock(bot, chat_id, data[2:])
     elif data.startswith("im:"):
