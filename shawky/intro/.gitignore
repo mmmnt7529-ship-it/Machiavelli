@@ -1,0 +1,7 @@
+*.wav
+!music.wav
+!sfx_*.wav
+!pick_*.wav
+video_noaudio.mp4
+j0.json
+j1.json

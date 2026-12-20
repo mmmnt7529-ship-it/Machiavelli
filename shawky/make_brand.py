@@ -164,14 +164,50 @@ def banner(w, h, safe, name, show_handle=True):
     bg = background(w, h).convert("RGBA")
     sx0, sy0, sx1, sy1 = safe
     sw, sh = sx1 - sx0, sy1 - sy0
-    # character on the left of the safe area
-    ch = character(int(sh * 0.96))
-    shadowed(bg, ch, (sx0 + int(sw * 0.02), sy0 + int(sh * 0.03)))
-    keys = keyring(int(sh * 0.30))
-    shadowed(bg, keys, (sx0 + ch.width - int(sh * 0.06), sy1 - keys.height - int(sh * 0.02)))
+    p3d = os.path.join(HERE, "character.png")
+    if os.path.exists(p3d):
+        # 3D Shawky: cut at left/bottom in the source, so he stands on the bottom edge
+        # and his cut arm fades into the background
+        bottom = sy1 if h - sy1 > sh * 0.5 else h
+        ext = 0 if bottom < h else 1
+        cx = sx0 + int(sw * 0.01)
+        top = sy0 - int(sh * 0.02)
+        ch = character(int((bottom - top) * (0.98 if ext else 1.0)))
+        cy = bottom - ch.height
+        pw = ch.width
+        # a framed "window": the source is cut at left/bottom, the frame makes the cut look designed
+        r = int(pw * 0.08)
+        panel = Image.new("RGBA", bg.size, (0, 0, 0, 0))
+        pm = Image.new("L", bg.size, 0)
+        ImageDraw.Draw(pm).rounded_rectangle([cx, top, cx + pw, bottom + r * ext], radius=r, fill=255)
+        warm = Image.new("RGBA", bg.size, (0, 0, 0, 0))
+        wd = ImageDraw.Draw(warm)
+        for i in range(40):  # warm radial gradient inside the frame
+            t = i / 39
+            col = tuple(int((236, 196, 120)[k] * (1 - t) + (120, 80, 36)[k] * t) for k in range(3))
+            m = int(pw * 0.75 * (1 - t)) + 4
+            ccx, ccy = cx + int(pw * 0.55), top + int((bottom - top) * 0.35)
+            wd.ellipse([ccx - m - int(pw * 0.25), ccy - m, ccx + m + int(pw * 0.25), ccy + m], fill=col + (255,))
+        warm = warm.filter(ImageFilter.GaussianBlur(int(pw * 0.05)))
+        inner = Image.new("RGBA", bg.size, (120, 80, 36, 255))
+        inner.alpha_composite(warm)
+        inner.alpha_composite(ch, (cx, cy))
+        panel.paste(inner, (0, 0), pm)
+        sh_l = pm.filter(ImageFilter.GaussianBlur(int(pw * 0.04))).point(lambda v: int(v * 0.6))
+        bg = Image.composite(Image.new("RGBA", bg.size, (0, 0, 0, 255)), bg, sh_l)
+        bg.alpha_composite(panel)
+        ImageDraw.Draw(bg).rounded_rectangle([cx, top, cx + pw, bottom + r * ext], radius=r, outline=GOLD,
+                                             width=max(3, int((bottom - top) * 0.012)))
+        ch_right = cx + ch.width
+    else:
+        ch = character(int(sh * 0.96))
+        shadowed(bg, ch, (sx0 + int(sw * 0.02), sy0 + int(sh * 0.03)))
+        keys = keyring(int(sh * 0.30))
+        shadowed(bg, keys, (sx0 + ch.width - int(sh * 0.06), sy1 - keys.height - int(sh * 0.02)))
+        ch_right = sx0 + ch.width
     d = ImageDraw.Draw(bg)
     right = sx1 - int(sw * 0.03)
-    left = sx0 + ch.width + int(sw * 0.05)          # text never touches the character
+    left = ch_right + int(sw * 0.03)          # text never touches the character
     avail = right - left
 
     def fit(fname, size, text):
@@ -197,8 +233,14 @@ def banner(w, h, safe, name, show_handle=True):
     y += int(sub.size * 1.9)
     pills = ["شقق حقيقية", "أرقام حقيقية", "فريق حقيقي"]
     gap = int(sh * 0.03)
-    small = fit("Cairo-Bold.ttf", int(sh * 0.075), "  ".join(pills) + "      ")
-    pad = int(small.size * 0.9)
+    size = int(sh * 0.075)
+    while True:  # shrink until the three pills really fit next to the character
+        small = font("Cairo-Bold.ttf", size)
+        pad = int(small.size * 0.9)
+        total = sum(int(d.textlength(p, font=small, direction="rtl")) + 2 * pad for p in pills) + gap * 2
+        if total <= avail - int(sw * 0.02) or size < 12:
+            break
+        size -= 2
     px = right
     for p in pills:
         pw = int(d.textlength(p, font=small, direction="rtl")) + 2 * pad
@@ -231,8 +273,27 @@ def avatar(size=1080):
     d = ImageDraw.Draw(bg)
     d.ellipse([0, 0, size, size], fill=NAVY2)
     d.ellipse([size * 0.03, size * 0.03, size * 0.97, size * 0.97], outline=GOLD, width=size // 60)
-    h = head(int(size * 0.86))
-    bg.paste(h, (int(size * 0.07), int(size * 0.1)), h)
+    p3d = os.path.join(HERE, "character.png")
+    if os.path.exists(p3d):
+        c = Image.open(p3d).convert("RGBA")
+        face = c.crop((int(c.width * 0.30), 0, int(c.width * 0.86), int(c.width * 0.56)))  # head + crown
+        face = face.resize((int(size * 0.84), int(size * 0.84)), Image.LANCZOS)
+        glow = Image.new("L", (size, size), 0)
+        ImageDraw.Draw(glow).ellipse([size * .12, size * .12, size * .88, size * .88], fill=200)
+        glow = glow.filter(ImageFilter.GaussianBlur(size // 8))
+        bg = Image.composite(Image.new("RGBA", (size, size), (214, 160, 70, 255)), bg, glow)
+        d = ImageDraw.Draw(bg)
+        d.ellipse([size * 0.03, size * 0.03, size * 0.97, size * 0.97], outline=GOLD, width=size // 60)
+        bg.alpha_composite(face, (int(size * 0.08), int(size * 0.1)))
+        m = Image.new("L", (size, size), 0)
+        ImageDraw.Draw(m).ellipse([size * 0.03, size * 0.03, size * 0.97, size * 0.97], fill=255)
+        out = Image.new("RGBA", (size, size), NAVY + (255,))
+        out.paste(bg, (0, 0), m)
+        ImageDraw.Draw(out).ellipse([size * 0.03, size * 0.03, size * 0.97, size * 0.97], outline=GOLD, width=size // 60)
+        bg = out
+    else:
+        h = head(int(size * 0.86))
+        bg.paste(h, (int(size * 0.07), int(size * 0.1)), h)
     bg.convert("RGB").save(os.path.join(OUT, "avatar_1080.png"))
     # round preview (how TikTok / X show it)
     m = Image.new("L", (size, size), 0)
@@ -243,7 +304,6 @@ def avatar(size=1080):
 
 
 if __name__ == "__main__":
-    head(1200).save(os.path.join(OUT, "logo_head_transparent.png"))
     avatar()
     # Facebook page cover 1640x624; phones crop the sides (~1640 wide centre 1280),
     # the profile photo covers the bottom-left on desktop.
