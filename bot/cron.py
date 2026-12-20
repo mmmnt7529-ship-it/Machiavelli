@@ -590,19 +590,95 @@ def action_ask(text: str) -> str | None:
     return None
 
 
-async def send_fund(bot: Bot, chat_id: int, arg: str) -> None:
-    """📊 Fundamentals + fair-value range (owner's format, 2026-12-20): TradingView + Yahoo must agree, else omitted."""
+def fund_pro(state: dict, uid) -> bool:
+    return bool(uid) and (PRO.is_pro(state, uid) or uid in (ADMIN_IDS | set(state.get("admins", []))))
+
+
+async def send_fund(bot: Bot, chat_id: int, arg: str, uid: int | None = None, state: dict | None = None) -> None:
+    """📊 Fundamentals + fair-value range (owner's format, 2026-12-20): TradingView + Yahoo must agree, else omitted.
+    👑 Pro (in private only): every valuation method, quality ratios, warnings, rank among the 180 biggest."""
     from . import fundcard as FC
+    state = state if state is not None else STATE
     sym, _ = resolve(arg or "")
     if not sym:
-        await send(bot, chat_id, "اكتب كود السهم أو اسمه، مثلًا: <code>/fund ETEL</code> أو «أساسيات جهينة»")
+        await send(bot, chat_id, "اكتب كود السهم أو اسمه، مثلًا: <code>/fund ETEL</code> أو «أساسيات جهينة»",
+                   markup=InlineKeyboardMarkup([[InlineKeyboardButton("📊 السعر العادل لأكبر 180 سهم", callback_data="fl:disc")]]))
         return
-    text, why = await asyncio.to_thread(FC.build, sym)
+    pro = chat_id > 0 and fund_pro(state, uid)
+    text, why = await asyncio.to_thread(FC.build, sym, pro, state.get("fair"))
     if not text:
-        text = f"📊 مش هقدر أطلع أساسيات {escape(sym)} دلوقتي: {escape(why.rstrip("."))}.\nمش بنكتب رقم إلا لو المصدرين متفقين."
+        text = f"📊 مش هقدر أطلع أساسيات {escape(sym)} دلوقتي: {escape(why.rstrip('.'))}.\nمش بنكتب رقم إلا لو المصدرين متفقين."
     await send(bot, chat_id, text, markup=InlineKeyboardMarkup(
         [[InlineKeyboardButton("🔍 تحليل السهم", callback_data=f"a:{sym}"),
-          InlineKeyboardButton("📰 أخباره", callback_data=f"n:{sym}")]]))
+          InlineKeyboardButton("📰 أخباره", callback_data=f"n:{sym}")],
+         [InlineKeyboardButton("📊 السعر العادل لأكبر 180 سهم", callback_data="fl:disc")]]))
+
+
+async def send_fair_list(bot: Bot, chat_id: int, kind: str, uid: int | None, state: dict | None = None) -> None:
+    from . import fundcard as FC
+    state = state if state is not None else STATE
+    pro = chat_id > 0 and fund_pro(state, uid)
+    if kind not in FC.KINDS:
+        kind = "disc"
+    if kind != "disc" and not pro:
+        await send(bot, chat_id, "👑 الترتيب ده لمشتركين <b>ميكا برو</b>: أقل مكرر، أعلى توزيعات، أكبر نمو ربح، "
+                   "والأسهم اللي سعرها فوق أعلى تقدير. التفاصيل: /pro\n\nالقايمة المجانية: أول 5 أسهم بالفرق بين السعر والتقدير.",
+                   markup=InlineKeyboardMarkup([[InlineKeyboardButton("📊 القايمة المجانية", callback_data="fl:disc"),
+                                                 InlineKeyboardButton("👑 ميكا برو", callback_data="pro")]]))
+        return
+    rows = [[InlineKeyboardButton(("✅ " if k == kind else "") + v, callback_data=f"fl:{k}")]
+            for k, v in FC.KINDS.items()] if chat_id > 0 else []
+    await send(bot, chat_id, FC.list_text(state.get("fair", {}), kind, pro),
+               markup=InlineKeyboardMarkup(rows) if rows else None)
+
+
+FAIR_BUSY = False
+
+
+async def fair_job(state: dict, now) -> None:
+    """📋 Fair value for the 180 biggest stocks: computed after the close (from 16:30 on session days, or at once if the
+    list is empty and the session isn't running), each stock checked with TradingView + Yahoo. Runs in the background."""
+    global FAIR_BUSY
+    from . import fundcard as FC
+    st = state.setdefault("fair", {})
+    hm, today = now.strftime("%H:%M"), now.strftime("%Y-%m-%d")
+    in_session = now.weekday() in TRADING_DAYS and "09:55" <= hm < "16:30"
+    if FAIR_BUSY or in_session:
+        return
+    if not st.get("todo") and ((not st.get("rows") and st.get("day") != today)
+                               or (now.weekday() in TRADING_DAYS and hm >= "16:30" and st.get("day") != today)):
+        await asyncio.to_thread(FC.start_batch, st, today)
+    if not st.get("todo"):
+        return
+
+    async def run():
+        global FAIR_BUSY
+        try:
+            while st.get("todo"):
+                if datetime.now(ZoneInfo(TIMEZONE)).weekday() in TRADING_DAYS and \
+                        "09:55" <= datetime.now(ZoneInfo(TIMEZONE)).strftime("%H:%M") < "16:30":
+                    break
+                sym = st["todo"][0]
+                tvs = await asyncio.to_thread(FC.scan_all)
+                d, _ = await asyncio.to_thread(FC.compute, sym, next((r for r in tvs if r.get("name") == sym), None))
+                st["todo"].pop(0)        # state is only changed here, on the event loop (never from a thread)
+                st["checked"] = st.get("checked", 0) + 1
+                if d and d.get("fair"):
+                    st.setdefault("rows", {})[sym] = FC.row_of(d)
+                else:
+                    st.setdefault("rows", {}).pop(sym, None)
+                await asyncio.sleep(0.8)
+            if not st.get("todo"):
+                dates = [r["date"] for r in st.get("rows", {}).values()]
+                st["date"] = max(set(dates), key=dates.count) if dates else None
+                st["done"] = True
+                log.info("fair list: %d of %d stocks confirmed", len(st.get("rows", {})), st.get("checked", 0))
+        except Exception:
+            log.exception("fair list failed")
+        finally:
+            FAIR_BUSY = False
+    FAIR_BUSY = True   # set before the task starts, so the next minute's call can't start a second one
+    background(run())
 
 
 async def send_stock_news(bot: Bot, chat_id: int, sym: str, reply_to: int | None = None) -> None:
@@ -802,6 +878,7 @@ def help_keyboard() -> InlineKeyboardMarkup:
          InlineKeyboardButton("🎲 رادار المضاربة", callback_data="spec")],
         [InlineKeyboardButton("📰 آخر الأخبار", callback_data="news"),
          InlineKeyboardButton("📋 كل الأسهم", callback_data="m")],
+        [InlineKeyboardButton("📊 تحليل الأسهم بالسعر العادل", callback_data="fl:disc")],
         [InlineKeyboardButton("🔑 ادخل الجروب الخاص مجانًا", callback_data="key")],
         [InlineKeyboardButton("📚 شرح المؤشرات", callback_data="g"),
          InlineKeyboardButton("❓ كل الأوامر", callback_data="h")],
@@ -920,7 +997,9 @@ async def personal_command(bot: Bot, state: dict, msg, cmd: str, arg: str, u: di
     elif cmd in ("/world", "/silver", "/btc", "/eth", "/crypto", "/us", "/worldnews", "/spx", "/nasdaq"):
         await pro_world(bot, state, msg.from_user.id, cid, cmd, arg)
     elif cmd in ("/fund", "/qima"):
-        await send_fund(bot, cid, arg)
+        await send_fund(bot, cid, arg, msg.from_user.id, state)
+    elif cmd in ("/fair", "/fairlist"):
+        await send_fair_list(bot, cid, "disc", msg.from_user.id, state)
     elif cmd == "/deep" and (arg or msg.from_user.id not in (ADMIN_IDS | set(state["admins"]))):
         await pro_deep(bot, state, msg.from_user.id, cid, arg)
     elif cmd == "/learn":
@@ -969,7 +1048,10 @@ async def personal_text(bot: Bot, state: dict, msg, u: dict) -> bool:
         return True
     m_f = re.match(r"^(?:ال)?(?:اساسيات|أساسيات|السعر العادل|القيمه العادله|القيمة العادلة|قيمه عادله|قيمة عادلة|مكرر ربحيه|مكرر ربحية)\s+(?:سهم\s+)?(.+)$", t)
     if m_f and resolve(m_f.group(1))[0]:
-        await send_fund(bot, cid, m_f.group(1))
+        await send_fund(bot, cid, m_f.group(1), msg.from_user.id, state)
+        return True
+    if t.strip(" ؟?") in ("السعر العادل", "القيمة العادلة", "القيمه العادله", "اساسيات", "أساسيات", "تحليل بالسعر العادل"):
+        await send_fair_list(bot, cid, "disc", msg.from_user.id, state)
         return True
     if not t.startswith(("نبهني", "نبّهني", "ذكرني", "اشتريت", "شريت", "بعت", "/")):
         from . import worldask as WA   # «بيتكوين», «تحليل الدهب», «اسهم امريكا» → the real tools, not «البورصة بس»
@@ -1474,7 +1556,9 @@ async def on_button(bot: Bot, q) -> None:
     elif data.startswith("n:"):
         await send_stock_news(bot, chat_id, data[2:])
     elif data.startswith("fd:"):
-        await send_fund(bot, chat_id, data[3:])
+        await send_fund(bot, chat_id, data[3:], q.from_user.id)
+    elif data.startswith("fl:"):
+        await send_fair_list(bot, chat_id, data[3:], q.from_user.id)
     elif data.startswith("a:"):
         await show_stock(bot, chat_id, data[2:])
     elif data.startswith("im:"):
@@ -3067,6 +3151,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
         await corp_posts(bot, state, today, now.strftime("%H:%M"))   # one-off posts: each has its own date, any day
     except Exception:
         log.exception("one-off posts failed")
+    try:
+        await fair_job(state, now)   # 📋 fair value for the 180 biggest stocks, after the close (background)
+    except Exception:
+        log.exception("fair list job failed")
     if now.weekday() not in TRADING_DAYS:
         return
     try:

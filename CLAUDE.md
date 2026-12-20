@@ -250,6 +250,16 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   the multiple labelled as an assumption, «تقدير مش هدف»), two questions, sources, «ليست توصية». Price must match
   TradingView vs Yahoo within 0.5%; net profit TTM (TV) vs Yahoo's 4-quarter sum within 2% else no EPS/P/E/fair value
   («المصدرين مش متفقين»); BV within 2% for Graham; 52w shown only if both agree within 1%. 3 h cache. On demand only.
+  Button «📊 تحليل السهم بالسعر العادل» on stock cards, «📊 تحليل الأسهم بالسعر العادل» in the main/help menus (`fl:disc`).
+  📋 The 180 biggest stocks (TradingView market cap, `fundcard.TOP_N`): `cron.fair_job` computes them in the background
+  after the close (session days from 16:30, or at once when the list is empty outside the session; never 09:55–16:30),
+  one stock at a time, both sources each, state changed only on the event loop → `state["fair"]` (day/todo/rows/date).
+  /fair or «السعر العادل» → list: free = top 5 by price vs fair mid; 👑 Pro (and admins, private only) = top 20 + sort by
+  lowest P/E, highest yield, profit growth, price above the high estimate. 👑 Pro card adds: up to 6 methods (Graham,
+  P/E 8 TTM, sector median P/E (TV, ≥4 stocks), P/E 8 on analysts' next-year EPS, BV × ROE/26% (T-bill assumption),
+  dividends ÷ 8% only if payout ≥40%) + their median, «what the price assumes» (EPS needed for P/E 8), quality ratios
+  (ROE, margins, D/E, current ratio, P/B, EV/EBITDA, FCF yield; TradingView, labelled), warning flags, rank among the 180.
+  Free card shows one honest line about Pro. In groups the card is always the free one.
 - 🧮 حاسبة ميكا (`bot/calc.py`, private or when addressed in a group): average buy price, profit/loss, % between two
   prices, price ± %, % needed after a loss. Only the member's own numbers; says fees/taxes not included + not advice.
   «اشتريت …» that isn't a portfolio buy goes to the calculator.

@@ -302,6 +302,7 @@ def menu_keyboard(private: bool, bot_username: str) -> InlineKeyboardMarkup:
     rows.append([InlineKeyboardButton("⭐ متابعاتي", callback_data="wl"),
                  InlineKeyboardButton("💼 محفظتي", callback_data="pf"),
                  InlineKeyboardButton("🔔 تنبيهاتي", callback_data="als")])
+    rows.append([InlineKeyboardButton("📊 تحليل الأسهم بالسعر العادل", callback_data="fl:disc")])
     rows.append([InlineKeyboardButton("📰 آخر الأخبار", callback_data="news")])
     rows.append([InlineKeyboardButton("➕ ضيف البوت لجروبك (وخد شهر برو هدية)",
                                       url=f"https://t.me/{bot_username}?startgroup=host&admin=delete_messages+invite_users+pin_messages+restrict_members")])
