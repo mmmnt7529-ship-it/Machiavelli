@@ -244,6 +244,12 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   Only for on-demand private cards / Mika's data block — never group alerts, picks or records. 🧠 Anything else in private → Claude (`bot/ai.py`, only if the ANTHROPIC_API_KEY secret is set;
   25/person/day, 1500/day, `state["ai"]`): Egyptian Arabic, no advice/predictions, every number must be in the
   confirmed data block or the question (`ai.numbers_ok`), else dropped → help message.
+- 📊 Fundamentals card (`bot/fundcard.py`, owner's format 2026-12-20): /fund SYM, /qima, «أساسيات X» / «السعر العادل X» in
+  private, and the «📊 الأساسيات والسعر العادل» stock-card button (`fd:SYM`). 📌 lines: name, hook, close + 52w, revenue,
+  net profit, EPS, dividends + yield, P/E + forward P/E, fair-value range (Graham sqrt(22.5·EPS·BV) and EPS × 6/8/10,
+  the multiple labelled as an assumption, «تقدير مش هدف»), two questions, sources, «ليست توصية». Price must match
+  TradingView vs Yahoo within 0.5%; net profit TTM (TV) vs Yahoo's 4-quarter sum within 2% else no EPS/P/E/fair value
+  («المصدرين مش متفقين»); BV within 2% for Graham; 52w shown only if both agree within 1%. 3 h cache. On demand only.
 - 🧮 حاسبة ميكا (`bot/calc.py`, private or when addressed in a group): average buy price, profit/loss, % between two
   prices, price ± %, % needed after a loss. Only the member's own numbers; says fees/taxes not included + not advice.
   «اشتريت …» that isn't a portfolio buy goes to the calculator.

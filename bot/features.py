@@ -101,6 +101,7 @@ def card_keyboard(sym: str, u: dict, m: dict | None, bot_username: str = "Machia
         rows.append([InlineKeyboardButton(f"{t} {px(p)}", callback_data=f"al:{sym}:{p:.2f}") for t, p in lv[2:]])
     from urllib.parse import quote
     from .analysis import SECTORS
+    rows.append([InlineKeyboardButton("📊 الأساسيات والسعر العادل", callback_data=f"fd:{sym}")])
     row = [InlineKeyboardButton("📰 أخبار السهم", callback_data=f"n:{sym}")]
     sec = next((i for i, (_, syms) in enumerate(SECTORS) if sym in syms), None)
     if sec is not None:
@@ -250,6 +251,7 @@ HELP = (
     "⚖️ <code>قارن COMI و CIEB</code> مقارنة سهمين\n\n"
     "⭐ /watch أسهمك المتابعة · <code>تابع COMI</code>\n"
     "💼 /portfolio محفظتك · <code>اشتريت 100 COMI ب 85</code> · <code>بعت COMI</code>\n"
+    "📊 <code>/fund ETEL</code> أو «أساسيات جهينة»: الأرباح والتوزيعات والمكرر ونطاق سعر عادل تقديري (مش توصية)\n"
     "👑 /pro ميكا برو: حدود أكبر، تحليل عميق <code>/deep COMI</code>، الدهب والكريبتو وأسهم أمريكا /world\n"
     "🟡 /dahab مكتب الدهب: السعر والجرام بالجنيه + دخول سريع بوقف وأهداف (أو اكتب «دهب»)\n"
     "🔔 /alerts تنبيهاتك · <code>نبهني COMI 90</code>\n"
