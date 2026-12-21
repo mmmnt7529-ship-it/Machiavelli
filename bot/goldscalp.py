@@ -40,6 +40,9 @@ def _n(v) -> bool:
     return G._n(v)
 
 
+_XC: dict = {"o": {}, "t": 0.0}
+
+
 def fetch() -> dict | None:
     rows = G._scan([A, B], COLS)
     x, y = rows.get(A), rows.get(B)
@@ -48,8 +51,11 @@ def fetch() -> dict | None:
     if abs(x["close"] / y["close"] - 1) > 0.003 or not _n(x.get("ATR|5")):
         return None
     x["_tvc"] = y
+    x["_ts"] = time.time()
     try:                                   # the dollar and silver: extra confirmation only, never required
-        o = G._scan([DXY, XAG, XAG2], XCOLS)
+        if time.time() - _XC["t"] > 15:    # refreshed every 15 s only (TradingView refuses too many requests)
+            _XC["o"], _XC["t"] = G._scan([DXY, XAG, XAG2], XCOLS), time.time()
+        o = _XC["o"]
         x["_dxy"] = o.get(DXY)
         s1, s2 = o.get(XAG), o.get(XAG2)
         if s1 and s2 and _n(s1.get("close")) and _n(s2.get("close")) and abs(s1["close"] / s2["close"] - 1) < 0.004:
