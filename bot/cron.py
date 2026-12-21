@@ -2926,51 +2926,57 @@ async def gold_owner_job(bot: Bot, state: dict, now: datetime) -> None:
     if not mem.get("on", True) or time.monotonic() - GOLD_LAST < 60 or not ADMIN_IDS:
         return
     GOLD_LAST = time.monotonic()
-    if now.weekday() == 5:
-        return
     from . import gold as G, goldpro as GP
 
     master = (state.get("goldapp") or {}).get("k")
 
     def app_trades() -> list[str]:
-        """🏆 big-trend trades and ⚡ scalps opened/closed on the gold-app server (needs /goldkey once)."""
+        """🏆 big-trend trades (gold + ₿ bitcoin) and ⚡ gold scalps opened/closed on the gold-app server
+        (needs /goldkey once)."""
         if not master:
             return []
         import requests
-        try:
-            s = requests.get(GP.APP_URL + "scalp", params={"key": master}, timeout=10).json()
-        except Exception:
-            return []
         out, seen = [], mem.setdefault("app", {})
 
         def q(v):
             return f"{v:,.2f}"
-        t = (s.get("trend") or {}).get("cur")
-        if t and seen.get("trend") != t.get("at"):
-            seen["trend"] = t.get("at")
-            out.append(f"🏆 <b>{'صفقة اختراق' if t.get('kind') != 'with' else 'صفقة مع الاتجاه'}: {t['side']} دلوقتي بسعر السوق</b>\n{t.get('sig', '')}\n"
-                       f"دخول {q(t['entry'])} · وقف {q(t['stop'])}\nهدف 1 {q(t['t1'])} (اقفل النص والوقف على الدخول)"
-                       f" · هدف 2 {q(t['t2'])}\nأقصى مدة 48 ساعة."
-                       + ("\nدي أقوى إشارة في الاختبار على سنتين ونص." if t.get('kind') != 'with' else "\nميزتها أصغر من الاختراق: خلّي الحجم أصغر."))
-        last = ((s.get("trend") or {}).get("stats") or {}).get("last") or []
-        top = last[0].get("closed") if last else ""
-        if "trend_done" not in seen:
-            seen["trend_done"] = top                 # first look: remember, don't replay old results
-        elif top and seen["trend_done"] != top:
-            seen["trend_done"] = top
-            x = last[0]
-            out.append(f"🏁 <b>صفقة الاتجاه الكبير اتقفلت</b>: {x['side']} من {q(x['entry'])} لـ {q(x['exit'])}"
-                       f" = <b>{x['r']:+}R</b> ({x['status']})")
-        c = s.get("cur")
-        if c and str(c.get("label", "")).startswith("إعداد") and seen.get("scalp") != c.get("at"):
-            seen["scalp"] = c.get("at")
-            tag = "✅ في اتجاه الاختراق" if c.get("tier") == "trend" else "🧪 من غير اختراق: في الاختبار صافيها ≈ صفر، أصغر حجم"
-            out.append(f"⚡ <b>صفقة سريعة: {c['side']} دلوقتي</b>\n{tag}\nدخول {q(c['entry'])} · وقف {q(c['stop'])}"
-                       f" · هدف 1 {q(c['t1'])} · هدف 2 {q(c['t2'])}\nأقصى مدة 45 دقيقة.")
+        for asset, pre, name in (("", "", "🟡 الدهب"), ("btc", "btc_", "₿ بيتكوين")):
+            try:
+                prm = {"key": master, **({"a": asset} if asset else {})}
+                s = requests.get(GP.APP_URL + "scalp", params=prm, timeout=10).json()
+            except Exception:
+                continue
+            t = (s.get("trend") or {}).get("cur")
+            if t and seen.get(pre + "trend") != t.get("at"):
+                first = (pre + "trend") not in seen and asset == "btc"
+                seen[pre + "trend"] = t.get("at")
+                if not first:                        # bitcoin's first look only seeds (no old trade replayed)
+                    out.append(f"🏆 <b>{name} · {'صفقة اختراق' if t.get('kind') != 'with' else 'صفقة مع الاتجاه'}: {t['side']} دلوقتي بسعر السوق</b>\n{t.get('sig', '')}\n"
+                               f"دخول {q(t['entry'])} · وقف {q(t['stop'])}\nهدف 1 {q(t['t1'])} (اقفل النص والوقف على الدخول)"
+                               f" · هدف 2 {q(t['t2'])}\nأقصى مدة 48 ساعة."
+                               + ("\nميزتها أصغر من الاختراق: خلّي الحجم أصغر." if t.get('kind') == 'with' else
+                                  "\nفي الاختبار: أضعف من الدهب." if asset == "btc" else "\nدي أقوى إشارة في الاختبار على سنتين ونص."))
+            last = ((s.get("trend") or {}).get("stats") or {}).get("last") or []
+            top = last[0].get("closed") if last else ""
+            if pre + "trend_done" not in seen:
+                seen[pre + "trend_done"] = top           # first look: remember, don't replay old results
+            elif top and seen[pre + "trend_done"] != top:
+                seen[pre + "trend_done"] = top
+                x = last[0]
+                out.append(f"🏁 <b>{name} · صفقة الاتجاه الكبير اتقفلت</b>: {x['side']} من {q(x['entry'])} لـ {q(x['exit'])}"
+                           f" = <b>{x['r']:+}R</b> ({x['status']})")
+            c = s.get("cur")
+            if c and str(c.get("label", "")).startswith("إعداد") and seen.get("scalp") != c.get("at"):
+                seen["scalp"] = c.get("at")
+                tag = "✅ في اتجاه الاختراق" if c.get("tier") == "trend" else "🧪 من غير اختراق: في الاختبار صافيها ≈ صفر، أصغر حجم"
+                out.append(f"⚡ <b>صفقة سريعة: {c['side']} دلوقتي</b>\n{tag}\nدخول {q(c['entry'])} · وقف {q(c['stop'])}"
+                           f" · هدف 1 {q(c['t1'])} · هدف 2 {q(c['t2'])}\nأقصى مدة 45 دقيقة.")
         return out
 
     def work():
         msgs = app_trades()
+        if now.weekday() == 5:          # gold is shut on Saturday; bitcoin's trades still come through
+            return msgs
         d = G.data(True)
         if not d:
             return msgs

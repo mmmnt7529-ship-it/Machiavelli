@@ -228,6 +228,12 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   tier "trend" (with a <24 h breakout, ~59% wins) vs "test" (54% wins, net ≈ 0), labelled on the page, in the record and
   in Telegram. 💼 Balance card (`gbal` in localStorage): the calculator's default balance used to be $10,000 (now empty);
   no size is suggested until the real balance is typed, and trades too big for the chosen risk say so in $ and %.
+  ₿ Bitcoin tab (owner 2026-12-21 «تضيف بيتكوين»): `?a=btc` on /price and /scalp (`gold_app.btc_tick`/`btc_view`, BX).
+  Binance BTCUSDT must agree with Coinbase BTCUSD (TradingView, 0.3%); Yahoo BTC-USD hourly → `goldtrend.regime`, 5 m →
+  goldquant. Same hourly trend card (breakout + «مع الاتجاه», cost $20/BTC, open every day, /data/btc_trend.json). Tested
+  (`goldbt.btc_server`): breakout 287 trades 50.5% wins +0.09R avg but 2 flat periods; with-trend +0.04R; 5 m scalps LOST
+  (≈50% wins, −68R) → NO scalps for BTC, said on screen. 1 lot = 1 BTC (check broker). Gold-only sections are hidden on the
+  BTC tab (`body.btc .goldonly`). Telegram DMs cover BTC trend trades too (first look only seeds; Saturday included).
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - 🔎 Private understanding (`bot/phonetic.py`, `bot/egx_data/egx_all.json` = all 298 EGX stocks from TradingView):

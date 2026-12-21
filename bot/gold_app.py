@@ -75,19 +75,60 @@ def reg_tick() -> None:
     b5 = B.candles("GC=F", "5d", "5m")
     if len(b5) > 300:
         SCALP["b5"] = b5
+    h = B.candles(BTC["yahoo"], "60d", "1h")
+    if h:
+        BX["reg"] = GT.regime(h)
+    b5 = B.candles(BTC["yahoo"], "5d", "5m")
+    if len(b5) > 300:
+        BX["b5"] = b5
 
 
-PRICE: dict = {"p": None}
+PRICE: dict = {"p": None, "btc": None}
+
+# ₿ Bitcoin (owner 2026-12-21): price + math + the hourly trend card only. 5-minute scalps were tested on BTC and
+# lost after spread, so there are none. Sources: Binance BTCUSDT and Coinbase BTCUSD (TradingView) must agree.
+BTC = {"a": "BINANCE:BTCUSDT", "b": "COINBASE:BTCUSD", "yahoo": "BTC-USD", "cost": 20.0}
+BX: dict = {"t": None, "x": None, "reg": None, "b5": None, "bt": None}
+BLOCK = threading.Lock()
+
+
+def _agree(x, y, tol=0.003) -> bool:
+    from . import gold as G
+    return bool(x and y and G._n(x.get("close")) and G._n(y.get("close")) and y["close"]
+                and abs(x["close"] / y["close"] - 1) <= tol)
+
+
+def btc_tick() -> None:
+    from . import gold as G, goldtrend as GT
+    rows = G._scan([BTC["a"], BTC["b"]], ["close", "change", "high", "low", "high|1", "low|1"] + GT.TCOLS)
+    x, y = rows.get(BTC["a"]), rows.get(BTC["b"])
+    if not _agree(x, y):
+        return
+    with BLOCK:
+        if BX["t"] is None:
+            BX["t"] = GT.Trend(GT.path("btc_trend"), cost=BTC["cost"], weekend=False)
+        BX["x"] = x
+        BX["t"].step(x, y, BX["reg"])
+
+
+async def btc_loop() -> None:
+    while True:
+        try:
+            await asyncio.to_thread(btc_tick)
+        except Exception:
+            log.exception("btc tick failed")
+        await asyncio.sleep(3)
 
 
 def price_tick() -> None:
     """Light scan every ~1.5 s for the live price on the page (OANDA must match TVC within 0.3%)."""
     from . import gold as G
-    rows = G._scan(["OANDA:XAUUSD", "TVC:GOLD"], ["close", "change", "high", "low"])
-    x, y = rows.get("OANDA:XAUUSD"), rows.get("TVC:GOLD")
-    if x and y and G._n(x.get("close")) and G._n(y.get("close")) and y["close"] and abs(x["close"] / y["close"] - 1) <= 0.003:
-        PRICE["p"] = {"price": x["close"], "tvc": y["close"], "change": x.get("change"), "high": x.get("high"),
-                      "low": x.get("low"), "ts": time.time()}
+    rows = G._scan(["OANDA:XAUUSD", "TVC:GOLD", BTC["a"], BTC["b"]], ["close", "change", "high", "low"])
+    for key, a, b in (("p", "OANDA:XAUUSD", "TVC:GOLD"), ("btc", BTC["a"], BTC["b"])):
+        x, y = rows.get(a), rows.get(b)
+        if _agree(x, y):
+            PRICE[key] = {"price": x["close"], "tvc": y["close"], "change": x.get("change"), "high": x.get("high"),
+                          "low": x.get("low"), "ts": time.time()}
 
 
 async def price_loop() -> None:
@@ -103,7 +144,7 @@ async def price(req):
     who = allowed(req)
     if who in (None, "blocked"):
         return web.json_response({"denied": who or "wrong"}, status=403, headers={"Cache-Control": "no-store"})
-    p = PRICE["p"]
+    p = PRICE["btc" if req.query.get("a") == "btc" else "p"]
     if not p or time.time() - p["ts"] > 20:
         return web.json_response({"stale": True}, headers={"Cache-Control": "no-store"})
     from datetime import datetime
@@ -130,6 +171,10 @@ async def bt_loop() -> None:
             SCALP["bt"] = await asyncio.to_thread(B.server)
         except Exception:
             log.exception("backtest failed")
+        try:
+            BX["bt"] = await asyncio.to_thread(B.btc_server, BTC["cost"])
+        except Exception:
+            log.exception("btc backtest failed")
         await asyncio.sleep(12 * 3600)
 
 
@@ -147,6 +192,8 @@ async def scalp(req):
     who = allowed(req)
     if who in (None, "blocked"):
         return web.json_response({"denied": who or "wrong"}, status=403, headers={"Cache-Control": "no-store"})
+    if req.query.get("a") == "btc":
+        return web.json_response(btc_view(), headers={"Cache-Control": "no-store"})
     s = SCALP["s"]
     out = s.view() if s else {"cur": None}
     if SCALP["t"]:
@@ -164,6 +211,32 @@ async def scalp(req):
     except Exception:
         log.exception("quant failed")
     return web.json_response(out, headers={"Cache-Control": "no-store"})
+
+
+def btc_view() -> dict:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    x = BX["x"]
+    p = PRICE.get("btc") or {}
+    px = p.get("price") or (x or {}).get("close")
+    out = {"asset": "btc", "cur": None, "noscalp": True, "price": px, "change": p.get("change") or (x or {}).get("change"),
+           "time": datetime.now(ZoneInfo("Africa/Cairo")).strftime("%H:%M:%S"), "bt": BX["bt"]}
+    if BX["t"]:
+        xx = dict(x or {})
+        if px:
+            xx["close"] = px
+        out["trend"] = BX["t"].view(xx if x else None, BX["reg"])
+    try:
+        from . import goldquant as Q
+        q = Q.compute(BX["b5"], px) if BX["b5"] else None
+        if q:
+            out["quant"] = {k: v for k, v in q.items() if k not in ("mu5", "s2_5")}
+            t = (out.get("trend") or {}).get("cur")
+            if t and px:
+                t["odds"] = Q.odds(q, t["entry"], t["now_stop"], t["t1"], t["t2"], t["dir"], px)
+    except Exception:
+        log.exception("btc quant failed")
+    return out
 
 
 async def page(_req):
@@ -230,6 +303,7 @@ async def start(app):
     app["reg"] = asyncio.create_task(reg_loop())
     app["bt"] = asyncio.create_task(bt_loop())
     app["price"] = asyncio.create_task(price_loop())
+    app["btc"] = asyncio.create_task(btc_loop())
 
 
 def make_app() -> web.Application:
