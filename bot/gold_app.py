@@ -72,6 +72,45 @@ def reg_tick() -> None:
     bars = B.candles("GC=F", "60d", "1h")
     if bars:
         SCALP["reg"] = GT.regime(bars)
+    b5 = B.candles("GC=F", "5d", "5m")
+    if len(b5) > 300:
+        SCALP["b5"] = b5
+
+
+PRICE: dict = {"p": None}
+
+
+def price_tick() -> None:
+    """Light scan every ~1.5 s for the live price on the page (OANDA must match TVC within 0.3%)."""
+    from . import gold as G
+    rows = G._scan(["OANDA:XAUUSD", "TVC:GOLD"], ["close", "change", "high", "low"])
+    x, y = rows.get("OANDA:XAUUSD"), rows.get("TVC:GOLD")
+    if x and y and G._n(x.get("close")) and G._n(y.get("close")) and y["close"] and abs(x["close"] / y["close"] - 1) <= 0.003:
+        PRICE["p"] = {"price": x["close"], "tvc": y["close"], "change": x.get("change"), "high": x.get("high"),
+                      "low": x.get("low"), "ts": time.time()}
+
+
+async def price_loop() -> None:
+    while True:
+        try:
+            await asyncio.to_thread(price_tick)
+        except Exception:
+            log.exception("price tick failed")
+        await asyncio.sleep(1.5)
+
+
+async def price(req):
+    who = allowed(req)
+    if who in (None, "blocked"):
+        return web.json_response({"denied": who or "wrong"}, status=403, headers={"Cache-Control": "no-store"})
+    p = PRICE["p"]
+    if not p or time.time() - p["ts"] > 20:
+        return web.json_response({"stale": True}, headers={"Cache-Control": "no-store"})
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    return web.json_response({**p, "age": round(time.time() - p["ts"], 1),
+                              "time": datetime.now(ZoneInfo("Africa/Cairo")).strftime("%H:%M:%S")},
+                             headers={"Cache-Control": "no-store"})
 
 
 async def reg_loop() -> None:
@@ -113,6 +152,17 @@ async def scalp(req):
     if SCALP["t"]:
         out["trend"] = SCALP["t"].view(s.x if s else None, SCALP["reg"])
     out["bt"] = SCALP["bt"]
+    try:
+        from . import goldquant as Q
+        px = (PRICE["p"] or {}).get("price") or out.get("price")
+        q = Q.compute(SCALP.get("b5") or [], px) if SCALP.get("b5") else None
+        if q:
+            out["quant"] = {k: v for k, v in q.items() if k not in ("mu5", "s2_5")}
+            for t in (out.get("cur"), (out.get("trend") or {}).get("cur")):
+                if t and px:
+                    t["odds"] = Q.odds(q, t["entry"], t["now_stop"], t["t1"], t["t2"], t["dir"], px)
+    except Exception:
+        log.exception("quant failed")
     return web.json_response(out, headers={"Cache-Control": "no-store"})
 
 
@@ -179,11 +229,12 @@ async def start(app):
     app["scalp"] = asyncio.create_task(scalp_loop())
     app["reg"] = asyncio.create_task(reg_loop())
     app["bt"] = asyncio.create_task(bt_loop())
+    app["price"] = asyncio.create_task(price_loop())
 
 
 def make_app() -> web.Application:
     app = web.Application()
-    for p, h in (("/", page), ("/gold", page), ("/data", data), ("/gold/data", data), ("/scalp", scalp), ("/manifest.json", manifest),
+    for p, h in (("/", page), ("/gold", page), ("/data", data), ("/gold/data", data), ("/scalp", scalp), ("/price", price), ("/manifest.json", manifest),
                  ("/gold/manifest.json", manifest), ("/icon.svg", icon), ("/gold/icon.svg", icon)):
         app.router.add_get(p, h)
     app.on_startup.append(start)

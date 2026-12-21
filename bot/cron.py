@@ -2964,7 +2964,8 @@ async def gold_owner_job(bot: Bot, state: dict, now: datetime) -> None:
         c = s.get("cur")
         if c and str(c.get("label", "")).startswith("إعداد") and seen.get("scalp") != c.get("at"):
             seen["scalp"] = c.get("at")
-            out.append(f"⚡ <b>صفقة سريعة: {c['side']} دلوقتي</b> (في اتجاه الاختراق)\nدخول {q(c['entry'])} · وقف {q(c['stop'])}"
+            tag = "✅ في اتجاه الاختراق" if c.get("tier") == "trend" else "🧪 من غير اختراق: في الاختبار صافيها ≈ صفر، أصغر حجم"
+            out.append(f"⚡ <b>صفقة سريعة: {c['side']} دلوقتي</b>\n{tag}\nدخول {q(c['entry'])} · وقف {q(c['stop'])}"
                        f" · هدف 1 {q(c['t1'])} · هدف 2 {q(c['t2'])}\nأقصى مدة 45 دقيقة.")
         return out
 

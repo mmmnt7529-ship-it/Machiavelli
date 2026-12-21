@@ -85,6 +85,10 @@ input{width:100%;min-height:44px;font:16px Cairo,sans-serif;border-radius:12px;b
 .ck li{padding:3px 0;color:var(--dim)}.ck li.ok{color:var(--ink)}
 .trig{background:#2a2316;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:16px}
 .trig b{font-size:22px;direction:ltr;display:inline-block}
+.qg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:10px}
+.qg div{background:#2a2316;border-radius:12px;padding:8px 10px;font-size:13px;color:var(--dim)}
+.qg b{display:block;font-size:19px;color:var(--ink);direction:ltr;text-align:right}
+.warn{background:#3a1d17;border:1px solid var(--dn);border-radius:12px;padding:8px 10px;margin-top:10px;font-size:15px}
 .big{font-size:26px;font-weight:800;color:var(--gold)}
 .note{font-size:13px;color:var(--dim);margin-top:18px}
 .err{border-color:var(--dn);color:#ffd2ce}
@@ -116,6 +120,15 @@ input{width:100%;min-height:44px;font:16px Cairo,sans-serif;border-radius:12px;b
     <div class="grams" id="grams"></div>
   </section>
 
+  <section class="card" id="bal">
+    <div class="top"><span>💼 رصيدك الحقيقي (عشان أحسبلك الحجم الآمن)</span></div>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+      <input id="bal_in" inputmode="decimal" placeholder="مثلًا 450" style="flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);background:#2a2316;color:var(--ink);font:700 20px Cairo,sans-serif;padding:0 12px;direction:ltr">
+      <span style="color:var(--dim)">$ · مخاطرة <b id="bal_rk">1</b>% في الصفقة</span>
+    </div>
+    <p class="note" id="bal_note"></p>
+  </section>
+
   <section class="card best" id="trend">
     <div class="top"><span>🏆 الاتجاه الكبير (الإشارة اللي نجحت في الاختبار)</span></div>
     <div id="tbody">بيحمّل…</div>
@@ -124,6 +137,11 @@ input{width:100%;min-height:44px;font:16px Cairo,sans-serif;border-radius:12px;b
   <section class="card best" id="scalp">
     <div class="top"><span>⚡ صفقة دلوقتي (بسعر السوق)</span><button class="btn" id="snd" type="button" style="flex:none;min-height:36px;padding:0 12px">🔔 فعّل الصوت</button></div>
     <div id="sbody">بيحمّل…</div>
+  </section>
+
+  <section class="card" id="quant">
+    <div class="top"><span>🧮 الرياضيات: حالة السوق بالأرقام</span></div>
+    <div id="qbody">بيحسب…</div>
   </section>
 
   <section class="card" id="bt">
@@ -171,7 +189,7 @@ input{width:100%;min-height:44px;font:16px Cairo,sans-serif;border-radius:12px;b
   <h2>حاسبة اللوت</h2>
   <section class="card">
     <div class="two">
-      <div><label for="cap">رأس المال ($)</label><input id="cap" inputmode="decimal" value="10000"></div>
+      <div><label for="cap">رأس المال ($)</label><input id="cap" inputmode="decimal" value="" placeholder="اكتب رصيدك"></div>
       <div><label for="rk">المخاطرة في الصفقة (%)</label><input id="rk" inputmode="decimal" value="1"></div>
       <div><label for="lev">الرافعة (1:…)</label><input id="lev" inputmode="decimal" value="100"></div>
       <div><label for="stp">الوقف بالدولار (فاضي = وقف أقوى صفقة)</label><input id="stp" inputmode="decimal" value=""></div>
@@ -347,7 +365,12 @@ function beep(){ if (!audio) return; const o = audio.createOscillator(), g = aud
   g.gain.setValueAtTime(0.25, audio.currentTime); o.start(); o.stop(audio.currentTime + 0.35); }
 function tradeHTML(t, px, extra){
   const b = t.dir > 0, lo = Math.min(t.stop, t.t2), hi = Math.max(t.stop, t.t2), pos = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100)).toFixed(1);
-  const L = lotsFor(t.risk), usd = L * 100 * t.pl;
+  const L = lotsFor(t.risk), usd = L * 100 * t.pl, cap = parseFloat($("cap").value) || 0;
+  let size;
+  if (!cap) size = `<div class="warn">💼 اكتب رصيدك فوق الأول، عشان أقولك الحجم الآمن للصفقة دي.</div>`;
+  else if (L < 0.01) size = `<div class="warn">⚠️ على رصيد ${f(cap)}$ ومخاطرة ${$("rk").value}%، الصفقة دي محتاجة حجم <b>أقل من 0.01 لوت</b>. لو دخلت بـ 0.01، الوقف هيخسرك <b>${f(t.risk)}$ = ${(t.risk / cap * 100).toFixed(1)}% من رصيدك</b>.</div>`;
+  else size = `<div class="when">📦 <b>الحجم الآمن: ${L.toFixed(2)} لوت</b> · دلوقتي ≈ <b class="${cls(usd)}">${usd > 0 ? "+" : ""}${f(usd)}$</b> · لو ضرب الوقف ≈ <b class="dn">${f(-L * 100 * t.risk)}$</b> (${$("rk").value}% من رصيدك)<br><small style="color:var(--dim)">أكبر من كده = مخاطرة أكبر من اللي حددته. ومن غير وقف، الخسارة ملهاش حد.</small></div>`;
+  const od = t.odds ? `<div class="when">🎲 احتمال هدف 1 قبل الوقف رياضيًا (لو حركة السعر عشوائية): <b dir="ltr">${t.odds.t1}%</b> · هدف 2: <b dir="ltr">${t.odds.t2}%</b></div>` : "";
   return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:6px">
       <span class="side ${b ? "b" : "s"}" style="font-size:28px">${b ? "شراء ↑" : "بيع ↓"}</span>
       <span class="pl ${cls(t.pl)}">${t.pl > 0 ? "+" : ""}${f(t.pl)}$ <small style="font-size:16px">(${t.r > 0 ? "+" : ""}${t.r}R)</small></span></div>
@@ -357,7 +380,7 @@ function tradeHTML(t, px, extra){
     <div class="lv">${[["دخلت عند", f(t.entry), ""], ["الوقف دلوقتي", f(t.now_stop), "dn"], ["هدف 1" + (t.eta_t1 ? " (" + esc(t.eta_t1) + ")" : ""), f(t.t1), "up"], ["هدف 2" + (t.eta_t2 ? " (" + esc(t.eta_t2) + ")" : ""), f(t.t2), "up"]]
       .map(([n, v, c]) => `<div><span>${n}</span><b class="${c}">${v}</b></div>`).join("")}</div>
     ${t.half ? `<div class="when up"><b>✅ هدف 1 اتضرب: اقفل نص الصفقة، والوقف بقى على سعر الدخول</b></div>` : ""}
-    <div class="when">📦 ${L.toFixed(2)} لوت · دلوقتي ≈ <b class="${cls(usd)}">${usd > 0 ? "+" : ""}${f(usd)}$</b> · لو ضرب الوقف ≈ <b class="dn">${f(-L * 100 * t.risk)}$</b></div>`;
+    ${od}${size}`;
 }
 function recHTML(st, name){
   if (!st || st.n == null) return "";
@@ -386,19 +409,21 @@ function drawTrend(){
 function drawScalp(){
   const s = SC; if (!s) return;
   if (s.price != null) { $("price").textContent = f(s.price); if (s.change != null) { $("chg").textContent = sg(s.change); $("chg").className = "chg " + cls(s.change); } }
-  drawTrend(); drawBT();
-  const t = s.cur, st = s.stats2 && s.stats2.n ? s.stats2 : s.stats;
-  const rec = recHTML(st, s.stats2 && s.stats2.n ? "صفقات دلوقتي (المحرك الجديد)" : "صفقات دلوقتي");
+  drawTrend(); drawBT(); drawQuant();
+  const t = s.cur;
+  const rec = recHTML(s.stats_trend, "✅ مع الاختراق") + recHTML(s.stats_test, "🧪 من غير اختراق");
   if (!t) {
     const su = s.setup;
-    let h = `<div class="verdict">${s.pause ? "⏸ استراحة " + s.pause + " ثانية بعد وقف" : !s.allow ? "⛔ مفيش صفقات سريعة دلوقتي" : "⏳ مستني إعداد كامل " + (s.allow > 0 ? "شراء ↑" : "بيع ↓")}</div>`;
-    if (!s.allow) h += `<p class="note">الاختبار على شهرين بيقول: صفقات الـ 5 دقايق لوحدها زي رمي العملة. بتشتغل بس في اتجاه اختراق ساعة حصل في آخر 24 ساعة، وده مش موجود دلوقتي. أول ما يحصل اختراق هتبدأ.</p>`;
+    let h = `<div class="verdict">${s.pause ? "⏸ استراحة " + s.pause + " ثانية بعد وقف" : "⏳ بيدوّر على إعداد كامل… شمعة 5 دقايق الجاية بعد " + s.next_bar + " ث"}</div>`;
+    h += `<p class="note">${s.allow ? `في اختراق ساعة شغال (${s.allow > 0 ? "صعود" : "هبوط"}): الصفقات في اتجاهه ✅ (اختبار: 59% كسبانة).` : "مفيش اختراق ساعة شغال: أي صفقة دلوقتي هتبقى 🧪 (اختبار شهرين: 54% كسبانة، والصافي حوالي صفر). ادخلها بأصغر حجم أو اتفرج بس."}</p>`;
     if (su) h += `<div class="tag" style="margin:8px 0 0">${su.side === "شراء" ? "شراء ↑" : "بيع ↓"} · الشروط الأساسية ${su.hard[0]}/${su.hard[1]} · التأكيدات ${su.soft[0]}/${su.soft[1]} · شمعة 5 دقايق جاية بعد ${s.next_bar} ث</div>
       <ul class="ck">${su.checks.map(c => `<li class="${c.ok ? "ok" : ""}">${c.ok ? "✅" : c.hard ? "❌" : "▫️"} ${esc(c.txt)}</li>`).join("")}</ul>`;
     $("sbody").innerHTML = h + rec; return;
   }
   alertNew(t.at, RS);
-  $("sbody").innerHTML = tradeHTML(t, s.price, `${esc(t.label)} · من ${t.age} دقيقة · فاضل ${t.left} دقيقة`) +
+  const tier = t.tier === "trend" ? `<div class="tag" style="margin:0">✅ في اتجاه اختراق الساعة (الأقوى في الاختبار: 59% كسبانة)</div>`
+    : `<div class="warn" style="margin-top:4px">🧪 صفقة من غير اختراق: في الاختبار كانت 54% كسبانة، بس الصافي حوالي صفر بعد السبريد. يعني زي رمي العملة. أصغر حجم، أو اتفرج بس.</div>`;
+  $("sbody").innerHTML = tier + tradeHTML(t, s.price, `${esc(t.label)} · من ${t.age} دقيقة · فاضل ${t.left} دقيقة`) +
     `<ul class="why">${t.why.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` + rec +
     `<p class="note">صفقات سريعة: الخسارة واردة كتير حتى مع الفلتر. احترم الوقف، وخلّي الحجم صغير.</p>`;
 }
@@ -414,6 +439,55 @@ function drawBT(){
     row("نفس الفلتر من غير شرط الاختراق", b.scalp.compare.no_trend) + row("أي إشارة (الطريقة القديمة)", b.scalp.compare.every_signal);
   $("btbody").innerHTML = h + `<p class="note">الدخول على قفلة الشمعة، ولو الشمعة لمست الوقف والهدف مع بعض اتحسبت خسارة، والسبريد مخصوم من كل صفقة. R = المسافة بين الدخول والوقف. مفيش نظام بيكسب كل صفقة، والماضي مش ضمان. آخر حساب ${esc(b.at)}.</p>`;
 }
+function drawQuant(){
+  const q = SC.quant; if (!q) return;
+  const n = v => (v > 0 ? "+" : "") + v;
+  const cells = [
+    ["أُس هيرست H", q.hurst, q.hurst > 0.55 ? "أكبر من 0.5: الحركة بتكمّل في اتجاهها" : q.hurst < 0.45 ? "أقل من 0.5: الحركة بترجع في نفسها" : "حوالي 0.5: عشوائية"],
+    ["نسبة التباين VR(4)", q.vr, "1 = عشوائي · فوق 1 ترند · تحت 1 ارتداد"],
+    ["كفاءة الحركة ER", q.er, "0 = ضوضاء · 1 = خط مستقيم (آخر 20 شمعة)"],
+    ["Z-score عن متوسط 20", n(q.z), "بعيد كام انحراف معياري عن المتوسط"],
+    ["الارتباط الذاتي", n(q.ac), "موجب = الحركة بتكمل · سالب = بترتد"],
+    ["الإنتروبي", q.entropy, "قريب من 1 = حركة عشوائية جدًا"],
+    ["ميل الانحدار (4 ساعات)", n(q.slope_h) + "$", `في الساعة · R² = ${q.r2} · t = ${q.tstat}`],
+    ["فلتر كالمان", f(q.kal_level), `الميل ${n(q.kal_slope)}$ كل 5 دقايق (t = ${q.kal_t})`],
+    ["تقلب GARCH(1,1)", q.garch.sig5 + "$", `كل 5 دقايق · المعتاد ${q.garch.long5}$ · ${q.garch.hot > 1.2 ? "🔥 السوق سخن" : q.garch.hot < 0.8 ? "😴 السوق هادي" : "طبيعي"}`],
+    ["المدى المتوقع (1σ)", "±" + q.range.m15 + "$", `ربع ساعة · ساعة ±${q.range.h1}$ · 4 ساعات ±${q.range.h4}$`],
+  ];
+  $("qbody").innerHTML = `<div class="verdict" style="font-size:20px">${esc(q.regime_txt)}</div>
+    <div class="qg">${cells.map(([a, b, c]) => `<div>${a}<b>${b}</b>${c}</div>`).join("")}</div>
+    <p class="note">ده وصف للسوق، مش إشارة دخول. اختبرت كل المعادلات دي كإشارات على شهرين حقيقيين (هيرست، كالمان، Z-score، الكفاءة)، وكلها لوحدها خسرت بعد السبريد. عشان كده بتشرح السوق وبتحسب الاحتمالات بس. المدى المتوقع معناه إن السعر غالبًا (حوالي 68% من الوقت) يفضل جوه الرقم ده.</p>`;
+}
+let LP = null;
+async function livePrice(){
+  if (!key || document.hidden) return;
+  try {
+    const r = await fetch("/price?key=" + encodeURIComponent(key), {cache: "no-store"});
+    if (!r.ok) return;
+    const p = await r.json(); if (p.stale || p.price == null) return;
+    LP = p;
+    $("price").textContent = f(p.price);
+    if (p.change != null) { $("chg").textContent = sg(p.change); $("chg").className = "chg " + cls(p.change); }
+    $("upd").textContent = "مباشر " + p.time + " القاهرة"; $("dot").className = "dot";
+    if (SC) {
+      SC.price = p.price;
+      for (const t of [SC.cur, SC.trend && SC.trend.cur]) if (t) { t.pl = Math.round((p.price - t.entry) * t.dir * 100) / 100; t.r = Math.round(t.pl / t.risk * 100) / 100; }
+      drawScalp();
+    }
+  } catch (e) {}
+}
+setInterval(livePrice, 1000);
+(function(){
+  const bi = $("bal_in"), saved = store.get("gbal");
+  bi.value = saved || ""; $("cap").value = saved || "";
+  $("bal_rk").textContent = $("rk").value || 1;
+  const sync = () => { $("cap").value = bi.value; store.set("gbal", bi.value); const c = parseFloat(bi.value) || 0;
+    const rk = parseFloat($("rk").value) || 1, mx = c * rk / 100, l20 = Math.floor(mx / 2000 * 100) / 100;
+    $("bal_note").textContent = !c ? "اكتب رصيدك الحقيقي. من غيره مش هقولك حجم."
+      : `أقصى خسارة في الصفقة: ${f(mx)}$. على وقف 20$ ده = ${l20.toFixed(2)} لوت.` + (l20 < 0.01 ? ` حتى 0.01 لوت (أصغر حجم) على وقف 20$ = خسارة 20$ = ${(2000 * 0.01 / c * 100).toFixed(1)}% من رصيدك. يعني الصفقات الطويلة كبيرة على الحساب ده، والسريعة (وقف 4–6$) أنسب.` : "");
+    if (SC) drawScalp(); };
+  bi.addEventListener("input", sync); $("cap").addEventListener("input", () => { bi.value = $("cap").value; sync(); }); sync();
+})();
 async function loadScalp(){
   if (!key) return;
   try { const r = await fetch("/scalp?key=" + encodeURIComponent(key), {cache: "no-store"}); if (r.ok) { SC = await r.json(); drawScalp(); } } catch (e) {}

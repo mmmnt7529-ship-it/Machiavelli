@@ -219,6 +219,15 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   the market price at once (`kind` "with"; same stop/targets; after any exit it waits for the next hourly close). Tested:
   1072 trades, 52.6% wins, +0.04R avg, all 4 periods positive but max drawdown 44R → labelled weaker, smaller size. A trade
   is closed at market if the big trend flips. Extending 5 m scalps to the whole trend LOST out of sample → still 24 h only.
+  2026-12-21 (owner: «مش بتتحدث أول بأول، السكالب مش موجود، معادلات رياضية معقدة»): live price every 1 s
+  (`gold_app.price_loop` 1.5 s light scan OANDA=TVC → /price; the page polls it and recomputes open-trade P/L).
+  🧮 `bot/goldquant.py` on Yahoo GC=F 5 m (refreshed in reg_loop): Hurst from VR(4), ER, Kalman local-linear-trend,
+  GARCH(1,1) grid-MLE → 1σ ranges, z-score, autocorr, entropy, OLS slope/R²/t; shown as a description only — tested as
+  5 m entry signals they ALL lost after spread. Trade cards show the random-walk first-passage probability of T1/T2 before
+  the stop (`odds`; a Kalman-drift version gave 90%+ = overconfident, not shown). Scalps open on every A-setup again:
+  tier "trend" (with a <24 h breakout, ~59% wins) vs "test" (54% wins, net ≈ 0), labelled on the page, in the record and
+  in Telegram. 💼 Balance card (`gbal` in localStorage): the calculator's default balance used to be $10,000 (now empty);
+  no size is suggested until the real balance is typed, and trades too big for the chosen risk say so in $ and %.
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - 🔎 Private understanding (`bot/phonetic.py`, `bot/egx_data/egx_all.json` = all 298 EGX stocks from TradingView):
