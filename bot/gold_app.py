@@ -62,6 +62,8 @@ def scalp_tick() -> None:
             SCALP["t"] = GT.Trend(GT.path())
         s = SCALP["s"]
         s.step(SCALP["reg"])
+        if s.x and s.x.get("_ts", 0) > time.time() - 2:
+            _set_price("p", s.x, s.x.get("_tvc"))
         if s.x:
             SCALP["t"].step(s.x, s.x.get("_tvc"), SCALP["reg"])
 
@@ -108,6 +110,7 @@ def btc_tick() -> None:
         if BX["t"] is None:
             BX["t"] = GT.Trend(GT.path("btc_trend"), cost=BTC["cost"], weekend=False)
         BX["x"] = x
+        _set_price("btc", x, y)
         BX["t"].step(x, y, BX["reg"])
 
 
@@ -120,24 +123,12 @@ async def btc_loop() -> None:
         await asyncio.sleep(3)
 
 
-def price_tick() -> None:
-    """Light scan every ~1.5 s for the live price on the page (OANDA must match TVC within 0.3%)."""
-    from . import gold as G
-    rows = G._scan(["OANDA:XAUUSD", "TVC:GOLD", BTC["a"], BTC["b"]], ["close", "change", "high", "low"])
-    for key, a, b in (("p", "OANDA:XAUUSD", "TVC:GOLD"), ("btc", BTC["a"], BTC["b"])):
-        x, y = rows.get(a), rows.get(b)
-        if _agree(x, y):
-            PRICE[key] = {"price": x["close"], "tvc": y["close"], "change": x.get("change"), "high": x.get("high"),
-                          "low": x.get("low"), "ts": time.time()}
-
-
-async def price_loop() -> None:
-    while True:
-        try:
-            await asyncio.to_thread(price_tick)
-        except Exception:
-            log.exception("price tick failed")
-        await asyncio.sleep(1.5)
+def _set_price(key: str, x: dict | None, y: dict | None) -> None:
+    """The live page price comes from the scans the gold/BTC loops already make (one TradingView request
+    each; a separate price scan made TradingView refuse the server). Two sources must agree (0.3%)."""
+    if _agree(x, y):
+        PRICE[key] = {"price": x["close"], "tvc": y["close"], "change": x.get("change"), "high": x.get("high"),
+                      "low": x.get("low"), "ts": time.time()}
 
 
 async def price(req):
@@ -185,7 +176,7 @@ async def scalp_loop() -> None:
             await asyncio.to_thread(scalp_tick)
         except Exception:
             log.exception("scalp tick failed")
-        await asyncio.sleep(3)
+        await asyncio.sleep(2)
 
 
 async def scalp(req):
@@ -302,7 +293,6 @@ async def start(app):
     app["scalp"] = asyncio.create_task(scalp_loop())
     app["reg"] = asyncio.create_task(reg_loop())
     app["bt"] = asyncio.create_task(bt_loop())
-    app["price"] = asyncio.create_task(price_loop())
     app["btc"] = asyncio.create_task(btc_loop())
 
 

@@ -46,14 +46,27 @@ _cache: dict = {"t": 0.0, "v": None}
 
 # ---------------- data ----------------
 
+_COOL = {"until": 0.0, "n": 0}
+
+
 def _scan(tickers: list[str], cols: list[str]) -> dict:
+    """One TradingView scan. If TradingView refuses (too many requests), wait a while before asking again."""
+    import time
     import requests
+    if time.time() < _COOL["until"]:
+        return {}
     try:
         r = requests.post(SCAN, timeout=20, json={"symbols": {"tickers": tickers}, "columns": cols})
+        if r.status_code in (403, 429):
+            _COOL["n"] += 1
+            _COOL["until"] = time.time() + min(60, 5 * _COOL["n"])
+            log.warning("gold scan refused %s, pausing %ss", r.status_code, min(60, 5 * _COOL["n"]))
+            return {}
         r.raise_for_status()
+        _COOL["n"] = 0
         return {x["s"]: dict(zip(cols, x["d"])) for x in r.json().get("data", [])}
-    except Exception:
-        log.warning("gold scan failed")
+    except Exception as e:
+        log.warning("gold scan failed: %s", str(e)[:120])
         return {}
 
 
