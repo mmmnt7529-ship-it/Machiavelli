@@ -92,6 +92,10 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   naming gold (+ section words: تحليل→tech, خطة/صفقة→plan, دعم/مقاومة→levels, أخبار→news, جرام/عيار→egypt), silver, BTC, ETH,
   crypto, Nasdaq, S&P, US stocks («سهم امريكي NVDA»), world markets/news → `gold_desk` / `pro_world` (same Pro gates).
   KB crypto/forex answers now point to these tools instead of «الأسهم المصرية بس».
+  🔁 Weekly Pro reminder (2026-12-21, the one-off campaign had ended 19-12 and Pro went silent): `pro.WEEKLY` (4 rotating
+  texts: gold desk, 2.5% alerts + /deep, fair value Pro, world markets) via `pro.weekly_due`, `pro["weekly"]`: groups Tue 15:45
+  + Sat 20:00, subscribers privately Sat only, current Pro members skipped (`cron.pro_weekly_dm`); missed by >2 h → skipped.
+  Real prices + free /key route + «مش توصية». `pro.FEATURES` now lists مكتب الدهب.
   ⌛ Once the 2-hour offer is over: one post in the groups «the offer is over, the price is back to 149/399» (owner's order 2026-12-18, `flash["over_sent"]`).
 - 🤫 Quiet groups (owner's order 2026-12-16): an admin types /quiet@<bot> inside a group → the bot sends NOTHING there
   (no posts, replies, welcomes, pins, join approvals; `state["quiet"]`, removed from channels; `QuietBot` blocks any send

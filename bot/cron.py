@@ -1257,6 +1257,15 @@ async def pro_world_job(bot: Bot, state: dict, now: datetime) -> None:
             [[InlineKeyboardButton("👑 اشترك في ميكا برو", callback_data="pro")],
              [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]])))
         log.info("pro reminder %s sent", key)
+    due = PRO.weekly_due(state, now)
+    if due:
+        text, private = due
+        for cid in await groups_only(bot, state):
+            await send(bot, cid, text, markup=PRO.launch_button(BOT_USERNAME))
+            await asyncio.sleep(SEND_DELAY)
+        if private:
+            background(pro_weekly_dm(bot, state, text))
+        log.info("pro weekly reminder sent (private=%s)", private)
     if not p.get("upgrade_sent") and today >= PRO.UPGRADE_DAY and "08:30" <= hm < "22:30":
         p["upgrade_sent"] = today   # once, privately to every subscriber (they pressed Start)
         background(broadcast(bot, state, PRO.upgrade_text(), markup=InlineKeyboardMarkup(
@@ -1292,6 +1301,18 @@ async def pro_world_job(bot: Bot, state: dict, now: datetime) -> None:
             for uid in ids:
                 await send(bot, uid, text)
                 await asyncio.sleep(SEND_DELAY)
+
+
+async def pro_weekly_dm(bot: Bot, state: dict, text: str) -> None:
+    """Weekly Pro reminder to subscribers, skipping members who already have Pro."""
+    have = set(PRO.pro_ids(state))
+    kb = InlineKeyboardMarkup([[InlineKeyboardButton("👑 اشترك في ميكا برو", callback_data="pro")],
+                               [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]])
+    for cid in list(state["subscribers"]):
+        if int(cid) in have:
+            continue
+        await send(bot, cid, text, markup=kb)
+        await asyncio.sleep(SEND_DELAY)
 
 
 PRO_DEEP_PER_DAY = 10
