@@ -82,8 +82,10 @@ def confirm(x: dict, y: dict | None, d: int) -> tuple[bool, str]:
 
 
 class Trend:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, cost: float = COST, weekend: bool = True):
         self.path = path
+        self.cost = cost              # spread + slippage per unit, charged in R
+        self.weekend = weekend        # True = closed on Saturday (gold); crypto trades every day
         try:
             self.d = json.loads(path.read_text())
         except Exception:
@@ -104,7 +106,7 @@ class Trend:
         r = (px - t["entry"]) * t["dir"] / t["risk"]
         if t.get("half"):
             r = T1R / 2 + r / 2
-        r -= COST / t["risk"]
+        r -= self.cost / t["risk"]
         t.update(status=status, exit=round(px, 2), r=round(r, 2), closed=now.strftime("%Y-%m-%d %H:%M:%S"))
         self.d["done"].append(t)
         self.d["cur"] = None
@@ -131,7 +133,7 @@ class Trend:
                 self._close(t, "flip", c, now)          # an opposite breakout: out at the market
             ch = True
         kind = None
-        if not self.d.get("cur") and reg and now.weekday() != 5:
+        if not self.d.get("cur") and reg and not (self.weekend and now.weekday() == 5):
             if reg.get("dir") and reg.get("age_h", 99) <= 0.75 and reg["sig_t"] != self.d.get("last_sig"):
                 ok, why = confirm(x, y, reg["dir"])
                 kind, d = ("breakout", reg["dir"]) if ok else (None, 0)
@@ -187,7 +189,7 @@ class Trend:
         return out
 
 
-def backtest(bars: list[dict], mode: str = "breakout") -> dict:
+def backtest(bars: list[dict], mode: str = "breakout", cost: float = COST) -> dict:
     """The rule above on hourly history, non-overlapping trades, stop first when a bar touches both."""
     n = len(bars)
     c = [b["c"] for b in bars]
@@ -229,7 +231,7 @@ def backtest(bars: list[dict], mode: str = "breakout") -> dict:
         r = (res - en) * d / R
         if half:
             r = T1R / 2 + r / 2
-        tr.append((bars[i]["t"], r - COST / R))
+        tr.append((bars[i]["t"], r - cost / R))
         i = j + 1
     if not tr:
         return {"n": 0}
@@ -248,7 +250,8 @@ def backtest(bars: list[dict], mode: str = "breakout") -> dict:
             "per_week": round(len(tr) / max(1, (bars[-1]["t"] - bars[0]["t"]) / 604800), 1)}
 
 
-def path() -> Path:
+def path(name: str = "gold_trend") -> Path:
     import os
-    p = os.environ.get("GOLD_TREND_DB") or ("/data/gold_trend.json" if Path("/data").is_dir() else "")
-    return Path(p) if p else Path(__file__).resolve().parent.parent / "live" / "gold_trend.json"
+    env = os.environ.get("GOLD_TREND_DB") if name == "gold_trend" else None
+    p = env or (f"/data/{name}.json" if Path("/data").is_dir() else "")
+    return Path(p) if p else Path(__file__).resolve().parent.parent / "live" / f"{name}.json"

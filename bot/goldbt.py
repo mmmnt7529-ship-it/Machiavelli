@@ -204,6 +204,26 @@ def server() -> dict:
     return out
 
 
+def btc_server(cost: float = 20.0) -> dict:
+    """Bitcoin: the same hourly trend rules + what 5-minute scalps did (they lost: no scalps for BTC)."""
+    from . import goldtrend as GT
+    out = {"at": datetime.now(TZ).strftime("%Y-%m-%d %H:%M"), "cost": cost}
+    h1 = candles("BTC-USD", "730d", "1h")
+    if len(h1) > 2000:
+        out["trend"] = GT.backtest(h1, cost=cost)
+        out["with"] = GT.backtest(h1, "with", cost=cost)
+    g = candles("BTC-USD", "60d", "5m")
+    if len(g) > 2000:
+        rows = I.rows(g)
+        eth = candles("ETH-USD", "60d", "5m")
+        if eth:
+            attach(rows, eth, "_xag")
+        tr = simulate(g, rows, {**S.P, "dead": (24, 0)}, S.T1R, S.T2R, S.MAX_MIN // 5, cost=cost)
+        out["scalp_any"] = {k: v for k, v in summary(tr).items() if k in ("n", "win", "avg_r", "net_r")}
+        out["scalp_any"].update(frm=datetime.fromtimestamp(g[0]["t"], TZ).strftime("%Y-%m-%d"))
+    return out
+
+
 if __name__ == "__main__":
     t0 = time.time()
     print(json.dumps(run(), ensure_ascii=False, indent=1))

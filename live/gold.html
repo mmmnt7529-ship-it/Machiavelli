@@ -93,6 +93,7 @@ input{width:100%;min-height:44px;font:16px Cairo,sans-serif;border-radius:12px;b
 .note{font-size:13px;color:var(--dim);margin-top:18px}
 .err{border-color:var(--dn);color:#ffd2ce}
 #gate{display:none}
+body.btc .goldonly{display:none}
 .scroll{overflow-x:auto}
 @media(prefers-reduced-motion:no-preference){.flash{animation:f .8s}@keyframes f{from{background:#3a3020}}}
 </style>
@@ -107,6 +108,7 @@ input{width:100%;min-height:44px;font:16px Cairo,sans-serif;border-radius:12px;b
 </section>
 
 <div id="app">
+  <div class="seg" id="tabs" style="position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0"><button id="tab_gold" aria-pressed="true">🟡 الدهب</button><button id="tab_btc" aria-pressed="false">₿ بيتكوين</button></div>
   <section class="card" id="share" style="display:none">
     <div class="row"><span>🔑 كلمة سر أصحابك النهارده: <b class="big" id="tcode"></b></span></div>
     <p class="note" style="margin:4px 0 0">بتتغير لوحدها كل يوم الساعة 12 بالليل. إنت بس اللي شايف الخانة دي.</p>
@@ -116,8 +118,8 @@ input{width:100%;min-height:44px;font:16px Cairo,sans-serif;border-radius:12px;b
     <div class="top"><span><span class="dot" id="dot"></span><span id="upd">بيحمّل…</span></span><span id="cd"></span></div>
     <div class="price" id="price">—</div>
     <div><span class="chg" id="chg"></span> <span class="tag" id="state"></span></div>
-    <div class="row" id="range"></div>
-    <div class="grams" id="grams"></div>
+    <div class="row goldonly" id="range"></div>
+    <div class="grams goldonly" id="grams"></div>
   </section>
 
   <section class="card" id="bal">
@@ -130,7 +132,7 @@ input{width:100%;min-height:44px;font:16px Cairo,sans-serif;border-radius:12px;b
   </section>
 
   <section class="card best" id="trend">
-    <div class="top"><span>🏆 الاتجاه الكبير (الإشارة اللي نجحت في الاختبار)</span></div>
+    <div class="top"><span id="ttitle">🏆 الاتجاه الكبير (الإشارة اللي نجحت في الاختبار)</span></div>
     <div id="tbody">بيحمّل…</div>
   </section>
 
@@ -149,6 +151,7 @@ input{width:100%;min-height:44px;font:16px Cairo,sans-serif;border-radius:12px;b
     <div id="btbody">بيحسب… (أول مرة بتاخد دقيقة)</div>
   </section>
 
+  <div class="goldonly">
   <section class="card" id="hero">
     <div class="tag" style="margin:0">المرشح الأقوى دلوقتي</div>
     <div class="call" id="call">—</div>
@@ -186,6 +189,8 @@ input{width:100%;min-height:44px;font:16px Cairo,sans-serif;border-radius:12px;b
   <h2>المؤشرات</h2>
   <section class="card scroll"><table class="votes" id="votes"></table></section>
 
+  </div>
+
   <h2>حاسبة اللوت</h2>
   <section class="card">
     <div class="two">
@@ -197,8 +202,8 @@ input{width:100%;min-height:44px;font:16px Cairo,sans-serif;border-radius:12px;b
     <p id="size"></p>
   </section>
 
-  <h2>الدولار والفضة والأداء</h2>
-  <section class="card" id="extra"></section>
+  <div class="goldonly"><h2>الدولار والفضة والأداء</h2>
+  <section class="card" id="extra"></section></div>
 
   <p class="note">الأسعار بتتحدث لوحدها كل 15 ثانية، والسعر بيظهر بس لو OANDA وTVC متفقين عليه. الإشارات والصفقات حسابات فنية بشروط، مش ضمان. القرار والمخاطرة عليك، واحترم الوقف.</p>
 </div>
@@ -213,6 +218,10 @@ const sg = v => (v > 0 ? "+" : "") + (+v).toFixed(2) + "%";
 const cls = v => v > 0 ? "up" : v < 0 ? "dn" : "mid";
 const store = {get:k=>{try{return localStorage.getItem(k)}catch(e){return null}}, set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 let key = new URLSearchParams(location.search).get("key") || store.get("gkey") || "";
+let ASSET = store.get("gasset") === "btc" ? "btc" : "gold";
+const U = () => ASSET === "btc" ? 1 : 100;                 // 1 lot = 100 oz of gold, or 1 BTC (check your broker)
+const AQ = () => ASSET === "btc" ? "&a=btc" : "";
+const UNIT = () => ASSET === "btc" ? "بيتكوين" : "أونصة";
 let mode = store.get("gmode") || "سريع", D = null, last = 0, next = 15;
 
 function gate(show){ $("gate").style.display = show ? "block" : "none"; $("app").style.display = show ? "none" : "block"; }
@@ -314,7 +323,7 @@ $("ss").addEventListener("click", () => { mode = "سوينج"; store.set("gmode"
 
 function lotsFor(stop){
   const cap = parseFloat($("cap").value) || 0, rk = parseFloat($("rk").value) || 0;
-  return stop > 0 ? Math.floor(cap * rk / 100 / (stop * 100) * 100) / 100 : 0;
+  return stop > 0 ? Math.floor(cap * rk / 100 / (stop * U()) * 100) / 100 : 0;
 }
 function lotLine(t){
   const L = lotsFor(t.risk);
@@ -326,13 +335,13 @@ function size(){
   const t = D && D.best, stop = parseFloat($("stp").value) || (t ? t.risk : 0);
   if (!stop) { $("size").textContent = "اكتب مسافة الوقف بالدولار (أو استنى لما تظهر صفقة)."; return; }
   const risk = cap * rk / 100, L = lotsFor(stop), px = D ? D.price : 0;
-  const margin = lev > 0 ? L * 100 * px / lev : 0;
-  $("size").innerHTML = `مخاطرتك <b>${f(risk)}$</b> على وقف <b>${f(stop)}$</b> للأونصة<br>
-    الحجم <span class="big">${L.toFixed(2)} لوت</span> (${(L * 100).toFixed(0)} أونصة)<br>
-    كل 1$ في سعر الدهب = <b>${f(L * 100)}$</b> في حسابك · الهامش المطلوب ≈ <b>${f(margin)}$</b>
+  const margin = lev > 0 ? L * U() * px / lev : 0;
+  $("size").innerHTML = `مخاطرتك <b>${f(risk)}$</b> على وقف <b>${f(stop)}$</b> لل${UNIT()}<br>
+    الحجم <span class="big">${L.toFixed(2)} لوت</span> (${ASSET === "btc" ? L.toFixed(2) + " بيتكوين" : (L * 100).toFixed(0) + " أونصة"})<br>
+    كل 1$ في السعر = <b>${f(L * U())}$</b> في حسابك · الهامش المطلوب ≈ <b>${f(margin)}$</b>
     ${t && !parseFloat($("stp").value) ? `<br>لو ضرب هدف 1 ≈ <b class="up">${f(L * 100 * t.gain1)}$</b> · هدف 2 ≈ <b class="up">${f(L * 100 * Math.abs(t.t2 - t.entry))}$</b>` : ""}
     ${margin > cap * 0.5 ? `<br><b class="dn">⚠️ الهامش أكتر من نص رأس مالك: الحجم ده تقيل.</b>` : ""}
-    <p class="note">اللوت الكامل = 100 أونصة، والميني 0.1 = 10 أونصة، والمايكرو 0.01 = أونصة واحدة. الحجم متقرّب لتحت عشان ماتخاطرش بأكتر من اللي حددته. راجع حجم العقد عند الوسيط بتاعك.</p>`;
+    <p class="note">${ASSET === "btc" ? "في البيتكوين اللوت غالبًا = 1 بيتكوين، والـ 0.01 = 0.01 بيتكوين." : "اللوت الكامل = 100 أونصة، والميني 0.1 = 10 أونصة، والمايكرو 0.01 = أونصة واحدة."} الحجم متقرّب لتحت عشان ماتخاطرش بأكتر من اللي حددته. راجع حجم العقد عند الوسيط بتاعك.</p>`;
   if (D && D.best) $("best").querySelector(".when:last-child") && render2();
 }
 function render2(){ const e = $("best").lastElementChild; if (e && D.best) e.outerHTML = lotLine(D.best); }
@@ -340,6 +349,7 @@ for (const k of ["cap", "rk", "lev", "stp"]) { const v = store.get("g" + k); if 
 
 async function load(){
   if (!key) { gate(true); return; }
+  if (ASSET === "btc") return;
   try {
     const r = await fetch("/data?key=" + encodeURIComponent(key), {cache: "no-store"});
     if (r.status === 403) {
@@ -365,11 +375,11 @@ function beep(){ if (!audio) return; const o = audio.createOscillator(), g = aud
   g.gain.setValueAtTime(0.25, audio.currentTime); o.start(); o.stop(audio.currentTime + 0.35); }
 function tradeHTML(t, px, extra){
   const b = t.dir > 0, lo = Math.min(t.stop, t.t2), hi = Math.max(t.stop, t.t2), pos = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100)).toFixed(1);
-  const L = lotsFor(t.risk), usd = L * 100 * t.pl, cap = parseFloat($("cap").value) || 0;
+  const L = lotsFor(t.risk), usd = L * U() * t.pl, cap = parseFloat($("cap").value) || 0, m01 = 0.01 * U() * t.risk;
   let size;
   if (!cap) size = `<div class="warn">💼 اكتب رصيدك فوق الأول، عشان أقولك الحجم الآمن للصفقة دي.</div>`;
-  else if (L < 0.01) size = `<div class="warn">⚠️ على رصيد ${f(cap)}$ ومخاطرة ${$("rk").value}%، الصفقة دي محتاجة حجم <b>أقل من 0.01 لوت</b>. لو دخلت بـ 0.01، الوقف هيخسرك <b>${f(t.risk)}$ = ${(t.risk / cap * 100).toFixed(1)}% من رصيدك</b>.</div>`;
-  else size = `<div class="when">📦 <b>الحجم الآمن: ${L.toFixed(2)} لوت</b> · دلوقتي ≈ <b class="${cls(usd)}">${usd > 0 ? "+" : ""}${f(usd)}$</b> · لو ضرب الوقف ≈ <b class="dn">${f(-L * 100 * t.risk)}$</b> (${$("rk").value}% من رصيدك)<br><small style="color:var(--dim)">أكبر من كده = مخاطرة أكبر من اللي حددته. ومن غير وقف، الخسارة ملهاش حد.</small></div>`;
+  else if (L < 0.01) size = `<div class="warn">⚠️ على رصيد ${f(cap)}$ ومخاطرة ${$("rk").value}%، الصفقة دي محتاجة حجم <b>أقل من 0.01 لوت</b>. لو دخلت بـ 0.01، الوقف هيخسرك <b>${f(m01)}$ = ${(m01 / cap * 100).toFixed(1)}% من رصيدك</b>.</div>`;
+  else size = `<div class="when">📦 <b>الحجم الآمن: ${L.toFixed(2)} لوت</b> · دلوقتي ≈ <b class="${cls(usd)}">${usd > 0 ? "+" : ""}${f(usd)}$</b> · لو ضرب الوقف ≈ <b class="dn">${f(-L * U() * t.risk)}$</b> (${$("rk").value}% من رصيدك)<br><small style="color:var(--dim)">أكبر من كده = مخاطرة أكبر من اللي حددته. ومن غير وقف، الخسارة ملهاش حد.</small></div>`;
   const od = t.odds ? `<div class="when">🎲 احتمال هدف 1 قبل الوقف رياضيًا (لو حركة السعر عشوائية): <b dir="ltr">${t.odds.t1}%</b> · هدف 2: <b dir="ltr">${t.odds.t2}%</b></div>` : "";
   return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:6px">
       <span class="side ${b ? "b" : "s"}" style="font-size:28px">${b ? "شراء ↑" : "بيع ↓"}</span>
@@ -408,8 +418,14 @@ function drawTrend(){
 }
 function drawScalp(){
   const s = SC; if (!s) return;
+  balNote();
   if (s.price != null) { $("price").textContent = f(s.price); if (s.change != null) { $("chg").textContent = sg(s.change); $("chg").className = "chg " + cls(s.change); } }
   drawTrend(); drawBT(); drawQuant();
+  if (s.noscalp) {
+    const a = s.bt && s.bt.scalp_any;
+    $("sbody").innerHTML = `<div class="verdict">⛔ مفيش سكالب للبيتكوين</div><p class="note">جربت نفس صفقات الـ 5 دقايق على البيتكوين${a && a.n ? ` (${a.n} صفقة من ${esc(a.frm)})` : ""}: ${a && a.n ? `كسبت <b dir="ltr">${a.win}%</b> وصافيها <b dir="ltr" class="${cls(a.net_r)}">${a.net_r}R</b>` : "خسرت"} بعد السبريد. السبريد في البيتكوين بياكل الصفقات الصغيرة، فمش هعرضلك صفقات خسرانة في الاختبار. استخدم كارت الاتجاه الكبير فوق.</p>`;
+    return;
+  }
   const t = s.cur;
   const rec = recHTML(s.stats_trend, "✅ مع الاختراق") + recHTML(s.stats_test, "🧪 من غير اختراق");
   if (!t) {
@@ -435,6 +451,8 @@ function drawBT(){
   if (b.trend) h += row(`🏆 الاتجاه الكبير (${b.trend.from} ← ${b.trend.to})`, b.trend) +
     `<p class="note">مقسوم 4 فترات، صافي كل فترة: ${b.trend.quarters.map(L).join(" ← ")} · حوالي ${b.trend.per_week} صفقة في الأسبوع · أسوأ تراجع ${b.trend.max_dd_r}R</p>`;
   if (b.with) h += row(`📈 مع الاتجاه في أي ساعة`, b.with) + `<p class="note">صافي كل فترة: ${b.with.quarters.map(L).join(" ← ")} · حوالي ${b.with.per_week} صفقة في الأسبوع · أسوأ تراجع ${b.with.max_dd_r}R (كبير: عشان كده حجمها أصغر)</p>`;
+  if (b.scalp_any) h += row(`⚡ سكالب 5 دقايق (من ${esc(b.scalp_any.frm)})`, b.scalp_any) + `<p class="note">خسران بعد السبريد، عشان كده مفيش سكالب للبيتكوين.</p>`;
+  if (b.cost) h += `<p class="note">السبريد المحسوب: ${b.cost}$ لكل بيتكوين في كل صفقة.</p>`;
   if (b.scalp) h += row(`⚡ 5 دقايق في اتجاه الاختراق (${b.scalp.from} ← ${b.scalp.to})`, b.scalp) +
     row("نفس الفلتر من غير شرط الاختراق", b.scalp.compare.no_trend) + row("أي إشارة (الطريقة القديمة)", b.scalp.compare.every_signal);
   $("btbody").innerHTML = h + `<p class="note">الدخول على قفلة الشمعة، ولو الشمعة لمست الوقف والهدف مع بعض اتحسبت خسارة، والسبريد مخصوم من كل صفقة. R = المسافة بين الدخول والوقف. مفيش نظام بيكسب كل صفقة، والماضي مش ضمان. آخر حساب ${esc(b.at)}.</p>`;
@@ -462,9 +480,9 @@ let LP = null;
 async function livePrice(){
   if (!key || document.hidden) return;
   try {
-    const r = await fetch("/price?key=" + encodeURIComponent(key), {cache: "no-store"});
+    const r = await fetch("/price?key=" + encodeURIComponent(key) + AQ(), {cache: "no-store"});
     if (!r.ok) return;
-    const p = await r.json(); if (p.stale || p.price == null) return;
+    const p = await r.json(); if (p.stale || p.price == null || r.url.includes("a=btc") !== (ASSET === "btc")) return;
     LP = p;
     $("price").textContent = f(p.price);
     if (p.change != null) { $("chg").textContent = sg(p.change); $("chg").className = "chg " + cls(p.change); }
@@ -477,24 +495,40 @@ async function livePrice(){
   } catch (e) {}
 }
 setInterval(livePrice, 1000);
+function balNote(){
+    const c = parseFloat($("cap").value) || 0;
+    const rk = parseFloat($("rk").value) || 1, mx = c * rk / 100, ts = (SC && SC.trend && SC.trend.cur && SC.trend.cur.risk) || (ASSET === "btc" ? 600 : 20), l20 = Math.floor(mx / (ts * U()) * 100) / 100;
+    $("bal_note").textContent = !c ? "اكتب رصيدك الحقيقي. من غيره مش هقولك حجم."
+      : `أقصى خسارة في الصفقة: ${f(mx)}$. على وقف ${f(ts)}$ ده = ${l20.toFixed(2)} لوت.` + (l20 < 0.01 ? ` حتى 0.01 لوت (أصغر حجم) على وقف ${f(ts)}$ = خسارة ${f(ts * U() * 0.01)}$ = ${(ts * U() * 0.01 / c * 100).toFixed(1)}% من رصيدك.${ASSET === "btc" ? "" : " يعني الصفقات الطويلة كبيرة على الحساب ده، والسريعة (وقف 4–6$) أنسب."}` : "");
+}
 (function(){
   const bi = $("bal_in"), saved = store.get("gbal");
   bi.value = saved || ""; $("cap").value = saved || "";
   $("bal_rk").textContent = $("rk").value || 1;
   const sync = () => { $("cap").value = bi.value; store.set("gbal", bi.value); const c = parseFloat(bi.value) || 0;
-    const rk = parseFloat($("rk").value) || 1, mx = c * rk / 100, l20 = Math.floor(mx / 2000 * 100) / 100;
-    $("bal_note").textContent = !c ? "اكتب رصيدك الحقيقي. من غيره مش هقولك حجم."
-      : `أقصى خسارة في الصفقة: ${f(mx)}$. على وقف 20$ ده = ${l20.toFixed(2)} لوت.` + (l20 < 0.01 ? ` حتى 0.01 لوت (أصغر حجم) على وقف 20$ = خسارة 20$ = ${(2000 * 0.01 / c * 100).toFixed(1)}% من رصيدك. يعني الصفقات الطويلة كبيرة على الحساب ده، والسريعة (وقف 4–6$) أنسب.` : "");
+    balNote();
     if (SC) drawScalp(); };
   bi.addEventListener("input", sync); $("cap").addEventListener("input", () => { bi.value = $("cap").value; sync(); }); sync();
 })();
+function setAsset(a){
+  ASSET = a; store.set("gasset", a); document.body.classList.toggle("btc", a === "btc");
+  $("tab_gold").setAttribute("aria-pressed", a === "gold"); $("tab_btc").setAttribute("aria-pressed", a === "btc");
+  $("ttitle").textContent = a === "btc" ? "🏆 الاتجاه الكبير للبيتكوين (أضعف من الدهب في الاختبار)" : "🏆 الاتجاه الكبير (الإشارة اللي نجحت في الاختبار)";
+  SC = null; RT.v = null; RS.v = null; balNote();
+  for (const id of ["tbody", "sbody", "qbody", "btbody"]) $(id).textContent = "بيحمّل…";
+  $("price").textContent = "—"; $("chg").textContent = ""; $("state").textContent = a === "btc" ? "Binance = Coinbase" : "";
+  loadScalp(); livePrice(); if (a === "gold") load();
+}
+$("tab_gold").addEventListener("click", () => setAsset("gold"));
+$("tab_btc").addEventListener("click", () => setAsset("btc"));
 async function loadScalp(){
   if (!key) return;
-  try { const r = await fetch("/scalp?key=" + encodeURIComponent(key), {cache: "no-store"}); if (r.ok) { SC = await r.json(); drawScalp(); } } catch (e) {}
+  const want = ASSET;
+  try { const r = await fetch("/scalp?key=" + encodeURIComponent(key) + AQ(), {cache: "no-store"}); if (r.ok) { const j = await r.json(); if (want === ASSET) { SC = j; drawScalp(); } } } catch (e) {}
 }
 setInterval(loadScalp, 3000);
 $("cpy").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("tcode").textContent); $("cpy").textContent = "اتنسخت ✅"; } catch (e) { $("cpy").textContent = "انسخها بإيدك"; } });
-gate(!key); load(); loadScalp();
+gate(!key); setAsset(ASSET);
 }
 </script>
 </body>
