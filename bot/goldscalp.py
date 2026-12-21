@@ -189,7 +189,7 @@ def make(x: dict, su: dict, now: datetime) -> dict:
             "label": f"إعداد كامل A ({su['soft'][0]}/{su['soft'][1]} تأكيد)", "grade": su["grade"],
             "why": ["✅ " + t for t in ok][:8], "checks": [k["ok"] for k in su["checks"]],
             "status": "live", "best": round(c, 2), "worst": round(c, 2), "bar": int(time.time() // 300),
-            "t1r": T1R, "v": 2}
+            "t1r": T1R, "v": 2, "tier": "trend" if su.get("trend_ok") else "test"}
 
 
 def _eta(dist: float, a5: float) -> str:
@@ -271,7 +271,7 @@ class Scalper:
                 self._close(t, "time", c, now)
             ch = True
         bar = int(time.time() // 300)
-        if not self.d.get("cur") and time.time() >= self.d.get("pause_until", 0) and su["grade"] == "A" and su["trend_ok"] \
+        if not self.d.get("cur") and time.time() >= self.d.get("pause_until", 0) and su["grade"] == "A" \
                 and now.weekday() != 5 and bar != self.d.get("last_bar") and time.time() % 300 < 120:
             self.d["cur"] = make(x, su, now)      # only in the first 2 min after a 5 m close: the trigger is fresh
             self.d["last_bar"] = bar
@@ -289,7 +289,7 @@ class Scalper:
             c, d, a5 = x["close"], t["dir"], x["ATR|5"]
             pl = (c - t["entry"]) * d
             out["cur"] = {**{k: t[k] for k in ("side", "dir", "entry", "stop", "t1", "t2", "risk", "at", "strength",
-                                                "label", "why")},
+                                                "label", "why")}, "tier": t.get("tier", "old"),
                           "half": bool(t.get("half")), "pl": round(pl, 2), "r": round(pl / (t["risk"] or 1), 2),
                           "age": round((time.time() - t["ts"]) / 60, 1), "left": round(MAX_MIN - (time.time() - t["ts"]) / 60, 1),
                           "eta_t1": _eta(abs(t["t1"] - c), a5) if not t.get("half") else "اتضرب ✅",
@@ -307,6 +307,8 @@ class Scalper:
                              for r in done[-12:][::-1]]}
         out["stats"] = st(self.d["done"])                                   # everything, old engine included
         out["stats2"] = st([r for r in self.d["done"] if r.get("v") == 2])  # the A-setup engine only
+        out["stats_trend"] = st([r for r in self.d["done"] if r.get("tier") == "trend"])
+        out["stats_test"] = st([r for r in self.d["done"] if r.get("tier") == "test"])
         return out
 
 
