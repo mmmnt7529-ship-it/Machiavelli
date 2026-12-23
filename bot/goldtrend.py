@@ -252,6 +252,6 @@ def backtest(bars: list[dict], mode: str = "breakout", cost: float = COST) -> di
 
 def path(name: str = "gold_trend") -> Path:
     import os
-    env = os.environ.get("GOLD_TREND_DB") if name == "gold_trend" else None
+    env = os.environ.get({"gold_trend": "GOLD_TREND_DB", "btc_trend": "GOLD_BTC_DB"}.get(name, "-"))
     p = env or (f"/data/{name}.json" if Path("/data").is_dir() else "")
     return Path(p) if p else Path(__file__).resolve().parent.parent / "live" / f"{name}.json"
