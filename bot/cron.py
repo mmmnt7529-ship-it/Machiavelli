@@ -971,6 +971,8 @@ async def personal_command(bot: Bot, state: dict, msg, cmd: str, arg: str, u: di
         ga = state.setdefault("goldapp", {})
         if cmd == "/goldkey" and arg:
             ga["k"] = arg.split()[0]
+            from . import goldhub
+            goldhub.HUB["master"] = ga["k"]
             try:
                 await msg.delete()   # the master key never stays in the chat
             except TelegramError:
@@ -3100,7 +3102,8 @@ async def gold_owner_job(bot: Bot, state: dict, now: datetime) -> None:
     def app_trades() -> list[str]:
         """🏆 big-trend trades (gold + ₿ bitcoin) and ⚡ gold scalps opened/closed on the gold-app server
         (needs /goldkey once)."""
-        if not master:
+        from . import goldhub, goldengine as E
+        if not goldhub.HUB["on"] and not master:
             return []
         import requests
         out, seen = [], mem.setdefault("app", {})
@@ -3109,8 +3112,11 @@ async def gold_owner_job(bot: Bot, state: dict, now: datetime) -> None:
             return f"{v:,.2f}"
         for asset, pre, name in (("", "", "🟡 الدهب"), ("btc", "btc_", "₿ بيتكوين")):
             try:
-                prm = {"key": master, **({"a": asset} if asset else {})}
-                s = requests.get(GP.APP_URL + "scalp", params=prm, timeout=10).json()
+                if goldhub.HUB["on"]:            # the engine runs inside this bot run (Railway closed 2026-12-23)
+                    s = E.btc_view() if asset else E.gold_view()
+                else:
+                    prm = {"key": master, **({"a": asset} if asset else {})}
+                    s = requests.get(GP.APP_URL + "scalp", params=prm, timeout=10).json()
             except Exception:
                 continue
             t = (s.get("trend") or {}).get("cur")
@@ -3494,6 +3500,11 @@ async def run() -> None:
         # One-time posts/broadcasts run in the background, so the bot answers
         # messages (and the admin) right away instead of after thousands of DMs.
         startup = asyncio.create_task(startup_jobs(bot, state))
+        try:                 # 🟡 the owner's gold app engine (free: runs here, the page is static on GitHub)
+            from . import goldhub
+            goldhub.start((state.get("goldapp") or {}).get("k"))
+        except Exception:
+            log.exception("gold hub start failed")
         handled = 0
         last_push, dirty = time.monotonic(), False
         while True:
@@ -3532,6 +3543,11 @@ async def run() -> None:
     state["subscribers"] = sorted(set(state["subscribers"]))
     save_state(state)
     await asyncio.to_thread(persist)
+    try:
+        from . import goldhub
+        await asyncio.to_thread(goldhub.final_publish)
+    except Exception:
+        log.exception("gold final publish failed")
 
 
 def _graceful(*_):
@@ -3541,6 +3557,11 @@ def _graceful(*_):
             persist()
         except Exception:
             log.exception("save on stop failed")
+        try:
+            from . import goldhub
+            goldhub.final_publish()
+        except Exception:
+            pass
     raise SystemExit(0)
 
 
