@@ -427,7 +427,7 @@ def analyze(d: dict, ext: dict | None = None) -> dict:
 
 # ---------------- 🔔 the owner's push alerts (sent by the Telegram bot, to the owner only) ----------------
 
-APP_URL = "https://gold-app-production-b5baf406.up.railway.app/"
+APP_URL = "https://mmmnt7529-ship-it.github.io/Machiavelli/"  # free static page since 2026-12-23 (Railway closed)
 DAILY_MAX = 15
 
 

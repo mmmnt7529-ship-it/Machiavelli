@@ -2949,7 +2949,8 @@ async def gold_owner_job(bot: Bot, state: dict, now: datetime) -> None:
                     s = E.btc_view() if asset else E.gold_view()
                 else:
                     prm = {"key": master, **({"a": asset} if asset else {})}
-                    s = requests.get(GP.APP_URL + "scalp", params=prm, timeout=10).json()
+                    s = requests.get("https://gold-app-production-b5baf406.up.railway.app/scalp", params=prm,
+                                     timeout=10).json()
             except Exception:
                 continue
             t = (s.get("trend") or {}).get("cur")
