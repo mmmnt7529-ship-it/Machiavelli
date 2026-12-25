@@ -64,7 +64,11 @@
     const w = await who(q.get("key") || "");
     if (!w || w === "blocked") return json({denied: w || "wrong"}, 403);
     try {
-      if (m[1] === "price") return json(await price(btc));
+      if (m[1] === "price") {           // the page checks r.url to drop a reply meant for the other tab
+        const res = json(await price(btc));
+        Object.defineProperty(res, "url", {value: location.origin + u});
+        return res;
+      }
       const d = await getDoc();
       if (stale(d)) return json(m[1] === "data" ? {error: "البيانات واقفة: البوت بيتنقل بين تشغيلتين أو مش شغال. هحاول تاني لوحدي."} : {cur: null, stale: true});
       if (m[1] === "scalp") return json(btc ? d.btc : d.gold);

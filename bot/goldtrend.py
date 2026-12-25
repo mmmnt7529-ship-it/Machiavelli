@@ -30,9 +30,10 @@ def _n(v) -> bool:
     return isinstance(v, (int, float)) and v == v
 
 
-def regime(bars: list[dict], now: float | None = None) -> dict | None:
-    """Latest 120 h breakout on the 200 h EMA side among CLOSED hourly bars + the levels that would trigger the
-    next one. None if the data is stale (no closed bar in the last 2 h: market shut or feed down)."""
+def regime(bars: list[dict], now: float | None = None, n: int = N) -> dict | None:
+    """Latest n-hour breakout (default 120 h) on the 200 h EMA side among CLOSED hourly bars + the levels that
+    would trigger the next one. None if the data is stale (no closed bar in the last 2 h: market shut or feed down)."""
+    N = n  # noqa: N806
     now = now or time.time()
     b = [x for x in bars if x["t"] + 3600 <= now + 5]
     if len(b) < 260 or now - (b[-1]["t"] + 3600) > 7200:
@@ -67,7 +68,7 @@ def active(reg: dict | None) -> int:
     return reg["dir"]
 
 
-def confirm(x: dict, y: dict | None, d: int) -> tuple[bool, str]:
+def confirm(x: dict, y: dict | None, d: int, edge: bool = True) -> tuple[bool, str]:
     """TradingView (OANDA, checked against TVC) must tell the same story as Yahoo's futures."""
     if not all(_n(x.get(k)) for k in TCOLS):
         return False, "بيانات TradingView للساعة ناقصة"
@@ -75,15 +76,18 @@ def confirm(x: dict, y: dict | None, d: int) -> tuple[bool, str]:
         return False, "OANDA وTVC مختلفين على قفلة الساعة"
     if (x["close[1]|60"] - x["EMA200|60"]) * d <= 0:
         return False, "OANDA مش على نفس جنب متوسط 200 ساعة"
-    edge = x["High.5D"] if d > 0 else x["Low.5D"]
-    if abs(edge - x["close[1]|60"]) > 1.0 * x["ATR|60"]:
+    ex = x["High.5D"] if d > 0 else x["Low.5D"]
+    if edge and abs(ex - x["close[1]|60"]) > 1.0 * x["ATR|60"]:
         return False, "OANDA مش عند قمة/قاع الـ 5 أيام"
     return True, "OANDA وTVC متفقين"
 
 
 class Trend:
-    def __init__(self, path: Path, cost: float = COST, weekend: bool = True):
+    def __init__(self, path: Path, cost: float = COST, weekend: bool = True, n: int = N, hours: int = HOURS,
+                 fast: bool = False):
         self.path = path
+        self.n, self.hours = n, hours
+        self.fast = fast              # ₿ «صفقة اليوم»: 24 h breakout WITH the big trend only, no «with» trades
         self.cost = cost              # spread + slippage per unit, charged in R
         self.weekend = weekend        # True = closed on Saturday (gold); crypto trades every day
         try:
@@ -112,7 +116,7 @@ class Trend:
         self.d["cur"] = None
         self.d["wait_until"] = (time.time() // 3600 + 1) * 3600 + 120   # like the backtest: next hourly bar
 
-    def step(self, x: dict, y: dict | None, reg: dict | None, now: datetime | None = None) -> bool:
+    def step(self, x: dict, y: dict | None, reg: dict | None, now: datetime | None = None, big: dict | None = None) -> bool:
         now = now or datetime.now(TZ)
         c = x["close"]
         hi = max(v for v in (c, x.get("high|1")) if _n(v))
@@ -127,18 +131,22 @@ class Trend:
                 self._close(t, "t2", t["t2"], now)
             elif not t.get("half") and ((hi >= t["t1"]) if d > 0 else (lo <= t["t1"])):
                 t["half"], t["t1_at"] = True, now.strftime("%Y-%m-%d %H:%M")
-            elif time.time() - t["ts"] > HOURS * 3600:
+            elif time.time() - t["ts"] > self.hours * 3600:
                 self._close(t, "time", c, now)
-            elif reg and ((reg.get("dir") == -d and reg.get("age_h", 99) < 1) or reg.get("state") == -d):
+            elif self.fast and big and big.get("state") == -d:
+                self._close(t, "flip", c, now)          # the big trend turned against the fast trade
+            elif not self.fast and reg and ((reg.get("dir") == -d and reg.get("age_h", 99) < 1) or reg.get("state") == -d):
                 self._close(t, "flip", c, now)          # an opposite breakout: out at the market
             ch = True
         kind = None
         if not self.d.get("cur") and reg and not (self.weekend and now.weekday() == 5):
             if reg.get("dir") and reg.get("age_h", 99) <= 0.75 and reg["sig_t"] != self.d.get("last_sig"):
-                ok, why = confirm(x, y, reg["dir"])
-                kind, d = ("breakout", reg["dir"]) if ok else (None, 0)
+                ok, why = confirm(x, y, reg["dir"], edge=not self.fast)
+                if ok and self.fast and (not big or big.get("state") != reg["dir"]):
+                    ok, why = False, "اختراق عكس الاتجاه الكبير: متسابش (في الاختبار كان أضعف)"
+                kind, d = ("fast" if self.fast else "breakout", reg["dir"]) if ok else (None, 0)
                 self.note = why
-            if not kind and reg.get("with") and time.time() >= self.d.get("wait_until", 0):
+            if not kind and not self.fast and reg.get("with") and time.time() >= self.d.get("wait_until", 0):
                 d = reg["with"]
                 ok = all(_n(x.get(k)) for k in ("EMA200|60", "ATR|60")) and (c - x["EMA200|60"]) * d > 0 and \
                     (not y or not _n(y.get("close")) or abs(c / y["close"] - 1) < 0.003)
@@ -152,8 +160,10 @@ class Trend:
                                  "at": now.strftime("%Y-%m-%d %H:%M:%S"), "status": "live",
                                  "sig": f"{'اختراق قمة' if d > 0 else 'كسر قاع'} 5 أيام على شمعة ساعة مقفولة"
                                  if kind == "breakout" else
+                                 f"{'اختراق قمة' if d > 0 else 'كسر قاع'} آخر 24 ساعة على شمعة ساعة مقفولة، مع الاتجاه الكبير"
+                                 if kind == "fast" else
                                  f"مع الاتجاه الكبير ({'صاعد' if d > 0 else 'نازل'}: آخر اختراق {'لفوق' if d > 0 else 'لتحت'} والسعر {'فوق' if d > 0 else 'تحت'} متوسط 200 ساعة)"}
-                if kind == "breakout":
+                if kind in ("breakout", "fast"):
                     self.d["last_sig"] = reg["sig_t"]
                 ch = True
         if ch:
@@ -169,7 +179,7 @@ class Trend:
             out["cur"] = {**{k: t.get(k) for k in ("side", "dir", "entry", "stop", "t1", "t2", "risk", "at", "sig", "kind")},
                           "half": bool(t.get("half")), "pl": round(pl, 2), "r": round(pl / t["risk"], 2),
                           "age_h": round((time.time() - t["ts"]) / 3600, 1),
-                          "left_h": round(HOURS - (time.time() - t["ts"]) / 3600, 1),
+                          "left_h": round(self.hours - (time.time() - t["ts"]) / 3600, 1), "hours": self.hours,
                           "now_stop": t["entry"] if t.get("half") else t["stop"]}
         if reg and x:
             basis = x["close"] - reg["last_close"]          # Yahoo futures → OANDA spot, at today's spread
@@ -189,26 +199,29 @@ class Trend:
         return out
 
 
-def backtest(bars: list[dict], mode: str = "breakout", cost: float = COST) -> dict:
-    """The rule above on hourly history, non-overlapping trades, stop first when a bar touches both."""
+def backtest(bars: list[dict], mode: str = "breakout", cost: float = COST, n_: int = N, hours: int = HOURS) -> dict:
+    """The rule above on hourly history, non-overlapping trades, stop first when a bar touches both.
+    mode "fast" = n_-hour breakout only in the direction of the big (120 h) trend."""
+    N, HOURS = n_, hours  # noqa: N806
+    BIG = 120  # noqa: N806
     n = len(bars)
     c = [b["c"] for b in bars]
     h = [b["h"] for b in bars]
     l = [b["l"] for b in bars]
     a, e = I.atr(h, l, c), I.ema(c, 200)
     stt, s_ = [0] * n, 0
-    for k in range(N, n):
-        if c[k] > max(h[k - N:k]):
+    for k in range(BIG, n):
+        if c[k] > max(h[k - BIG:k]):
             s_ = 1
-        elif c[k] < min(l[k - N:k]):
+        elif c[k] < min(l[k - BIG:k]):
             s_ = -1
         stt[k] = s_
-    tr, i = [], max(N, 210)
+    tr, i = [], max(N, BIG, 210)
     while i < n - 1:
         d = 1 if c[i] > max(h[i - N:i]) else -1 if c[i] < min(l[i - N:i]) else 0
         if mode == "with" and not d:
             d = stt[i]
-        if not d or (c[i] - e[i]) * d <= 0:
+        if not d or (c[i] - e[i]) * d <= 0 or (mode == "fast" and stt[i] != d):
             i += 1
             continue
         en, R = c[i], STOP * a[i]
@@ -252,6 +265,6 @@ def backtest(bars: list[dict], mode: str = "breakout", cost: float = COST) -> di
 
 def path(name: str = "gold_trend") -> Path:
     import os
-    env = os.environ.get({"gold_trend": "GOLD_TREND_DB", "btc_trend": "GOLD_BTC_DB"}.get(name, "-"))
+    env = os.environ.get({"gold_trend": "GOLD_TREND_DB", "btc_trend": "GOLD_BTC_DB", "btc_fast": "GOLD_FAST_DB"}.get(name, "-"))
     p = env or (f"/data/{name}.json" if Path("/data").is_dir() else "")
     return Path(p) if p else Path(__file__).resolve().parent.parent / "live" / f"{name}.json"

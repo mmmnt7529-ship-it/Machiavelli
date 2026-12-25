@@ -212,6 +212,7 @@ def btc_server(cost: float = 20.0) -> dict:
     if len(h1) > 2000:
         out["trend"] = GT.backtest(h1, cost=cost)
         out["with"] = GT.backtest(h1, "with", cost=cost)
+        out["fast"] = GT.backtest(h1, "fast", cost, 24, 24)
     g = candles("BTC-USD", "60d", "5m")
     if len(g) > 2000:
         rows = I.rows(g)

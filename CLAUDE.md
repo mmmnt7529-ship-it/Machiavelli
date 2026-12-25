@@ -234,6 +234,14 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   (`goldbt.btc_server`): breakout 287 trades 50.5% wins +0.09R avg but 2 flat periods; with-trend +0.04R; 5 m scalps LOST
   (≈50% wins, −68R) → NO scalps for BTC, said on screen. 1 lot = 1 BTC (check broker). Gold-only sections are hidden on the
   BTC tab (`body.btc .goldonly`). Telegram DMs cover BTC trend trades too (first look only seeds; Saturday included).
+  ₿ 2026-12-25 (owner: «تحديث قوي لبيتكوين… صفقات سريعة اكتر»): «⚡ صفقة اليوم» (`goldtrend.Trend(fast=True)`, `BX["f"]`,
+  btc_fast.json): an hourly close beyond the last 24 h high/low on the 200 h EMA side AND in the direction of the big
+  (120 h) trend, same stop/targets, 24 h max, closed if the big trend flips. Tested BTC-USD 1h 2024-12→2026-12, $20 cost:
+  476 trades, 51.7% wins, +0.105R, ~4.6/week, quarters 10.3/−1.4/17.7/23.6 (without the big-trend filter: +0.05R).
+  15 m breakouts (29/162 variants positive) and pullback buys (unstable) were rejected; 5 m still lost. 🔍 `bot/btcana.py`:
+  4-timeframe read (15m/1h/4h/D), range position, typical moves, ETH / BTC dominance / USDT dominance: description only.
+  Every open trade card has a step-by-step plan (size, stop, T1 half + stop to entry, time exit). Telegram DMs cover
+  «صفقة اليوم» opens and results.
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - 🔎 Private understanding (`bot/phonetic.py`, `bot/egx_data/egx_all.json` = all 298 EGX stocks from TradingView):

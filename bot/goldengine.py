@@ -63,6 +63,7 @@ def reg_tick() -> None:
     h = B.candles(BTC["yahoo"], "60d", "1h")
     if h:
         BX["reg"] = GT.regime(h)
+        BX["freg"] = GT.regime(h, n=FAST["n"])
     b5 = B.candles(BTC["yahoo"], "5d", "5m")
     if len(b5) > 300:
         BX["b5"] = b5
@@ -73,7 +74,11 @@ PRICE: dict = {"p": None, "btc": None}
 # ₿ Bitcoin (owner 2026-12-21): price + math + the hourly trend card only. 5-minute scalps were tested on BTC and
 # lost after spread, so there are none. Sources: Binance BTCUSDT and Coinbase BTCUSD (TradingView) must agree.
 BTC = {"a": "BINANCE:BTCUSDT", "b": "COINBASE:BTCUSD", "yahoo": "BTC-USD", "cost": 20.0}
-BX: dict = {"t": None, "x": None, "reg": None, "b5": None, "bt": None}
+BX: dict = {"t": None, "x": None, "reg": None, "b5": None, "bt": None, "f": None, "freg": None, "ana": None, "ana_t": 0.0}
+# ⚡ «صفقة اليوم» (owner 2026-12-25: faster BTC trades): an hourly close beyond the last 24 h high/low on the
+# 200 h EMA side AND in the direction of the big (5-day) trend; same stop/targets, 24 h max. Tested on BTC-USD
+# hourly 2024-12 → 2026-12: 476 trades, 51.7% wins, +0.105 R a trade after $20 cost, ~4–5 a week.
+FAST = {"n": 24, "hours": 24}
 BLOCK = threading.Lock()
 
 
@@ -92,9 +97,22 @@ def btc_tick() -> None:
     with BLOCK:
         if BX["t"] is None:
             BX["t"] = GT.Trend(GT.path("btc_trend"), cost=BTC["cost"], weekend=False)
+        if BX["f"] is None:
+            BX["f"] = GT.Trend(GT.path("btc_fast"), cost=BTC["cost"], weekend=False, n=FAST["n"], hours=FAST["hours"],
+                               fast=True)
         BX["x"] = x
         _set_price("btc", x, y)
         BX["t"].step(x, y, BX["reg"])
+        BX["f"].step(x, y, BX["freg"], big=BX["reg"])
+    if time.time() - BX["ana_t"] > 60:
+        BX["ana_t"] = time.time()
+        try:
+            from . import btcana
+            a = btcana.read()
+            if a:
+                BX["ana"] = a
+        except Exception:
+            log.exception("btc read failed")
 
 
 
@@ -139,14 +157,30 @@ def btc_view() -> dict:
         if px:
             xx["close"] = px
         out["trend"] = BX["t"].view(xx if x else None, BX["reg"])
+    if BX["f"]:
+        xx = dict(x or {})
+        if px:
+            xx["close"] = px
+        out["fast"] = BX["f"].view(xx if x else None, BX["freg"])
+        big = (BX["reg"] or {}).get("state", 0)
+        out["fast"]["big"] = big
+        if out["fast"].get("next"):            # only the side of the big trend can trigger
+            nx = out["fast"]["next"]
+            if big > 0:
+                nx["sell"] = None
+            elif big < 0:
+                nx["buy"] = None
+            else:
+                nx["buy"] = nx["sell"] = None
+    out["ana"] = BX["ana"]
     try:
         from . import goldquant as Q
         q = Q.compute(BX["b5"], px) if BX["b5"] else None
         if q:
             out["quant"] = {k: v for k, v in q.items() if k not in ("mu5", "s2_5")}
-            t = (out.get("trend") or {}).get("cur")
-            if t and px:
-                t["odds"] = Q.odds(q, t["entry"], t["now_stop"], t["t1"], t["t2"], t["dir"], px)
+            for t in ((out.get("trend") or {}).get("cur"), (out.get("fast") or {}).get("cur")):
+                if t and px:
+                    t["odds"] = Q.odds(q, t["entry"], t["now_stop"], t["t1"], t["t2"], t["dir"], px)
     except Exception:
         log.exception("btc quant failed")
     return out
