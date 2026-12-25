@@ -242,6 +242,14 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   4-timeframe read (15m/1h/4h/D), range position, typical moves, ETH / BTC dominance / USDT dominance: description only.
   Every open trade card has a step-by-step plan (size, stop, T1 half + stop to entry, time exit). Telegram DMs cover
   «صفقة اليوم» opens and results.
+  ➕ 2026-12-25 (owner: «حاجات أدق… مميزات اخري»): 📒 «صفقتي» card (the owner types the broker trade: side, entry,
+  lots, stop, target; saved in localStorage `gmy_gold`/`gmy_btc`; live P/L in $ and % of balance, distance to stop,
+  loss at stop, warnings for no stop / >3% risk / stop passed). ⏰ «السوق دلوقتي» (`bot/goldextra.py`): open markets
+  (Tokyo/London/NY in their own hours) + average move of each Cairo hour from 60 days of hourly candles. 📅 Big US news
+  (TradingView economic calendar, importance high, one source, labelled; `goldengine.cal` every 30 min), a warning on
+  the page within an hour of an event and a Telegram heads-up to the owner 30 min before (`goldalert["cal"]`).
+  🔔 /galert btc 50600 · /galert gold 3650 (owner, private; `state["palert"]`, max 15): one DM when the confirmed price
+  reaches the level (`price_alert_job` every loop pass, using the lowest/highest confirmed price since the last pass).
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - 🔎 Private understanding (`bot/phonetic.py`, `bot/egx_data/egx_all.json` = all 298 EGX stocks from TradingView):
