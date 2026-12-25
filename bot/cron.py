@@ -994,6 +994,8 @@ async def personal_command(bot: Bot, state: dict, msg, cmd: str, arg: str, u: di
                              f"سجل «فرصة نار»: هدف 2 {rec.get('t2', 0)} · هدف 1 ثم خروج على الدخول {rec.get('be', 0)} · "
                              f"وقف {rec.get('stop', 0)}\n\n"
                              "<code>/goldalerts off</code> للقفل · <code>/goldalerts on</code> للتشغيل", markup=menu)
+    elif cmd in ("/galert", "/palert") and msg.from_user.id in ADMIN_IDS:
+        await send(bot, cid, price_alert_cmd(state, msg.from_user.id, arg), markup=menu)
     elif cmd in ("/dahab", "/gold", "/xau"):
         await gold_desk(bot, state, msg.from_user.id, cid, "home!")
     elif cmd in ("/world", "/silver", "/btc", "/eth", "/crypto", "/us", "/worldnews", "/spx", "/nasdaq"):
@@ -3076,6 +3078,64 @@ def gold_code_text(master: str) -> str:
             "بتتغير لوحدها الساعة 12 بالليل، والقديمة بتبطل. مفتاحك الأساسي شغال معاك على طول.")
 
 
+PA_WORDS = {"btc": "btc", "بيتكوين": "btc", "بتكوين": "btc", "₿": "btc", "gold": "p", "دهب": "p", "ذهب": "p", "xau": "p"}
+
+
+def price_alert_cmd(state: dict, uid: int, arg: str) -> str:
+    """🔔 /galert btc 50600 · /galert gold 3650 · /galert (list) · /galert del: the owner's own price levels.
+    The bot DMs once when the confirmed price (two sources) reaches the level, then the alert is gone."""
+    from . import goldengine as E
+    al = state.setdefault("palert", {}).setdefault(str(uid), [])
+    w = arg.replace(",", "").split()
+    help_ = ("🔔 <b>تنبيه سعر</b>\n<code>/galert btc 50600</code> · <code>/galert gold 3650</code>\n"
+             "<code>/galert</code> = تنبيهاتك · <code>/galert del</code> = امسحهم كلهم\n"
+             "هبعتلك أول ما السعر يوصل (بعد ما المصدرين يتفقوا)، مرة واحدة.")
+    if w and w[0].lower() in ("del", "clear", "امسح", "مسح"):
+        al.clear()
+        return "🗑 مسحت كل تنبيهات السعر."
+    if len(w) >= 2 and w[0].lower() in PA_WORDS:
+        key = PA_WORDS[w[0].lower()]
+        try:
+            lvl = float(w[1])
+        except ValueError:
+            return help_
+        cur = (E.PRICE.get(key) or {}).get("price")
+        if not cur:
+            return "⏳ مش لاقي سعر متأكد منه دلوقتي (المصدرين مش متفقين أو البوت لسه بيبدأ). جرب كمان دقيقة."
+        if len(al) >= 15:
+            return "عندك 15 تنبيه. امسح الأول بـ <code>/galert del</code>."
+        d = 1 if lvl > cur else -1
+        al.append({"k": key, "px": lvl, "d": d, "at": datetime.now(ZoneInfo(TIMEZONE)).strftime("%m-%d %H:%M")})
+        name = "₿ البيتكوين" if key == "btc" else "🟡 الدهب"
+        return (f"✅ تمام: هبعتلك لما {name} {'يطلع لـ' if d > 0 else 'ينزل لـ'} <b>{lvl:,.2f}</b>\n"
+                f"السعر دلوقتي {cur:,.2f} (فاضل {abs(lvl - cur):,.2f}$ = {abs(lvl / cur - 1) * 100:.2f}%).")
+    if not al:
+        return "مفيش تنبيهات سعر.\n\n" + help_
+    return "🔔 <b>تنبيهاتك</b>\n" + "\n".join(
+        f"• {'₿' if x['k'] == 'btc' else '🟡'} {'فوق' if x['d'] > 0 else 'تحت'} {x['px']:,.2f} (من {x['at']})" for x in al) + "\n\n" + help_
+
+
+async def price_alert_job(bot: Bot, state: dict) -> None:
+    """Every pass of the loop (seconds): the lowest/highest confirmed price since the last pass vs the levels."""
+    from . import goldengine as E
+    seen, E.SEEN = dict(E.SEEN), {}
+    if not seen or not state.get("palert"):
+        return
+    for uid, al in state["palert"].items():
+        keep = []
+        for x in al:
+            lo, hi = seen.get(x["k"], (None, None))
+            hit = lo is not None and ((hi >= x["px"]) if x["d"] > 0 else (lo <= x["px"]))
+            if not hit:
+                keep.append(x)
+                continue
+            name = "₿ البيتكوين" if x["k"] == "btc" else "🟡 الدهب"
+            cur = (E.PRICE.get(x["k"]) or {}).get("price") or x["px"]
+            await send(bot, int(uid), f"🔔 <b>{name} {'وصل فوق' if x['d'] > 0 else 'نزل تحت'} {x['px']:,.2f}</b>\n"
+                                      f"السعر دلوقتي {cur:,.2f} (المصدرين متفقين).\n<i>تنبيه بالسعر بس، مش توصية.</i>")
+        al[:] = keep
+
+
 async def gold_code_job(bot: Bot, state: dict, now: datetime) -> None:
     """Every morning from 07:30 Cairo: today's friends' code to the owner (once a day)."""
     ga = state.get("goldapp") or {}
@@ -3167,8 +3227,22 @@ async def gold_owner_job(bot: Bot, state: dict, now: datetime) -> None:
                            f" · هدف 1 {q(c['t1'])} · هدف 2 {q(c['t2'])}\nأقصى مدة 45 دقيقة.")
         return out
 
+    def news_soon() -> list[str]:
+        """📅 30 minutes before each big US news item (TradingView calendar): one heads-up to the owner."""
+        from . import goldengine as E
+        out, sent = [], mem.setdefault("cal", [])
+        for e in E.cal() or []:
+            m = (e["t"] - time.time()) / 60
+            if 0 < m <= 35 and e["id"] not in sent:
+                sent.append(e["id"])
+                exp = f" · المتوقع {e['forecast']}{e['unit']}" if e.get("forecast") is not None else ""
+                out.append(f"📢 <b>خبر قوي بعد {round(m)} دقيقة: {e['ar']}</b>{exp}\n"
+                           "الدهب والبيتكوين بيتحركوا بعنف وقت الخبر، والسبريد بيوسع. لو عندك صفقة: اتأكد إن الوقف موجود.")
+        del sent[:-60]
+        return out
+
     def work():
-        msgs = app_trades()
+        msgs = news_soon() + app_trades()
         if now.weekday() == 5:          # gold is shut on Saturday; bitcoin's trades still come through
             return msgs
         d = G.data(True)
@@ -3191,6 +3265,7 @@ async def scheduled(bot: Bot, state: dict) -> None:
     except Exception:
         log.exception("gold code job failed")
     try:
+        await price_alert_job(bot, state)       # 🔔 the owner's own gold/BTC price levels (/galert)
         await gold_owner_job(bot, state, now)   # 🔔 owner's gold push alerts: every minute, every day
     except Exception:
         log.exception("gold owner job failed")

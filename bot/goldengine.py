@@ -54,9 +54,11 @@ def scalp_tick() -> None:
 def reg_tick() -> None:
     """Hourly candles (Yahoo GC=F) → the breakout regime. Every minute; quicker right after the hour closes."""
     from . import goldbt as B, goldtrend as GT
+    from . import goldextra as X
     bars = B.candles("GC=F", "60d", "1h")
     if bars:
         SCALP["reg"] = GT.regime(bars)
+        SCALP["hours"] = X.hours_profile(bars)
     b5 = B.candles("GC=F", "5d", "5m")
     if len(b5) > 300:
         SCALP["b5"] = b5
@@ -64,12 +66,14 @@ def reg_tick() -> None:
     if h:
         BX["reg"] = GT.regime(h)
         BX["freg"] = GT.regime(h, n=FAST["n"])
+        BX["hours"] = X.hours_profile(h)
     b5 = B.candles(BTC["yahoo"], "5d", "5m")
     if len(b5) > 300:
         BX["b5"] = b5
 
 
 PRICE: dict = {"p": None, "btc": None}
+SEEN: dict = {}           # key -> (lowest, highest) confirmed price since the bot's last alert check
 
 # ₿ Bitcoin (owner 2026-12-21): price + math + the hourly trend card only. 5-minute scalps were tested on BTC and
 # lost after spread, so there are none. Sources: Binance BTCUSDT and Coinbase BTCUSD (TradingView) must agree.
@@ -120,8 +124,28 @@ def _set_price(key: str, x: dict | None, y: dict | None) -> None:
     """The live page price comes from the scans the gold/BTC loops already make (one TradingView request
     each; a separate price scan made TradingView refuse the server). Two sources must agree (0.3%)."""
     if _agree(x, y):
+        lo, hi = SEEN.get(key) or (x["close"], x["close"])
+        SEEN[key] = (min(lo, x["close"]), max(hi, x["close"]))     # for the owner's price alerts (bot)
         PRICE[key] = {"price": x["close"], "tvc": y["close"], "change": x.get("change"), "high": x.get("high"),
                       "low": x.get("low"), "ts": time.time()}
+
+
+CAL: dict = {"ev": None, "t": 0.0}
+
+
+def cal() -> list | None:
+    """Big US news of the coming week, refreshed every 30 min (kept if a refresh fails)."""
+    if time.time() - CAL["t"] > 1800:
+        CAL["t"] = time.time()
+        try:
+            from . import goldextra as X
+            ev = X.calendar()
+            if ev is not None:
+                CAL["ev"] = ev
+        except Exception:
+            log.exception("calendar failed")
+    ev = CAL["ev"]
+    return None if ev is None else [e for e in ev if e["t"] > time.time() - 6 * 3600][:12]
 
 
 def gold_view() -> dict:
@@ -141,6 +165,9 @@ def gold_view() -> dict:
                     t["odds"] = Q.odds(q, t["entry"], t["now_stop"], t["t1"], t["t2"], t["dir"], px)
     except Exception:
         log.exception("quant failed")
+    from . import goldextra as X
+    out["clock"] = {**X.session(), "profile": SCALP.get("hours")}
+    out["cal"] = cal()
     return out
 
 
@@ -173,6 +200,9 @@ def btc_view() -> dict:
             else:
                 nx["buy"] = nx["sell"] = None
     out["ana"] = BX["ana"]
+    from . import goldextra as X
+    out["clock"] = {**X.session(crypto=True), "profile": BX.get("hours")}
+    out["cal"] = cal()
     try:
         from . import goldquant as Q
         q = Q.compute(BX["b5"], px) if BX["b5"] else None

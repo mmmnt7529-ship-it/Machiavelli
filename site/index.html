@@ -101,6 +101,9 @@ body.btc .goldonly{display:none}
 .rbar i{position:absolute;top:-4px;width:4px;height:18px;border-radius:2px;background:var(--ink);transform:translateX(-50%)}
 .tft td,.tft th{padding:6px 4px;text-align:start;border-bottom:1px solid var(--line);font-size:14px}
 .tft{width:100%;border-collapse:collapse}
+.myin{width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:#2a2316;color:var(--ink);font:700 18px Cairo,sans-serif;padding:0 10px;direction:ltr}
+#my label{display:block;font-size:13px;color:var(--dim)}
+.hrs{display:flex;gap:2px;align-items:end;height:60px;margin-top:8px}.hrs i{flex:1;background:#5a4a2a;border-radius:2px 2px 0 0;min-width:0}.hrs i.now{background:var(--gold)}
 .scroll{overflow-x:auto}
 @media(prefers-reduced-motion:no-preference){.flash{animation:f .8s}@keyframes f{from{background:#3a3020}}}
 </style>
@@ -136,6 +139,24 @@ body.btc .goldonly{display:none}
       <span style="color:var(--dim)">$ · مخاطرة <b id="bal_rk">1</b>% في الصفقة</span>
     </div>
     <p class="note" id="bal_note"></p>
+  </section>
+
+  <section class="card" id="my">
+    <div class="top"><span>📒 صفقتي (تابع صفقتك اللي فتحتها عند الوسيط)</span></div>
+    <div class="qg" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+      <label>النوع<select id="my_side" style="width:100%;min-height:44px;border-radius:12px;background:#2a2316;color:var(--ink);border:1px solid var(--line);font:700 16px Cairo,sans-serif"><option value="1">شراء ↑</option><option value="-1">بيع ↓</option></select></label>
+      <label>سعر الدخول<input id="my_entry" inputmode="decimal" class="myin"></label>
+      <label>الحجم (لوت)<input id="my_lots" inputmode="decimal" class="myin" placeholder="0.01"></label>
+      <label>الوقف<input id="my_stop" inputmode="decimal" class="myin" placeholder="لازم"></label>
+      <label>الهدف<input id="my_tp" inputmode="decimal" class="myin" placeholder="اختياري"></label>
+      <div style="display:flex;gap:6px;align-items:end"><button class="btn" id="my_go" type="button" style="flex:1;min-height:44px">تابع</button><button class="btn" id="my_x" type="button" style="flex:1;min-height:44px">قفلتها</button></div>
+    </div>
+    <div id="my_body"></div>
+  </section>
+
+  <section class="card" id="clock">
+    <div class="top"><span>⏰ السوق دلوقتي</span></div>
+    <div id="cbody">بيحمّل…</div>
   </section>
 
   <section class="card best btconly" id="fast">
@@ -542,6 +563,69 @@ function drawAna(){
   if (a.context.length) h += `<div style="margin-top:10px">${a.context.map(x => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span><b>${esc(x.name)}</b> <span dir="ltr">${esc(x.v)}</span><br><small style="color:var(--dim)">${esc(x.txt)}</small></span></div>`).join("")}</div>`;
   $("abody").innerHTML = h + `<p class="note">ده وصف للسوق يسهّل عليك القراءة، مش إشارة دخول: المؤشرات لوحدها كانت زي رمي العملة في كل اختبار. الدخول من كارت «صفقة اليوم» أو «الاتجاه الكبير» بس.</p>`;
 }
+const MYK = () => "gmy_" + ASSET;
+function myGet(){ try { return JSON.parse(store.get(MYK()) || "null"); } catch (e) { return null; } }
+function myFill(){
+  const m = myGet() || {};
+  $("my_side").value = String(m.dir || 1);
+  for (const [k, id] of [["entry", "my_entry"], ["lots", "my_lots"], ["stop", "my_stop"], ["tp", "my_tp"]]) $(id).value = m[k] != null ? m[k] : "";
+  drawMy();
+}
+const MYD = {hit: null};
+function drawMy(){
+  const m = myGet(), px = (LP && LP.price) || (SC && SC.price);
+  if (!m) { $("my_body").innerHTML = `<p class="note">لو فتحت صفقة عند الوسيط، اكتبها هنا وأنا أتابعها لايف: الربح والخسارة بالدولار، وكام في المية من رصيدك، وإنت بعيد قد إيه عن الوقف. بتتحفظ على موبايلك بس.<br>🔔 وعاوز تنبيه على تليجرام لما السعر يوصل لرقم؟ ابعت للبوت: <code dir="ltr">/galert btc 50600</code> أو <code dir="ltr">/galert gold 3650</code></p>`; return; }
+  if (!px) { $("my_body").textContent = "مستني السعر…"; return; }
+  const d = m.dir, cap = parseFloat($("cap").value) || 0, u = m.lots * U();
+  const pl = (px - m.entry) * d * u, pct = cap ? pl / cap * 100 : null;
+  const day = ASSET === "btc" ? (SC && SC.ana && SC.ana.moves && SC.ana.moves["يوم"]) : (D && D.atr);
+  let h = `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px"><span class="side ${d > 0 ? "b" : "s"}">${d > 0 ? "شراء ↑" : "بيع ↓"} ${m.lots} لوت</span>
+    <span class="pl ${cls(pl)}">${pl > 0 ? "+" : ""}${f(pl)}$${pct != null ? ` <small style="font-size:15px">(${pct > 0 ? "+" : ""}${pct.toFixed(1)}% من رصيدك)</small>` : ""}</span></div>`;
+  h += `<p class="note" style="margin-top:4px">من ${f(m.entry)} لـ ${f(px)} · كل 1$ في السعر = ${f(u)}$ عندك</p>`;
+  if (m.stop) {
+    const loss = Math.abs(m.entry - m.stop) * u, dist = (px - m.stop) * d, hit = dist <= 0;
+    h += `<div class="${hit ? "warn" : "when"}">🛑 الوقف ${f(m.stop)} · ${hit ? "<b>السعر عدّى الوقف! اتأكد إن الصفقة اتقفلت عند الوسيط</b>" : `فاضل <b>${f(dist)}$</b>`} · لو ضرب = <b class="dn">−${f(loss)}$</b>${cap ? ` (${(loss / cap * 100).toFixed(1)}% من رصيدك)` : ""}</div>`;
+    if (cap && loss / cap > 0.03) h += `<div class="warn">⚠️ الوقف ده هيخسرك أكتر من 3% من رصيدك. الحجم كبير على الحساب.</div>`;
+    if (hit && MYD.hit !== "s" + m.stop) { MYD.hit = "s" + m.stop; beep(); }
+  } else {
+    h += `<div class="warn">🚨 <b>مفيش وقف!</b> ${day ? `لو السعر مشي ضدك حركة يوم عادية (${f(day)}$) هتخسر <b>${f(day * u)}$</b>${cap ? ` = ${(day * u / cap * 100).toFixed(0)}% من رصيدك` : ""}.` : ""} حط وقف عند الوسيط دلوقتي.</div>`;
+  }
+  if (m.tp) {
+    const gain = Math.abs(m.tp - m.entry) * u, left = (m.tp - px) * d;
+    h += `<div class="when">🎯 الهدف ${f(m.tp)} · ${left <= 0 ? `<b class="up">وصل! اقفل أو انقل الوقف</b>` : `فاضل <b>${f(left)}$</b>`} · لو وصل = <b class="up">+${f(gain)}$</b>${m.stop ? ` · العائد للمخاطرة ${(Math.abs(m.tp - m.entry) / Math.abs(m.entry - m.stop)).toFixed(1)}` : ""}</div>`;
+    if (left <= 0 && MYD.hit !== "t" + m.tp) { MYD.hit = "t" + m.tp; beep(); }
+  }
+  $("my_body").innerHTML = h;
+}
+$("my_go").addEventListener("click", () => {
+  const n = id => parseFloat(($(id).value || "").replace(",", "")) || null;
+  const m = {dir: parseInt($("my_side").value), entry: n("my_entry"), lots: n("my_lots"), stop: n("my_stop"), tp: n("my_tp")};
+  if (!m.entry || !m.lots) { $("my_body").innerHTML = `<div class="warn">اكتب سعر الدخول والحجم على الأقل.</div>`; return; }
+  if (m.stop && (m.stop - m.entry) * m.dir >= 0) { $("my_body").innerHTML = `<div class="warn">الوقف في الناحية الغلط: في ${m.dir > 0 ? "الشراء الوقف تحت الدخول" : "البيع الوقف فوق الدخول"}.</div>`; return; }
+  store.set(MYK(), JSON.stringify(m)); MYD.hit = null; drawMy();
+});
+$("my_x").addEventListener("click", () => { store.set(MYK(), ""); myFill(); });
+function drawClock(){
+  const c = SC && SC.clock; if (!c) return;
+  const p = c.profile;
+  let h = `<div class="verdict" style="font-size:19px">${esc(c.txt)}</div>`;
+  if (p && p.now) h += `<p class="note" style="margin-top:4px">الساعة دي (${p.now.h}:00 القاهرة) بتتحرك في المتوسط <b dir="ltr">${f(p.now.avg)}$</b> · ${esc(p.now_txt)} · المتوسط ${f(p.mean)}$ في الساعة</p>
+    <div class="hrs">${p.hours.map(x => `<i class="${x.h === p.now.h ? "now" : ""}" style="height:${Math.min(100, x.rel * 50).toFixed(0)}%" title="${x.h}:00"></i>`).join("")}</div>
+    <div class="row" style="font-size:12px;color:var(--dim)"><span>${p.hours[0].h}:00</span><span>أنشط ساعات: ${p.best.map(h => h + ":00").join(" · ")}</span><span>${p.hours[p.hours.length - 1].h}:00</span></div>
+    <p class="note">من شموع آخر 60 يوم، بتوقيت القاهرة. الساعات النشيطة فيها حركة أكبر (ربح أو خسارة أكبر)، والهادية الوقف فيها بياخد وقت. الإجازات بتغيّر ده.</p>`;
+  const ev = (c && SC.cal) || [], now = Date.now() / 1000;
+  const fmt = t => new Intl.DateTimeFormat("ar-EG-u-nu-latn", {timeZone: "Africa/Cairo", weekday: "long", day: "numeric", month: "numeric", hour: "numeric", minute: "2-digit"}).format(new Date(t * 1000));
+  const soon = ev.find(e => e.t > now - 900 && e.t < now + 3600);
+  if (soon) {
+    const m = Math.round((soon.t - now) / 60);
+    h = `<div class="warn">📢 <b>${esc(soon.ar)}</b> ${m > 0 ? `بعد <b>${m} دقيقة</b>` : `نزل من ${-m} دقيقة`}: وقت الأخبار القوية السعر بيتحرك بعنف في الاتجاهين، والسبريد بيوسع، والوقف ممكن يتضرب في ثانية. لو مش لازم، استنى لما الحركة تهدى.</div>` + h;
+  }
+  if (ev.length) h += `<div style="margin-top:10px"><b>📅 أخبار أمريكا القوية الجاية</b>${ev.slice(0, 8).map(e => {
+      const done = e.actual != null;
+      return `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${esc(e.ar)}<br><small style="color:var(--dim)">${fmt(e.t)}${e.forecast != null ? ` · المتوقع <span dir="ltr">${esc(String(e.forecast))}${esc(e.unit)}</span>` : ""}${e.previous != null ? ` · السابق <span dir="ltr">${esc(String(e.previous))}${esc(e.unit)}</span>` : ""}</small></span>${done ? `<b dir="ltr">${esc(String(e.actual))}${esc(e.unit)}</b>` : ""}</div>`;
+    }).join("")}<p class="note">من أجندة TradingView الاقتصادية (مصدر واحد). المواعيد بتوقيت القاهرة. الأخبار دي بتحرك الدهب والبيتكوين جامد.</p></div>`;
+  $("cbody").innerHTML = h;
+}
 function recHTML(st, name){
   if (!st || st.n == null) return "";
   return `<p class="note">سجل ${name}: ${st.n} صفقة · كسبانة ${st.wins} · نسبة <b dir="ltr">${st.rate == null ? "-" : st.rate + "%"}</b> · الصافي <b dir="ltr" class="${cls(st.net_r)}">${st.net_r}R</b>${st.today_n != null ? ` · النهارده ${st.today_n} <b dir="ltr" class="${cls(st.today_r)}">${st.today_r}R</b>` : ""}</p>`;
@@ -570,7 +654,7 @@ function drawScalp(){
   const s = SC; if (!s) return;
   balNote();
   if (s.price != null) { $("price").textContent = f(s.price); if (s.change != null) { $("chg").textContent = sg(s.change); $("chg").className = "chg " + cls(s.change); } }
-  drawTrend(); drawBT(); drawQuant(); if (s.asset === "btc") { drawFast(); drawAna(); }
+  drawTrend(); drawBT(); drawQuant(); drawClock(); drawMy(); if (s.asset === "btc") { drawFast(); drawAna(); }
   if (s.noscalp) {
     const a = s.bt && s.bt.scalp_any;
     $("sbody").innerHTML = `<div class="verdict">⛔ مفيش سكالب للبيتكوين</div><p class="note">جربت نفس صفقات الـ 5 دقايق على البيتكوين${a && a.n ? ` (${a.n} صفقة من ${esc(a.frm)})` : ""}: ${a && a.n ? `كسبت <b dir="ltr">${a.win}%</b> وصافيها <b dir="ltr" class="${cls(a.net_r)}">${a.net_r}R</b>` : "خسرت"} بعد السبريد. السبريد في البيتكوين بياكل الصفقات الصغيرة، فمش هعرضلك صفقات خسرانة في الاختبار. استخدم كارت الاتجاه الكبير فوق.</p>`;
@@ -668,6 +752,7 @@ function setAsset(a){
   SC = null; RT.v = null; RS.v = null; RF.v = null; balNote();
   for (const id of ["tbody", "sbody", "qbody", "btbody", "fbody", "abody"]) $(id).textContent = "بيحمّل…";
   $("price").textContent = "—"; $("chg").textContent = ""; $("state").textContent = a === "btc" ? "Binance = Coinbase" : "";
+  LP = null; myFill(); $("cbody").textContent = "بيحمّل…";
   loadScalp(); livePrice(); if (a === "gold") load();
 }
 $("tab_gold").addEventListener("click", () => setAsset("gold"));
