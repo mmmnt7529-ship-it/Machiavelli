@@ -94,6 +94,13 @@ input{width:100%;min-height:44px;font:16px Cairo,sans-serif;border-radius:12px;b
 .err{border-color:var(--dn);color:#ffd2ce}
 #gate{display:none}
 body.btc .goldonly{display:none}
+.btconly{display:none}body.btc .btconly{display:block}
+.plan{margin:10px 0 0;padding:10px 12px;background:#2a2316;border-radius:12px;font-size:15px}
+.plan ol{margin:6px 0 0;padding-inline-start:20px}.plan li{padding:2px 0}
+.rbar{position:relative;height:10px;border-radius:6px;background:linear-gradient(90deg,var(--dn),#5a4a2a,var(--up));margin:6px 0 2px}
+.rbar i{position:absolute;top:-4px;width:4px;height:18px;border-radius:2px;background:var(--ink);transform:translateX(-50%)}
+.tft td,.tft th{padding:6px 4px;text-align:start;border-bottom:1px solid var(--line);font-size:14px}
+.tft{width:100%;border-collapse:collapse}
 .scroll{overflow-x:auto}
 @media(prefers-reduced-motion:no-preference){.flash{animation:f .8s}@keyframes f{from{background:#3a3020}}}
 </style>
@@ -131,14 +138,24 @@ body.btc .goldonly{display:none}
     <p class="note" id="bal_note"></p>
   </section>
 
+  <section class="card best btconly" id="fast">
+    <div class="top"><span>⚡ صفقة اليوم السريعة (اختراق 24 ساعة مع الاتجاه)</span></div>
+    <div id="fbody">بيحمّل…</div>
+  </section>
+
   <section class="card best" id="trend">
     <div class="top"><span id="ttitle">🏆 الاتجاه الكبير (الإشارة اللي نجحت في الاختبار)</span></div>
     <div id="tbody">بيحمّل…</div>
   </section>
 
-  <section class="card best" id="scalp">
+  <section class="card best goldonly" id="scalp">
     <div class="top"><span>⚡ صفقة دلوقتي (بسعر السوق)</span><button class="btn" id="snd" type="button" style="flex:none;min-height:36px;padding:0 12px">🔔 فعّل الصوت</button></div>
     <div id="sbody">بيحمّل…</div>
+  </section>
+
+  <section class="card btconly" id="ana">
+    <div class="top"><span>🔍 تحليل البيتكوين: 4 فريمات + السوق كله</span></div>
+    <div id="abody">بيحلل…</div>
   </section>
 
   <section class="card" id="quant">
@@ -276,7 +293,11 @@ body.btc .goldonly{display:none}
     const w = await who(q.get("key") || "");
     if (!w || w === "blocked") return json({denied: w || "wrong"}, 403);
     try {
-      if (m[1] === "price") return json(await price(btc));
+      if (m[1] === "price") {           // the page checks r.url to drop a reply meant for the other tab
+        const res = json(await price(btc));
+        Object.defineProperty(res, "url", {value: location.origin + u});
+        return res;
+      }
       const d = await getDoc();
       if (stale(d)) return json(m[1] === "data" ? {error: "البيانات واقفة: البوت بيتنقل بين تشغيلتين أو مش شغال. هحاول تاني لوحدي."} : {cur: null, stale: true});
       if (m[1] === "scalp") return json(btc ? d.btc : d.gold);
@@ -471,18 +492,68 @@ function tradeHTML(t, px, extra){
     ${t.half ? `<div class="when up"><b>✅ هدف 1 اتضرب: اقفل نص الصفقة، والوقف بقى على سعر الدخول</b></div>` : ""}
     ${od}${size}`;
 }
+function planHTML(t, hours){
+  const L = lotsFor(t.risk), cap = parseFloat($("cap").value) || 0;
+  const sz = !cap ? "اكتب رصيدك فوق عشان أحسبه" : L >= 0.01 ? `<b>${L.toFixed(2)} لوت</b> (على رصيدك ${f(cap)}$ ومخاطرة ${$("rk").value}%)`
+    : `<b>أقل من 0.01 لوت</b> على رصيدك: أصغر حجم عند الوسيط هيخاطر بأكتر من ${$("rk").value}% (شوف التحذير فوق)`;
+  return `<div class="plan">📋 <b>خطة الصفقة خطوة بخطوة</b><ol>
+    <li>الحجم: ${sz}.</li>
+    <li>حط الوقف عند الوسيط <b dir="ltr">${f(t.stop)}</b> أول ما تدخل. من غيره الخسارة ملهاش حد.</li>
+    <li>حط أمر جني ربح على هدف 2 <b dir="ltr">${f(t.t2)}</b>.</li>
+    <li>لما يوصل هدف 1 <b dir="ltr">${f(t.t1)}</b>: اقفل نص الصفقة، وانقل الوقف لسعر الدخول <b dir="ltr">${f(t.entry)}</b> (كده الباقي مش هيخسر).</li>
+    <li>لو مخلصتش خلال ${hours} ساعة: اقفلها بسعر السوق. البرنامج هيقولك.</li>
+    <li>لو الاتجاه الكبير اتقلب: اقفلها. البرنامج هيقفلها في سجله ويبعتلك على تليجرام.</li></ol></div>`;
+}
+function drawFast(){
+  const F = SC.fast; if (!F) { $("fbody").textContent = "بيجهّز شموع الساعة…"; return; }
+  const b = SC.bt && SC.bt.fast;
+  const tst = b && b.n ? `<p class="note">🧪 في الاختبار (${esc(b.from)} ← ${esc(b.to)}): ${b.n} صفقة · كسب <b dir="ltr">${b.win}%</b> · متوسط <b dir="ltr" class="${cls(b.avg_r)}">${b.avg_r}R</b> · حوالي ${b.per_week} في الأسبوع · فترة من الـ 4 خسرت شوية (${b.quarters.join(" ← ")}). ميزة صغيرة، مش مضمونة.</p>` : "";
+  if (F.cur) {
+    const t = F.cur; alertNew(t.at, RF);
+    $("fbody").innerHTML = tradeHTML(t, SC.price, `${esc(t.sig)} · من ${t.age_h} ساعة · فاضل ${t.left_h} ساعة`) + planHTML(t, t.hours || 24) + recHTML(F.stats, "صفقة اليوم") + tst;
+    return;
+  }
+  const n = F.next, big = F.big;
+  let h;
+  if (!big) h = `<div class="verdict">⏸ مفيش اتجاه كبير واضح: مفيش صفقات سريعة</div><p class="note">الصفقة السريعة بتمشي بس مع الاتجاه الكبير. عكسه كانت أضعف في الاختبار.</p>`;
+  else {
+    h = `<div class="verdict">⏳ مستني اختراق ${big > 0 ? "لفوق (شراء)" : "لتحت (بيع)"}</div>`;
+    if (n && (n.buy || n.sell)) h += `<div class="trig">${n.buy ? `🟢 لو شمعة ساعة قفلت <u>فوق</u> <b>${f(n.buy)}</b> ← <b class="up" style="font-size:18px">شراء فوري</b>` : `🔴 لو شمعة ساعة قفلت <u>تحت</u> <b>${f(n.sell)}</b> ← <b class="dn" style="font-size:18px">بيع فوري</b>`}
+      <div class="tag" style="margin:4px 0 0">ده ${n.buy ? "أعلى" : "أقل"} سعر في آخر 24 ساعة · الساعة دي بتقفل بعد ${n.mins_to_close} دقيقة · هيوصلك على تليجرام فورًا</div></div>`;
+    else h += `<p class="note">السعر في الجنب الغلط من متوسط 200 ساعة دلوقتي، فمفيش مستوى دخول.</p>`;
+  }
+  if (F.note) h += `<p class="note">${esc(F.note)}</p>`;
+  $("fbody").innerHTML = h + `<p class="note">ليه مش 5 دقايق؟ اختبرت صفقات الـ 5 والـ 15 دقيقة على البيتكوين وخسرت بعد السبريد. دي أسرع حاجة كسبت: متوسطها بيقعد حوالي 7 ساعات، وأقصاها يوم.</p>` + recHTML(F.stats, "صفقة اليوم") + tst;
+}
+function drawAna(){
+  const a = SC.ana; if (!a) { $("abody").textContent = "بيحلل…"; return; }
+  const c = v => v > 0 ? "up" : v < 0 ? "dn" : "";
+  let h = `<div class="verdict ${c(a.total)}" style="font-size:22px">الصورة: ${esc(a.word)} <small dir="ltr">(${a.total > 0 ? "+" : ""}${a.total})</small></div>
+    <p class="note" style="margin-top:4px">${a.agree ? "✅ الفريمات الأربعة متفقة" : "⚠️ الفريمات مختلفة: السوق متلخبط، خلّي الحجم أصغر"}</p>
+    <table class="tft"><tr><th>الفريم</th><th>الاتجاه</th><th>RSI</th><th>MACD</th><th>ADX</th></tr>
+    ${a.tfs.map(t => `<tr><td>${esc(t.tf)}</td><td class="${t.score >= 2 ? "up" : t.score <= -2 ? "dn" : ""}"><b>${esc(t.word)}</b></td><td dir="ltr">${t.rsi}</td><td>${esc(t.macd)}</td><td dir="ltr">${t.adx ?? "-"}</td></tr>`).join("")}</table>`;
+  const notes = a.tfs.flatMap(t => t.notes.filter(x => x.startsWith("RSI")).map(x => t.tf + ": " + x));
+  if (notes.length) h += `<p class="note">${notes.map(esc).join(" · ")}</p>`;
+  h += a.ranges.map(r => `<div style="margin-top:10px"><div class="row"><span>مكانه في مدى ${esc(r.name)}</span><b dir="ltr">${r.pos}%</b></div>
+    <div class="rbar"><i style="left:${Math.max(0, Math.min(100, r.pos))}%"></i></div>
+    <div class="row" style="font-size:13px;color:var(--dim)"><span>أقل ${f(r.lo)}</span><span>أعلى ${f(r.hi)}</span></div></div>`).join("");
+  if (a.moves) h += `<div class="qg">${Object.entries(a.moves).map(([k, v]) => `<div>الحركة المعتادة في ${esc(k)}<b>${f(v)}$</b></div>`).join("")}</div>`;
+  if (a.perf) h += `<div class="qg">${a.perf.map(p => `<div>${esc(p.name)}<b class="${c(p.v)}">${p.v > 0 ? "+" : ""}${p.v}%</b></div>`).join("")}</div>`;
+  if (a.context.length) h += `<div style="margin-top:10px">${a.context.map(x => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span><b>${esc(x.name)}</b> <span dir="ltr">${esc(x.v)}</span><br><small style="color:var(--dim)">${esc(x.txt)}</small></span></div>`).join("")}</div>`;
+  $("abody").innerHTML = h + `<p class="note">ده وصف للسوق يسهّل عليك القراءة، مش إشارة دخول: المؤشرات لوحدها كانت زي رمي العملة في كل اختبار. الدخول من كارت «صفقة اليوم» أو «الاتجاه الكبير» بس.</p>`;
+}
 function recHTML(st, name){
   if (!st || st.n == null) return "";
   return `<p class="note">سجل ${name}: ${st.n} صفقة · كسبانة ${st.wins} · نسبة <b dir="ltr">${st.rate == null ? "-" : st.rate + "%"}</b> · الصافي <b dir="ltr" class="${cls(st.net_r)}">${st.net_r}R</b>${st.today_n != null ? ` · النهارده ${st.today_n} <b dir="ltr" class="${cls(st.today_r)}">${st.today_r}R</b>` : ""}</p>`;
 }
 function alertNew(at, ref){ if (at && at !== ref.v) { if (ref.v) { beep(); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {} } ref.v = at; } }
-const RT = {v: null}, RS = {v: null};
+const RT = {v: null}, RS = {v: null}, RF = {v: null};
 function drawTrend(){
   const T = SC.trend; if (!T) { $("tbody").textContent = "بيجهّز شموع الساعة…"; return; }
   if (T.cur) {
     const t = T.cur; alertNew(t.at, RT);
     $("tbody").innerHTML = `<div class="tag" style="margin:0">${t.kind === "with" ? "📈 صفقة مع الاتجاه (ميزتها أصغر من الاختراق: حجم أصغر)" : "🚀 صفقة اختراق (الأقوى في الاختبار)"}</div>` +
-      tradeHTML(t, SC.price, `${esc(t.sig)} · من ${t.age_h} ساعة · فاضل ${t.left_h} ساعة`) +
+      tradeHTML(t, SC.price, `${esc(t.sig)} · من ${t.age_h} ساعة · فاضل ${t.left_h} ساعة`) + planHTML(t, t.hours || 48) +
       `<p class="note">صفقة أطول (ساعات، مش دقايق): الوقف أوسع والحجم لازم يبقى أصغر.</p>` + recHTML(T.stats, "الاتجاه الكبير");
     return;
   }
@@ -499,7 +570,7 @@ function drawScalp(){
   const s = SC; if (!s) return;
   balNote();
   if (s.price != null) { $("price").textContent = f(s.price); if (s.change != null) { $("chg").textContent = sg(s.change); $("chg").className = "chg " + cls(s.change); } }
-  drawTrend(); drawBT(); drawQuant();
+  drawTrend(); drawBT(); drawQuant(); if (s.asset === "btc") { drawFast(); drawAna(); }
   if (s.noscalp) {
     const a = s.bt && s.bt.scalp_any;
     $("sbody").innerHTML = `<div class="verdict">⛔ مفيش سكالب للبيتكوين</div><p class="note">جربت نفس صفقات الـ 5 دقايق على البيتكوين${a && a.n ? ` (${a.n} صفقة من ${esc(a.frm)})` : ""}: ${a && a.n ? `كسبت <b dir="ltr">${a.win}%</b> وصافيها <b dir="ltr" class="${cls(a.net_r)}">${a.net_r}R</b>` : "خسرت"} بعد السبريد. السبريد في البيتكوين بياكل الصفقات الصغيرة، فمش هعرضلك صفقات خسرانة في الاختبار. استخدم كارت الاتجاه الكبير فوق.</p>`;
@@ -529,6 +600,7 @@ function drawBT(){
   let h = "";
   if (b.trend) h += row(`🏆 الاتجاه الكبير (${b.trend.from} ← ${b.trend.to})`, b.trend) +
     `<p class="note">مقسوم 4 فترات، صافي كل فترة: ${b.trend.quarters.map(L).join(" ← ")} · حوالي ${b.trend.per_week} صفقة في الأسبوع · أسوأ تراجع ${b.trend.max_dd_r}R</p>`;
+  if (b.fast) h += row(`⚡ صفقة اليوم: اختراق 24 ساعة مع الاتجاه`, b.fast) + `<p class="note">صافي كل فترة: ${b.fast.quarters.map(L).join(" ← ")} · حوالي ${b.fast.per_week} صفقة في الأسبوع · أسوأ تراجع ${b.fast.max_dd_r}R · أقصى مدة 24 ساعة</p>`;
   if (b.with) h += row(`📈 مع الاتجاه في أي ساعة`, b.with) + `<p class="note">صافي كل فترة: ${b.with.quarters.map(L).join(" ← ")} · حوالي ${b.with.per_week} صفقة في الأسبوع · أسوأ تراجع ${b.with.max_dd_r}R (كبير: عشان كده حجمها أصغر)</p>`;
   if (b.scalp_any) h += row(`⚡ سكالب 5 دقايق (من ${esc(b.scalp_any.frm)})`, b.scalp_any) + `<p class="note">خسران بعد السبريد، عشان كده مفيش سكالب للبيتكوين.</p>`;
   if (b.cost) h += `<p class="note">السبريد المحسوب: ${b.cost}$ لكل بيتكوين في كل صفقة.</p>`;
@@ -568,7 +640,7 @@ async function livePrice(){
     $("upd").textContent = "مباشر " + p.time + " القاهرة"; $("dot").className = "dot";
     if (SC) {
       SC.price = p.price;
-      for (const t of [SC.cur, SC.trend && SC.trend.cur]) if (t) { t.pl = Math.round((p.price - t.entry) * t.dir * 100) / 100; t.r = Math.round(t.pl / t.risk * 100) / 100; }
+      for (const t of [SC.cur, SC.trend && SC.trend.cur, SC.fast && SC.fast.cur]) if (t) { t.pl = Math.round((p.price - t.entry) * t.dir * 100) / 100; t.r = Math.round(t.pl / t.risk * 100) / 100; }
       drawScalp();
     }
   } catch (e) {}
@@ -593,8 +665,8 @@ function setAsset(a){
   ASSET = a; store.set("gasset", a); document.body.classList.toggle("btc", a === "btc");
   $("tab_gold").setAttribute("aria-pressed", a === "gold"); $("tab_btc").setAttribute("aria-pressed", a === "btc");
   $("ttitle").textContent = a === "btc" ? "🏆 الاتجاه الكبير للبيتكوين (أضعف من الدهب في الاختبار)" : "🏆 الاتجاه الكبير (الإشارة اللي نجحت في الاختبار)";
-  SC = null; RT.v = null; RS.v = null; balNote();
-  for (const id of ["tbody", "sbody", "qbody", "btbody"]) $(id).textContent = "بيحمّل…";
+  SC = null; RT.v = null; RS.v = null; RF.v = null; balNote();
+  for (const id of ["tbody", "sbody", "qbody", "btbody", "fbody", "abody"]) $(id).textContent = "بيحمّل…";
   $("price").textContent = "—"; $("chg").textContent = ""; $("state").textContent = a === "btc" ? "Binance = Coinbase" : "";
   loadScalp(); livePrice(); if (a === "gold") load();
 }

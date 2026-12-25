@@ -25,7 +25,7 @@ from pathlib import Path
 log = logging.getLogger("goldhub")
 BRANCH = "gold-data"
 DIR = Path(os.environ.get("GOLD_HUB_DIR") or Path(__file__).resolve().parent.parent / "gold_hub")
-FILES = ("gold_trend.json", "gold_scalps.json", "btc_trend.json", "gold_journal.json", "bt.json")
+FILES = ("gold_trend.json", "gold_scalps.json", "btc_trend.json", "btc_fast.json", "gold_journal.json", "bt.json")
 PAGE_URL = "https://mmmnt7529-ship-it.github.io/Machiavelli/"
 HUB: dict = {"on": False, "pub": 0.0, "err": None, "master": None}
 
@@ -125,9 +125,11 @@ def _run(stop: threading.Event) -> None:
     os.environ["GOLD_SCALP_DB"] = str(DIR / "gold_scalps.json")
     os.environ["GOLD_TREND_DB"] = str(DIR / "gold_trend.json")
     os.environ["GOLD_BTC_DB"] = str(DIR / "btc_trend.json")
+    os.environ["GOLD_FAST_DB"] = str(DIR / "btc_fast.json")
     _load_bt()
     try:
-        bt_at = json.loads((DIR / "bt.json").read_text()).get("_at", 0)
+        _b = json.loads((DIR / "bt.json").read_text())
+        bt_at = _b.get("_at", 0) if "fast" in (_b.get("btc") or {}) else 0   # new test added → recompute
     except Exception:
         bt_at = 0
     last = {"scalp": 0.0, "btc": 0.0, "reg": 0.0, "tick": 0.0, "pub": 0.0}
@@ -137,7 +139,7 @@ def _run(stop: threading.Event) -> None:
         bt_th.start()
     while not stop.is_set():
         now = time.time()
-        for name, every, fn in (("reg", 60, E.reg_tick), ("scalp", 4, E.scalp_tick), ("btc", 6, E.btc_tick),
+        for name, every, fn in (("reg", 60, E.reg_tick), ("scalp", 4, E.scalp_tick), ("btc", 5, E.btc_tick),
                                 ("tick", 60, E.tick)):
             if now - last[name] >= every:
                 last[name] = now

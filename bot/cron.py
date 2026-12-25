@@ -3139,6 +3139,26 @@ async def gold_owner_job(bot: Bot, state: dict, now: datetime) -> None:
                 x = last[0]
                 out.append(f"🏁 <b>{name} · صفقة الاتجاه الكبير اتقفلت</b>: {x['side']} من {q(x['entry'])} لـ {q(x['exit'])}"
                            f" = <b>{x['r']:+}R</b> ({x['status']})")
+            fs = s.get("fast") or {}
+            ft = fs.get("cur")
+            if asset == "btc" and ft and seen.get("btc_fast") != ft.get("at"):
+                first = "btc_fast" not in seen
+                seen["btc_fast"] = ft.get("at")
+                if not first:
+                    out.append(f"⚡ <b>₿ صفقة اليوم السريعة: {ft['side']} دلوقتي بسعر السوق</b>\n{ft.get('sig', '')}\n"
+                               f"دخول {q(ft['entry'])} · وقف {q(ft['stop'])}\nهدف 1 {q(ft['t1'])} (اقفل النص والوقف على الدخول)"
+                               f" · هدف 2 {q(ft['t2'])}\nأقصى مدة 24 ساعة (متوسطها في الاختبار حوالي 7 ساعات).\n"
+                               "ميزتها صغيرة في الاختبار: أصغر حجم.")
+            if asset == "btc" and fs:
+                fl = (fs.get("stats") or {}).get("last") or []
+                ftop = fl[0].get("closed") if fl else ""
+                if "btc_fast_done" not in seen:
+                    seen["btc_fast_done"] = ftop
+                elif ftop and seen["btc_fast_done"] != ftop:
+                    seen["btc_fast_done"] = ftop
+                    x = fl[0]
+                    out.append(f"🏁 <b>₿ صفقة اليوم اتقفلت</b>: {x['side']} من {q(x['entry'])} لـ {q(x['exit'])}"
+                               f" = <b>{x['r']:+}R</b> ({x['status']})")
             c = s.get("cur")
             if c and str(c.get("label", "")).startswith("إعداد") and seen.get("scalp") != c.get("at"):
                 seen["scalp"] = c.get("at")
