@@ -4,3 +4,6 @@ __pycache__/
 live/gold_journal.json
 live/gold_scalps.json
 gold_hub/
+live/btc_trend.json
+live/btc_fast.json
+live/gold_trend.json
