@@ -102,6 +102,13 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   to those chats with Forbidden). Keeps working everywhere else. /unquiet@<bot> undoes it. Admin is told in private. Exception (owner 2026-12-17): /vip in a quiet group still makes it
   the VIP group (one short reply allowed there, `quiet_command`); invites/removals work, the group stays quiet otherwise.
   Easier: admin /vipgroup in private → buttons with every group the bot knows (`vg:<id>`) → nothing typed in the group.
+- 👥 Official group (`bot/maingroup.py`, `state["main"]`, owner 2026-12-26: «لازم الكل يخش وإلا البوت هيقف»): the owner creates
+  it and makes the bot admin, then /maingroup in private → pick it (`mg:set:<id>`; invite link made by the bot, or its
+  public @username). From then on PRIVATE on-demand tools need membership (`get_chat_member`, cached 6 h / 20 s); others
+  get one join message + «✅ دخلت» (`mg:chk`). Never locked: admins, paying Pro, /start + type question, /stop, /pro and
+  payments, /key, /help. A failed check lets people through. Scheduled DMs keep going. `mg:ann` = one announcement,
+  pinned with notification in every other group + DM to subscribers (once, `main["announced"]`); `mg:off`/`mg:on`.
+  Logo: `assets/group_logo.png`.
 - 💬 Community posts (`bot/community.py`, `cron.community_job`, `state["community"]` done/ix; owner 2026-12-26: «ارجع اكتب في
   الجروب العام… حاجات مختلفة… قاعدة جماهيرية»): not market data. Session days 16:45 discussion question + 20:30 quiz
   (Mon poll, Wed bot tool, Thu humor); Friday 11:30 story, 13:30 quiz, 17:00 question, 19:00 humor, 21:00 bot tool;
