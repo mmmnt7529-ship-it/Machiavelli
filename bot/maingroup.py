@@ -72,3 +72,19 @@ def announce_text(state: dict) -> str:
 
 def announce_keyboard(state: dict) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([[InlineKeyboardButton("👥 ادخل جروب ميكافيلي", url=S(state)["link"])]])
+
+
+# Owner 2026-12-26: «77 عضو بس واحنا 2100 في البوت». One targeted, resumable DM to subscribers who are NOT in the group yet.
+INVITE_FROM = "2026-12-26 19:30"
+INVITE_UNTIL = "21:30"   # never late at night; continues the next day from INVITE_HM
+INVITE_HM = "11:00"
+
+
+def invite_text(state: dict) -> str:
+    return ("👥 <b>إنت لسه مش في جروب ميكافيلي الرسمي</b>\n\n"
+            "البوت هيفضل يبعتلك هنا زي ما هو، بس فيه حاجات بقت بتنزل في الجروب بس:\n\n"
+            "🏆 ترتيب تحدي ميكا كل يوم بعد القفل (في الجروبات التانية يوم الخميس بس)\n"
+            "📰 كل أخبار البورصة المصرية أول بأول\n"
+            "🔍 كل يوم الساعة 5: سهم تحت المجهر بأرباحه وسعره العادل\n\n"
+            "وأدوات البوت في الخاص (كارت السهم، التنبيهات، المحفظة) بقت لأعضاء الجروب. الدخول مجاني بدوسة واحدة.\n\n"
+            "دي رسالة واحدة بس، مش هتتكرر.")
