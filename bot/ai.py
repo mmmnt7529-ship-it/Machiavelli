@@ -25,11 +25,57 @@ GEMINI_MODELS = [m.strip() for m in os.environ.get(
 STATE_KEY = ""       # the owner can also send it to the bot with /aikey (kept encrypted in state["aikey"])
 
 
+# 🍸 «كوكتيل» (owner 2026-12-26: «ضيف شات جي بي تي… نعمل كوكتيل قوي»): ChatGPT (OpenAI) as one more brain.
+# Order: Claude → ChatGPT → Gemini; each reply must pass the same rules (_clean / numbers_ok) or the next one is tried.
+# Key: OPENAI_API_KEY secret, or /aikey sk-... in private (kept encrypted in state["openaikey"]). Paid by OpenAI per use.
+OPENAI_KEY = os.environ.get("OPENAI_API_KEY", "").strip()
+OPENAI_MODELS = [m.strip() for m in os.environ.get("OPENAI_MODEL", "gpt-5-mini,gpt-4.1-mini,gpt-4o-mini").split(",") if m.strip()]
+OPENAI_STATE_KEY = ""
+OPENAI_URL = "https://api.openai.com/v1/chat/completions"
+
+
+def _okey() -> str:
+    return OPENAI_KEY or OPENAI_STATE_KEY
+
+
+def _openai(user: str, system: str | None = None, max_tokens: int = 700, timeout: float = 25) -> str | None:
+    """One ChatGPT call (blocking; run in a thread). Tries the configured models in order."""
+    import requests
+    for model in OPENAI_MODELS:
+        body = {"model": model, "messages": [{"role": "system", "content": system or SYSTEM},
+                                             {"role": "user", "content": user}]}
+        if model.startswith(("gpt-5", "o")):
+            body["max_completion_tokens"] = max_tokens * 4     # reasoning models spend tokens thinking first
+            body["reasoning_effort"] = "low"
+        else:
+            body["max_tokens"], body["temperature"] = max_tokens, 0.6
+        try:
+            r = requests.post(OPENAI_URL, json=body, timeout=timeout,
+                              headers={"Authorization": f"Bearer {_okey()}", "Content-Type": "application/json"})
+        except Exception as e:
+            log.warning("ChatGPT call failed: %s", type(e).__name__)
+            return None
+        if r.status_code in (400, 404, 429, 500, 503):   # unknown model / wrong params / busy → next model
+            log.warning("ChatGPT %s: HTTP %s, trying the next model", model, r.status_code)
+            continue
+        if r.status_code != 200:
+            log.warning("ChatGPT answer failed: HTTP %s", r.status_code)   # 401 = bad key, 402/insufficient_quota = no credit
+            return None
+        try:
+            c = r.json()["choices"][0]
+            if c.get("finish_reason") == "content_filter":
+                return None
+            return (c["message"].get("content") or "").strip() or None
+        except (KeyError, IndexError, ValueError, TypeError):
+            return None
+    return None
+
+
 def _gkey() -> str:
     return GEMINI_KEY or STATE_KEY
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 PER_USER = 25        # answers per person per day
-PER_DAY = 1500 if KEY else 300   # the free Gemini tier has a daily quota
+PER_DAY = 1500 if (KEY or OPENAI_KEY) else 300   # the free Gemini tier has a daily quota
 
 SYSTEM = """إنت «ميكا»، مساعد بوت «ميكافيلي البورصة» على تليجرام، متخصص في البورصة المصرية والاستثمار والاقتصاد والفلوس.
 بترد على رسالة خاصة من عضو.
@@ -54,7 +100,11 @@ SYSTEM = """إنت «ميكا»، مساعد بوت «ميكافيلي البو�
 
 
 def enabled() -> bool:
-    return bool(KEY or _gkey())
+    return bool(KEY or _okey() or _gkey())
+
+
+def brains() -> list[str]:
+    return [n for n, k in (("Claude", KEY), ("ChatGPT", _okey()), ("Gemini", _gkey())) if k]
 
 
 def _gemini(user: str, system: str | None = None, max_tokens: int = 700, timeout: float = 25) -> str | None:
@@ -144,19 +194,27 @@ def count(state: dict, uid: int) -> None:
 
 
 async def answer(question: str, data: str = "") -> str | None:
-    """Mika's reply, or None (no key, refusal, error, a number not in the confirmed data)."""
-    if not KEY and not _gkey():
-        return None
-    if not KEY:
-        import asyncio
-        user = (f"بيانات متأكدة (الأرقام الوحيدة المسموح تقولها):\n{data or 'مفيش أرقام متأكدة مع السؤال ده.'}\n\n"
-                f"رسالة العضو:\n{question[:1500]}")
-        text = await asyncio.to_thread(_gemini, user)
-        return _clean(text, data, question)
-    import anthropic
-    client = anthropic.AsyncAnthropic(api_key=KEY, timeout=25.0, max_retries=1)
+    """Mika's reply, or None (no key, refusal, error, a number not in the confirmed data).
+    🍸 Claude → ChatGPT → Gemini: the first reply that passes the rules wins."""
+    import asyncio
     user = (f"بيانات متأكدة (الأرقام الوحيدة المسموح تقولها):\n{data or 'مفيش أرقام متأكدة مع السؤال ده.'}\n\n"
             f"رسالة العضو:\n{question[:1500]}")
+    if KEY:
+        out = _clean(await _claude(user), data, question)
+        if out:
+            return out
+    if _okey():
+        out = _clean(await asyncio.to_thread(_openai, user), data, question)
+        if out:
+            return out
+    if _gkey():
+        return _clean(await asyncio.to_thread(_gemini, user), data, question)
+    return None
+
+
+async def _claude(user: str) -> str | None:
+    import anthropic
+    client = anthropic.AsyncAnthropic(api_key=KEY, timeout=25.0, max_retries=1)
     try:
         r = await client.messages.create(
             model=MODEL, max_tokens=1024,
@@ -169,8 +227,7 @@ async def answer(question: str, data: str = "") -> str | None:
         return None
     if r.stop_reason == "refusal":
         return None
-    text = " ".join(b.text for b in r.content if b.type == "text").strip()
-    return _clean(text, data, question)
+    return " ".join(b.text for b in r.content if b.type == "text").strip()
 
 
 def _clean(text: str | None, data: str, question: str) -> str | None:

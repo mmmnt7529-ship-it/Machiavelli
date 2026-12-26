@@ -38,6 +38,7 @@ jobs:
           DAILY_TIME: ${{ vars.DAILY_TIME || '15:30' }}
           RUN_MINUTES: "45"
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # optional: Mika answers any question in private
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}   # optional: ChatGPT as one more brain (🍸 Claude → ChatGPT → Gemini)
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}   # optional, free: used when there is no Anthropic key
           GITHUB_TOKEN: ${{ github.token }}   # stores Facebook post images under facebook/live/
         run: python -m bot.cron

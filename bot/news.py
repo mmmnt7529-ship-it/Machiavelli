@@ -92,7 +92,7 @@ def digest_text(items: list[dict]) -> str:
             + "\n\n<i>أخبار منقولة من مصادرها. مش توصية شراء أو بيع.</i>")
 
 
-def new_for_groups(state: dict) -> list[dict]:
+def new_for_groups(state: dict, cap: int | None = None) -> list[dict]:
     """Items not posted yet, within today's cap. Marks them as posted."""
     n = state.setdefault("news", {})
     today = datetime.now(TZ).strftime("%Y-%m-%d")
@@ -102,7 +102,7 @@ def new_for_groups(state: dict) -> list[dict]:
     fresh = [x for x in latest() if x["id"] not in seen]
     out = []
     for x in reversed(fresh):  # oldest first
-        if n["count"] >= MAX_PER_DAY:
+        if n["count"] >= (MAX_PER_DAY if cap is None else cap):
             break
         out.append(x)
         seen.append(x["id"])
