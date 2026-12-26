@@ -203,6 +203,17 @@ async def daily_report(bot: Bot, state: dict, today: str) -> str | None:
     return f"📬 التقرير اليومي اتبعت: {sent} ✅ · {failed} ❌"
 
 
+async def to_main(bot: Bot, state: dict, parts, markup=None) -> None:
+    """The official group also gets the day's core posts (morning, scenario, wrap), as its announcement says."""
+    gid = MG.S(state).get("chat")
+    if not gid:
+        return
+    parts = [parts] if isinstance(parts, str) else parts
+    for i, part in enumerate(parts):
+        await send(bot, gid, part, markup=markup if i == len(parts) - 1 else None)
+        await asyncio.sleep(SEND_DELAY)
+
+
 async def session_wrap(bot: Bot, state: dict, today: str) -> bool:
     """End-of-session post in the groups. False = official closes not published yet."""
     from .market import build_wrap
@@ -216,6 +227,7 @@ async def session_wrap(bot: Bot, state: dict, today: str) -> bool:
     for target in ([GROUP_CHAT_ID] if GROUP_CHAT_ID else []) + list(state["channels"]):
         await send(bot, target, text, markup=symbols_keyboard(syms, False, BOT_USERNAME))
         await asyncio.sleep(SEND_DELAY)
+    await to_main(bot, state, text, symbols_keyboard(syms, False, BOT_USERNAME))
     from . import facebook as FB
     try:
         await asyncio.to_thread(FB.post_wrap, state, text)
@@ -365,6 +377,9 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await send(bot, chat.id, M.stats_text(state))
     elif cmd == "/maingroup" and private:
         await maingroup_admin(bot, state, chat.id, "")
+    elif cmd in ("/tahadistats", "/chstats") and private:
+        from . import challenge as CH
+        await send(bot, chat.id, CH.admin_text(state))
     elif cmd in ("/groups", "/quietlist") and private:
         text_g, kb_g = await groups_panel(bot, state)
         await send(bot, chat.id, text_g, markup=kb_g)
@@ -2396,6 +2411,7 @@ async def morning_post(bot: Bot, state: dict, today: str) -> None:
         if not await send(bot, cid, text):
             state["channels"].remove(cid)
         await asyncio.sleep(SEND_DELAY)
+    await to_main(bot, state, text)
     background(broadcast(bot, state, text))
 
 
@@ -3528,6 +3544,7 @@ async def premarket(bot: Bot, state: dict, today: str, hm: str) -> None:
         async def private(parts=parts, mk=symbols_keyboard(res["group_syms"], True, BOT_USERNAME)):
             for i, part in enumerate(parts):  # in order: one part to everyone, then the next
                 await broadcast(bot, state, part, mk if i == len(parts) - 1 else None)
+        await to_main(bot, state, parts, symbols_keyboard(res["group_syms"], False, BOT_USERNAME))
         background(private())
         log.info("scenario sent to %d groups", len(state["channels"]))
         from . import facebook as FB
@@ -3695,6 +3712,8 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
             if not closes:
                 return
             CH.apply_closes(state, today, closes)
+            for a in ADMIN_IDS | set(state["admins"]):
+                await send(bot, a, CH.admin_text(state, len(syms), len(closes)))
             text = CH.board_text(state)
             if not text:
                 return

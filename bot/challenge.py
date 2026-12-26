@@ -201,3 +201,27 @@ def share_text(state: dict, uid: int) -> str:
     if p and rank:
         return f"أنا رقم {rank} من {len(b)} في تحدي ميكا للبورصة المصرية بمحفظة {' '.join(p['picks'])}. تقدر تغلبني؟ 👇"
     return "دخلت تحدي ميكا للبورصة المصرية: 100 ألف افتراضي و5 أسهم. تعالى نشوف مين يكسب 👇"
+
+
+def admin_text(state: dict, n_syms: int | None = None, n_ok: int | None = None) -> str:
+    """For the owner: is the contest working? Players, started, last scoring, top 5."""
+    from html import escape
+    c = S(state)
+    ps = c["players"]
+    started = [p for p in ps.values() if p.get("base")]
+    waiting = len(ps) - len(started)
+    today = now().strftime("%Y-%m-%d")
+    joined_today = sum(1 for p in ps.values() if p.get("joined", "").startswith(today))
+    L = ["🏆 <b>تحدي ميكا · لوحة الأدمن</b>", "",
+         f"الإعلان: {'نزل ' + c['launched'] if c.get('launched') else 'لسه'}",
+         f"اللاعبين: <b>{len(ps)}</b> (النهارده {joined_today}) · بدأوا {len(started)} · مستنيين أول إغلاق {waiting}",
+         f"آخر حساب: {c.get('scored') or 'لسه'}"]
+    if n_syms is not None:
+        L.append(f"أسعار الإغلاق المتأكدة النهارده: {n_ok} من {n_syms} سهم"
+                 + (" ✅" if n_ok == n_syms else " (الباقي اتحسب بآخر إغلاق متأكد)"))
+    b = board(state)
+    if b:
+        L += ["", "أول 5:"] + [f"{i}. {escape(p['name'])} ({uid}): {v:,.0f} ج" for i, (uid, p, v) in enumerate(b[:5], 1)]
+        vals = [v for _, _, v in b]
+        L.append(f"\nمتوسط كل المحافظ: {sum(vals) / len(vals):,.0f} ج")
+    return "\n".join(L)
