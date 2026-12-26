@@ -30,6 +30,7 @@ from .symbols import norm, px, resolve
 from . import mika as M
 from . import pro as PRO
 from . import optin as EM
+from . import maingroup as MG
 from .config import (
     ADMIN_IDS, BOT_NAME, DAILY_TIME, GROUP_CHAT_ID, LOGO_PATH, TELEGRAM_BOT_TOKEN,
     TIMEZONE, WEBSITE_URL,
@@ -240,6 +241,19 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         return
     if not msg.text:
         return
+    if msg.chat.type == "private" and msg.from_user and MG.active(state):
+        # 👥 owner 2026-12-26: the bot's private tools are for members of the official group (MG docstring)
+        cmd0 = msg.text.split()[0].split("@")[0].lower() if msg.text.startswith("/") else ""
+        uid0 = msg.from_user.id
+        if not MG.exempt(state, uid0, ADMIN_IDS | set(state["admins"]), PRO.is_pro) and not await MG.is_member(bot, state, uid0):
+            if cmd0 == "/start":
+                async def later(cid=msg.chat.id):
+                    await asyncio.sleep(2)
+                    await send(bot, cid, MG.gate_text(state), markup=MG.keyboard(state))
+                background(later())
+            elif cmd0 not in MG.FREE_CMDS:
+                await send(bot, msg.chat.id, MG.gate_text(state), markup=MG.keyboard(state))
+                return
     if not msg.text.startswith("/"):
         await chat_reply(bot, msg)
         return
@@ -347,6 +361,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await send(bot, chat.id, unknown_text(state))
     elif cmd in ("/refs", "/keys") and private:
         await send(bot, chat.id, M.stats_text(state))
+    elif cmd == "/maingroup" and private:
+        await maingroup_admin(bot, state, chat.id, "")
     elif cmd in ("/groups", "/quietlist") and private:
         text_g, kb_g = await groups_panel(bot, state)
         await send(bot, chat.id, text_g, markup=kb_g)
@@ -1520,6 +1536,11 @@ async def on_button(bot: Bot, q) -> None:
     if chat_id > 0 and chat_id not in STATE.get("subscribers", []) and chat_id not in STATE.get("stopped", []):
         STATE["subscribers"].append(chat_id)
         F.user(STATE, q.from_user.id, q.from_user.first_name)
+    if (chat_id > 0 and MG.active(STATE) and not data.startswith(MG.FREE_DATA)
+            and not MG.exempt(STATE, q.from_user.id, ADMIN_IDS | set(STATE["admins"]), PRO.is_pro)
+            and not await MG.is_member(bot, STATE, q.from_user.id)):
+        await send(bot, chat_id, MG.gate_text(STATE), markup=MG.keyboard(STATE))
+        return
     if data == "m":
         try:
             await q.edit_message_text(MENU_TEXT, parse_mode=ParseMode.HTML, reply_markup=menu_keyboard(True, BOT_USERNAME))
@@ -1538,6 +1559,16 @@ async def on_button(bot: Bot, q) -> None:
     elif data == "pro":
         text, kb = PRO.menu(STATE, q.from_user.id)
         await send(bot, chat_id, text, markup=kb)
+    elif data == "mg:chk":
+        MG.CACHE.pop(q.from_user.id, None)
+        if not MG.active(STATE) or await MG.is_member(bot, STATE, q.from_user.id):
+            await send(bot, chat_id, "✅ تمام، أهلًا بيك في جروب ميكافيلي. كل أدوات البوت شغالة دلوقتي 👇\n\n"
+                       "اكتب اسم أي سهم، أو دوس على زرار من تحت.", markup=help_keyboard())
+        else:
+            await send(bot, chat_id, "لسه مش شايفك في الجروب 🤔 ادخل من الزرار الأول، وبعدها دوس «✅ دخلت» تاني.",
+                       markup=MG.keyboard(STATE))
+    elif data.startswith("mg:") and q.from_user.id in (ADMIN_IDS | set(STATE["admins"])):
+        await maingroup_admin(bot, STATE, chat_id, data[3:])
     elif data.startswith("gq:"):
         # admin /groups: one tap makes a group quiet or brings the bot back there (same as /quiet, /unquiet inside it)
         if q.from_user.id not in (ADMIN_IDS | set(STATE["admins"])):
@@ -3503,6 +3534,74 @@ async def fb_promo(bot: Bot, state: dict, today: str, hm: str, weekday: int) -> 
     for cid in list(state["channels"]):
         await send(bot, cid, text, markup=mk)
         await asyncio.sleep(SEND_DELAY)
+
+
+async def maingroup_admin(bot: Bot, state: dict, cid_admin: int, act: str) -> None:
+    """Admin: choose the official group (mg:set:<id>), announce it once (mg:ann), lock on/off (mg:on / mg:off)."""
+    m = MG.S(state)
+    if act.startswith("set:"):
+        gid = int(act[4:])
+        try:
+            ch = await bot.get_chat(gid)
+            link = f"https://t.me/{ch.username}" if ch.username else (
+                await bot.create_chat_invite_link(gid, name="جروب ميكافيلي")).invite_link
+        except TelegramError as e:
+            await send(bot, cid_admin, "⚠️ مقدرتش أعمل لينك للجروب ده. خلي البوت أدمن فيه ومعاه صلاحية «إضافة أعضاء / دعوة بلينك»، "
+                                       f"وجرب تاني.\n<i>{escape(str(e))[:120]}</i>")
+            return
+        m.update(chat=gid, title=ch.title or "", link=link, since=time.time(), on=True)
+        MG.CACHE.clear()
+        if gid in state.get("quiet", []):
+            state["quiet"].remove(gid)
+        if gid not in state["channels"]:
+            state["channels"].append(gid)
+    elif act in ("on", "off"):
+        m["on"] = act == "on"
+        MG.CACHE.clear()
+    elif act == "ann" and MG.active(state):
+        if m.get("announced"):
+            await send(bot, cid_admin, f"الإعلان نزل قبل كده ({m['announced']}).")
+            return
+        m["announced"] = datetime.now(ZoneInfo(TIMEZONE)).strftime("%Y-%m-%d %H:%M")
+        text, kb = MG.announce_text(state), MG.announce_keyboard(state)
+        n = 0
+        for gid in await groups_only(bot, state):
+            if gid == m["chat"]:
+                continue
+            try:
+                sent = await bot.send_message(gid, text, parse_mode=ParseMode.HTML, reply_markup=kb)
+                n += 1
+                try:
+                    await bot.pin_chat_message(gid, sent.message_id, disable_notification=False)
+                except TelegramError:
+                    pass
+            except TelegramError as e:
+                log.warning("main group announce to %s failed: %s", gid, e)
+            await asyncio.sleep(SEND_DELAY)
+        background(broadcast(bot, state, text, kb))
+        await send(bot, cid_admin, f"📣 الإعلان نزل ومتثبت في {n} جروب، وبيتبعت دلوقتي لكل المشتركين في الخاص.")
+        return
+    if m.get("chat"):
+        head = (f"👥 <b>الجروب الرسمي:</b> «{escape(m.get('title', ''))}»\n{m.get('link')}\n"
+                f"القفل: {'شغال 🔒 (أدوات الخاص لأعضاء الجروب بس)' if m.get('on', True) else 'مقفول 🔓 (البوت شغال للكل)'}\n"
+                f"الإعلان: {'نزل ' + m['announced'] if m.get('announced') else 'لسه'}\n\nتغيّر الجروب من هنا:")
+    else:
+        head = ("👥 <b>اختار الجروب الرسمي</b>\nاعمل الجروب، ضيف البوت أدمن (معاه صلاحية الدعوة بلينك)، ابعت فيه أي رسالة، "
+                "وبعدها اختاره من هنا:")
+    rows = []
+    for gid in dict.fromkeys(list(state["channels"]) + list(state.get("quiet", []))):
+        if gid >= 0 or gid in M.vip_ids(state):
+            continue
+        try:
+            title = (await bot.get_chat(gid)).title or str(gid)
+        except TelegramError:
+            continue
+        rows.append([InlineKeyboardButton(f"{'✅ ' if gid == m.get('chat') else ''}{title}"[:60], callback_data=f"mg:set:{gid}")])
+    if m.get("chat"):
+        rows.append([InlineKeyboardButton("📣 ابعت الإعلان في الجروبات + المشتركين", callback_data="mg:ann")])
+        rows.append([InlineKeyboardButton("🔓 افتح البوت للكل" if m.get("on", True) else "🔒 رجّع القفل",
+                                          callback_data="mg:off" if m.get("on", True) else "mg:on")])
+    await send(bot, cid_admin, head, markup=InlineKeyboardMarkup(rows) if rows else None)
 
 
 async def groups_panel(bot: Bot, state: dict):
