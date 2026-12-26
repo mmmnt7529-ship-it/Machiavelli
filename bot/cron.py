@@ -3419,6 +3419,7 @@ async def scheduled(bot: Bot, state: dict) -> None:
         log.exception("challenge launch failed")
     try:
         await main_feed_job(bot, state, now)   # 👥 the official group's own feed
+        await main_invite_job(bot, state, now)   # 👥 one DM to subscribers not in it yet
     except Exception:
         log.exception("main group feed failed")
     try:
@@ -3796,6 +3797,56 @@ async def challenge_launch(bot: Bot, state: dict, now) -> None:
 
 
 MAIN_NEWS_LAST = -1e9
+
+
+MAIN_INVITE_BUSY = False
+
+
+async def main_invite_job(bot: Bot, state: dict, now) -> None:
+    """One DM to every subscriber who is not in the official group yet (checked one by one), resumable across runs."""
+    global MAIN_INVITE_BUSY
+    m = MG.S(state)
+    stamp, hm = now.strftime("%Y-%m-%d %H:%M"), now.strftime("%H:%M")
+    if MAIN_INVITE_BUSY or not m.get("chat") or not m.get("link") or stamp < MG.INVITE_FROM:
+        return
+    inv = m.setdefault("invite", {"done": [], "sent": 0, "members": 0, "fails": 0})
+    if inv.get("fin"):
+        return
+    if hm > MG.INVITE_UNTIL or (stamp[:10] > MG.INVITE_FROM[:10] and hm < MG.INVITE_HM):
+        return
+    MAIN_INVITE_BUSY = True
+
+    async def run():
+        global MAIN_INVITE_BUSY
+        try:
+            done = set(inv["done"])
+            admins = ADMIN_IDS | set(state["admins"])
+            for uid in list(state["subscribers"]):
+                if uid in done:
+                    continue
+                if datetime.now(ZoneInfo(TIMEZONE)).strftime("%H:%M") > MG.INVITE_UNTIL:
+                    return   # continue tomorrow
+                if uid in admins or await MG.is_member(bot, state, uid):
+                    inv["members"] += 1
+                elif await send(bot, uid, MG.invite_text(state), markup=MG.keyboard(state)):
+                    inv["sent"] += 1
+                else:
+                    inv["fails"] += 1
+                done.add(uid)
+                inv["done"].append(uid)
+                await asyncio.sleep(0.06)
+            inv["fin"] = datetime.now(ZoneInfo(TIMEZONE)).strftime("%Y-%m-%d %H:%M")
+            try:
+                count = await bot.get_chat_member_count(m["chat"])
+            except TelegramError:
+                count = "?"
+            for a in admins:
+                await send(bot, a, f"👥 دعوة الجروب الرسمي خلصت: اتبعتت لـ {inv['sent']} مشترك مش في الجروب · "
+                                   f"{inv['members']} كانوا جوه أصلًا · {inv['fails']} قفلوا البوت.\n"
+                                   f"عدد أعضاء الجروب دلوقتي: {count}")
+        finally:
+            MAIN_INVITE_BUSY = False
+    background(run())
 
 
 async def main_feed_job(bot: Bot, state: dict, now) -> None:
