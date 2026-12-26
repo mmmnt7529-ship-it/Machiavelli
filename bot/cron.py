@@ -228,7 +228,7 @@ async def session_wrap(bot: Bot, state: dict, today: str) -> bool:
 
 async def handle(bot: Bot, state: dict, msg) -> None:
     if msg.chat.type in ("group", "supergroup") and msg.chat.id not in state["channels"]:
-        if msg.chat.id not in M.vip_ids(state):  # the VIP comments group gets the channel's posts already
+        if msg.chat.id not in M.vip_ids(state) and msg.chat.id != MG.S(state).get("chat"):   # official group: own feed  # the VIP comments group gets the channel's posts already
             state["channels"].append(msg.chat.id)  # remember groups the bot is in
     if msg.chat.type in ("group", "supergroup") and await block_spam(bot, state, msg):
         return
@@ -2456,7 +2456,7 @@ async def group_pulse(bot: Bot, state: dict, weekly: bool) -> None:
 async def post_intro(bot: Bot, state: dict, chat_id: int) -> None:
     if chat_id in M.vip_ids(state):
         return
-    if chat_id < 0 and chat_id not in state["channels"]:
+    if chat_id < 0 and chat_id not in state["channels"] and chat_id != MG.S(state).get("chat"):
         state["channels"].append(chat_id)
     text, kb = subscribe_post()
     with LOGO_PATH.open("rb") as f:
@@ -3359,6 +3359,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
     except Exception:
         log.exception("fb promo failed")
     try:
+        await main_feed_job(bot, state, now)   # 👥 the official group's own feed
+    except Exception:
+        log.exception("main group feed failed")
+    try:
         await community_job(bot, state, today, now.strftime("%H:%M"), now.weekday())
     except Exception:
         log.exception("community job failed")
@@ -3553,8 +3557,8 @@ async def maingroup_admin(bot: Bot, state: dict, cid_admin: int, act: str) -> No
         MG.CACHE.clear()
         if gid in state.get("quiet", []):
             state["quiet"].remove(gid)
-        if gid not in state["channels"]:
-            state["channels"].append(gid)
+        if gid in state["channels"]:
+            state["channels"].remove(gid)   # the official group gets its own feed (bot/mainfeed.py), not a copy
     elif act in ("on", "off"):
         m["on"] = act == "on"
         MG.CACHE.clear()
@@ -3602,6 +3606,54 @@ async def maingroup_admin(bot: Bot, state: dict, cid_admin: int, act: str) -> No
         rows.append([InlineKeyboardButton("🔓 افتح البوت للكل" if m.get("on", True) else "🔒 رجّع القفل",
                                           callback_data="mg:off" if m.get("on", True) else "mg:on")])
     await send(bot, cid_admin, head, markup=InlineKeyboardMarkup(rows) if rows else None)
+
+
+MAIN_NEWS_LAST = -1e9
+
+
+async def main_feed_job(bot: Bot, state: dict, now) -> None:
+    """👥 The official group's own feed (bot/mainfeed.py): all news, a stock under the microscope, the weekly list."""
+    global MAIN_NEWS_LAST
+    from . import mainfeed as MF, fundcard as FC, news as N
+    m = MG.S(state)
+    gid = m.get("chat")
+    if not gid:
+        return
+    if gid in state["channels"]:
+        state["channels"].remove(gid)
+    hm, today = now.strftime("%H:%M"), now.strftime("%Y-%m-%d")
+    if "08:00" <= hm <= "23:00" and time.monotonic() - MAIN_NEWS_LAST >= NEWS_EVERY:
+        MAIN_NEWS_LAST = time.monotonic()
+        items = await asyncio.to_thread(N.latest)
+        for x in MF.news_due(state, items, today):
+            syms = N.stocks_of(x)
+            await send(bot, gid, N.post_text(x), markup=symbols_keyboard(syms[:4], False, BOT_USERNAME) if syms else None)
+            await asyncio.sleep(SEND_DELAY)
+    if MF.SPOT_AT <= hm <= MF.SPOT_UNTIL and m.get("spot_day") != today and state.get("fair", {}).get("rows"):
+        m["spot_day"] = today
+        for sym in MF.spot_candidates(state):
+            d, _ = await asyncio.to_thread(FC.compute, sym)
+            if not d or not d.get("fair"):
+                continue
+            card = FC.render(d, False, state.get("fair"))
+            ok = await send(bot, gid, "🔍 <b>سهم النهارده تحت المجهر</b>\n\n" + card, markup=InlineKeyboardMarkup(
+                [[InlineKeyboardButton("🔍 تحليل السهم في البوت", url=f"https://t.me/{BOT_USERNAME}?start=a_{sym}")]]))
+            if not ok:
+                break
+            m.setdefault("spot_hist", {})[sym] = time.time()
+            m["spot_flip"] = m.get("spot_flip", 0) + 1
+            hook = re.sub(r"<[^>]+>", "", FC.hook(d))
+            kb = MG.announce_keyboard(state)
+            for cid in await groups_only(bot, state):
+                await send(bot, cid, MF.teaser(hook, m.get("title") or "ميكافيلي"), markup=kb)
+                await asyncio.sleep(SEND_DELAY)
+            log.info("main group spotlight: %s", sym)
+            break
+    if (now.weekday() == MF.LIST_DAY and MF.LIST_AT <= hm <= MF.LIST_UNTIL and m.get("list_day") != today
+            and state.get("fair", {}).get("rows")):
+        m["list_day"] = today
+        await send(bot, gid, FC.list_text(state["fair"], "disc", False), markup=InlineKeyboardMarkup(
+            [[InlineKeyboardButton("📊 شوف أي سهم بالسعر العادل", url=f"https://t.me/{BOT_USERNAME}?start=menu")]]))
 
 
 async def groups_panel(bot: Bot, state: dict):
