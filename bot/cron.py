@@ -306,6 +306,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
             elif arg == "email":
                 text, kb = EM.menu(state, user.id)
                 await send(bot, chat.id, text, markup=kb)
+            elif arg == "tahadi":
+                await challenge_cmd(bot, state, user, chat.id, "")
             elif arg == "pro":
                 text, kb = PRO.menu(state, user.id)
                 await send(bot, chat.id, text, markup=kb)
@@ -1030,6 +1032,8 @@ async def personal_command(bot: Bot, state: dict, msg, cmd: str, arg: str, u: di
         await gold_desk(bot, state, msg.from_user.id, cid, "home!")
     elif cmd in ("/world", "/silver", "/btc", "/eth", "/crypto", "/us", "/worldnews", "/spx", "/nasdaq"):
         await pro_world(bot, state, msg.from_user.id, cid, cmd, arg)
+    elif cmd in ("/tahadi", "/challenge"):
+        await challenge_cmd(bot, state, msg.from_user, cid, arg)
     elif cmd in ("/fund", "/qima"):
         await send_fund(bot, cid, arg, msg.from_user.id, state)
     elif cmd in ("/fair", "/fairlist"):
@@ -1079,6 +1083,9 @@ async def personal_text(bot: Bot, state: dict, msg, u: dict) -> bool:
     from . import gold as GOLD
     if GOLD.is_ask(t):
         await gold_desk(bot, state, msg.from_user.id, cid, "home!")
+        return True
+    if t.startswith(("تحدي", "التحدي")) and len(t.split()) <= 12:
+        await challenge_cmd(bot, state, msg.from_user, cid, t.split(None, 1)[1] if len(t.split()) > 1 else "")
         return True
     m_f = re.match(r"^(?:ال)?(?:اساسيات|أساسيات|السعر العادل|القيمه العادله|القيمة العادلة|قيمه عادله|قيمة عادلة|مكرر ربحيه|مكرر ربحية)\s+(?:سهم\s+)?(.+)$", t)
     if m_f and resolve(m_f.group(1))[0]:
@@ -1559,6 +1566,11 @@ async def on_button(bot: Bot, q) -> None:
     elif data == "pro":
         text, kb = PRO.menu(STATE, q.from_user.id)
         await send(bot, chat_id, text, markup=kb)
+    elif data == "ch:me":
+        await challenge_cmd(bot, STATE, q.from_user, chat_id, "")
+    elif data == "ch:board":
+        from . import challenge as CH
+        await send(bot, chat_id, CH.board_text(STATE, 20) or "الترتيب بيبدأ بعد أول إغلاق رسمي بعد ما الناس تشترك.")
     elif data == "mg:chk":
         MG.CACHE.pop(q.from_user.id, None)
         if not MG.active(STATE) or await MG.is_member(bot, STATE, q.from_user.id):
@@ -3359,6 +3371,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
     except Exception:
         log.exception("fb promo failed")
     try:
+        await challenge_launch(bot, state, now)   # 🏆 one launch post
+    except Exception:
+        log.exception("challenge launch failed")
+    try:
         await main_feed_job(bot, state, now)   # 👥 the official group's own feed
     except Exception:
         log.exception("main group feed failed")
@@ -3447,6 +3463,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
         await picks_wrap(bot, state, today, hm)
     except Exception:
         log.exception("picks wrap failed")
+    try:
+        await challenge_job(bot, state, today, hm, now.weekday())   # 🏆 score the contest after the official closes
+    except Exception:
+        log.exception("challenge job failed")
     if hm >= WRAP_UNTIL and state["last_report"] != today:
         state["last_report"] = today
         for admin in ADMIN_IDS | set(state["admins"]):
@@ -3606,6 +3626,127 @@ async def maingroup_admin(bot: Bot, state: dict, cid_admin: int, act: str) -> No
         rows.append([InlineKeyboardButton("🔓 افتح البوت للكل" if m.get("on", True) else "🔒 رجّع القفل",
                                           callback_data="mg:off" if m.get("on", True) else "mg:on")])
     await send(bot, cid_admin, head, markup=InlineKeyboardMarkup(rows) if rows else None)
+
+
+def challenge_kb(uid: int | None = None) -> InlineKeyboardMarkup:
+    from urllib.parse import quote
+    from . import challenge as CH
+    rows = [[InlineKeyboardButton("🏆 محفظتي وترتيبي", callback_data="ch:me"),
+             InlineKeyboardButton("📊 الترتيب كله", callback_data="ch:board")]]
+    if uid:
+        url = f"https://t.me/share/url?url={quote(M.link(BOT_USERNAME, uid))}&text={quote(CH.share_text(STATE, uid))}"
+        rows.append([InlineKeyboardButton("📤 تحدّى صاحبك", url=url)])
+    return InlineKeyboardMarkup(rows)
+
+
+async def challenge_cmd(bot: Bot, state: dict, user, cid: int, arg: str) -> None:
+    """🏆 تحدي ميكا in private: rules / join with 5 stocks / my portfolio."""
+    from . import challenge as CH
+    c = CH.S(state)
+    uid = user.id
+    if str(uid) in c["players"] or not arg.strip():
+        await send(bot, cid, CH.me_text(state, uid) if str(uid) in c["players"] else CH.rules_text(),
+                   markup=challenge_kb(uid if str(uid) in c["players"] else None))
+        if str(uid) in c["players"] and arg.strip():
+            await send(bot, cid, "اختيارك نهائي للموسم ده، ومينفعش يتغير 🙏")
+        return
+    if not CH.open_for_join():
+        await send(bot, cid, "الاشتراك في الموسم ده قفل. تابع الترتيب في جروب ميكافيلي، والموسم الجاي هنعلن عنه هناك.",
+                   markup=challenge_kb())
+        return
+    picks, why = await asyncio.to_thread(CH.parse_picks, arg, resolve)
+    if not picks:
+        await send(bot, cid, f"⚠️ {escape(why)}\n\nاكتب كده: <code>تحدي COMI TMGH ETEL SWDY JUFO</code>")
+        return
+    day = CH.join(state, uid, user.first_name or "", picks)
+    await send(bot, cid, f"✅ <b>دخلت تحدي ميكا</b> بـ: <b>{' '.join(picks)}</b>\n\n"
+                         f"سعر دخولك هيبقى إغلاق جلسة {day} الرسمي، وكل يوم بعد القفل هتلاقي ترتيبك هنا وفي جروب ميكافيلي.\n\n"
+                         f"ابعت التحدي لصاحبك من الزرار، ولو دخل البوت جديد من لينكك بيتحسبلك في مفتاح ميكا كمان.\n\n{CH.FOOT}",
+               markup=challenge_kb(uid))
+
+
+CH_BUSY = False
+
+
+async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int) -> None:
+    """After the official closes: score every portfolio with confirmed closes (background), then post the board:
+    every day in the official group, Thursday in every group, the final + prizes on the last day."""
+    global CH_BUSY
+    from . import challenge as CH
+    c = CH.S(state)
+    if CH_BUSY or not c["players"] or state.get("last_wrap") != today or c.get("scored") == today or today > CH.END_DAY:
+        return
+    CH_BUSY = True
+
+    async def run():
+        global CH_BUSY
+        try:
+            syms = CH.needed_syms(state)
+
+            def fetch():
+                out = {}
+                for sym in syms:
+                    r = pick_close(sym, today)
+                    if r:
+                        out[sym] = r[0]
+                    time.sleep(0.5)
+                return out
+            closes = await asyncio.to_thread(fetch)
+            if not closes:
+                return
+            CH.apply_closes(state, today, closes)
+            text = CH.board_text(state)
+            if not text:
+                return
+            gid = MG.S(state).get("chat")
+            final = today == CH.END_DAY
+            if final:
+                text = CH.board_text(state, 10, "🏁 النتيجة النهائية لتحدي ميكا · الموسم الأول")
+            if gid:
+                await send(bot, gid, text, markup=challenge_kb())
+            if weekday == 3 or final:   # Thursday (and the last day): every group
+                for cid in await groups_only(bot, state):
+                    await send(bot, cid, text, markup=MG.announce_keyboard(state) if gid and MG.S(state).get("link") else None)
+                    await asyncio.sleep(SEND_DELAY)
+            if final and not c.get("final"):
+                c["final"] = today
+                for uid, p, v in CH.board(state)[:CH.PRIZE_TOP]:
+                    exp = PRO.extend(state, int(uid), CH.PRIZE_DAYS)
+                    await send(bot, int(uid), f"🏆 مبروك! خلصت تحدي ميكا في المراكز الأولى، وكسبت <b>ميكا برو</b> لحد <b>{exp}</b>.\n\n{PRO.FEATURES}")
+                    await PRO.invite(bot, state, int(uid), exp, send)
+                    for a in ADMIN_IDS | set(state["admins"]):
+                        await send(bot, a, f"🏆 جايزة التحدي: {escape(p['name'])} ({uid}) خد برو لحد {exp}")
+        except Exception:
+            log.exception("challenge scoring failed")
+        finally:
+            CH_BUSY = False
+    background(run())
+
+
+async def challenge_launch(bot: Bot, state: dict, now) -> None:
+    """One launch post: every group (pinned with notification) + the official group + every subscriber."""
+    from . import challenge as CH
+    c = CH.S(state)
+    stamp = now.strftime("%Y-%m-%d %H:%M")
+    if c.get("launched") or not ("2026-12-26 18:00" <= stamp <= "2026-12-27 23:00"):
+        return
+    c["launched"] = stamp
+    text = CH.launch_text()
+    kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 ادخل التحدي", url=f"https://t.me/{BOT_USERNAME}?start=tahadi")]])
+    gid = MG.S(state).get("chat")
+    for cid in (await groups_only(bot, state)) + ([gid] if gid else []):
+        try:
+            m = await bot.send_message(cid, text, parse_mode=ParseMode.HTML, reply_markup=kb)
+            try:
+                await bot.pin_chat_message(cid, m.message_id, disable_notification=False)
+            except TelegramError:
+                pass
+        except TelegramError as e:
+            log.warning("challenge launch to %s failed: %s", cid, e)
+        await asyncio.sleep(SEND_DELAY)
+    background(broadcast(bot, state, text, InlineKeyboardMarkup([[InlineKeyboardButton("🏆 ادخل التحدي", callback_data="ch:me")]])))
+    for a in ADMIN_IDS | set(state["admins"]):
+        await send(bot, a, "🏆 تحدي ميكا اتعلن في الجروبات (متثبت) وبيتبعت للمشتركين دلوقتي.")
 
 
 MAIN_NEWS_LAST = -1e9
