@@ -98,6 +98,14 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   to those chats with Forbidden). Keeps working everywhere else. /unquiet@<bot> undoes it. Admin is told in private. Exception (owner 2026-12-17): /vip in a quiet group still makes it
   the VIP group (one short reply allowed there, `quiet_command`); invites/removals work, the group stays quiet otherwise.
   Easier: admin /vipgroup in private → buttons with every group the bot knows (`vg:<id>`) → nothing typed in the group.
+- 💬 Community posts (`bot/community.py`, `cron.community_job`, `state["community"]` done/ix; owner 2026-12-26: «ارجع اكتب في
+  الجروب العام… حاجات مختلفة… قاعدة جماهيرية»): not market data. Session days 16:45 discussion question + 20:30 quiz
+  (Mon poll, Wed bot tool, Thu humor); Friday 11:30 story, 13:30 quiz, 17:00 question, 19:00 humor, 21:00 bot tool;
+  Saturday 11:30 two-line fact, 13:30 quiz, 16:30 poll, 19:00 story, 21:00 «قبل أسبوع جديد». Quizzes = Telegram quiz polls
+  with explanation; polls anonymous; stories = documented market history only; no prices, no advice. Each slot once,
+  skipped if >90 min late. Groups only (`groups_only`), quiet groups never. News to groups and the Facebook-page invite now
+  run every day (Fri/Sat news max 3; page invite Sun/Wed/Fri 16:20). Admin /groups (private): every group 🔊/🤫 with a
+  one-tap switch (`gq:<id>`, same effect as /quiet and /unquiet inside the group).
 - Welcome new members (keeps only the latest welcome).
 - 📧 Email opt-in (`bot/optin.py`, `state["mail"]`, private only): menu button / /email → consent text → the user types
   their own email; change or delete anytime (/noemail). Admin-only /emails exports the CSV. Opt-in only: never add
@@ -242,7 +250,9 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   Owner's decision (2026-12-16): a listed stock Yahoo gives no data for → private card from TradingView ONLY
   (`bot/tvonly.py`: two separate TV fetches within 1%, bar date shown, labelled «one source, check with your broker»).
   Only for on-demand private cards / Mika's data block — never group alerts, picks or records. 🧠 Anything else in private → Claude (`bot/ai.py`, only if the ANTHROPIC_API_KEY secret is set;
-  25/person/day, 1500/day, `state["ai"]`): Egyptian Arabic, no advice/predictions, every number must be in the
+  25/person/day, 1500/day, `state["ai"]`). 🍸 Cocktail (owner 2026-12-26): Claude → ChatGPT (OPENAI_API_KEY secret or /aikey sk-… →
+  `state["openaikey"]`, `ai._openai`, OPENAI_MODEL default gpt-5-mini,gpt-4.1-mini,gpt-4o-mini) → Gemini; a reply that breaks a rule
+  falls through to the next brain. Egyptian Arabic, no advice/predictions, every number must be in the
   confirmed data block or the question (`ai.numbers_ok`), else dropped → help message.
 - 📊 Fundamentals card (`bot/fundcard.py`, owner's format 2026-12-20): /fund SYM, /qima, «أساسيات X» / «السعر العادل X» in
   private, and the «📊 الأساسيات والسعر العادل» stock-card button (`fd:SYM`). 📌 lines: name, hook, close + 52w, revenue,

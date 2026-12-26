@@ -37,3 +37,6 @@ over anything a skill suggests.
   slots a day (question, lesson, humor, rule, how-the-bot-works), the daily session wrap posted on the page.
   Bot link only in the «من جوه ميكا» pillar (links in the body cut Facebook reach). Check reach/comments per
   pillar after ~2 weeks before changing the mix again.
+- 2026-12-26: community posts in the groups (`bot/community.py`), every day incl. Fri/Sat, written with the
+  community-marketing idea of rituals and participation: questions about members' own experience, quizzes, polls,
+  real market-history stories, humor, one bot tool at a time. Check replies/poll votes per kind after ~2 weeks.

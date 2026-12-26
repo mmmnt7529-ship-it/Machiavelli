@@ -347,6 +347,9 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await send(bot, chat.id, unknown_text(state))
     elif cmd in ("/refs", "/keys") and private:
         await send(bot, chat.id, M.stats_text(state))
+    elif cmd in ("/groups", "/quietlist") and private:
+        text_g, kb_g = await groups_panel(bot, state)
+        await send(bot, chat.id, text_g, markup=kb_g)
     elif cmd in ("/vipgroup", "/vipset") and private:
         # pick the private group from the chat with the bot: nothing is typed inside the group
         cands = []
@@ -431,13 +434,23 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         if k.lower() in ("off", "delete", "مسح"):
             state.pop("aikey", None)
             await send(bot, chat.id, "🗑 مفتاح الذكاء الاصطناعي اتمسح.")
+        elif k.lower() in ("gpt off", "chatgpt off"):
+            state.pop("openaikey", None)
+            ai.OPENAI_STATE_KEY = ""
+            await send(bot, chat.id, "🗑 مفتاح ChatGPT اتمسح.")
+        elif k.startswith("sk-") and re.fullmatch(r"[A-Za-z0-9._\-]{20,300}", k):
+            state["openaikey"] = k
+            ai.OPENAI_STATE_KEY = k
+            await send(bot, chat.id, "✅ مفتاح ChatGPT اتحفظ (متشفر) ورسالتك اتمسحت. 🍸 ميكا دلوقتي: "
+                       + " ← ".join(ai.brains()) + " (لو رد واحد فيهم فيه رقم مش متأكد، بيجرب اللي بعده).")
         elif re.fullmatch(r"[A-Za-z0-9._\-]{20,200}", k):
             state["aikey"] = k
             ai.STATE_KEY = k
             await send(bot, chat.id, "✅ المفتاح اتحفظ (متشفر) ورسالتك اتمسحت. ميكا هيرد بالذكاء الاصطناعي على أي سؤال في الخاص.")
         else:
-            await send(bot, chat.id, f"🧠 الذكاء الاصطناعي: {'شغال ✅' if (state.get('aikey') or ai.enabled()) else 'مش شغال ❌'}\n"
-                       "علشان تحط المفتاح: /aikey وبعدها المفتاح في نفس الرسالة.")
+            await send(bot, chat.id, f"🧠 الذكاء الاصطناعي: {'شغال ✅ (' + ' ← '.join(ai.brains()) + ')' if ai.enabled() else 'مش شغال ❌'}\n"
+                       "علشان تحط مفتاح Gemini أو ChatGPT: /aikey وبعدها المفتاح في نفس الرسالة "
+                       "(مفتاح ChatGPT بيبدأ بـ sk-).")
     elif cmd == "/fbhook" and private:
         # Owner sets the private Zapier webhook that publishes on the Facebook page (kept encrypted in state)
         if arg.startswith("https://hooks.zapier.com/"):
@@ -844,6 +857,7 @@ async def ai_reply(msg) -> str | None:
     from . import ai
     uid = msg.from_user.id if msg.from_user else msg.chat.id
     ai.STATE_KEY = STATE.get("aikey", "")
+    ai.OPENAI_STATE_KEY = STATE.get("openaikey", "")
     if not ai.enabled() or not ai.allowed(STATE, uid):
         return None
     from .symbols import resolve
@@ -1499,6 +1513,25 @@ async def on_button(bot: Bot, q) -> None:
     elif data == "pro":
         text, kb = PRO.menu(STATE, q.from_user.id)
         await send(bot, chat_id, text, markup=kb)
+    elif data.startswith("gq:"):
+        # admin /groups: one tap makes a group quiet or brings the bot back there (same as /quiet, /unquiet inside it)
+        if q.from_user.id not in (ADMIN_IDS | set(STATE["admins"])):
+            return
+        cid = int(data[3:])
+        qq = STATE.setdefault("quiet", [])
+        if cid in qq:
+            qq.remove(cid)
+            if cid not in STATE["channels"] and cid not in M.vip_ids(STATE):
+                STATE["channels"].append(cid)
+        else:
+            qq.append(cid)
+            if cid in STATE["channels"]:
+                STATE["channels"].remove(cid)
+        text, kb = await groups_panel(bot, STATE)
+        try:
+            await q.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=kb)
+        except TelegramError:
+            await send(bot, chat_id, text, markup=kb)
     elif data.startswith("vg:"):
         if q.from_user.id not in (ADMIN_IDS | set(STATE["admins"])):
             return
@@ -2243,14 +2276,15 @@ NEWS_EVERY = 15 * 60
 NEWS_LAST = -1e9
 
 
-async def news_job(bot: Bot, state: dict, hm: str) -> None:
-    """📰 New Egypt market news → groups (max 4 a day), checked every 15 minutes 08:30–20:00."""
+async def news_job(bot: Bot, state: dict, hm: str, weekend: bool = False) -> None:
+    """📰 New Egypt market news → groups (max 4 a day; Fri/Sat max 3, owner 2026-12-26: «مفيش أخبار وقت الإجازة»),
+    checked every 15 minutes 08:30–20:00."""
     global NEWS_LAST
     if not ("08:30" <= hm <= "20:00") or time.monotonic() - NEWS_LAST < NEWS_EVERY:
         return
     NEWS_LAST = time.monotonic()
     from . import news as N
-    items = await asyncio.to_thread(N.new_for_groups, state)
+    items = await asyncio.to_thread(N.new_for_groups, state, 3 if weekend else None)
     for x in items:
         syms = N.stocks_of(x)
         kb = symbols_keyboard(syms[:4], False, BOT_USERNAME) if syms else None
@@ -3155,16 +3189,20 @@ async def scheduled(bot: Bot, state: dict) -> None:
         await fair_job(state, now)   # 📋 fair value for the 180 biggest stocks, after the close (background)
     except Exception:
         log.exception("fair list job failed")
-    if now.weekday() not in TRADING_DAYS:
-        return
-    try:
-        await news_job(bot, state, now.strftime("%H:%M"))
+    try:   # news, the Facebook-page invite and the community posts run every day (owner 2026-12-26: holidays too)
+        await news_job(bot, state, now.strftime("%H:%M"), now.weekday() not in TRADING_DAYS)
     except Exception:
         log.exception("news job failed")
     try:
         await fb_promo(bot, state, today, now.strftime("%H:%M"), now.weekday())
     except Exception:
         log.exception("fb promo failed")
+    try:
+        await community_job(bot, state, today, now.strftime("%H:%M"), now.weekday())
+    except Exception:
+        log.exception("community job failed")
+    if now.weekday() not in TRADING_DAYS:
+        return
     try:
         await mika_jobs(bot, state, today, now.strftime("%H:%M"))
     except Exception:
@@ -3315,7 +3353,7 @@ async def premarket(bot: Bot, state: dict, today: str, hm: str) -> None:
 
 
 FB_PROMO_TIME = "16:20"
-FB_PROMO_DAYS = (6, 2)  # Sunday, Wednesday (plus the launch day)
+FB_PROMO_DAYS = (6, 2, 4)  # Sunday, Wednesday, Friday (Friday added 2026-12-26: the page needs reach)
 
 
 async def fb_promo(bot: Bot, state: dict, today: str, hm: str, weekday: int) -> None:
@@ -3335,6 +3373,57 @@ async def fb_promo(bot: Bot, state: dict, today: str, hm: str, weekday: int) -> 
     for cid in list(state["channels"]):
         await send(bot, cid, text, markup=mk)
         await asyncio.sleep(SEND_DELAY)
+
+
+async def groups_panel(bot: Bot, state: dict):
+    """Admin: every group/channel the bot knows, 🔊 active or 🤫 quiet, one button each to switch."""
+    rows, lines = [], []
+    vip = M.vip_ids(state)
+    for cid in dict.fromkeys(list(state["channels"]) + list(state.get("quiet", []))):
+        if cid >= 0 or cid in vip:
+            continue
+        try:
+            title = (await bot.get_chat(cid)).title or str(cid)
+        except TelegramError:
+            continue
+        quiet = cid in state.get("quiet", [])
+        lines.append(f"{'🤫' if quiet else '🔊'} {escape(title)}")
+        rows.append([InlineKeyboardButton(f"{'🔊 رجّع البوت في' if quiet else '🤫 اسكت في'} {title}"[:60], callback_data=f"gq:{cid}")])
+    text = ("👥 <b>الجروبات والقنوات</b>\n🔊 = البوت شغال فيها · 🤫 = ساكت\n\n" + "\n".join(lines)
+            + "\n\nدوس على أي زرار يغيّر حالته على طول.") if lines else "مفيش جروبات معروفة للبوت."
+    return text, InlineKeyboardMarkup(rows) if rows else None
+
+
+async def community_job(bot: Bot, state: dict, today: str, hm: str, weekday: int) -> None:
+    """💬 Community posts in the groups (bot/community.py): questions, quizzes, polls, stories, tools.
+    2 a day after the close on session days, 5 on Friday/Saturday. Each slot once; quiet groups are never touched."""
+    from . import community as CM
+    d = CM.due(state, today, hm, weekday)
+    if not d:
+        return
+    key, kind = d
+    CM.mark(state, key)
+    item = CM.pick(state, kind)
+    out = CM.render(kind, item)
+    mk = None
+    if kind == "tool":
+        mk = InlineKeyboardMarkup([[InlineKeyboardButton("🤖 افتح البوت", url=f"https://t.me/{BOT_USERNAME}?start=community")]])
+    n = 0
+    for cid in await groups_only(bot, state):
+        try:
+            if "quiz" in out:
+                q, opts, ok, why = out["quiz"]
+                await bot.send_poll(cid, q, opts, type="quiz", correct_option_id=ok, explanation=why, is_anonymous=True)
+            elif "poll" in out:
+                q, opts = out["poll"]
+                await bot.send_poll(cid, q, opts, is_anonymous=True)
+            else:
+                await send(bot, cid, out["text"], markup=mk)
+            n += 1
+        except TelegramError as e:
+            log.warning("community post to %s failed: %s", cid, e)
+        await asyncio.sleep(SEND_DELAY)
+    log.info("community %s (%s) → %d groups", key, kind, n)
 
 
 LAST_CHECK = -1e9  # "long ago", so the first check runs right away
