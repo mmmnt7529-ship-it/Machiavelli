@@ -119,7 +119,7 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   official-group gate). Entry = the first official close after joining (no hindsight); scored after `last_wrap` with
   `pick_close` (two sources), >21% jump between stored closes = corporate action, neutralised. Board daily in the official
   group, Thursday in every group; join until 2027-01-14 14:30, ends 2027-01-28 close, top 3 → 30 days Pro (`PRO.extend`).
-  Launch post once (2026-12-26 18:00+, pinned with notification in the groups + official group + subscribers). Share button
+  Launch post once (2026-12-26 from 08:00, owner: «دلوقتي», pinned with notification in the groups + official group + subscribers). Share button
   carries the player's referral link. Owner checks it with /tahadistats (admin, private) and gets one DM after every
   scoring (players, started, confirmed closes n/m, top 5). First names shown (said in the rules). «لعبة بفلوس افتراضية… مش توصية» on every post.
 - 💬 Community posts (`bot/community.py`, `cron.community_job`, `state["community"]` done/ix; owner 2026-12-26: «ارجع اكتب في

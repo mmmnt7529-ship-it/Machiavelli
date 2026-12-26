@@ -3747,7 +3747,7 @@ async def challenge_launch(bot: Bot, state: dict, now) -> None:
     from . import challenge as CH
     c = CH.S(state)
     stamp = now.strftime("%Y-%m-%d %H:%M")
-    if c.get("launched") or not ("2026-12-26 18:00" <= stamp <= "2026-12-27 23:00"):
+    if c.get("launched") or not ("2026-12-26 08:00" <= stamp <= "2026-12-27 23:00"):   # owner 2026-12-26: «شغل التحدي دلوقتي»
         return
     c["launched"] = stamp
     text = CH.launch_text()
