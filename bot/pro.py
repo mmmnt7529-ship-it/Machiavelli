@@ -81,6 +81,8 @@ def until(state: dict, uid: int) -> str | None:
 # ---------- what members see ----------
 
 FEATURES = (
+    f"⚡ <b>أول بأول في الخاص</b>: كل خبر مهم عن البورصة المصرية، وكل سهم يعدّي +3٪/+6٪ أو −3٪/−6٪ وقت الجلسة، "
+    f"بيوصلك قبل ما ينزل في الجروبات\n"
     f"🔒 <b>جروب ميكا الخاص</b>\n"
     f"⭐ تتابع لحد <b>{PRO['watch']} سهم</b> (بدل {FREE['watch']})\n"
     f"🔔 لحد <b>{PRO['alerts']} تنبيه سعر</b> (بدل {FREE['alerts']})\n"
@@ -108,6 +110,8 @@ FLASH = {"m1": 99, "m3": 299}
 FLASH_HOURS = 2
 FLASH_FROM, FLASH_LAST_START = "09:00", "21:30"   # outside this, the offer starts the next day at FLASH_NEXT
 FLASH_NEXT = "12:00"
+# Owner 2026-12-26: «اعمل عرض لمدة كام ساعة». A fixed, real window (the price really goes back at the end).
+FLASH_AGAIN = ("2026-12-26 13:00", "2026-12-26 16:00")
 
 
 def flash_on(state: dict) -> bool:
@@ -129,7 +133,9 @@ def flash_text(end_hm: str) -> str:
         "👑 <b>ميكا برو بـ 99 ج بدل 149، لحد الساعة " + end_hm + " النهارده بس</b>\n\n"
         "لو البورصة تعبتك السنة دي، فإنت مش لوحدك. الدخول على كلام وإحساس بيكلف كتير. "
         "ميكا مش هيقولك تشتري إيه، هو بيوريك الأرقام قبل ما تقرر:\n\n"
-        "⚡ تنبيه في الخاص لما سهم في محفظتك أو متابعاتك يتحرك 2.5%، بدل ما تعرف من الجروب بعد ما الحركة تخلص\n"
+        "⚡ أول بأول في الخاص: كل خبر مهم عن البورصة المصرية، وكل سهم يعدّي ±3٪ و±6٪ وقت الجلسة، قبل ما ينزل في الجروبات\n"
+        "⚡ تنبيه لما سهم في محفظتك أو متابعاتك يتحرك 2.5%، بدل ما تعرف من الجروب بعد ما الحركة تخلص\n"
+        "📊 السعر العادل الموسّع: لحد 6 طرق تقييم لكل سهم، وقايمة أكبر 180 سهم كاملة (/fair)\n"
         "🔬 <code>/deep COMI</code>: تحليل عميق لأي سهم مصري (اتجاه، تذبذب، دعم ومقاومة، فيبوناتشي)\n"
         "🌍 الدهب وبيتكوين وأسهم أمريكا: سعر من مصدرين + أقرب دعم ومقاومة، وتنبيه لما الدهب يتحرك 1%\n"
         "📰 أهم الأخبار العالمية اللي بتحرك الدولار والبورصة\n"
@@ -321,6 +327,12 @@ def launch_button(bot_username: str) -> InlineKeyboardMarkup:
 def pro_ids(state: dict) -> list[int]:
     t = M.today()
     return [int(k) for k, exp in M.R(state)["vip"].items() if exp >= t]
+
+
+def live_ids(state: dict) -> list[int]:
+    """Pro members who get the «أول بأول» DMs (anyone can mute them with one tap)."""
+    mute = set(S(state).get("mute_live", []))
+    return [u for u in pro_ids(state) if u not in mute]
 
 
 UPGRADE_DAY = "2026-12-17"

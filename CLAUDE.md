@@ -96,6 +96,12 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   texts: gold desk, 2.5% alerts + /deep, fair value Pro, world markets) via `pro.weekly_due`, `pro["weekly"]`: groups Tue 15:45
   + Sat 20:00, subscribers privately Sat only, current Pro members skipped (`cron.pro_weekly_dm`); missed by >2 h → skipped.
   Real prices + free /key route + «مش توصية». `pro.FEATURES` now lists مكتب الدهب.
+  ⚡ «أول بأول» (owner 2026-12-26: «تبليغ الناس أول بأول»): Pro members get in private, BEFORE the groups, every live
+  riser/faller post (±3/±6, same confirmed text, `cron.pro_live`) and every filtered Egypt news item (`pro_news_job`, every
+  5 min 08:00–23:00, max 12/day, `pro["news_seen"]`); one-tap mute `pm:off`/`pm:on` (`pro["mute_live"]`, `PRO.live_ids`).
+  ⏳ Second real offer (owner 2026-12-26 «عرض لمدة كام ساعة»): `PRO.FLASH_AGAIN` 2026-12-26 13:00–16:00, 99/299, same
+  machinery (`flash_open`: pinned in every group + the official group, DM to subscribers; reminder 30 min before; «over»
+  post; unpin). The previous offer is kept in `pro["flash_hist"]`.
   ⌛ Once the 2-hour offer is over: one post in the groups «the offer is over, the price is back to 149/399» (owner's order 2026-12-18, `flash["over_sent"]`).
 - 🤫 Quiet groups (owner's order 2026-12-16): an admin types /quiet@<bot> inside a group → the bot sends NOTHING there
   (no posts, replies, welcomes, pins, join approvals; `state["quiet"]`, removed from channels; `QuietBot` blocks any send
