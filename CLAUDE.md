@@ -109,6 +109,11 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   payments, /key, /help. A failed check lets people through. Scheduled DMs keep going. `mg:ann` = one announcement,
   pinned with notification in every other group + DM to subscribers (once, `main["announced"]`); `mg:off`/`mg:on`.
   Logo: `assets/group_logo.png`.
+  Own feed, no copy of the other groups (owner 2026-12-26, `bot/mainfeed.py`, `cron.main_feed_job`): the official group is kept
+  OUT of `state["channels"]`; it gets every filtered news item (max 12/day, `main["news_seen"]`), «🔍 سهم تحت المجهر» daily
+  17:00 (fundamentals card of one of the 180, biggest gap vs estimate, alternating below/above, not repeated for 30 days,
+  `main["spot_hist"]`) and the fair list on Saturday 12:00. The other groups get one teaser a day with the card's real hook
+  and no stock name, button to the official group.
 - 💬 Community posts (`bot/community.py`, `cron.community_job`, `state["community"]` done/ix; owner 2026-12-26: «ارجع اكتب في
   الجروب العام… حاجات مختلفة… قاعدة جماهيرية»): not market data. Session days 16:45 discussion question + 20:30 quiz
   (Mon poll, Wed bot tool, Thu humor); Friday 11:30 story, 13:30 quiz, 17:00 question, 19:00 humor, 21:00 bot tool;
