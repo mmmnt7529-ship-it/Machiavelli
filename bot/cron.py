@@ -1230,12 +1230,40 @@ async def pro_world(bot: Bot, state: dict, uid: int, cid: int, cmd: str, arg: st
         [InlineKeyboardButton("📰 أخبار عالمية", callback_data="pw:/worldnews")]]))
 
 
+async def flash_open(bot: Bot, state: dict, f: dict) -> None:
+    """Start of a real timed offer: one pinned post (with notification) per group + the official group, DM to subscribers."""
+    text = PRO.flash_text(f["end"][-5:])
+    kb = InlineKeyboardMarkup([[InlineKeyboardButton("👑 شوف العرض", url=f"https://t.me/{BOT_USERNAME}?start=pro")]])
+    gid = MG.S(state).get("chat")
+    for cid in (await groups_only(bot, state)) + ([gid] if gid else []):
+        try:
+            m = await bot.send_message(cid, text, parse_mode=ParseMode.HTML, reply_markup=kb, disable_web_page_preview=True)
+            await m.pin(disable_notification=False)
+            f["pins"][str(cid)] = m.message_id
+        except TelegramError as e:
+            log.warning("flash post in %s failed: %s", cid, e)
+        await asyncio.sleep(SEND_DELAY)
+    background(broadcast(bot, state, text, markup=InlineKeyboardMarkup(
+        [[InlineKeyboardButton(f"👑 اشترك بـ {PRO.FLASH['m1']} ج", callback_data="pro")],
+         [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]])))
+    for admin in ADMIN_IDS | set(state["admins"]):
+        await send(bot, admin, f"⏳ العرض بدأ ({f['start'][-5:]} → {f['end'][-5:]}) في "
+                               f"{len(f['pins'])} جروب + المشتركين في الخاص. الصور هتوصلك هنا بزرار ✅.")
+
+
 async def pro_flash(bot: Bot, state: dict, now: datetime) -> None:
     """⏳ The owner's 2-hour offer: one pinned post (with notification) in every group + one DM to every
     subscriber; the lower price really ends at the end; the pin is removed then. Replaces the upgrade message."""
     p = PRO.S(state)
     f = p.get("flash")
     hm, today = now.strftime("%H:%M"), now.strftime("%Y-%m-%d")
+    stamp = now.strftime("%Y-%m-%d %H:%M")
+    a_start, a_end = PRO.FLASH_AGAIN
+    if f and f.get("start", "") < a_start <= stamp < a_end and not (f.get("pins") and stamp < f.get("end", "")):
+        p.setdefault("flash_hist", []).append({k: v for k, v in f.items() if k != "pins"})   # keep the old offer's record
+        f = p["flash"] = {"start": stamp, "end": a_end, "pins": {}}
+        await flash_open(bot, state, f)
+        return
     if f is None:
         if today < "2026-12-17" or not (PRO.FLASH_FROM <= hm <= PRO.FLASH_LAST_START):
             if not (today > "2026-12-17" and hm >= PRO.FLASH_NEXT):
@@ -1244,22 +1272,7 @@ async def pro_flash(bot: Bot, state: dict, now: datetime) -> None:
         f = p["flash"] = {"start": now.strftime("%Y-%m-%d %H:%M"), "end": end.strftime("%Y-%m-%d %H:%M"), "pins": {}}
         p["upgrade_sent"] = p.get("upgrade_sent") or today      # the offer text already covers the upgrade
         p["upgrade_groups"] = p.get("upgrade_groups") or today
-        text = PRO.flash_text(f["end"][-5:])
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("👑 شوف العرض", url=f"https://t.me/{BOT_USERNAME}?start=pro")]])
-        for cid in await groups_only(bot, state):
-            try:
-                m = await bot.send_message(cid, text, parse_mode=ParseMode.HTML, reply_markup=kb, disable_web_page_preview=True)
-                await m.pin(disable_notification=False)   # pinned WITH a notification: reaches every member
-                f["pins"][str(cid)] = m.message_id
-            except TelegramError as e:
-                log.warning("flash post in %s failed: %s", cid, e)
-            await asyncio.sleep(SEND_DELAY)
-        background(broadcast(bot, state, text, markup=InlineKeyboardMarkup(
-            [[InlineKeyboardButton("👑 اشترك بـ 99 ج", callback_data="pro")],
-             [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]])))
-        for admin in ADMIN_IDS | set(state["admins"]):
-            await send(bot, admin, f"⏳ عرض الساعتين بدأ ({f['start'][-5:]} → {f['end'][-5:]}) في "
-                                   f"{len(f['pins'])} جروب + المشتركين في الخاص. الصور هتوصلك هنا بزرار ✅.")
+        await flash_open(bot, state, f)
     elif (not f.get("reminded") and f.get("end", "") > now.strftime("%Y-%m-%d %H:%M")
           and (now + PRO_TD(minutes=30)).strftime("%Y-%m-%d %H:%M") >= f["end"]):
         f["reminded"] = True   # one true "ends at HH:MM" note, 30 minutes before the end
@@ -1581,6 +1594,16 @@ async def on_button(bot: Bot, q) -> None:
     elif data == "pro":
         text, kb = PRO.menu(STATE, q.from_user.id)
         await send(bot, chat_id, text, markup=kb)
+    elif data in ("pm:off", "pm:on"):
+        mute = PRO.S(STATE).setdefault("mute_live", [])
+        uid = q.from_user.id
+        if data == "pm:off" and uid not in mute:
+            mute.append(uid)
+        elif data == "pm:on" and uid in mute:
+            mute.remove(uid)
+        await send(bot, chat_id, "🔕 تمام، «أول بأول» وقف. ترجّعه من هنا وقت ما تحب." if data == "pm:off"
+                   else "🔔 «أول بأول» رجع شغال.", markup=InlineKeyboardMarkup([[InlineKeyboardButton(
+                       "🔔 رجّع «أول بأول»" if data == "pm:off" else "🔕 وقّفه", callback_data="pm:on" if data == "pm:off" else "pm:off")]]))
     elif data == "ch:me":
         await challenge_cmd(bot, STATE, q.from_user, chat_id, "")
     elif data == "ch:board":
@@ -3387,6 +3410,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
     except Exception:
         log.exception("fb promo failed")
     try:
+        await pro_news_job(bot, state, now)   # ⚡ Pro: every Egypt news item in private, first
+    except Exception:
+        log.exception("pro news failed")
+    try:
         await challenge_launch(bot, state, now)   # 🏆 one launch post
     except Exception:
         log.exception("challenge launch failed")
@@ -3909,6 +3936,47 @@ async def interest_moves(bot: Bot, state: dict, today: str) -> None:
             await asyncio.sleep(SEND_DELAY)
 
 
+async def pro_live(bot: Bot, state: dict, text: str, syms: list[str]) -> None:
+    """⚡ «أول بأول» (owner 2026-12-26): the same confirmed post, to every Pro member in private first."""
+    rows = [list(r) for r in symbols_keyboard(syms[:4], True, BOT_USERNAME).inline_keyboard] if syms else []
+    rows.append([InlineKeyboardButton("🔕 وقّف «أول بأول»", callback_data="pm:off")])
+    for uid in PRO.live_ids(state):
+        await send(bot, uid, text, markup=InlineKeyboardMarkup(rows))
+        await asyncio.sleep(0.05)
+
+
+PRO_NEWS_LAST = -1e9
+
+
+async def pro_news_job(bot: Bot, state: dict, now) -> None:
+    """⚡ Every filtered Egypt-market news item to Pro members in private as it comes (08:00–23:00, max 12 a day)."""
+    global PRO_NEWS_LAST
+    hm, today = now.strftime("%H:%M"), now.strftime("%Y-%m-%d")
+    if not ("08:00" <= hm <= "23:00") or time.monotonic() - PRO_NEWS_LAST < 5 * 60 or not PRO.live_ids(state):
+        return
+    PRO_NEWS_LAST = time.monotonic()
+    from . import news as N
+    p = PRO.S(state)
+    items = await asyncio.to_thread(N.latest)
+    if p.get("news_day") != today:
+        p["news_day"], p["news_n"] = today, 0
+    seen = p.setdefault("news_seen", [])
+    if not p.get("news_seeded"):
+        seen.extend(x["id"] for x in items)
+        p["news_seeded"] = True
+        p["news_seen"] = seen[-400:]
+        return
+    for x in reversed(items):
+        if x["id"] in seen:
+            continue
+        seen.append(x["id"])
+        if p["news_n"] >= 12:
+            continue
+        p["news_n"] += 1
+        await pro_live(bot, state, "⚡ <b>أول بأول · ميكا برو</b>\n\n" + N.post_text(x), N.stocks_of(x))
+    p["news_seen"] = seen[-400:]
+
+
 async def live_risers(bot: Bot, state: dict, today: str) -> None:
     """Every few minutes in the session: tell the groups as soon as a stock crosses +3% / +6%."""
     hm = datetime.now(ZoneInfo(TIMEZONE)).strftime("%H:%M")
@@ -3928,6 +3996,7 @@ async def live_risers(bot: Bot, state: dict, today: str) -> None:
             done[sym] = step
         text = build(items)
         syms = [sym for sym, _, _ in items]
+        await pro_live(bot, state, "⚡ <b>أول بأول · ميكا برو</b>\n\n" + text, syms)   # Pro first, then the groups
         for cid in list(state["channels"]):
             if not await send(bot, cid, text, markup=symbols_keyboard(syms, False, BOT_USERNAME)):
                 state["channels"].remove(cid)
