@@ -158,7 +158,7 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   (README there): 1080×1920, 60 fps, blue/lime/paper/black, Lalezar kashida + Alexandria, voxel Machiavelli face, 3D numbers,
   real photos (credited in the caption), real price curves. Topics = reach + followers + brand (a hook, a guess, a twist, a
   comment question), not plain explainers. The owner records the voice-over himself: write the script first, then sync the
-  scenes to the recording. Numbers from two sources + «مش توصية». Episodes: 1 «بتدفع لهم كل يوم» (done), 2 `ep02_voiceover.txt`.
+  scenes to the recording. Numbers from two sources + «مش توصية». Episodes: 1 «بتدفع لهم كل يوم» (done), 2 «السهم وقع ولا اتقسم» (done, his voice: `ep02_final.mp4`).
   Yahoo's bonus-share dates can be wrong (EFID drop on 20-09, official 29-09): check the disclosure before showing a price.
 - 🎬 One-off video (`VIDEO_POST` in cron.py, 2026-12-15 from 09:50, groups/channels except VIP): the «صاروا 4» football
   edit (`videos/machiavelli_4stocks_v2.mp4`). The owner chose to keep the drop %s in it as-is although they didn't match the data.
