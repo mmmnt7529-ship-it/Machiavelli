@@ -1,4 +1,4 @@
-import * as THREE from 'three';import {rb,cyl,mesh,G,tex,M,mats,box} from './obj.js';import {face,txt,rnd,lerp,cl,ss,eo,spr,GOLD,rr} from './lib.js';
+import * as THREE from 'three';import {rb,cyl,mesh,G,tex,M,mats,box} from './obj.js';import {V,face,txt,rnd,lerp,cl,ss,eo,spr,GOLD,rr} from './lib.js';
 // The road IS the chart: x = time, y = price.
 const K=[[-16,5.2],[-8,5.6],[0,4.6],[7,2.75],[13,2.2],[19,3.4],[26,6.1],[32,7.3],[38,5.6],[45,4.2],[51,5.4],[58,7.5],[64,9.6],[71,9.0],[78,9.4],[86,9.4],[110,9.4]];
 export const Y=x=>{let i=0;while(i<K.length-2&&x>K[i+1][0])i++;const p=j=>K[cl(j,0,K.length-1)],m=j=>(p(j+1)[1]-p(j-1)[1])/((p(j+1)[0]-p(j-1)[0])||1);const[x0,y0]=p(i),[x1,y1]=p(i+1),h=x1-x0,u=cl((x-x0)/h),a=u*u*u,b=u*u;return y0*(2*a-3*b+1)+m(i)*h*(a-2*b+u)+y1*(-2*a+3*b)+m(i+1)*h*(a-b)};
@@ -43,7 +43,7 @@ export class City{
   for(let x=-14;x<164;x+=6){const h=Y(x)-.4;s.add(mesh(cyl(.32,.42,h,14),wh,x,h/2,Z(x)),mesh(new THREE.BoxGeometry(.7,.3,3.2),wh,x,h-.05,Z(x)))}
   // support / resistance slabs
   const slab=(x,y,l,col,label,lx,lz=-7.4)=>{const m=new THREE.MeshPhysicalMaterial({color:col,transparent:true,opacity:.42,roughness:.2,clearcoat:1,side:2,depthWrite:false});const b=new THREE.Mesh(rb(l,.22,7,.1),m);b.position.set(x,y,-7.7);const lm=new THREE.MeshBasicMaterial({transparent:true,side:2,depthWrite:false,map:tex(512,128,c=>{txt(c,label,256,68,84,{w:800,col:'#fff'})},2)});const t=new THREE.Mesh(new THREE.PlaneGeometry(14,3.5),lm);t.position.set(lx,y+.16,lz);t.rotation.x=-Math.PI/2;const em=new THREE.MeshBasicMaterial({color:col,transparent:true});const g=G(b,t,...[-4.2,-11.2].map(z=>{const e=new THREE.Mesh(rb(l,.28,.2,.08),em);e.position.set(x,y,z);return e}),...[l/2,-l/2].map(q=>{const e=new THREE.Mesh(rb(.2,.28,7.1,.08),em);e.position.set(x+q,y,-7.7);return e}));s.add(g);g.userData={m,lm,b,t,em};return g};
-  this.sup=slab(13,SUP,26,'#12a150','دعم',7.5);this.res=slab(42,RES,40,'#e5383b','مقاومة',27.5);this.res2=slab(62,RES,22,'#12a150','دعم جديد',66);
+  this.sup=slab(13,SUP,26,'#12a150','دعم',V?10.5:7.5);this.res=slab(42,RES,40,'#e5383b','مقاومة',V?28.5:27.5);this.res2=slab(62,RES,22,'#12a150','دعم جديد',66);
   this.stop=G(mesh(rb(.35,2.6,5.2,.12),M('#f2a900',{roughness:.25,clearcoat:1}),0,0,0));const st=new THREE.Mesh(new THREE.PlaneGeometry(4.6,1.5),new THREE.MeshBasicMaterial({transparent:true,map:tex(400,130,c=>txt(c,'وقف',200,68,96,{w:800,col:'#17181b'}),2)}));st.position.set(.2,.1,0);st.rotation.y=Math.PI/2;this.stop.add(st);{const p=mesh(rb(3.4,1.5,.24,.2),M('#17181b'),0,2.3,1.9);const q=new THREE.Mesh(new THREE.PlaneGeometry(3,1.1),new THREE.MeshBasicMaterial({transparent:true,map:tex(300,110,c=>txt(c,'الوقف',150,58,78,{w:800,col:'#ffc02e'}),2)}));q.position.set(0,2.3,2.05);this.stop.add(p,q)}s.add(this.stop);
   this.boom=[];for(let i=0;i<34;i++){const m=mesh(rb(.5+rnd(i)*.7,.2,.5+rnd(i+5)*.6,.06),mats.red);m.visible=false;s.add(m);this.boom.push(m)}
   // destination house

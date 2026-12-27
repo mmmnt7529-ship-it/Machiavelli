@@ -158,6 +158,8 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   edit (`videos/machiavelli_4stocks_v2.mp4`). The owner chose to keep the drop %s in it as-is although they didn't match the data.
   `VIDEO_POSTS` list (each once, file uploaded once then sent by file_id). 2026-12-16 from 10:00: the bot explainer
   «إنت نايم… وميكا صاحي» (`videos/mika_explainer.mp4`, the 11 tools, honest claims only, «مش توصية» in caption).
+  2026-12-27 from 08:20 (owner's order): the 3D academy film «رحلة السهم» (`videos/machiavelli_academy.mp4`, 65 s, no real stock
+  prices; source in `videos/academy_src/`, `shot.js`, env V=1 = the 9:16 TikTok layout).
 - 📅 «توقعات 2027» posts (`FORECAST_POSTS` in cron.py) — CANCELLED by the owner before sending (date "off"); the owner
   wanted the text only, not a group post. Kept for reference: part 1 (15 stocks) from 17:00,
   part 2 (19 more) from 18:00. Plain professional style (owner: no emojis at line starts). Owner's format (current price →

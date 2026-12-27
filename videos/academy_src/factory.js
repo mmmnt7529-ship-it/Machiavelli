@@ -1,4 +1,4 @@
-import * as THREE from 'three';import {rb,cyl,mesh,G,tex,M,mats,printed,blob} from './obj.js';import {taxi} from './city.js';import {rnd,cl,lerp,ss,sm,eo,txt,face,GOLD} from './lib.js';
+import * as THREE from 'three';import {rb,cyl,mesh,G,tex,M,mats,printed,blob} from './obj.js';import {taxi} from './city.js';import {V,rnd,cl,lerp,ss,sm,eo,txt,face,GOLD} from './lib.js';
 export class Factory{
  constructor(){const s=this.scene=new THREE.Scene();s.fog=new THREE.Fog('#f3f3f6',26,52);s.add(mesh(new THREE.PlaneGeometry(300,200),new THREE.MeshStandardMaterial({color:'#f6f6f9',roughness:.85}),0,0,0,-Math.PI/2));
   const wh=M('#f7f7f5',{roughness:.35}),belt=this.bt=tex(256,64,c=>{c.fillStyle='#3a3d46';c.fillRect(0,0,256,64);c.fillStyle='#444853';for(let i=0;i<8;i++)c.fillRect(i*32,0,3,64)});belt.wrapS=THREE.RepeatWrapping;belt.repeat.set(26,1);const bm=new THREE.MeshStandardMaterial({map:belt,roughness:.8});
@@ -24,5 +24,5 @@ export class Factory{
   this.taxi.position.set(lerp(40,19.2,park)+away*away*26,0,1.2);this.taxi.rotation.y=0;this.taxi.userData.wh.forEach(w=>w.rotation.z=-this.taxi.position.x/.63);this.taxi.userData.box.visible=false;
   if(hero>12.2){B.position.set(lerp(12.2,18.95,load)+away*away*26,1.76+Math.sin(load*Math.PI)*2.4+load*1.02,lerp(0,1.2,load));}
   this.roll.rotation.z=-u*5;this.gates.forEach((g,i)=>{let p=0;this.boxes.slice(0,11).forEach(b=>{p=Math.max(p,Math.exp(-Math.pow((b.position.x-g.position.x)/1.1,2)))});g.userData.lm.emissiveIntensity=.2+2.2*p;g.userData.beam.material.opacity=i?.34*p:0});
-  const cx=lerp(-9,12.5,sm(.2,dur-.5,u));this.cam.position.set(cx-3+u*.35,9.2-u*.12,24-u*.25);this.cam.lookAt(cx+1.6,2.1,0);this.sun.target.position.set(cx,0,0);this.sun.position.set(cx-8,24,14);this.hero=hero}
+  const cx=lerp(-9,V?17:12.5,sm(.2,dur-.5,u));this.cam.position.set(cx-3+u*.35,9.2-u*.12,24-u*.25);this.cam.lookAt(cx+1.6,V?3.6:2.1,0);this.sun.target.position.set(cx,0,0);this.sun.position.set(cx-8,24,14);this.hero=hero}
 }

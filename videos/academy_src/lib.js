@@ -1,4 +1,4 @@
-export const W=1920,H=1080,BG='#f3f3f6',INK='#17181b',GOLD='#f2a900',GOLD2='#d98f00',GREEN='#12a150',RED='#e5383b';
+export const V=new URLSearchParams(location.search).has('v'),W=V?1080:1920,H=V?1920:1080,CX=W/2,CY=H/2,BG='#f3f3f6',INK='#17181b',GOLD='#f2a900',GOLD2='#d98f00',GREEN='#12a150',RED='#e5383b';
 export const cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),lerp=(a,b,k)=>a+(b-a)*k;
 export const p01=(a,b,t)=>cl((t-a)/(b-a));
 export const ss=(a,b,t)=>{const x=p01(a,b,t);return x*x*(3-2*x)};
