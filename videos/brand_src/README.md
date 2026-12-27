@@ -5,3 +5,7 @@
 - تشغيل: `npm i` ثم `node shot.js s 5 10` للقطات، و`node shot.js v 60 0 2790 out.mp4` للرندر (60 فريم أصلي).
 ## مصادر صور الحلقة 1 (Wikimedia Commons)
 Glass of milk + router: Santeri Viinamäki (CC BY-SA 4.0) · Cairo Traffic: Wex Major 98 (CC BY-SA 4.0) · Kiosk: Simongandrew (CC BY-SA 4.0) · Croissants: yisris (CC BY 2.0) · Late Night Wifi: Isabell Winter (CC0) · Telecom Egypt building: Mohamed Ouda (CC BY-SA 4.0)
+## من الحلقة 2: الفيديو بيتركب على فويس المالك
+1. `tr.py` (faster-whisper small، wav 16k) يطلع مواعيد الكلمات. 2. `cut.py` ينضف الصوت ويقصر السكتات ويكتب `cues02.json`.
+3. `ep02.js`: كل مشهد مربوط باسم الجملة (`q('P')`) أو الكلمة (`w('U',40.56)` = الوقت في التسجيل الأصلي). `PAGE=ep02.html node shot.js ...`
+4. `audio02.py`: موسيقى بتوطى تحت الصوت (الصوت أعلى بحوالي 10 dB) + المؤثرات. الإخراج 60 فريم.
