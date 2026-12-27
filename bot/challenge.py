@@ -92,7 +92,34 @@ def join(state: dict, uid: int, name: str, picks: list[str]) -> str:
     c, t = S(state), now()
     c["players"][str(uid)] = {"name": (name or "لاعب")[:20], "picks": picks, "joined": t.strftime("%Y-%m-%d %H:%M"),
                               "base_day": base_day_for(t), "base": {}, "last": {}}
+    vs = c.setdefault("vs_from", {}).pop(str(uid), None)   # 🥊 came from a friend's duel link
+    if vs and vs in c["players"] and vs != str(uid):
+        c["players"][str(uid)]["rival"] = vs
+        r = c["players"][vs].setdefault("rivals", [])
+        if str(uid) not in r:
+            r.append(str(uid))
     return c["players"][str(uid)]["base_day"]
+
+
+def duel_lines(state: dict, uid: int) -> list[str]:
+    """🥊 «إنت وصحابك»: the friends you challenged (or who challenged you), by real value."""
+    from html import escape
+    c = S(state)
+    p = c["players"].get(str(uid)) or {}
+    ids = list(dict.fromkeys(([p["rival"]] if p.get("rival") else []) + p.get("rivals", [])))
+    rows = []
+    for k in [str(uid)] + ids:
+        q = c["players"].get(k)
+        if q:
+            rows.append((k, q, value(q)))
+    if len(rows) < 2:
+        return []
+    rows.sort(key=lambda x: -(x[2] or CAPITAL))
+    L = ["", "🥊 <b>إنت وصحابك</b>"]
+    for i, (k, q, v) in enumerate(rows, 1):
+        me = " ← إنت" if k == str(uid) else ""
+        L.append(f"{i}. {escape(q['name'])}: " + (f"{v:,.0f} ج ({_pct(v)})" if v else "لسه مستني أول إغلاق") + me)
+    return L
 
 
 def value(p: dict) -> float | None:
@@ -162,7 +189,8 @@ def me_text(state: dict, uid: int) -> str:
         return rules_text()
     if not p["base"]:
         return (f"✅ إنت في التحدي بـ: <b>{' '.join(p['picks'])}</b>\n"
-                f"سعر دخولك هيبقى إغلاق جلسة {p['base_day']} الرسمي، وبعدها هتلاقي نفسك في الترتيب.\n\n{FOOT}")
+                f"سعر دخولك هيبقى إغلاق جلسة {p['base_day']} الرسمي، وبعدها هتلاقي نفسك في الترتيب.\n"
+                + "\n".join(duel_lines(state, uid)) + f"\n\n{FOOT}")
     v = value(p)
     b = board(state)
     rank = next(i for i, x in enumerate(b, 1) if x[0] == str(uid))
@@ -170,6 +198,7 @@ def me_text(state: dict, uid: int) -> str:
     for s in p["picks"]:
         b0, l0 = p["base"][s], p["last"].get(s, p["base"][s])
         L.append(f"{s}: دخول {px(b0)} ← آخر إغلاق {px(l0)} ({(l0 / b0 - 1) * 100:+.1f}٪)")
+    L += duel_lines(state, uid)
     L += ["", f"<i>بعد إغلاق {S(state).get('scored')}.</i>", FOOT]
     return "\n".join(L)
 
@@ -225,3 +254,37 @@ def admin_text(state: dict, n_syms: int | None = None, n_ok: int | None = None) 
         vals = [v for _, _, v in b]
         L.append(f"\nمتوسط كل المحافظ: {sum(vals) / len(vals):,.0f} ج")
     return "\n".join(L)
+
+
+def duel_invite_text(state: dict, inviter: str) -> str:
+    from html import escape
+    p = S(state)["players"].get(inviter)
+    name = escape(p["name"]) if p else "صاحبك"
+    v = value(p) if p else None
+    extra = f" ومحفظته دلوقتي {v:,.0f} ج ({_pct(v)})" if v else ""
+    return (f"🥊 <b>{name} بيتحداك في تحدي ميكا</b>\n\n"
+            f"{name} اختار 5 أسهم بـ 100 ألف افتراضي{extra}. لو دخلت، هتشوفوا كل يوم بعد القفل مين فيكم سابق التاني، "
+            "بأسعار الإغلاق الرسمية.\n\n" + rules_text())
+
+
+def card_data(state: dict, uid: int) -> dict | None:
+    p = S(state)["players"].get(str(uid))
+    b = board(state)
+    rank = next((i for i, x in enumerate(b, 1) if x[0] == str(uid)), None)
+    if not p or not rank or not S(state).get("scored"):
+        return None
+    v = value(p)
+    return {"name": p["name"], "rank": rank, "total": len(b), "pct": (v / CAPITAL - 1) * 100, "picks": p["picks"],
+            "after": S(state)["scored"]}
+
+
+DUEL_DM = ("🥊 <b>جديد في تحدي ميكا: تحدّى صحابك واحد لواحد</b>\n\n"
+           "ابعت لينك التحدي بتاعك لأي حد. لو دخل منه، هيظهر عندك في «إنت وصحابك» وتشوفوا كل يوم مين سابق مين.\n"
+           "وكمان تقدر تطلع <b>صورة بترتيبك</b> تنزلها واتساب أو فيسبوك.\n\n"
+           "وأي حد يدخل البوت جديد من لينكك بيتحسبلك في مفتاح ميكا (كل 3 = 14 يوم برو).")
+
+DUEL_POST = ("🥊 <b>تحدي ميكا بقى فيه «تحدّى صاحبك»</b>\n\n"
+             "كل واحد في التحدي عنده دلوقتي لينك خاص بيه. ابعته لصاحبك اللي دايمًا بيقول «أنا فاهم في السوق أكتر منك»، "
+             "ولو دخل منه، هتشوفوا كل يوم بعد القفل مين فيكم سابق التاني بأسعار الإغلاق الرسمية.\n\n"
+             "وفي صورة بترتيبك الحقيقي تنزلها واتساب أو ستوري.\n\n"
+             "مدخلتش لسه؟ الاشتراك مفتوح لحد الخميس 14 يناير: ابعت للبوت «تحدي» وبعدها 5 أسهم.\n\n" + FOOT)

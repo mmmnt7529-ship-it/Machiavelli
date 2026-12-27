@@ -127,7 +127,13 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   group, Thursday in every group; join until 2027-01-14 14:30, ends 2027-01-28 close, top 3 → 30 days Pro (`PRO.extend`).
   Launch post once (2026-12-26 from 08:00, owner: «دلوقتي», pinned with notification in the groups + official group + subscribers). Share button
   carries the player's referral link. Owner checks it with /tahadistats (admin, private) and gets one DM after every
-  scoring (players, started, confirmed closes n/m, top 5). First names shown (said in the rules). «لعبة بفلوس افتراضية… مش توصية» on every post.
+  scoring (players, started, confirmed closes n/m, top 5). 🥊 Duels (owner 2026-12-27 «حملة… البوت يبقى مشهور من خلال
+  الناس»): the share button is a duel link `?start=vs<uid>` (also counted as a referral via `M.remember`); a friend who joins
+  from it gets `rival`, the inviter `rivals` + a DM; «إنت وصحابك» in the portfolio (`CH.duel_lines`). 🖼 `ch:img` = a PNG of
+  the player's real rank (`bot/sharecard.py`, Amiri + Cairo, bot link + «مش توصية») for WhatsApp/stories. One announcement
+  after the first scoring from 2026-12-28 (`challenge["duel_dm"]`): `CH.DUEL_POST` in groups + official group, `CH.DUEL_DM`
+  to every player.
+  First names shown (said in the rules). «لعبة بفلوس افتراضية… مش توصية» on every post.
 - 💬 Community posts (`bot/community.py`, `cron.community_job`, `state["community"]` done/ix; owner 2026-12-26: «ارجع اكتب في
   الجروب العام… حاجات مختلفة… قاعدة جماهيرية»): not market data. Session days 16:45 discussion question + 20:30 quiz
   (Mon poll, Wed bot tool, Thu humor); Friday 11:30 story, 13:30 quiz, 17:00 question, 19:00 humor, 21:00 bot tool;

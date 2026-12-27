@@ -278,7 +278,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     chat, user = msg.chat, msg.from_user
     private = chat.type == "private"
     if private and user and cmd == "/start":
-        M.remember(state, user.id, arg, str(user.id) not in state["users"] and chat.id not in state["subscribers"])
+        M.remember(state, user.id, "r" + arg[2:] if arg.startswith("vs") else arg,
+                   str(user.id) not in state["users"] and chat.id not in state["subscribers"])
     if private and user:
         if chat.id not in state["subscribers"] and chat.id not in state.get("stopped", []) and cmd != "/stop":
             state["subscribers"].append(chat.id)
@@ -326,6 +327,14 @@ async def handle(bot: Bot, state: dict, msg) -> None:
                 await send(bot, chat.id, text, markup=kb)
             elif arg == "tahadi":
                 await challenge_cmd(bot, state, user, chat.id, "")
+            elif arg.startswith("vs") and arg[2:].isdigit():   # 🥊 a friend's duel link
+                from . import challenge as CH
+                inv = arg[2:]
+                if inv != str(user.id) and str(user.id) not in CH.S(state)["players"]:
+                    CH.S(state).setdefault("vs_from", {})[str(user.id)] = inv
+                    await send(bot, chat.id, CH.duel_invite_text(state, inv), markup=challenge_kb())
+                else:
+                    await challenge_cmd(bot, state, user, chat.id, "")
             elif arg == "pro":
                 text, kb = PRO.menu(state, user.id)
                 await send(bot, chat.id, text, markup=kb)
@@ -1672,6 +1681,20 @@ async def on_button(bot: Bot, q) -> None:
     elif data == "pro":
         text, kb = PRO.menu(STATE, q.from_user.id)
         await send(bot, chat_id, text, markup=kb)
+    elif data == "ch:img":
+        from . import challenge as CH, sharecard as SC
+        cd = CH.card_data(STATE, q.from_user.id)
+        if not cd:
+            await send(bot, chat_id, "الصورة بتطلع بعد أول إغلاق يتحسب فيه ترتيبك 🙏")
+        else:
+            png = await asyncio.to_thread(SC.rank_card, cd["name"], cd["rank"], cd["total"], cd["pct"], cd["picks"],
+                                          cd["after"], BOT_USERNAME)
+            try:
+                await bot.send_photo(chat_id, png, caption="🖼 صورتك بترتيبك الحقيقي. ابعتها واتساب أو حطها ستوري، "
+                                     "واللينك اللي عليها بيودّي على البوت.\n\nلعبة بفلوس افتراضية، مش توصية.",
+                                     reply_markup=challenge_kb(q.from_user.id))
+            except TelegramError as e:
+                log.warning("rank card failed: %s", e)
     elif data in ("pm:off", "pm:on"):
         mute = PRO.S(STATE).setdefault("mute_live", [])
         uid = q.from_user.id
@@ -3804,8 +3827,11 @@ def challenge_kb(uid: int | None = None) -> InlineKeyboardMarkup:
     rows = [[InlineKeyboardButton("🏆 محفظتي وترتيبي", callback_data="ch:me"),
              InlineKeyboardButton("📊 الترتيب كله", callback_data="ch:board")]]
     if uid:
-        url = f"https://t.me/share/url?url={quote(M.link(BOT_USERNAME, uid))}&text={quote(CH.share_text(STATE, uid))}"
-        rows.append([InlineKeyboardButton("📤 تحدّى صاحبك", url=url)])
+        link = f"https://t.me/{BOT_USERNAME}?start=vs{uid}"   # 🥊 duel link (counts as a referral too)
+        url = f"https://t.me/share/url?url={quote(link)}&text={quote(CH.share_text(STATE, uid))}"
+        rows.append([InlineKeyboardButton("🥊 تحدّى صاحبك", url=url)])
+        if CH.card_data(STATE, uid):
+            rows.append([InlineKeyboardButton("🖼 صورة بترتيبي (للواتساب والفيسبوك)", callback_data="ch:img")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -3829,6 +3855,10 @@ async def challenge_cmd(bot: Bot, state: dict, user, cid: int, arg: str) -> None
         await send(bot, cid, f"⚠️ {escape(why)}\n\nاكتب كده: <code>تحدي COMI TMGH ETEL SWDY JUFO</code>")
         return
     day = CH.join(state, uid, user.first_name or "", picks)
+    rv = c["players"][str(uid)].get("rival")
+    if rv:
+        await send(bot, int(rv), f"🥊 <b>تحديك اتقبل!</b> {escape(user.first_name or 'صاحبك')} في التحدي دلوقتي بـ {' '.join(picks)}.\n"
+                                 "من أول إغلاق هتلاقوا بعض في «إنت وصحابك» في محفظتك.", markup=challenge_kb(int(rv)))
     await send(bot, cid, f"✅ <b>دخلت تحدي ميكا</b> بـ: <b>{' '.join(picks)}</b>\n\n"
                          f"سعر دخولك هيبقى إغلاق جلسة {day} الرسمي، وكل يوم بعد القفل هتلاقي ترتيبك هنا وفي جروب ميكافيلي.\n\n"
                          f"ابعت التحدي لصاحبك من الزرار، ولو دخل البوت جديد من لينكك بيتحسبلك في مفتاح ميكا كمان.\n\n{CH.FOOT}",
@@ -3888,6 +3918,19 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
                     await PRO.invite(bot, state, int(uid), exp, send)
                     for a in ADMIN_IDS | set(state["admins"]):
                         await send(bot, a, f"🏆 جايزة التحدي: {escape(p['name'])} ({uid}) خد برو لحد {exp}")
+            if today >= "2026-12-28" and not c.get("duel_dm") and CH.open_for_join():   # 🥊 once, after the first real moves
+                c["duel_dm"] = today
+                kb_join = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 ادخل التحدي", url=f"https://t.me/{BOT_USERNAME}?start=tahadi")]])
+                for cid in (await groups_only(bot, state)) + ([gid] if gid else []):
+                    await send(bot, cid, CH.DUEL_POST, markup=kb_join)
+                    await asyncio.sleep(SEND_DELAY)
+                n = 0
+                for uid in list(c["players"]):
+                    await send(bot, int(uid), CH.DUEL_DM + "\n\n" + CH.FOOT, markup=challenge_kb(int(uid)))
+                    n += 1
+                    await asyncio.sleep(0.06)
+                for a in ADMIN_IDS | set(state["admins"]):
+                    await send(bot, a, f"🥊 «تحدّى صاحبك» + صورة الترتيب: اتعلن في الجروبات واتبعت لـ {n} لاعب.")
         except Exception:
             log.exception("challenge scoring failed")
         finally:
