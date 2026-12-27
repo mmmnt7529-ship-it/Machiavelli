@@ -136,6 +136,13 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   skipped if >90 min late. Groups only (`groups_only`), quiet groups never. News to groups and the Facebook-page invite now
   run every day (Fri/Sat news max 3; page invite Sun/Wed/Fri 16:20). Admin /groups (private): every group 🔊/🤫 with a
   one-tap switch (`gq:<id>`, same effect as /quiet and /unquiet inside the group).
+- 💛 Care campaign + audit (`bot/care.py`, `state["care"]`, owner 2026-12-27: «الأغلب مش بيتابع… جرد… مين يكمل ومين يخرج
+  ولما يعاوز يرجع يرجع»): `users[uid]["seen"]` = last private message/button. Active = seen ≤14 days, portfolio, watch,
+  alerts, Pro, challenge, invited friends, asked about a stock, AI today. From 2026-12-27 17:30 (17:30–21:30, resumable)
+  silent subscribers (type only / never set up) get one «✅ كمّل / 🔕 وقّف الرسايل» DM (`cr:yes`/`cr:off`); no answer and
+  no use for 7 days → `care["sleep"]`. Sleepers stay in `subscribers` (NOTHING deleted) but `broadcast` and personal
+  summaries skip them; any message or button wakes them (`CARE.touch`, «أهلًا بيك تاني»). Admin /jard = the audit;
+  owner gets the audit before, a note after sending, and one after the 7-day sleep. /tahadistats is admin-only now.
 - Welcome new members (keeps only the latest welcome).
 - 📧 Email opt-in (`bot/optin.py`, `state["mail"]`, private only): menu button / /email → consent text → the user types
   their own email; change or delete anytime (/noemail). Admin-only /emails exports the CSV. Opt-in only: never add

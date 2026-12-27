@@ -31,6 +31,7 @@ from . import mika as M
 from . import pro as PRO
 from . import optin as EM
 from . import maingroup as MG
+from . import care as CARE
 from .config import (
     ADMIN_IDS, BOT_NAME, DAILY_TIME, GROUP_CHAT_ID, LOGO_PATH, TELEGRAM_BOT_TOKEN,
     TIMEZONE, WEBSITE_URL,
@@ -184,7 +185,10 @@ async def send(bot: Bot, chat_id, text: str, photo: bool = False, markup=None, r
 
 async def broadcast(bot: Bot, state: dict, text: str, markup=None) -> tuple[int, int]:
     sent = failed = 0
+    sleep = CARE.asleep(state)   # 😴 asked to stop / never answered the care question: kept, but not messaged
     for chat_id in list(state["subscribers"]):
+        if chat_id in sleep:
+            continue
         if await send(bot, chat_id, text, markup=markup):
             sent += 1
         else:
@@ -279,6 +283,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         if chat.id not in state["subscribers"] and chat.id not in state.get("stopped", []) and cmd != "/stop":
             state["subscribers"].append(chat.id)
         u = F.user(state, user.id, user.first_name)
+        if CARE.touch(state, user.id):
+            await send(bot, chat.id, CARE.BACK_TEXT)
         if await personal_command(bot, state, msg, cmd, arg, u):
             return
     admins = ADMIN_IDS | set(state["admins"])
@@ -377,7 +383,9 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await send(bot, chat.id, M.stats_text(state))
     elif cmd == "/maingroup" and private:
         await maingroup_admin(bot, state, chat.id, "")
-    elif cmd in ("/tahadistats", "/chstats") and private:
+    elif cmd in ("/jard", "/audit") and private and admin:
+        await send(bot, chat.id, CARE.report(state))
+    elif cmd in ("/tahadistats", "/chstats") and private and admin:
         from . import challenge as CH
         await send(bot, chat.id, CH.admin_text(state))
     elif cmd in ("/groups", "/quietlist") and private:
@@ -1568,6 +1576,11 @@ async def on_button(bot: Bot, q) -> None:
     except TelegramError:
         pass  # too old to answer; still handle it
     chat_id = q.message.chat.id if q.message else q.from_user.id
+    if chat_id > 0 and CARE.touch(STATE, q.from_user.id) and not data.startswith("cr:"):
+        await send(bot, chat_id, CARE.BACK_TEXT)
+    if data in ("cr:yes", "cr:off"):   # 💛 the care question: no gate, always answered
+        await send(bot, chat_id, CARE.answer(STATE, q.from_user.id, data == "cr:yes"))
+        return
     if chat_id > 0 and chat_id not in STATE.get("subscribers", []) and chat_id not in STATE.get("stopped", []):
         STATE["subscribers"].append(chat_id)
         F.user(STATE, q.from_user.id, q.from_user.first_name)
@@ -3433,6 +3446,7 @@ async def scheduled(bot: Bot, state: dict) -> None:
     try:
         await main_feed_job(bot, state, now)   # 👥 the official group's own feed
         await main_invite_job(bot, state, now)   # 👥 one DM to subscribers not in it yet
+        await care_job(bot, state, now)   # 💛 care campaign + sleeping silent subscribers
     except Exception:
         log.exception("main group feed failed")
     try:
@@ -3812,6 +3826,56 @@ async def challenge_launch(bot: Bot, state: dict, now) -> None:
 MAIN_NEWS_LAST = -1e9
 
 
+CARE_BUSY = False
+
+
+async def care_job(bot: Bot, state: dict, now) -> None:
+    """💛 One honest «كمّل ولا وقّف؟» DM to silent subscribers (resumable), then sleep for non-answers after 7 days."""
+    global CARE_BUSY
+    c = CARE.S(state)
+    stamp, hm = now.strftime("%Y-%m-%d %H:%M"), now.strftime("%H:%M")
+    admins = ADMIN_IDS | set(state["admins"])
+    if stamp < CARE.START or CARE_BUSY:
+        return
+    if c["done"] and not c.get("slept"):
+        due = CARE.due_sleep(state)
+        last = max(c["asked"].values(), default="")
+        if last and stamp >= (datetime.strptime(last, "%Y-%m-%d %H:%M") + PRO_TD(days=CARE.WAIT_DAYS)).strftime("%Y-%m-%d %H:%M"):
+            c["sleep"].extend(u for u in due if u not in c["sleep"])
+            c["slept"] = f"{len(due)} ({stamp[:10]})"
+            for a in admins:
+                await send(bot, a, f"😴 حملة الاهتمام: {len(due)} ما ردّوش ولا استخدموا البوت في {CARE.WAIT_DAYS} أيام، "
+                                   "فوقفت عنهم الرسايل اليومية (محدش اتمسح، وبيرجعوا أول ما يكتبوا).\n\n" + CARE.report(state))
+        return
+    if c["done"] or not (CARE.FROM_HM <= hm <= CARE.UNTIL_HM):
+        return
+    CARE_BUSY = True
+
+    async def run():
+        global CARE_BUSY
+        try:
+            if not c.get("before"):
+                c["before"] = CARE.report(state)
+                for a in admins:
+                    await send(bot, a, "💛 حملة الاهتمام بدأت. ده الجرد قبلها:\n\n" + c["before"])
+            for uid in CARE.targets(state):
+                if str(uid) in c["asked"] or uid in admins:
+                    continue
+                if datetime.now(ZoneInfo(TIMEZONE)).strftime("%H:%M") > CARE.UNTIL_HM:
+                    return   # continue tomorrow evening
+                c["asked"][str(uid)] = datetime.now(ZoneInfo(TIMEZONE)).strftime("%Y-%m-%d %H:%M")
+                await send(bot, uid, CARE.ask_text(state, uid), markup=CARE.ask_kb())
+                await asyncio.sleep(0.06)
+            c["done"] = True
+            for a in admins:
+                await send(bot, a, f"💛 سؤال «كمّل ولا وقّف؟» وصل لـ {len(c['asked'])} مشترك ساكت. "
+                                   f"اللي ما يردّش ولا يستخدم البوت هيقف عنه الإرسال اليومي بعد {CARE.WAIT_DAYS} أيام. "
+                                   "تابع بـ /jard")
+        finally:
+            CARE_BUSY = False
+    background(run())
+
+
 MAIN_INVITE_BUSY = False
 
 
@@ -4095,9 +4159,10 @@ async def personal_summaries(bot: Bot, state: dict) -> int:
     ch = await asyncio.to_thread(P.day_changes, F.personal_symbols(state)) if F.personal_symbols(state) else {}
     spec = None
     sent = 0
+    sleep = CARE.asleep(state)
     for uid in list(state["subscribers"]):
         u = state["users"].get(str(uid))
-        if not u:
+        if not u or uid in sleep:
             continue
         text = F.personal_summary(state, uid, ch)
         if text:
