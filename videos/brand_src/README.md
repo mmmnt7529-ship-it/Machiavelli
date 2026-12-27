@@ -1,0 +1,7 @@
+# قالب فيديوهات ميكافيلي الثابت (1080×1920)
+- `kit.js`: الهوية (أزرق/ليموني/ورقي/أسود + مرجاني للنزول)، خط Lalezar بالكشيدة + Alexandria، الوش المكعبات، أرقام 3D، صور في دايرة، منحنى السعر الحقيقي.
+- `main.js` + `ep.json`: مشاهد الحلقة 1 ومواعيدها. `data.py`: أسعار السنة من ياهو معدلة بالأسهم المجانية؛ لازم تتطابق مع TradingView (Perf.YTD) قبل أي رندر.
+- `glyph.py`: أي كلمة جديدة بخط العرض تتضاف في `KS` وتتشغل تاني. `audio.py`: موسيقى ومؤثرات (full / voice).
+- تشغيل: `npm i` ثم `node shot.js s 5 10` للقطات، و`node shot.js v 60 0 2790 out.mp4` للرندر (60 فريم أصلي).
+## مصادر صور الحلقة 1 (Wikimedia Commons)
+Glass of milk + router: Santeri Viinamäki (CC BY-SA 4.0) · Cairo Traffic: Wex Major 98 (CC BY-SA 4.0) · Kiosk: Simongandrew (CC BY-SA 4.0) · Croissants: yisris (CC BY 2.0) · Late Night Wifi: Isabell Winter (CC0) · Telecom Egypt building: Mohamed Ouda (CC BY-SA 4.0)
