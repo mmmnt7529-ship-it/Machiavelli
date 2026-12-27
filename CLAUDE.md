@@ -340,6 +340,13 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   dividends ÷ 8% only if payout ≥40%) + their median, «what the price assumes» (EPS needed for P/E 8), quality ratios
   (ROE, margins, D/E, current ratio, P/B, EV/EBITDA, FCF yield; TradingView, labelled), warning flags, rank among the 180.
   Free card shows one honest line about Pro. In groups the card is always the free one.
+- ⚖️ قارن ميكا (`bot/compare.py`, owner 2026-12-27 «تطوير قوي للعام + مخصوص لبرو»): «قارن COMI ETEL» / «قارن فوري جهينة» /
+  /qaren in private: `FC.compute` per stock (same two-source checks), side by side, «—» for anything unconfirmed, no winner.
+  Free 2 stocks, Pro 4 + quality rows (ROE, margins, D/E, P/B, current ratio, median of methods). `split_syms` = best split
+  into exact names. 🔥 /trend or «الأكثر سؤالا»: stocks asked about in the bot in the last 2 days (`interest.asked`, people
+  counted), buttons to confirmed cards. Menu buttons `cmp` / `tr`. 👑 `cron.pro_fair_watch`: once a day (16:30–21:30) after
+  today's 180 list is done, each Pro member gets their watch + portfolio stocks vs the fair range (`pro["fairdm"]`).
+  One «🆕 الجديد في ميكا» post 2026-12-27 16:10 (CORP_POSTS `new_20261227`: groups + official group + subscribers).
 - 🧮 حاسبة ميكا (`bot/calc.py`, private or when addressed in a group): average buy price, profit/loss, % between two
   prices, price ± %, % needed after a loss. Only the member's own numbers; says fees/taxes not included + not advice.
   «اشتريت …» that isn't a portfolio buy goes to the calculator.

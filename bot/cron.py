@@ -668,6 +668,59 @@ async def send_fund(bot: Bot, chat_id: int, arg: str, uid: int | None = None, st
          [InlineKeyboardButton("📊 السعر العادل لأكبر 180 سهم", callback_data="fl:disc")]]))
 
 
+async def send_compare(bot: Bot, state: dict, chat_id: int, uid: int | None, arg: str) -> None:
+    """⚖️ قارن ميكا: 2 stocks free, up to 4 for Pro; same two-source checks as the fundamentals card."""
+    from . import compare as CMP, fundcard as FC
+    pro = chat_id > 0 and fund_pro(state, uid)
+    syms = CMP.split_syms(arg or "", resolve)
+    if len(syms) < 2:
+        await send(bot, chat_id, CMP.HELP)
+        return
+    cap = CMP.PRO_N if pro else CMP.FREE_N
+    extra = ""
+    if len(syms) > cap:
+        extra = (f"\n\n👑 قارنت أول {cap}. في ميكا برو تقدر تقارن لحد {CMP.PRO_N} أسهم (/pro)" if not pro
+                 else f"\n\nقارنت أول {cap} بس.")
+        syms = syms[:cap]
+    res = await asyncio.gather(*(asyncio.to_thread(FC.compute, s) for s in syms))
+    ds = [d for d, _ in res if d]
+    bad = [s for s, (d, _) in zip(syms, res) if not d]
+    if len(ds) < 2:
+        await send(bot, chat_id, f"⚖️ مش هقدر أقارن دلوقتي: المصدرين مش متفقين على أرقام {escape(' و '.join(bad))}، "
+                                 "ومش بنكتب رقم من مصدر واحد. جرّب كمان شوية أو سهم تاني." + CMP.FOOT)
+        return
+    note = f"\n\nمش داخل في المقارنة: {escape(' '.join(bad))} (المصدرين مش متفقين)." if bad else ""
+    await send(bot, chat_id, CMP.text(ds, pro) + note + extra,
+               markup=symbols_keyboard([d["sym"] for d in ds], chat_id > 0, BOT_USERNAME))
+
+
+async def send_trending(bot: Bot, state: dict, chat_id: int) -> None:
+    from . import compare as CMP
+    now = datetime.now(ZoneInfo(TIMEZONE))
+    rows = CMP.trending(state, now.strftime("%Y-%m-%d"), (now - PRO_TD(days=1)).strftime("%Y-%m-%d"))
+    await send(bot, chat_id, CMP.trending_text(rows),
+               markup=symbols_keyboard([s for s, _ in rows[:6]], chat_id > 0, BOT_USERNAME) if rows else None)
+
+
+async def pro_fair_watch(bot: Bot, state: dict, now) -> None:
+    """🎯 Pro: once a day after the 180 list is done for today's close, your watched/held stocks vs the fair range."""
+    from . import compare as CMP
+    st, p = state.get("fair") or {}, PRO.S(state)
+    today, hm = now.strftime("%Y-%m-%d"), now.strftime("%H:%M")
+    if (p.get("fairdm") == today or not st.get("done") or st.get("day") != today or st.get("date") != today
+            or not ("16:30" <= hm <= "21:30")):
+        return
+    p["fairdm"] = today
+    n = 0
+    for uid in PRO.pro_ids(state):
+        text = CMP.fair_watch_text(state, uid)
+        if text:
+            await send(bot, uid, text)
+            n += 1
+            await asyncio.sleep(0.05)
+    log.info("pro fair watch sent to %d", n)
+
+
 async def send_fair_list(bot: Bot, chat_id: int, kind: str, uid: int | None, state: dict | None = None) -> None:
     from . import fundcard as FC
     state = state if state is not None else STATE
@@ -934,6 +987,8 @@ def help_keyboard() -> InlineKeyboardMarkup:
         [InlineKeyboardButton("📰 آخر الأخبار", callback_data="news"),
          InlineKeyboardButton("📋 كل الأسهم", callback_data="m")],
         [InlineKeyboardButton("📊 تحليل الأسهم بالسعر العادل", callback_data="fl:disc")],
+        [InlineKeyboardButton("⚖️ قارن سهمين", callback_data="cmp"),
+         InlineKeyboardButton("🔥 الأكثر سؤالًا", callback_data="tr")],
         [InlineKeyboardButton("🔑 ادخل الجروب الخاص مجانًا", callback_data="key")],
         [InlineKeyboardButton("📚 شرح المؤشرات", callback_data="g"),
          InlineKeyboardButton("❓ كل الأوامر", callback_data="h")],
@@ -1057,6 +1112,10 @@ async def personal_command(bot: Bot, state: dict, msg, cmd: str, arg: str, u: di
         await pro_world(bot, state, msg.from_user.id, cid, cmd, arg)
     elif cmd in ("/tahadi", "/challenge"):
         await challenge_cmd(bot, state, msg.from_user, cid, arg)
+    elif cmd in ("/qaren", "/compare"):
+        await send_compare(bot, state, cid, msg.from_user.id, arg)
+    elif cmd in ("/trend", "/top"):
+        await send_trending(bot, state, cid)
     elif cmd in ("/fund", "/qima"):
         await send_fund(bot, cid, arg, msg.from_user.id, state)
     elif cmd in ("/fair", "/fairlist"):
@@ -1106,6 +1165,12 @@ async def personal_text(bot: Bot, state: dict, msg, u: dict) -> bool:
     from . import gold as GOLD
     if GOLD.is_ask(t):
         await gold_desk(bot, state, msg.from_user.id, cid, "home!")
+        return True
+    if t.startswith(("قارن", "مقارنة", "مقارنه")) and len(t.split()) <= 14:
+        await send_compare(bot, state, cid, msg.from_user.id, t.split(None, 1)[1] if len(t.split()) > 1 else "")
+        return True
+    if t.strip(" ؟?") in ("الأكثر سؤالا", "الاكثر سؤالا", "الأكثر سؤالًا", "التريند", "ترند", "الناس بتسأل على ايه"):
+        await send_trending(bot, state, cid)
         return True
     if t.startswith(("تحدي", "التحدي")) and len(t.split()) <= 12:
         await challenge_cmd(bot, state, msg.from_user, cid, t.split(None, 1)[1] if len(t.split()) > 1 else "")
@@ -1711,6 +1776,11 @@ async def on_button(bot: Bot, q) -> None:
         await send_fund(bot, chat_id, data[3:], q.from_user.id)
     elif data.startswith("fl:"):
         await send_fair_list(bot, chat_id, data[3:], q.from_user.id)
+    elif data == "cmp":
+        from . import compare as CMP
+        await send(bot, chat_id, CMP.HELP)
+    elif data == "tr":
+        await send_trending(bot, STATE, chat_id)
     elif data.startswith("a:"):
         await show_stock(bot, chat_id, data[2:])
     elif data.startswith("im:"):
@@ -2368,6 +2438,30 @@ CORP_POSTS += [
 
 # 🤝 Owner's message to everyone (2026-12-18, owner's order: groups + subscribers, at once): calm answer to the
 # criticism of the last days; names no one.
+NEW_20261227 = (
+    "🆕 <b>الجديد في ميكا</b>\n\n"
+    "<b>للكل ومجاني:</b>\n\n"
+    "<b>قارن ميكا.</b> ابعت للبوت «قارن COMI ETEL» أو بالأسامي «قارن فوري جهينة»، وهتطلعلك أرقام السهمين جنب بعض: "
+    "السعر، مدى 52 أسبوع، مكرر الربحية، عائد التوزيعات، نمو صافي الربح، ونطاق السعر العادل. "
+    "وأي رقم المصدرين مش متفقين عليه بيتكتب «—» بدل ما يتخمّن.\n\n"
+    "<b>الأكثر سؤالًا.</b> ابعت «الأكثر سؤالا» أو /trend وتشوف الأسهم اللي الناس سألت عنها في البوت آخر يومين، "
+    "بعدد الأشخاص الحقيقي.\n\n"
+    "وده جنب اللي نزل الأيام اللي فاتت: تحدي ميكا بفلوس افتراضية (ابعت «تحدي»)، والسعر العادل لأكبر 180 سهم (/fair).\n\n"
+    "<b>👑 لمشتركين ميكا برو:</b>\n\n"
+    "<b>أول بأول.</b> أي سهم يعدّي ±3٪ أو ±6٪ وقت الجلسة، وكل خبر مهم عن البورصة المصرية، بيوصلك في الخاص قبل الجروبات.\n\n"
+    "<b>متابعاتك بالسعر العادل.</b> كل يوم بعد ما قايمة الـ 180 تتحسب، رسالة فيها الأسهم اللي بتتابعها أو في محفظتك، "
+    "ومكان سعرها من نطاق التقدير، ومين فيهم بقى تحت أقل تقدير أو فوق أعلى تقدير.\n\n"
+    "<b>المقارنة الموسعة.</b> لحد 4 أسهم مرة واحدة، ومعاها العائد على حقوق الملكية والهوامش والديون ووسيط طرق التقييم.\n\n"
+    "كل الأرقام من مصدرين لازم يتفقوا، والتقدير مش هدف سعري. مش توصية بشرا أو بيع."
+)
+CORP_POSTS += [
+    {"key": "new_20261227", "date": "2026-12-27", "from": "16:10", "until": "18:10",
+     "label": "رسالة الجديد في ميكا", "syms": [], "private": True, "main": True, "bot_button": "⚖️ جرّب قارن ميكا",
+     "text": NEW_20261227,
+     "dm_kb": InlineKeyboardMarkup([[InlineKeyboardButton("⚖️ قارن سهمين", callback_data="cmp"),
+                                     InlineKeyboardButton("🔥 الأكثر سؤالًا", callback_data="tr")],
+                                    [InlineKeyboardButton("👑 ميكا برو", callback_data="pro")]])},
+]
 CORP_POSTS += [
     {"key": "owner_msg_20261218", "date": "2026-12-18", "from": "14:00", "until": "21:00",
      "label": "رسالة التوضيح", "syms": [], "private": True,
@@ -2393,15 +2487,18 @@ async def corp_posts(bot: Bot, state: dict, today: str, hm: str) -> None:
             continue
         done.append(f["key"])
         kb = symbols_keyboard(f["syms"], False, BOT_USERNAME) if f.get("syms") else None
+        if f.get("bot_button"):
+            kb = InlineKeyboardMarkup([[InlineKeyboardButton(f["bot_button"], url=f"https://t.me/{BOT_USERNAME}?start=new")]])
         sent = 0
-        for cid in await groups_only(bot, state):
+        gid = MG.S(state).get("chat") if f.get("main") else None
+        for cid in (await groups_only(bot, state)) + ([gid] if gid else []):
             sent += bool(await send(bot, cid, f["text"], markup=kb))
             await asyncio.sleep(SEND_DELAY)
         for admin in ADMIN_IDS | set(state["admins"]):
             await send(bot, admin, f"🗓 {f.get('label', 'أجندة الشركات')} نزلت في {sent} جروب"
                                    + (" + المشتركين في الخاص" if f.get("private") else ""))
         if f.get("private"):
-            background(broadcast(bot, state, f["text"]))
+            background(broadcast(bot, state, f.get("dm_text") or f["text"], f.get("dm_kb")))
 
 
 NEWS_EVERY = 15 * 60
@@ -3425,6 +3522,7 @@ async def scheduled(bot: Bot, state: dict) -> None:
         log.exception("one-off posts failed")
     try:
         await fair_job(state, now)   # 📋 fair value for the 180 biggest stocks, after the close (background)
+        await pro_fair_watch(bot, state, now)   # 🎯 Pro: their stocks vs the fair range, once the list is done
     except Exception:
         log.exception("fair list job failed")
     try:   # news, the Facebook-page invite and the community posts run every day (owner 2026-12-26: holidays too)
