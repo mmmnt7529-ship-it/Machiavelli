@@ -22,13 +22,24 @@ COLS = ["close", "change", "time", "earnings_per_share_basic_ttm", "total_revenu
         "price_52_week_low", "fiscal_period_current", "total_shares_outstanding_fundamental", "description",
         # extra, TradingView only (labelled so): quality + the Pro valuation methods
         "return_on_equity", "net_margin", "gross_margin", "debt_to_equity", "current_ratio", "price_book_ratio",
-        "enterprise_value_ebitda_ttm", "free_cash_flow_ttm", "market_cap_basic", "sector", "price_earnings_ttm"]
+        "enterprise_value_ebitda_ttm", "free_cash_flow_ttm", "market_cap_basic", "sector", "price_earnings_ttm",
+        "close[1]", "close[2]"]
 REQ = 26          # required return (%) for the justified P/B method ≈ Egyptian 1-year T-bill yield (Dec 2026): an assumption
 YLD = 8           # target dividend yield (%) for the dividend method: an assumption
 TOP_N = 180       # «أهم 180 سهم» = the 180 biggest EGX stocks by market value (TradingView)
 PE_LOW, PE_MID, PE_HIGH = 6, 8, 10
 CACHE: dict[str, tuple[float, str | None]] = {}
 TTL = 3 * 3600
+
+
+def _tv_day(tv: dict) -> str | None:
+    """TradingView's own session date for the price shown (Yahoo's label can be a session or two behind)."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    try:
+        return datetime.fromtimestamp(int(tv["time"]), ZoneInfo("Africa/Cairo")).strftime("%Y-%m-%d") if tv.get("time") else None
+    except Exception:
+        return None
 
 
 def _close(a, b, tol) -> bool:
@@ -178,9 +189,12 @@ def compute(sym: str, tv: dict | None = None, yh: dict | None = None) -> tuple[d
     if not yh:
         return None, "مش قادر أجيب بيانات Yahoo للسهم ده دلوقتي، فمش هطلع أرقام من مصدر واحد."
     price = tv["close"]
-    if not _close(price, yh["close"], 0.005):
+    # Yahoo often misses one or two EGX sessions (2026-12-28: only 7 of the 180 passed). Its last close must then equal
+    # TradingView's close one or two sessions back (tight), which still ties the two sources together.
+    if not (_close(price, yh["close"], 0.005) or _close(tv.get("close[1]"), yh["close"], 0.003)
+            or _close(tv.get("close[2]"), yh["close"], 0.003)):
         return None, "المصدرين مش متفقين على آخر سعر للسهم، فمش هطلع البطاقة دلوقتي."
-    d = {"sym": sym, "tv": tv, "price": price, "chg": tv.get("change"), "m1": yh.get("m1"), "date": yh["date"],
+    d = {"sym": sym, "tv": tv, "price": price, "chg": tv.get("change"), "m1": yh.get("m1"), "date": _tv_day(tv) or yh["date"],
          "name": NAMES.get(sym) or tv.get("description") or sym}
     if _close(tv.get("price_52_week_high"), yh["hi"], 0.01) and _close(tv.get("price_52_week_low"), yh["lo"], 0.01):
         d["hi"], d["lo"] = tv["price_52_week_high"], tv["price_52_week_low"]

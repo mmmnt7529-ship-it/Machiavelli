@@ -178,8 +178,12 @@ def build_status(hm: str) -> tuple[str, str]:
 
     liquid = {s: r for s, r in stats.items() if r["traded"] >= MIN_TRADED_EGP}
     ranked = sorted(liquid.items(), key=lambda kv: kv[1]["pct"], reverse=True)
-    top = confirmed(liquid, [s for s, r in ranked if r["pct"] > 0], 3, cache)
-    low = confirmed(liquid, [s for s, r in ranked[::-1] if r["pct"] < 0], 3, cache)
+    from .market import tv_live_ok
+    top = [s for s in confirmed(liquid, [s for s, r in ranked if r["pct"] > 0], 5, cache)
+           if tv_live_ok(s, liquid[s]["last"], liquid[s]["pct"])][:3]
+    low = [s for s in confirmed(liquid, [s for s, r in ranked[::-1] if r["pct"] < 0], 5, cache)
+           if tv_live_ok(s, liquid[s]["last"], liquid[s]["pct"])][:3]
+    log.info("session status leaders: %s / %s", top, low)
 
     def row(s):
         r = liquid[s]

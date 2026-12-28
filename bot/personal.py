@@ -231,6 +231,10 @@ def day_changes(symbols: list[str]) -> dict[str, tuple[float, float]]:
 
 
 def confirm_move(sym: str, last: float, pct: float) -> bool:
-    """A big-move heads-up goes out only if a second, separate fetch shows the same numbers."""
-    from .market import MAX_DAY_MOVE, agrees, second_look
-    return abs(pct) <= MAX_DAY_MOVE and agrees(last, pct, None, second_look(sym))
+    """A big-move heads-up goes out only if a second, separate fetch shows the same numbers FOR TODAY.
+    2026-12-28 (owner: «الشرقية طلع امبارح وعمل إشعار تاني النهارده»): the second look used to be Yahoo again, with no
+    date check, and Yahoo often labels yesterday's EGX bar as today's, so yesterday's move went out as today's.
+    Now the second look is TradingView's own bar, which carries its session date: it must be today's, have volume,
+    and show the same price and change."""
+    from .market import MAX_DAY_MOVE, tv_live_ok
+    return abs(pct) <= MAX_DAY_MOVE and tv_live_ok(sym, last, pct)

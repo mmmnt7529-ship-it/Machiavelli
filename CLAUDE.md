@@ -179,6 +179,15 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   expected), but the high target is labelled the OPTIMISTIC scenario, next to the normal one + the condition. Prices =
   today's close confirmed by Yahoo + TradingView, within 15% of the 14-12 close; unconfirmed stocks dropped, too few
   (`min`) → nothing posted, admin told.
+- 🛡 Stale-move fix (owner 2026-12-28: a stock that moved YESTERDAY got a live alert again today): big-move DMs used
+  Yahoo's daily bar (`P.day_changes`, its EGX labels are often a day off) and a Yahoo second look with no date check.
+  Now intraday alerts use `market.live_changes` (reconciled by TradingView's bar date) and every live alert/leader
+  (big moves, interest follow-ups, live risers/fallers, session-status leaders) must also pass `market.tv_live_ok`:
+  TradingView's own bar dated TODAY, volume > 0, same price (1%) and change (0.5 pt). 🧾 `cron.alert_audit` after each
+  wrap: every riser/faller alert of the day re-checked against today's TV high/low, one report to the owner.
+  ⚠️ «شايف رقم غلط؟ بلّغ» button on every group stock keyboard (`rp`): the post goes to the admins (3/person/day).
+  Fundamentals/fair list: Yahoo lagging a session or two no longer blocks a stock (Yahoo close = TV close[1]/[2],
+  0.3%); the card date is TradingView's bar date (`_tv_day`). Wrap: after 15:20 85% unchanged closes is enough.
 - Live risers and fallers: every ~5 min, a stock crossing +3% then +6% (🚀) or −3% then −6% (🔻 warning,
   check your stop) is posted (once per step per direction per day).
 - 📰 News (`bot/news.py`): TradingView's Arabic news feed, filtered to Egyptian listed companies / Egypt's
