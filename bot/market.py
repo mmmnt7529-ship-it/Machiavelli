@@ -283,6 +283,19 @@ def tv_quote(sym: str) -> dict | None:
         return None
 
 
+def tv_live_ok(sym: str, last: float, pct: float) -> bool:
+    """TradingView's bar for `sym` is from today's Cairo session, has traded, and shows the same price (1%) and change
+    (0.5 point). Used as the separate second look for live alerts: an old close can never pass (its bar date is old)."""
+    q = tv_quote(sym)
+    if not q or q["day"] != cairo_today() or q["volume"] <= 0:
+        log.warning("live check %s: TradingView bar not from today (%s)", sym, q and q["day"])
+        return False
+    ok = abs(q["close"] - last) <= 0.01 * max(last, 1e-9) and abs(q["pct"] - pct) <= 0.5
+    if not ok:
+        log.warning("live check %s: %.3f %+.2f%% vs TradingView %.3f %+.2f%%", sym, last, pct, q["close"], q["pct"])
+    return ok
+
+
 def patch_today(hist, sym: str):
     """Bring Yahoo's daily history up to today with TradingView's bar, only when the two agree.
     Sets hist.attrs["confirmed"] = True when the last bar is confirmed by both sources,
@@ -554,7 +567,11 @@ def final_stats(raw: dict, day: str) -> dict:
         for t0, d0, old in FINAL_SNAPS:
             if d0 == day and now - t0 >= SETTLE_SECONDS:
                 same = [s for s in snap if s in old and abs(old[s] - snap[s]) <= 1e-9]
-                if len(same) >= 0.95 * len(snap):
+                from datetime import datetime as _dt
+                from zoneinfo import ZoneInfo as _Z
+                # after 15:20 the closing auction is long over: a few late TradingView ticks must not hold the wrap
+                need = 0.85 if _dt.now(_Z("Africa/Cairo")).strftime("%H:%M") >= "15:20" else 0.95
+                if len(same) >= need * len(snap):
                     FINAL_STABLE[day] = True
                     break
         FINAL_SNAPS.append((now, day, snap))
@@ -773,8 +790,13 @@ def moves_now(done_up: dict, done_down: dict) -> tuple[list, list]:
     ups.sort(reverse=True)
     downs.sort(reverse=True)
     cache: dict = {}
-    ok_up = set(confirmed(stats, [sym for _, sym, _ in ups], 6, cache))
-    ok_down = set(confirmed(stats, [sym for _, sym, _ in downs], 6, cache))
+    ok_up = {s for s in confirmed(stats, [sym for _, sym, _ in ups], 6, cache)
+             if tv_live_ok(s, stats[s]["last"], stats[s]["pct"])}   # + TradingView's own bar must be today's
+    ok_down = {s for s in confirmed(stats, [sym for _, sym, _ in downs], 6, cache)
+               if tv_live_ok(s, stats[s]["last"], stats[s]["pct"])}
+    if ok_up or ok_down:
+        log.info("live movers: up %s · down %s", {s: round(stats[s]["pct"], 2) for s in ok_up},
+                 {s: round(stats[s]["pct"], 2) for s in ok_down})
     return ([(sym, stats[sym], step) for _, sym, step in ups if sym in ok_up],
             [(sym, stats[sym], step) for _, sym, step in downs if sym in ok_down])
 

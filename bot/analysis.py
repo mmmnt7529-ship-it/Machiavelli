@@ -336,6 +336,7 @@ def symbols_keyboard(syms: list[str], private: bool, bot_username: str) -> Inlin
              "text": "بوت مجاني للبورصة المصرية: اسأله عن أي سهم يرد بالسعر من مصدرين، وبيبعت تنبيه لو سهمك اتحرك 👇"})
         rows.append([InlineKeyboardButton("📋 حلل أي سهم", url=f"https://t.me/{bot_username}?start=menu"),
                      InlineKeyboardButton("📢 ابعته لصاحبك", url=share)])
+        rows.append([InlineKeyboardButton("⚠️ شايف رقم غلط؟ بلّغ", callback_data="rp")])   # owner 2026-12-28
     return InlineKeyboardMarkup(rows)
 
 

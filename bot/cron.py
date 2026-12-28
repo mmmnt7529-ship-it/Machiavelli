@@ -1645,13 +1645,34 @@ async def on_button(bot: Bot, q) -> None:
     """Inline button presses (private chats)."""
     data = q.data or ""
     try:
-        if not data.startswith(("w:", "al:", "da:", "im:", "pro:ok:", "pro:no:")):  # these answer with their own toast
+        if not data.startswith(("w:", "al:", "da:", "im:", "pro:ok:", "pro:no:", "rp")):  # these answer with their own toast
             await q.answer("⏳ ثانية واحدة..." if data.startswith(("a:", "spec", "report")) else None)
     except TelegramError:
         pass  # too old to answer; still handle it
     chat_id = q.message.chat.id if q.message else q.from_user.id
     if chat_id > 0 and CARE.touch(STATE, q.from_user.id) and not data.startswith("cr:"):
         await send(bot, chat_id, CARE.BACK_TEXT)
+    if data == "rp":   # ⚠️ a member says a number in this post is wrong → the post goes to the admins at once
+        rpt = STATE.setdefault("reports", {})
+        day = datetime.now(ZoneInfo(TIMEZONE)).strftime("%Y-%m-%d")
+        if rpt.get("day") != day:
+            rpt.clear()
+            rpt.update(day=day, n={}, msgs=[])
+        uid_s, mid = str(q.from_user.id), f"{chat_id}:{q.message.message_id if q.message else 0}"
+        first = mid not in rpt["msgs"]
+        if rpt["n"].get(uid_s, 0) >= 3:
+            await q.answer("وصلنا بلاغاتك النهارده، شكرًا 🙏", show_alert=False)
+            return
+        rpt["n"][uid_s] = rpt["n"].get(uid_s, 0) + 1
+        await q.answer("شكرًا! البلاغ وصل للأدمن وهيتراجع الرقم 🙏", show_alert=True)
+        if first:
+            rpt["msgs"].append(mid)
+            body = escape(((q.message.text or q.message.caption or "") if q.message else "")[:1500])
+            who = escape(q.from_user.first_name or "عضو")
+            where = escape(getattr(q.message.chat, "title", "") or "") if q.message else ""
+            for a in ADMIN_IDS | set(STATE["admins"]):
+                await send(bot, a, f"⚠️ <b>بلاغ رقم غلط</b> من {who} ({q.from_user.id}) في «{where}»:\n\n{body}")
+        return
     if data in ("cr:yes", "cr:off"):   # 💛 the care question: no gate, always answered
         await send(bot, chat_id, CARE.answer(STATE, q.from_user.id, data == "cr:yes"))
         return
@@ -3643,6 +3664,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
             log.info("session wrap for %s posted to %d chats", today, len(state["channels"]))
             for admin in ADMIN_IDS | set(state["admins"]):
                 await send(bot, admin, "🔔 حصاد الجلسة نزل في الجروبات بأسعار الإقفال الرسمية")
+            try:
+                await alert_audit(bot, state, today)   # 🧾 re-check every live alert of the day against the official bar
+            except Exception:
+                log.exception("alert audit failed")
         if state.get("last_wrap") == today and hm >= DAILY_TIME:
             summary = await daily_report(bot, state, today)
             if summary:
@@ -4181,7 +4206,8 @@ async def intraday(bot: Bot, state: dict, today: str) -> None:
     syms = F.personal_symbols(state)
     if not syms:
         return
-    ch = await asyncio.to_thread(P.day_changes, syms)
+    from .market import live_changes   # today's session only (Yahoo + TradingView reconciled by bar date), never
+    ch = await asyncio.to_thread(live_changes, syms)   # Yahoo's daily bar alone: it often carries yesterday's move
     for uid, text in await asyncio.to_thread(F.big_moves, state, ch, today):
         await send(bot, uid, text, markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔍 شوف التحليل", callback_data=f"a:{text.split('(')[1].split(')')[0]}")]]))
 
@@ -4203,6 +4229,36 @@ async def interest_moves(bot: Bot, state: dict, today: str) -> None:
             await send(bot, uid, INT.move_text(sym, price, pct, INT.asked_when(state, uid, sym, today)),
                        markup=INT.keyboard(sym))
             await asyncio.sleep(SEND_DELAY)
+
+
+async def alert_audit(bot: Bot, state: dict, today: str) -> None:
+    """🧾 Owner 2026-12-28 («غلطات في الأرقام»): after the wrap, every live riser/faller alert of the day is checked
+    against TradingView's final bar for today (date, high, low). The owner gets one honest report, problems first."""
+    from .market import tv_quote
+    mv = state.get("movers", {})
+    if mv.get("date") != today:
+        return
+    items = [(s, st, "up") for s, st in mv.get("done", {}).items()] + [(s, st, "down") for s, st in mv.get("down", {}).items()]
+    if not items:
+        return
+    bad, good = [], 0
+    for sym, step, way in items:
+        q = await asyncio.to_thread(tv_quote, sym)
+        if not q or q["day"] != today or not q["prev"]:
+            bad.append(f"• {sym} ({'+' if way == 'up' else '−'}{step}٪): مفيش بار متأكد للنهارده على TradingView")
+            continue
+        hi, lo = (q["high"] / q["prev"] - 1) * 100, (q["low"] / q["prev"] - 1) * 100
+        ok = hi >= step - 0.3 if way == "up" else lo <= -step + 0.3
+        if ok:
+            good += 1
+        else:
+            bad.append(f"• {sym}: اتبعت {'+' if way == 'up' else '−'}{step}٪ بس أعلى/أقل النهارده كان {hi:+.1f}٪ / {lo:+.1f}٪")
+        await asyncio.sleep(0.3)
+    text = (f"🧾 <b>مراجعة تنبيهات النهارده</b> ({today})\n\n"
+            f"✅ {good} تنبيه اتأكد إن الحركة حصلت فعلًا النهارده (أعلى/أقل سعر في بار اليوم الرسمي)."
+            + (f"\n\n⚠️ <b>محتاجين مراجعة ({len(bad)}):</b>\n" + "\n".join(bad) if bad else "\nمفيش تنبيه غلط النهارده."))
+    for a in ADMIN_IDS | set(state["admins"]):
+        await send(bot, a, text)
 
 
 async def pro_live(bot: Bot, state: dict, text: str, syms: list[str]) -> None:
