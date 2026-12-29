@@ -109,7 +109,7 @@ def build(state: dict, camp: str, day: int, v: str) -> str:
     m1, m3 = PRO.PLANS["m1"], PRO.PLANS["m3"]
     if day == 2:
         hooks, body = ANSWERS[leading(state)]
-        hook, body = hooks[0], body if long else body.split("\n\n")[0]
+        hook, body = hooks[0], body if long else next(x for x in body.split("\n\n") if not x.rstrip().endswith(":"))      # a short version never stops at "the following:"
     elif camp == "PRO" and day == 4:
         body = (f"<b>المجاني:</b>\nتحليل أي سهم، {F['watch']} سهم متابعة، {F['alerts']} تنبيهات، محفظة، التقرير اليومي، وتنبيه لما سهمك يتحرك {PRO.MOVE_FREE:g}%.\n\n"
                 f"<b>برو بيزود:</b>\n{P['watch']} سهم متابعة، {P['alerts']} تنبيه، تنبيه الحركة عند {PRO.MOVE_PRO:g}%، تحليل عميق، مقارنة 4 أسهم، وتحركات الجلسة في الخاص قبل الجروبات.\n\n"

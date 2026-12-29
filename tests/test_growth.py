@@ -442,6 +442,18 @@ class Growth(Base):
         n = [x for _, x, _ in IN.journey(self.st)]
         self.assertEqual(n, sorted(n, reverse=True))
 
+    def test_no_post_stops_before_its_own_list(self):
+        import re
+        for camp in CP.DAYS:
+            for d in CP.DAYS[camp]:
+                for lead in CP.ANSWERS if d == 2 else [None]:
+                    with mock.patch.object(CP, "leading", lambda state: lead):
+                        if CP.blocked(self.st, camp, d):
+                            continue
+                        for v in "AB":
+                            body = re.sub("<[^>]+>", "", CP.build(self.st, camp, d, v)).rsplit("\n\n", 1)[0].rstrip()
+                            self.assertFalse(body.endswith(":") or body.count("\n\n") < 1, (camp, d, v, lead, body))
+
     def test_nothing_reads_losses(self):
         import inspect
         src = inspect.getsource(IN) + inspect.getsource(CRM.intent_score)
