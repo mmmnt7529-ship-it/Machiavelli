@@ -4,12 +4,15 @@ import re
 
 from .deal_review import fmt, preview
 
-HOME = """مكتب المستثمر | تجربة الإدارة
-شركة بتكسب أكتر بس النقد بيقل. تبدأ منين قبل ما تتفاوض؟
-اختار أداة، جرّب تغيير فرضية، أو افتح طريقة إدخال أرقام افتراضية.
-كل الأمثلة تعليمية. استخدم أرقام افتراضية فقط، الرسائل بتفضل في تليجرام."""
-LABELS = {"cash":"الأرباح راحت فين؟","peer":"قارن بمنافس","plan":"الإدارة وعدت بإيه؟",
-          "deal":"فلوس الصفقة","terms":"شروط الخروج","pitch":"جودة المبيعات"}
+HOME = """♟ <b>ميكا  |  مكتب المستثمر</b>
+تجربة خاصة بالإدارة
+
+عميل واحد بيدفع 90 ألف كل شهر. لو اتأخر 6 شهور، هل الشركة تقدر تكمل؟
+جرّب اختبار السيولة وغيّر مدة التأخير وتوزيع الشيك.
+
+الأمثلة تعليمية. استخدم أرقام افتراضية بس، الرسائل بتفضل في تليجرام."""
+LABELS = {"cash":"💸 الربح والكاش","peer":"⚖️ قارن بمنافس","plan":"🎯 وعود الإدارة",
+          "pitch":"🧾 التحصيل","deal":"💼 توزيع الشيك","terms":"🤝 شروط الخروج"}
 HELP = {
     "cash":"/cash 1000 100 105 30 1400 145 65 100\nكل فترة بالترتيب: مبيعات، صافي ربح، صافي نقد التشغيل، إنفاق رأسمالي مدفوع موجب أو صفر. الأقدم ثم الأحدث.",
     "peer":"/peer 1400 145 65 100 900 81 135 45\nنفس ترتيب /cash للشركة أ ثم ب لنفس الفترة. قارن نفس النشاط والعملة والسياسات المحاسبية.",
@@ -104,25 +107,67 @@ def report(key,arg):
     except ValueError:
         return ERR
 
+# Fixed case only. No private inputs or identifiers travel in callback_data.
+HORIZONS = {1:"شهر", 3:"٣ شهور", 6:"٦ شهور", 12:"سنة"}
+STRESS = {f"{mode}{n}": (mode,n) for mode in ("split","full") for n in HORIZONS}
+
+def liquidity(mode, n):
+    cash, inflow, spend, client, check, _, seller, _ = parse(CASES["deal"][0], 8)
+    burn = spend - inflow + client
+    split = cash + check - seller
+    full = cash + check
+    opening = full if mode == "full" else split
+    closing = opening - burn*n
+    missing = max(D(0), -closing)
+    headline = ("🔴 عجز "+fmt(missing) if missing else
+                "🟠 الرصيد وصل لصفر" if not closing else "🟢 متبقي "+fmt(closing))
+    def balance(start):
+        end = start - n*burn
+        return ("عجز "+fmt(-end)) if end < 0 else ("رصيد "+fmt(end))
+    body = [
+        "🧪 <b>اختبار السيولة  |  مثال افتراضي</b>",
+        "كل المبالغ بألف جنيه • تأخّر أكبر عميل "+HORIZONS[n],
+        "<b>"+headline+" ألف جنيه</b>" if closing else headline,
+        "",
+        f"قبل الصفقة {fmt(cash)} • الشيك {fmt(check)}",
+        f"للشركة {fmt(opening-cash)} • للبائع {fmt(check-opening+cash)}",
+        f"رصيد البداية {fmt(opening)}",
+        f"كل شهر هتحصّل {fmt(inflow-client)} بدل {fmt(inflow)} وتدفع {fmt(spend)}.",
+        f"السحب الشهري {fmt(burn)} • السيولة تغطي {fmt(opening/burn)} شهر تقريبًا.",
+        "",
+        "<b>بنهاية المدة بنفس الشيك</b>",
+        "مع تقسيم الشيك ← "+balance(split),
+        "الشيك كله للشركة ← "+balance(full),
+        "",
+        "بنفترض ثبات المصاريف وباقي التحصيل، ومفيش سداد للمتأخرات خلال المدة.",
+        "قبل التفاوض، راجع مواعيد استحقاق أكبر عميل.",
+    ]
+    buttons = [(("✓ " if t == n else "")+name,f"iv:stress:{mode}{t}") for t,name in HORIZONS.items()]
+    toggle = ("🔄 جرّب تقسيم الشيك","split") if mode=="full" else ("🔄 كل الشيك للشركة","full")
+    return "\n".join(body), [buttons, [(toggle[0],f"iv:stress:{toggle[1]}{n}")],
+        [("💼 تفاصيل الصفقة","iv:deal:"+("alt" if mode=="full" else "base")),("🏠 المكتب","iv:desk:base")]]
+
 def view(key="desk",arg=""):
     if key=="desk":
         buttons=[(label,"iv:"+k+":base") for k,label in LABELS.items()]
-        return HOME,[buttons[i:i+2] for i in range(0,len(buttons),2)]
+        return HOME,[[("🧪 اختبر تأخّر أكبر عميل","iv:stress:split6")]] + [buttons[i:i+2] for i in range(0,len(buttons),2)]
     base,alt,change=CASES[key]
     demo=arg in ("demo","alt")
     value=(alt if arg=="alt" else base) if demo else arg
     title="مثال افتراضي" if demo else "محاكاة على مدخلاتك" if arg else "طريقة الاستخدام"
     if demo:
         title+=" • "+(change if arg=="alt" else "الحالة الأصلية")+"\n/"+key+" "+value
-    text=title+"\n"+report(key,value)
+    text="<b>"+LABELS[key]+"</b>\n"+title+"\n\n"+report(key,value)
     rows=[]
     if demo:
         rows.append([("ارجع للأصل" if arg=="alt" else change,"iv:"+key+(":base" if arg=="alt" else ":alt"))])
     else:
         rows.append([("جرّب المثال","iv:"+key+":base")])
+    if demo and key=="deal":
+        rows.append([("🧪 اختبر السيولة","iv:stress:"+("full6" if arg=="alt" else "split6"))])
     if arg:
-        rows.append([("ترتيب الأرقام","iv:"+key+":help")])
-    rows.append([("مكتب المستثمر","iv:desk:base")])
+        rows.append([("🔢 طريقة الإدخال","iv:"+key+":help")])
+    rows.append([("🏠 مكتب المستثمر","iv:desk:base")])
     return text,rows
 
 def callback(data):
@@ -132,6 +177,8 @@ def callback(data):
     _,key,action=fields
     if key=="desk" and action=="base":
         return view()
+    if key=="stress" and action in STRESS:
+        return liquidity(*STRESS[action])
     if key not in CASES or action not in ("base","alt","help"):
         return None
     return view(key,{"base":"demo","alt":"alt","help":""}[action])
