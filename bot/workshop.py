@@ -623,7 +623,7 @@ async def text(bot, state: dict, uid: int, msg: str, send, admins=()) -> bool:
 
 def guess(state: dict, uid: int, msg: str, admins=()) -> list:
     """Nothing understood it: the closest workshop questions as buttons, or []. Never an answer by itself."""
-    if not on(state, uid, admins) or T.OUR.search(T.norm(msg)) or T._LEARN.search(T.norm(msg)) or len(msg.split()) < 3:
+    if not on(state, uid, admins) or T.OUR.search(T.norm(msg)) or (T.MARKET.search(T.norm(msg)) and not re.search("محفظتي|وانا|اسهمي", T.norm(msg))) or T._LEARN.search(T.norm(msg)) or len(msg.split()) < 3:
         return []
     r = T.nearest(msg)
     if not r or r[0][0] == "none" or r[0][1] < .7:
