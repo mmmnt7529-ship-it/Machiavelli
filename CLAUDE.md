@@ -161,6 +161,8 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   scenes to the recording. Numbers from two sources + «مش توصية». Episodes: 1 «بتدفع لهم كل يوم» (done), 2 «السهم وقع ولا اتقسم» (done, his voice: `ep02_final.mp4`), 3 «بعت الصبح؟» (28-12 session, his voice: `ep03_final.mp4`; `ep04.js` = the newest motion/lighting, base for new episodes).
   4 «مين الأرخص؟» (29-12 session, his voice: `ep04_final.mp4`): ray-traced look, `videos/brand_src/ray/` (Blender/Cycles `film.py` → `comp.py` type + 60 fps
   → `audio05.py`, one sound effect per key shot); a full render takes ~3 h, run it in pieces (finished frames are skipped), fast vertical motion needs ≥24 fps frames.
+  📱 Mika promo (owner's V5 brief + his voice, 2026-12-29: `videos/mika_promo_final.mp4`, source `videos/brand_src/mika/`): one 3D phone with the real
+  Telegram bot, hand presses before every result, tools come out of the screen; «مكتب المستثمر» always labelled قيد التطوير. Not auto-published.
   Yahoo's bonus-share dates can be wrong (EFID drop on 20-09, official 29-09): check the disclosure before showing a price.
 - 🎬 One-off video (`VIDEO_POST` in cron.py, 2026-12-15 from 09:50, groups/channels except VIP): the «صاروا 4» football
   edit (`videos/machiavelli_4stocks_v2.mp4`). The owner chose to keep the drop %s in it as-is although they didn't match the data.
