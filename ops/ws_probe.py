@@ -36,7 +36,7 @@ print("MEDIAN SECONDS PER STOCK", sorted(o[6] for o in out)[len(out) // 2])
 print("NO DAILY:", " ".join(o[0] for o in out if not o[1])[:600])
 st = {"users": {}, "pf": {}, "admins": [], "subscribers": [], "stopped": [], "ref": {"vip": {}}}
 bad = Counter()
-for s in syms:
+for s in syms[:40]:
     for k in ("why", "vo", "bk", "sp"):
         try:
             t = S.SCREENS[k](WS.Ctx(st, 1), s)[0]
@@ -49,8 +49,9 @@ for s, k in (("COMI", "vo"), ("COMI", "bk"), ("FWRY", "bk"), ("RUBX", "vo"), ("R
     print("\n==", s, k, "\n" + S.SCREENS[k](WS.Ctx(st, 1), s)[0])
 # py 3.12, like production
 j = Counter()
-for s in syms:
-    v = W.joined(s)
+with ThreadPoolExecutor(12) as p:
+    js = list(p.map(W.joined, syms))
+for s, v in zip(syms, js):
     j["none" if v is None else "tradingview candle added" if v[1] else "yahoo current" if v[0][-1][0] == W.quote(s)["day"] else "older"] += 1
 print("CANDLES", dict(j), "| READ AT", W.exchange()["at"].strftime("%H:%M"))
 print(S.SCREENS["bk"](WS.Ctx(st, 1), "COMI")[0])
