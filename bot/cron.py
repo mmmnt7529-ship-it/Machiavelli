@@ -294,7 +294,7 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await pro_payment(bot, state, msg)  # 👑 a Vodafone Cash screenshot for ميكا برو
         return
     if msg.chat.type == "private" and msg.from_user and (msg.photo or msg.document):
-        await CB.guard(CB.photo(bot, state, msg, send), bot, send, ADMIN_IDS)   # used to be ignored: someone who paid without picking a plan got silence
+        await CB.guard(CB.photo(bot, state, msg, send), bot, send, bosses())   # used to be ignored: someone who paid without picking a plan got silence
         return
     if not msg.text:
         return
@@ -302,7 +302,7 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         used(state, msg.from_user.id, IN.feature_of(text=msg.text))
     # 💬 subscription questions and payment problems come before the official-group gate: nobody joins a group to ask a price
     if (msg.chat.type == "private" and msg.from_user and not msg.text.startswith("/")
-            and not (EM.waiting(state, msg.from_user.id) and "@" in msg.text) and await CB.guard(CB.text(bot, state, msg, send), bot, send, ADMIN_IDS)):
+            and not (EM.waiting(state, msg.from_user.id) and "@" in msg.text) and await CB.guard(CB.text(bot, state, msg, send), bot, send, bosses())):
         return
     if msg.chat.type == "private" and msg.from_user and MG.active(state):
         # 👥 owner 2026-12-26: the bot's private tools are for members of the official group (MG docstring)
@@ -3817,7 +3817,7 @@ async def scheduled(bot: Bot, state: dict) -> None:
         log.exception("gold owner job failed")
     try:
         CL.push(state, ADMIN_IDS | set(state["admins"]))     # 🖥 live dashboard: a fresh view every ~30 s, if a server is connected
-        await CB.job(bot, state, now, send, ADMIN_IDS)   # 🧾 daily admin radar, clean-up, approved follow-ups
+        await CB.job(bot, state, now, send, bosses())   # 🧾 daily admin radar, clean-up, approved follow-ups
     except Exception:
         log.exception("crm job failed")
     try:
@@ -4775,8 +4775,13 @@ def outage(state: dict, now: datetime | None = None) -> str:
     return "\n\n".join(out)
 
 
+def bosses() -> set[int]:
+    """Who hears about trouble: the ADMIN_IDS setting plus the admins saved in the data (the setting was empty in production)."""
+    return ADMIN_IDS | set((STATE or {}).get("admins", []))
+
+
 async def tell_owners(bot: Bot, text: str) -> None:
-    for a in ADMIN_IDS:
+    for a in bosses():
         try:
             await send(bot, a, text)
         except Exception as e:
@@ -4840,7 +4845,7 @@ async def serve(bot: Bot, state: dict) -> None:
         state["conf_told"] = M.today()
         await tell_owners(bot, "🔒 <b>إعدادات ناقصة</b>\n\n" + "\n".join("• " + x for x in wrong))
     try:
-        await CD.tell_owner(bot, state, crm_start, ADMIN_IDS, send)
+        await CD.tell_owner(bot, state, crm_start, bosses(), send)
     except Exception:
         log.exception("deploy report failed")
     # One-time posts/broadcasts run in the background, so the bot answers
