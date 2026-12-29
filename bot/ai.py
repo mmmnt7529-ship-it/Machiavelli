@@ -146,15 +146,38 @@ def _numbers(text: str) -> list[str]:
 
 
 def numbers_ok(reply: str, data: str, question: str = "") -> bool:
-    """Every number in the reply must be in the confirmed data or the question itself
-    (small counts like «3 حاجات» are fine)."""
-    allowed = set(_numbers(data)) | set(_numbers(question))
-    for n in _numbers(reply):
-        if n in allowed:
-            continue
-        if "." not in n and int(n) <= 12 and not re.search(re.escape(n) + r"\s*(%|في المي|جنيه|ج\.م|نقط|دولار)", reply):
-            continue
+    """Question text is not evidence. Require explicit direction on signed rates."""
+    def normalize(s):
+        return s.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬٪−", "0123456789.,%-"))
+
+    def rates(s):
+        return list(re.finditer(r"([+-]?)\s*(\d+(?:\.\d+)?)\s*%", normalize(s)))
+
+    source = normalize(data)
+    output = normalize(reply)
+    allowed = set(_numbers(source))
+    # A percentage cannot be re-used as a price or a count.
+    def plain(s):
+        return set(_numbers(re.sub(r"[+-]?\s*\d+(?:\.\d+)?\s*%", " ", s)))
+
+    if not plain(output).issubset(plain(source)):
         return False
+    # No free-form small-number exception for market answers.
+    if not set(_numbers(output)).issubset(allowed):
+        return False
+    if re.search(r"\d\s*(?:في المي|بالمائ|بالمئ|في المئ)", output):
+        return False
+    supported = {(m[1], m[2]) for m in rates(source)}
+    for m in rates(output):
+        if (m[1], m[2]) not in supported:
+            return False
+        if m[1] and any(sign != m[1] and value == m[2] for sign,value in supported):
+            return False
+    if rates(output):
+        # Decline paraphrases containing directional words, including contradictory
+        # ones. The deterministic stock card is the source for price movements.
+        if re.search(r"صع[ود]|صعود|طلع|طالع|زاد|ارتفاع|ارتفع|مكسب|هب[وط]|نزل|نازل|انخفاض|انخفض|تراجع|خسر|هابط|صاعد", output):
+            return False
     return True
 
 
