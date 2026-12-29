@@ -280,6 +280,25 @@ def used(state: dict, uid: int, feat: str) -> None:
         log.exception("usage count failed")
 
 
+async def investor_preview(bot, chat, user, state, *, command=None, callback=None):
+    """Acknowledge callbacks in on_button. Never include private numbers in buttons."""
+    if (not chat or chat.type != "private" or not user or chat.id != user.id
+            or user.id not in (ADMIN_IDS | set(state.get("admins", [])))):
+        return
+    from . import investor_desk as desk
+    if callback is not None:
+        page = desk.callback(callback)
+    else:
+        parts = command.split(maxsplit=1)
+        page = desk.view(parts[0][1:].lower(), parts[1].strip() if len(parts)>1 else "")
+    if not page:
+        return
+    text, rows = page
+    markup = InlineKeyboardMarkup([[InlineKeyboardButton(label, callback_data=key)
+                                    for label, key in row] for row in rows])
+    await send(bot, chat.id, text, markup=markup)
+
+
 async def handle(bot: Bot, state: dict, msg) -> None:
     if msg.chat.type in ("group", "supergroup") and msg.chat.id not in state["channels"]:
         if msg.chat.id not in M.vip_ids(state) and msg.chat.id != MG.S(state).get("chat"):   # official group: own feed  # the VIP comments group gets the channel's posts already
@@ -298,12 +317,9 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         return
     if not msg.text:
         return
-    if (msg.text.split(maxsplit=1) or [""])[0].lower() in ("/deal", "/terms", "/pitch"):
-        from .deal_review import preview
-        result = preview(msg.text, msg.chat.type == "private",
-                         bool(msg.from_user and msg.from_user.id in (ADMIN_IDS | set(state["admins"]))))
-        if result:
-            await send(bot, msg.chat.id, result)
+    if (msg.text.split(maxsplit=1) or [""])[0].lower() in (
+            "/desk", "/cash", "/peer", "/plan", "/deal", "/terms", "/pitch"):
+        await investor_preview(bot, msg.chat, msg.from_user, state, command=msg.text)
         return
     if msg.chat.type == "private" and msg.from_user:
         used(state, msg.from_user.id, IN.feature_of(text=msg.text))
@@ -1769,6 +1785,9 @@ async def on_button(bot: Bot, q) -> None:
             await q.answer("⏳ ثانية واحدة..." if data.startswith(("a:", "spec", "report")) else None)
     except TelegramError:
         pass  # too old to answer; still handle it
+    if data.startswith("iv:"):
+        await investor_preview(bot, getattr(q.message, "chat", None), q.from_user, STATE, callback=data)
+        return
     if getattr(getattr(q.message, "chat", None), "type", "") == "private":
         used(STATE, q.from_user.id, IN.feature_of(data=data))
     chat_id = q.message.chat.id if q.message else q.from_user.id
