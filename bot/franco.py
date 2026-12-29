@@ -76,6 +76,10 @@ def _translit(w: str) -> str:
     return "".join(out)
 
 
+# market words with digits that are NOT Franco («egx30» used to become «جكسع0», 2026-12-29)
+KEEP = re.compile(r"^(egx\d*|egp|usd|eur|btc|eth|usdt|rsi\d*|macd|ema\d*|sma\d*|ma\d+|t\d|q[1-4]|h[12]|\d+[a-z]{1,2})$")
+
+
 def is_franco(text: str) -> bool:
     """Mostly Latin letters, no Arabic, and at least one known Franco word or a Franco digit inside a word."""
     if re.search(r"[\u0600-\u06FF]", text):
@@ -84,7 +88,7 @@ def is_franco(text: str) -> bool:
     if not words:
         return False
     known = sum(1 for w in words if w in WORDS and WORDS[w])
-    digit_words = sum(1 for w in words if re.search(r"[a-z]", w) and re.search(r"[235789]", w))
+    digit_words = sum(1 for w in words if re.search(r"[a-z]", w) and re.search(r"[235789]", w) and not KEEP.match(w))
     return known >= 1 and (known + digit_words) >= max(1, len(words) // 3) or digit_words >= 1
 
 
@@ -95,7 +99,9 @@ def to_arabic(text: str) -> str:
     out = []
     for tok in re.findall(r"[A-Za-z0-9\-]+|[^A-Za-z0-9\-\s]+", text):
         low = tok.lower()
-        if tok.isupper() and 2 <= len(tok) <= 6 and tok.isalpha():
+        if KEEP.match(low):
+            out.append(tok)                                  # egx30, rsi14, q3: market words, kept
+        elif tok.isupper() and 2 <= len(tok) <= 6 and tok.isalpha():
             out.append(tok)                                  # a ticker: COMI, TMGH
         elif low in WORDS:
             if WORDS[low]:

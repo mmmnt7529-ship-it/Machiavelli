@@ -660,6 +660,20 @@ def match(text: str, fuzzy: bool = True) -> tuple[int, int] | None:
     return best
 
 
+# Telegram has tools the TikTok live doesn't: these live-only sentences get the Telegram wording (2026-12-29)
+TG_FIX = {"وأنا مش بقول أسعار عادلة على اللايف.": "وفي البوت هنا تقدر تشوف تقدير السعر العادل لأي سهم من مصدرين: اكتب «السعر العادل COMI».",
+          "أنا مش بقول سعر الدولار على اللايف، أنا بتكلم في أسعار الأسهم المتأكدة بس.":
+              "أنا مش بنشر سعر الدولار، بتكلم في أسعار الأسهم المتأكدة من مصدرين.",
+          "وأنا مش بقول سعر الدهب على اللايف، بتكلم في الأسهم بس.":
+              "ولو عاوز سعر الدهب وجرام الـ21 دلوقتي اكتب «دهب»."}
+
+
+def tg_text(body: str) -> str:
+    for a, b in TG_FIX.items():
+        body = body.replace(a, b)
+    return body
+
+
 def entry(i: int) -> tuple[str, str, bool]:
     """(title, text, stock_ok). A text may hold alternatives separated by ' || ': one is picked at random,
     so the same question doesn't always get the same words."""

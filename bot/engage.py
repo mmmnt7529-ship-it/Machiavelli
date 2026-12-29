@@ -148,6 +148,10 @@ def auto_reply(text: str, addressed: bool) -> str | None:
         return "SPEC"
     asks_price = any(w in t for w in PRICE_WORDS)
     c = colloq(t)
+    if not asks_price and addressed:   # «COMI عامل ايه» is the stock, not a «how are you» (2026-12-29)
+        sym, exact = resolve(t)
+        if sym and exact and (re.search(r"\b[A-Za-z]{3,5}\b", t) or len(t.split()) >= 2):
+            return f"A:{sym}"
     if not asks_price:  # chit-chat and FAQs first, so 'شكرا' never becomes a stock
         r = faq_reply(t, c, addressed)
         if r:

@@ -75,7 +75,8 @@ def watch_text(u: dict) -> str:
     if not u["watch"]:
         return ("⭐ <b>مش بتتابع أي سهم لسه.</b>\n\n"
                 "افتح أي سهم من /stocks ودوس «⭐ تابع السهم»، أو اكتب: <code>تابع COMI</code>")
-    ch = day_changes(u["watch"])
+    from .market import last_changes
+    ch = last_changes(u["watch"])
     lines = [f"⭐ <b>الأسهم اللي بتتابعها {hello(u)}:</b>", ""]
     for sym in u["watch"]:
         if sym in ch:

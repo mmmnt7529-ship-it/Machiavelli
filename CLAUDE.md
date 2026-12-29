@@ -318,6 +318,18 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   the page within an hour of an event and a Telegram heads-up to the owner 30 min before (`goldalert["cal"]`).
   🔔 /galert btc 50600 · /galert gold 3650 (owner, private; `state["palert"]`, max 15): one DM when the confirmed price
   reaches the level (`price_alert_job` every loop pass, using the lowest/highest confirmed price since the last pass).
+- 🧰 Command review (owner 2026-12-29 «راجع كل الأوامر»), all tested through `handle()` with live data:
+  «أساسيات X» / «السعر العادل X» used to CRASH for every stock (a local `from .symbols import resolve` in
+  `personal_text` shadowed the global; never import a module-level name again inside a function that uses it earlier).
+  `symbols.resolve`: any of the ~298 listed tickers counts as exact (small letters too, except `TICKER_WORDS` like
+  fire/tour/misr); a ticker one letter off a listed one («MTEE» → MTIE) is a guess (`_one_off`). /report and /mudarba
+  on demand: `market.latest_closes` = the last FINISHED session from TradingView where it reconciles (Yahoo said
+  «آخر إغلاق 27-12» on the 29th). /watch and the personal summaries: `market.last_changes` (live in session, else the
+  last close) instead of `P.day_changes`, which showed «مفيش بيانات» outside the session. `P.prices` (alerts, portfolio)
+  = TradingView's price when tied to Yahoo; a price alert fires only if a separate TradingView fetch shows today's bar.
+  Duplicate alerts refused; «تنبيه COMI 130» = «نبهني». «COMI عامل ايه» = the stock, not a greeting. Franco keeps
+  egx30/rsi14/q3 (`franco.KEEP`). Calculator: «اشتريت 100 ب 10 وبعت ب 12». KB live-only lines reworded in Telegram
+  (`mika_kb.tg_text`). «egx30» / «المؤشر» → the market report.
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - 🔎 Private understanding (`bot/phonetic.py`, `bot/egx_data/egx_all.json` = all 298 EGX stocks from TradingView):
