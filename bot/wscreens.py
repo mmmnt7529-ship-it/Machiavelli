@@ -927,7 +927,7 @@ def bk(w, arg):
     good, badd = [], []
     if perf is not None and med is not None:
         (good if perf > med else badd).append(f"السهم {pct(perf)} في شهر، ووسيط السوق {pct(med)}")
-    if vx_ is not None:
+    if vx_ is not None and not .8 <= vx_ < 1.2:          # about average says nothing either way
         (good if vx_ >= 1.2 else badd).append(f"حجم آخر جلسة {times(vx_)} متوسط 10 جلسات")
     if r["state"] in ("wick", "touch"):
         badd.insert(0, "الإقفال ما ثبتش فوق المستوى")
