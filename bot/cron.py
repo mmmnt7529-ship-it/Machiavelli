@@ -1014,10 +1014,17 @@ async def chat_reply(bot: Bot, msg) -> None:
     elif reply and reply.startswith("K:"):
         from .mika_kb import entry, tg_text
         title, body, _ = entry(int(reply[2:]))
+        near_q = WS.guess(STATE, msg.from_user.id, msg.text, ADMIN_IDS) if private else []
         await send(bot, msg.chat.id, f"💡 <b>{escape(title)}</b>\n\n{escape(tg_text(body))}\n\n"
                    "<i>عندك سؤال تاني؟ اكتبه زي ما بتتكلم، أو اكتب اسم أي سهم.</i>", reply_to=reply_to,
-                   markup=help_keyboard() if private else None)
+                   markup=(InlineKeyboardMarkup([[InlineKeyboardButton("🤔 ولا تقصد: " + b[0].text, callback_data=b[0].callback_data)] for b in near_q[:2]] + list(help_keyboard().inline_keyboard)) if near_q else help_keyboard()) if private else None)
     elif reply == "H":
+        asked = WS.guess(STATE, msg.from_user.id, msg.text, ADMIN_IDS) if private else []
+        if asked:                            # ♟️ close to one of the workshop's questions: ask, don't guess
+            await send(bot, msg.chat.id, "🤔 <b>تقصد واحدة من دي؟</b>\nدوس عليها، أو اكتبها بطريقة تانية.", reply_to=reply_to,
+                       markup=InlineKeyboardMarkup(asked + [[InlineKeyboardButton("❓ كل الأوامر", callback_data="h"), InlineKeyboardButton("💬 المساعدة", callback_data="cm:home")]]))
+            note_unknown(STATE, msg.text, True)
+            return
         text = await ai_reply(msg) if private else None
         if text:
             await send(bot, msg.chat.id, f"🧠 {escape(text)}", reply_to=reply_to, markup=help_keyboard())

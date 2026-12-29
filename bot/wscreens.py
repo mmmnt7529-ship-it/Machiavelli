@@ -907,7 +907,7 @@ def bk(w, arg):
     if x := need(w, "bk", sym):
         return x
     n, m = int(p[1]) if p[1] in ("20", "50") else 20, 1 if p[2] == "1" else 0
-    q, rows = W.quote(sym), W.daily(sym)
+    q, (rows, tv) = W.quote(sym), W.joined(sym) or (None, False)
     if not rows:
         return f"شموع <b>{nm(sym)}</b> اليومية مش متاحة دلوقتي، والاختراق مش بيتحسب من سعر واحد.", [[("🔄 جرّب تاني", f"ws:bk:{sym}")]]
     live = rows[-1][0] == w.today and w.now.strftime("%H:%M") < "14:45"
@@ -940,7 +940,7 @@ def bk(w, arg):
     t.append(f"🚫 <b>يلغي القراءة:</b> إقفال يومي تحت {price(lim)}.")
     if pp:
         t.append(f"\n<b>تاريخ السهم نفسه (سنة):</b> {pp['n']} اختراق بنفس التعريف، {pp['fail']} رجعوا تحت المستوى في 5 جلسات. " + (f"وسيط الحركة {pct(pp['med'])}، والنص اللي في الوسط من {pct(pp['q1'])} لـ{pct(pp['q3'])}، وأسوأ نزول {pct(pp['worst'])}." if pp["n"] >= 8 else "العينة صغيرة، فمفيش نسبة نجاح تتقال."))
-    t.append(f"\n<i>شموع يومية كاملة بس، هامش التأكيد {m}%، قبل المصاريف.</i>\n🕒 شموع Yahoo لحد {E.dmy(done[-1][0])}")
+    t.append(f"\n<i>شموع يومية كاملة بس، هامش التأكيد {m}%، قبل المصاريف.</i>\n🕒 شموع Yahoo لحد {E.dmy((rows[-2] if tv else done[-1])[0])}" + (f"، وشمعة {E.dmy(done[-1][0])} من TradingView (إقفالها اللي قبلها مطابق)" if tv and not live else ""))
     return "\n".join(t), [[(("✅ " if n == k else "") + f"{k} جلسة", f"ws:bk:{sym}|{k}|{m}") for k in (20, 50)], [(("✅ " if m == k else "") + f"هامش {k}%", f"ws:bk:{sym}|{n}|{k}") for k in (0, 1)],
                           [("🌊 الحركة واسعة؟", f"ws:vo:{sym}"), ("📈 التحليل الفني", f"a:{sym}")], rate("bk")]
 

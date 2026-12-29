@@ -10,6 +10,7 @@ from tests.test_crm import ADMIN, U, Base
 from tests import test_crm as TC
 from bot import cron as C, evidence as E, workshop as WS, wscreens as S, wsdata as W, wtext as T
 
+REAL_EXCHANGE = W.exchange
 NOW = datetime(2026, 12, 30, 12, 0, tzinfo=W.TZ)
 
 
@@ -177,6 +178,15 @@ class Words(Shop):
         self.assertNotIn("535", await self.say("خسرت هضمن تمن الاشتراك؟"))
         r = await self.say("مش عايز عروض بس اشتراكي بيخلص إمتى")
         self.assertIn("مش هتوصلك عروض", r)
+
+    async def test_did_you_mean(self):
+        """Not understood: the closest questions as buttons, under the old answer or instead of the help text; payments are never touched."""
+        self.assertIn("تقصد واحدة من دي", await self.say("السهم وصل لحد سعري ومحدش خد مني"))
+        self.assertIn("ws:od:", [b.callback_data for k in self.bot.kbs if k for r in k.inline_keyboard for b in r])
+        for t in ("بعت الايصال ومحدش فعلني", "حولت ومحدش ضافني", "يعني ايه تجزئة السهم"):
+            self.assertEqual(WS.guess(self.st, U, t), [], t)
+        self.st["ws"]["stage"] = "admin"
+        self.assertEqual(WS.guess(self.st, U, "السهم وصل لحد سعري ومحدش خد مني"), [])
 
     async def test_two_people_never_mix(self):
         await self.say("أنا معايا روبكس ومش فاهم اللي حصل")
@@ -369,6 +379,33 @@ class Trust(Shop):
             with self.assertLogs("workshop", level="ERROR"):
                 r = await self.tap("ws:why:COMI")
             self.assertIn("الحاسبات اليدوية", r)
+
+    async def test_last_good_scan_stands_in_and_says_when(self):
+        with mock.patch.object(W, "exchange", REAL_EXCHANGE), mock.patch.object(W, "_scan", market):
+            await self.tap("ws:st:FWRY")
+            W._C["scan"] = (W._C["scan"][0] - 100, W._C["scan"][1])
+            with mock.patch.object(W, "_scan", lambda: None):
+                self.assertIn("12:00", await self.tap("ws:st:FWRY"))         # the time it was read stays on the screen
+                W._C["scan"] = (W._C["scan"][0] - 2000, W._C["scan"][1])
+                self.assertIn("مش عارف أوصل", await self.tap("ws:st:FWRY"))
+
+    async def test_fifty_presses_one_request(self):
+        n = []
+
+        def scan():
+            n.append(1)
+            time.sleep(.05)
+            return market()
+        with mock.patch.object(W, "exchange", REAL_EXCHANGE), mock.patch.object(W, "_scan", scan):
+            await asyncio.gather(*(self.tap("ws:st:FWRY", uid=9000 + i) for i in range(50)))
+        self.assertEqual(len(n), 1)
+
+    async def test_missing_candle_only_if_it_fits(self):
+        rows = [("2026-12-24", 11, 9, 10.0, 1.0)] * 30 + [("2026-12-28", 11, 9, 10.0, 1.0)]
+        q = {"day": "2026-12-29", "prev": 10.01, "high": 12.0, "low": 10.0, "close": 11.0, "volume": 5}
+        for change, want in (({}, True), ({"prev": 10.5}, False), ({"day": "2026-12-30"}, False), ({"day": "2026-12-28"}, False)):
+            with mock.patch.object(W, "daily", lambda s: rows), mock.patch.object(W, "quote", lambda s: q | change):
+                self.assertEqual(W.joined("X")[1], want, change)
 
     async def test_numbers_that_contradict_are_hidden(self):
         bad = market()

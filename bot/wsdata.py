@@ -3,6 +3,7 @@ candles, news titles. Market data only: nothing about any member is ever in thes
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from datetime import datetime
 from statistics import median
@@ -17,20 +18,35 @@ COLS = ["name", "description", "isin", "close", "change", "change_abs", "open", 
         "total_debt_fq", "cash_n_short_term_invest_fq", "oper_income_fq", "Perf.1M", "Perf.W", "RSI", "SMA50", "SMA200", "fundamental_currency_code",
         "dividend_amount_recent", "dividend_payment_date_recent"]
 _C: dict = {}
+_L: dict = {}                               # one lock per key: fifty presses at once = one request
+_G = threading.Lock()
+KEEP = 900                                  # the last good scan may stand in for a failed one this long; the screens show when it was read
 CALLS = {"n": 0}
 
 
-def _cached(key, ttl: float, make):
+def _cached(key, ttl: float, make, keep: float = 0):
     hit = _C.get(key)
     if hit and time.monotonic() - hit[0] < ttl:
         return hit[1]
-    CALLS["n"] += 1
-    v = make()
-    if v:                                    # a failure is not remembered: the next press tries again
-        if len(_C) > 300:
-            _C.clear()
-        _C[key] = (time.monotonic(), v)
-    return v
+    with _G:
+        if len(_L) > 2000:
+            _L.clear()
+        lock = _L.setdefault(key, threading.Lock())
+    with lock:
+        hit = _C.get(key)
+        if hit and time.monotonic() - hit[0] < ttl:
+            return hit[1]
+        CALLS["n"] += 1
+        v = make()
+        if v:                                # a failure is not remembered: the next press tries again
+            with _G:
+                if len(_C) > 300:
+                    for k in sorted(_C, key=lambda k: _C[k][0])[:150]:
+                        _C.pop(k, None)
+                _C[key] = (time.monotonic(), v)
+        elif keep and hit and time.monotonic() - hit[0] < keep:
+            return hit[1]
+        return v
 
 
 def _scan() -> dict | None:
@@ -52,7 +68,7 @@ def _scan() -> dict | None:
 
 
 def exchange() -> dict | None:
-    return _cached("scan", 45, _scan)
+    return _cached("scan", 45, _scan, KEEP)
 
 
 def quote(sym: str) -> dict | None:
@@ -82,6 +98,26 @@ def daily(sym: str) -> list[tuple] | None:
         h = h.dropna(subset=["Close"])
         return [(i.strftime("%Y-%m-%d"), float(r.High), float(r.Low), float(r.Close), float(r.Volume or 0)) for i, r in zip(h.index, h.itertuples()) if r.High >= r.Low > 0]
     return _cached(("d", sym), 120, make)
+
+
+def joined(sym: str) -> tuple[list[tuple], bool] | None:
+    """Daily candles, plus TradingView's bar when Yahoo is exactly one session behind and its last close is TradingView's previous close.
+    True = that last candle comes from TradingView alone."""
+    h, q = daily(sym), quote(sym)
+    if not h:
+        return None
+    if q and q["prev"] and q.get("high") and q.get("low") and q["day"] > h[-1][0] and abs(h[-1][3] - q["prev"]) <= 0.005 * q["prev"] and _between(h[-1][0], q["day"]) == 0:
+        return h + [(q["day"], q["high"], q["low"], q["close"], float(q.get("volume") or 0))], True
+    return h, False
+
+
+def _between(a: str, b: str) -> int:
+    """Trading weekdays strictly between two dates (holidays not known: a gap then only means the candle isn't added)."""
+    from datetime import timedelta
+    d, e, n = datetime.strptime(a, "%Y-%m-%d"), datetime.strptime(b, "%Y-%m-%d"), 0
+    while (d := d + timedelta(days=1)) < e:
+        n += d.weekday() not in (4, 5)
+    return n
 
 
 def minutes(sym: str) -> dict[str, list[tuple]] | None:

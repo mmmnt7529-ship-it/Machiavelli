@@ -39,3 +39,9 @@ print("SCREEN ERRORS", dict(bad))
 for s, k in (("COMI", "vo"), ("COMI", "bk"), ("FWRY", "bk"), ("RUBX", "vo"), ("RUBX", "bk"), ("RUBX", "why")):
     print("\n==", s, k, "\n" + S.SCREENS[k](WS.Ctx(st, 1), s)[0])
 # py 3.12, like production
+j = Counter()
+for s in syms:
+    v = W.joined(s)
+    j["none" if v is None else "tradingview candle added" if v[1] else "yahoo current" if v[0][-1][0] == W.quote(s)["day"] else "older"] += 1
+print("CANDLES", dict(j), "| READ AT", W.exchange()["at"].strftime("%H:%M"))
+print(S.SCREENS["bk"](WS.Ctx(st, 1), "COMI")[0])

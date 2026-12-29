@@ -618,12 +618,24 @@ async def text(bot, state: dict, uid: int, msg: str, send, admins=()) -> bool:
     return await context(state, uid, x, msg, t, go)
 
 
+def guess(state: dict, uid: int, msg: str, admins=()) -> list:
+    """Nothing understood it: the closest workshop questions as buttons, or []. Never an answer by itself."""
+    if not on(state, uid, admins) or T.OUR.search(T.norm(msg)) or T._LEARN.search(T.norm(msg)) or len(msg.split()) < 3:
+        return []
+    r = T.nearest(msg)
+    if not r or r[0][0] == "none" or r[0][1] < .7:
+        return []
+    got = T.stock(msg)
+    sym = got[0] if got and got[1] else sess(uid)["sym"]
+    return [[InlineKeyboardButton(S.TOOL_AR[k], callback_data=f"ws:{k}:{'' if k == 'pt' else sym}")] for k, s in r[:4] if k != "none" and s >= .55 * r[0][1]][:3]
+
+
 async def context(state, uid, x, msg: str, t: str, go) -> bool:
     """Follow-ups that only make sense after an answer: «طب لو معايا ألف؟», «طب لو بعت نصهم؟», «أنا معايا ألف حق مش ألف سهم»."""
     d_, sym, tool = x["data"], x["sym"], x["tool"]
     today = datetime.now(W.TZ).strftime("%Y-%m-%d")
-    named = T.stock(msg)
-    if named and T.HOLD.search(t):
+    named = T.stock(msg) if T.HOLD.search(t) else None        # the name search is the slow part: only when it can matter
+    if named:
         sym = named[0]
         n = T.qty(msg)
         if n is None:
