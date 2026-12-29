@@ -2,6 +2,7 @@
 `python -m unittest tests.test_workshop`"""
 import asyncio
 import copy
+import re
 import time
 from datetime import datetime, timedelta
 from unittest import mock
@@ -130,6 +131,12 @@ class Sums(Shop):
         await self.tap("ws:dq:")
         self.assertIn("5,000", await self.say("نصهم"))           # editing the amount keeps the book and the limit
         await self.tap("ws:dc:")
+
+    async def test_the_amount_is_not_asked_twice(self):
+        self.assertIn("كل مستوى في سطر", await self.say("أقدر أصفي 10000 سهم فوري؟"))
+        self.assertIn("9.944", await self.say("5000 9.90\n2000 10\n3000 9.98"))
+        WS.SESS.clear()
+        self.assertIn("هتبيع ولا هتشتري", await self.say("أقدر أصفي فوري؟"))
 
     async def test_the_other_worked_examples(self):
         for start, typed, want in (("ws:sk:", "10 100 10 125", ("10% ← 8%", "ما اتغيّرش")), ("ws:ep:", "100 100 120 150", ("+20.00%", "-20.00%", "0.8")),
@@ -510,6 +517,13 @@ class Trust(Shop):
         with mock.patch.object(W, "exchange", lambda: m):
             for d in ("ws:st:FWRY", "ws:why:FWRY", "ws:vo:FWRY", "ws:pl"):
                 self.assertNotIn("عطل", await self.tap(d))
+
+    async def test_portfolio_gap_adds_up_and_says_green(self):
+        self.st["pf"][str(U)] = {"X002": [100, 9.0], "X003": [40, 9.0]}
+        r = await self.tap("ws:pt")
+        a, i, g = (float(x) for x in re.search(r"محفظتك <b>\u200e?([+-][\d.]+)%</b>، وEGX30 \u200e?([+-][\d.]+)%. الفارق \u200e?([+-][\d.]+)", r).groups())
+        self.assertAlmostEqual(a - i, g, places=6)
+        self.assertEqual("محفظتك خضرا" in r, a > 0)
 
     async def test_portfolio_unpriced_is_named(self):
         self.st["pf"][str(U)] = {"COMI": [100, 9.0], "EGCH": [50, 12.0]}

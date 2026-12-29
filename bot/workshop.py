@@ -254,7 +254,7 @@ async def button(bot, state: dict, q, data: str, send, admins=()) -> None:
 
 
 AFTER = {"why": ("🔔 تابع التغيير", "fo"), "rt": ("⏰ فكّرني قبل المواعيد", "fa+rights"), "fn": ("🔔 بلّغني بالنتيجة الجديدة", "fa+fin"), "wh": ("🔔 بلّغني لو نزل إفصاح", "fa+facts"),
-         "nw": ("🔔 بلّغني لو نزل إفصاح", "fa+facts"), "pt": ("🆕 إيه اتغيّر في أسهمي؟", "ch"), "dp": ("🧾 أمري متنفذش ليه؟", "od"), "av": ("🟥 محفظتي والسوق", "pt")}
+         "nw": ("🔔 بلّغني لو نزل إفصاح", "fa+facts"), "pt": ("🆕 إيه اتغيّر في أسهمي؟", "ch"), "dp": ("🧾 أمري متنفذش ليه؟", "od"), "av": ("💼 محفظتي والسوق", "pt")}
 
 
 async def rated(bot, state, uid, ans, tool, send) -> None:
@@ -610,6 +610,9 @@ async def text(bot, state: dict, uid: int, msg: str, send, admins=()) -> bool:
         if tool in ("pt", "ch"):
             return await go(f"{tool}:")
         pre = f"🔎 افتكرتك تقصد <b>{S.nm(got[0])}</b>.\n\n" if got and not got[1] else ""
+        if tool == "dp" and (n := T.qty(msg)) and n == int(n) and not re.search("جنيه|ج\\b", t):       # the amount was already said: straight to the order book
+            x["data"].update(side="buy" if "اشتر" in t or "شرا" in t else "sell", dqty=n, book=None, limit=None, cum=False, fee=None)
+            return await go(f"db:{sym}", pre)
         if tool == "why" and got:
             n = T.qty(msg)
             if n and n == int(n):
