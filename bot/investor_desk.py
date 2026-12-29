@@ -7,10 +7,10 @@ from .deal_review import fmt, preview
 HOME = """♟ <b>ميكا  |  مكتب المستثمر</b>
 تجربة خاصة بالإدارة
 
-عميل واحد بيدفع 90 ألف كل شهر. لو اتأخر 6 شهور، هل الشركة تقدر تكمل؟
+افتح نتائج إيديتا المنشورة وشوف ليه الكاش زاد وصافي السيولة قل.
 جرّب اختبار السيولة وغيّر مدة التأخير وتوزيع الشيك.
 
-الأمثلة تعليمية. استخدم أرقام افتراضية بس، الرسائل بتفضل في تليجرام."""
+باقي الأدوات محاكاة تعليمية. استخدم أرقام افتراضية بس، الرسائل بتفضل في تليجرام."""
 LABELS = {"cash":"💸 الربح والكاش","peer":"⚖️ قارن بمنافس","plan":"🎯 وعود الإدارة",
           "pitch":"🧾 التحصيل","deal":"💼 توزيع الشيك","terms":"🤝 شروط الخروج"}
 HELP = {
@@ -150,7 +150,7 @@ def liquidity(mode, n):
 def view(key="desk",arg=""):
     if key=="desk":
         buttons=[(label,"iv:"+k+":base") for k,label in LABELS.items()]
-        return HOME,[[("🧪 اختبر تأخّر أكبر عميل","iv:stress:split6")]] + [buttons[i:i+2] for i in range(0,len(buttons),2)]
+        return HOME,[[("🏭 إيديتا • نتائج سبتمبر ٢٠٢٦","iv:efid:debt")],[("🧪 اختبر تأخّر أكبر عميل","iv:stress:split6")]] + [buttons[i:i+2] for i in range(0,len(buttons),2)]
     base,alt,change=CASES[key]
     demo=arg in ("demo","alt")
     value=(alt if arg=="alt" else base) if demo else arg
@@ -177,6 +177,9 @@ def callback(data):
     _,key,action=fields
     if key=="desk" and action=="base":
         return view()
+    if key=="efid":
+        from .company_review import page
+        return page(action)
     if key=="stress" and action in STRESS:
         return liquidity(*STRESS[action])
     if key not in CASES or action not in ("base","alt","help"):
