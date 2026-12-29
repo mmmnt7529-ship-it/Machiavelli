@@ -76,7 +76,7 @@ with tempfile.TemporaryDirectory() as d:
         print("      ", k, "new empty keys:", sorted(x for x, v in (extra or {}).items() if not v))
         added.append(extra is not None and all(z.get(x) == v for x, v in a.items()) and not any(extra.values()))
     say("rehearsal: nothing old changed, only empty new keys added", all(added))
-     say("rehearsal: new system starts", not r["why"] and not CD.CB.OFF)
+    say("rehearsal: new system starts", not r["why"] and not CD.CB.OFF)
     C.save_state(st); again = C.load_state()
     say("rehearsal: save and reload gives the same data", json.dumps(again, sort_keys=True) == json.dumps(st, sort_keys=True))
     say("beat recorded by the new version", bool(now.get("beat")), must=False)
