@@ -19,7 +19,7 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 70      # the bot step has its own shorter limit, so the save and restart steps below always get their turn
     steps:
       - uses: actions/checkout@v4
       - name: Use latest state from main
@@ -30,6 +30,8 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - name: Run bot
+        id: bot
+        timeout-minutes: 60
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           WEBSITE_URL: ${{ vars.WEBSITE_URL }}
@@ -40,6 +42,8 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # optional: Mika answers any question in private
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}   # optional: ChatGPT as one more brain (🍸 Claude → ChatGPT → Gemini)
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}   # optional, free: used when there is no Anthropic key
+          PAY_NUMBERS: ${{ secrets.PAY_NUMBERS }}   # optional: Vodafone Cash wallets when /pronumber was never used (bot/payconf.py)
+          WA_NUMBER: ${{ secrets.WA_NUMBER }}   # optional: the official WhatsApp number when /vipnumber was never used
           GITHUB_TOKEN: ${{ github.token }}   # stores Facebook post images under facebook/live/
         run: python -m bot.cron
       - name: Save state
@@ -65,4 +69,10 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run bot.yml --ref main --repo "$GITHUB_REPOSITORY"
+        run: |
+          [ "${{ steps.bot.outcome }}" = "success" ] || sleep 60      # don't spin when something is broken
+          for i in 1 2 3 4 5; do
+            gh workflow run bot.yml --ref main --repo "$GITHUB_REPOSITORY" && exit 0
+            sleep $((i * 5))
+          done
+          exit 1

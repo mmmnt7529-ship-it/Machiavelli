@@ -16,7 +16,7 @@ import logging
 import os
 import re
 import time
-from datetime import datetime, timedelta as PRO_TD
+from datetime import datetime, timedelta as PRO_TD, timezone
 from pathlib import Path
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
@@ -24,10 +24,12 @@ from zoneinfo import ZoneInfo
 from cryptography.fernet import Fernet, InvalidToken
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
-from telegram.error import Forbidden, RetryAfter, TelegramError
+from telegram.error import Forbidden, InvalidToken as InvalidTokenError, RetryAfter, TelegramError
 
 from .symbols import norm, px, resolve
 from . import mika as M
+from . import payconf as PC
+from . import store as ST
 from . import pro as PRO
 from . import optin as EM
 from . import maingroup as MG
@@ -36,6 +38,7 @@ from . import leads as LD
 from . import crm as CRM
 from . import crm_admin as CA
 from . import crm_bot as CB
+from . import crm_insight as IN
 from . import crm_link as CL
 from . import crm_deploy as CD
 from .config import (
@@ -132,39 +135,56 @@ def load_state() -> dict:
     empty = {"offset": 0, "subscribers": [], "last_report": "", "admins": [], "channels": [], "last_engage": "", "users": {}, "alerts": [], "pf": {}, "moved": {}, "hits": {}, "stopped": []}
     if not STATE_PATH.exists():
         return empty
+    def read(raw: bytes) -> dict:
+        return migrate({**empty, **json.loads(_fernet().decrypt(raw))})
+    raw = STATE_PATH.read_bytes()
     try:
-        return migrate({**empty, **json.loads(_fernet().decrypt(STATE_PATH.read_bytes()))})
-    except InvalidToken:
-        log.error("state file can't be decrypted (token changed?) — starting fresh")
-        STATE_PATH.with_name("unreadable.enc").write_bytes(STATE_PATH.read_bytes())   # never lose it to the next save
-        return empty
+        return read(raw)
+    except (InvalidToken, ValueError):
+        STATE_PATH.with_name("unreadable.enc").write_bytes(raw)   # never lose it to the next save
+        if not os.environ.get("GITHUB_ACTIONS"):
+            log.error("state file can't be decrypted here (no production key) — empty test state")
+            return empty
+    got = ST.recover(ROOT, STATE_REL, read)
+    if not got:                 # the wrong key, most likely: an empty state would be saved over every member and payment
+        raise Unreadable("no saved version of the state can be read with this key")
+    log.error("the saved state was unreadable; using the last good version from %s", got[1])
+    got[0]["_recovered"] = got[1]
+    return got[0]
 
 
-def persist() -> None:
-    """Commit and push the state file now (only inside GitHub Actions)."""
+class Unreadable(Exception):
+    """Refuse to run rather than start empty."""
+
+
+ROOT, STATE_REL = STATE_PATH.parent.parent, f"{STATE_PATH.parent.name}/{STATE_PATH.name}"
+
+
+def _offset_of(raw: bytes) -> int:
+    return int(json.loads(_fernet().decrypt(raw)).get("offset") or 0)
+
+
+def persist() -> bool:
+    """Commit and push the state file now (only inside GitHub Actions). False = it did not get there."""
     if not os.environ.get("GITHUB_ACTIONS") or not STATE_PATH.exists():
-        return
-    import shutil
-    import subprocess
-    import tempfile
-    tmp = Path(tempfile.gettempdir()) / "state.enc.bak"
-    shutil.copy(STATE_PATH, tmp)
-    sh = ("git config user.name machiavelli-bot && "
-          "git config user.email 41898282+github-actions[bot]@users.noreply.github.com && "
-          "git fetch -q origin main && git reset -q --hard origin/main && "
-          f"cp {tmp} state/state.enc && git add state && "
-          "(git diff --cached --quiet || (git commit -qm 'Update bot state [skip ci]' && git push -q origin HEAD:main))")
-    root = STATE_PATH.parent.parent
-    r = subprocess.run(["bash", "-c", sh], cwd=root, capture_output=True, text=True, timeout=60)
-    shutil.copy(tmp, STATE_PATH)
-    if r.returncode:
-        log.warning("state push failed: %s", r.stderr.strip()[-300:])
+        return True
+    return ST.push(ROOT, STATE_REL, _offset_of)
+
+
+def money_key(state: dict) -> str:
+    """Changes when something must not be lost with the machine: a payment sent, decided or refunded, days added or taken, a WhatsApp
+    member record, or somebody withdrawing (or giving) their consent."""
+    c, p = state.get("crm") or {}, state.get("pro") or {}
+    return json.dumps([[[x.get("status"), x.get("partial")] for x in p.get("pay", {}).values()], p.get("want"), p.get("numbers"), (state.get("wa") or {}).get("mem"), (state.get("wa") or {}).get("number"),
+                       c.get("sales"), c.get("refq"), (state.get("ref") or {}).get("vip"), sorted(state.get("stopped", [])), {k: x.get("consent") for k, x in c.get("leads", {}).items() if x.get("consent")}], sort_keys=True)
 
 
 def save_state(state: dict) -> None:
     STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
     state["subscribers"] = sorted(set(state["subscribers"]))
-    STATE_PATH.write_bytes(_fernet().encrypt(json.dumps(state, sort_keys=True).encode()))
+    tmp = STATE_PATH.with_name(STATE_PATH.name + ".tmp")      # whole file or nothing: a kill mid-write can't leave half a state
+    tmp.write_bytes(_fernet().encrypt(json.dumps(state, sort_keys=True).encode()))
+    os.replace(tmp, STATE_PATH)
 
 
 # ---------- sending ----------
@@ -191,11 +211,12 @@ async def send(bot: Bot, chat_id, text: str, photo: bool = False, markup=None, r
     return True
 
 
-async def broadcast(bot: Bot, state: dict, text: str, markup=None) -> tuple[int, int]:
+async def broadcast(bot: Bot, state: dict, text: str, markup=None, promo: bool = False) -> tuple[int, int]:
+    """`promo` = this sells something: checked again right before each send, so a «no offers» written a minute ago counts."""
     sent = failed = 0
     sleep = CARE.asleep(state)   # 😴 asked to stop / never answered the care question: kept, but not messaged
     for chat_id in list(state["subscribers"]):
-        if chat_id in sleep:
+        if chat_id in sleep or (promo and CRM.no_promos(state, chat_id)):
             continue
         if await send(bot, chat_id, text, markup=markup):
             sent += 1
@@ -250,6 +271,15 @@ async def session_wrap(bot: Bot, state: dict, today: str) -> bool:
 
 # ---------- commands ----------
 
+def used(state: dict, uid: int, feat: str) -> None:
+    """📊 First-party use counts for the admin screens. Never in the way: an error here is logged and forgotten."""
+    try:
+        if uid not in ADMIN_IDS | set(state["admins"]):
+            IN.track(state, uid, feat)
+    except Exception:
+        log.exception("usage count failed")
+
+
 async def handle(bot: Bot, state: dict, msg) -> None:
     if msg.chat.type in ("group", "supergroup") and msg.chat.id not in state["channels"]:
         if msg.chat.id not in M.vip_ids(state) and msg.chat.id != MG.S(state).get("chat"):   # official group: own feed  # the VIP comments group gets the channel's posts already
@@ -268,6 +298,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         return
     if not msg.text:
         return
+    if msg.chat.type == "private" and msg.from_user:
+        used(state, msg.from_user.id, IN.feature_of(text=msg.text))
     # 💬 subscription questions and payment problems come before the official-group gate: nobody joins a group to ask a price
     if (msg.chat.type == "private" and msg.from_user and not msg.text.startswith("/")
             and not (EM.waiting(state, msg.from_user.id) and "@" in msg.text) and await CB.guard(CB.text(bot, state, msg, send), bot, send, ADMIN_IDS)):
@@ -289,7 +321,7 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await chat_reply(bot, msg)
         return
     cmd = msg.text.split()[0].split("@")[0].lower()
-    arg = msg.text.partition(" ")[2].strip()
+    arg = msg.text[len(msg.text.split()[0]):].strip()      # also when the text starts on the next line
     chat, user = msg.chat, msg.from_user
     private = chat.type == "private"
     if private and user and cmd == "/start":
@@ -416,6 +448,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         return
     elif private and await CB.admin(bot, state, user.id, chat.id, cmd, arg, send, BOT_USERNAME, msg.message_id):
         return
+    elif cmd in ("/perms", "/permissions") and private:
+        await send(bot, chat.id, await perms_text(bot, state))
     elif cmd == "/unknown" and private:
         await send(bot, chat.id, unknown_text(state))
     elif cmd in ("/refs", "/keys") and private:
@@ -452,15 +486,17 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     elif cmd == "/prostats" and private:
         await send(bot, chat.id, PRO.stats_text(state))
     elif cmd == "/pronumber" and private:
-        if arg:
-            PRO.S(state)["numbers"] = arg[:80]
-        await send(bot, chat.id, f"📱 رقم الدفع اللي بيظهر للناس: <code>{escape(PRO.numbers(state))}</code>"
+        if arg and PC.wallets(arg):
+            PRO.S(state)["numbers"] = " أو ".join(PC.wallets(arg))
+            CRM.audit(state, msg.from_user.id, "pay_number")
+        await send(bot, chat.id, ("⚠️ الرقم مش مظبوط، فما غيرتش حاجة. لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015.\n" if arg and not PC.wallets(arg) else "")
+                                 + f"📱 رقم الدفع اللي بيظهر للناس: <code>{escape(PRO.numbers(state)) or 'مش متسجل'}</code>"
                                  "\nتغيّره كده: <code>/pronumber 010xxxxxxxx أو 010xxxxxxxx</code>")
     elif cmd == "/progive" and private:
         parts = arg.split()
         if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit() and 0 < int(parts[1]) <= 400:
             uid, days = int(parts[0]), int(parts[1])
-            exp = PRO.extend(state, uid, days)
+            exp = PRO.extend(state, uid, days, "gift:admin")
             await send(bot, uid, f"👑 اتفعلك <b>ميكا برو</b> لحد <b>{exp}</b>.\n\n{PRO.FEATURES}\n\n{PRO.DISCLAIMER}")
             await PRO.invite(bot, state, uid, exp, send)
             await send(bot, chat.id, f"✅ {uid} بقى برو لحد {exp}")
@@ -898,6 +934,9 @@ async def chat_reply(bot: Bot, msg) -> None:
                 items = await asyncio.to_thread(N.latest, 72)
                 await send(bot, msg.chat.id, N.digest_text(items), reply_to=reply_to)
             return
+    if (private or to_bot or mentioned) and CB.I.N.nameless_stock(CB.I.normalize(re.sub(rf"@{re.escape(BOT_USERNAME)}", " ", raw, flags=re.I) if BOT_USERNAME else raw)):
+        await send(bot, msg.chat.id, WHICH_STOCK, reply_to=None if private else msg.message_id)     # «السهم بكام»: ask, never guess and never lecture
+        return
     if private:
         act = action_ask(txt)
         u = F.user(STATE, msg.from_user.id, msg.from_user.first_name) if msg.from_user else None
@@ -1399,7 +1438,7 @@ async def flash_open(bot: Bot, state: dict, f: dict) -> None:
         await asyncio.sleep(SEND_DELAY)
     background(broadcast(bot, state, text, markup=InlineKeyboardMarkup(
         [[InlineKeyboardButton(f"👑 اشترك بـ {PRO.FLASH['m1']} ج", callback_data="pro")],
-         [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]])))
+         [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]]), promo=True))
     for admin in ADMIN_IDS | set(state["admins"]):
         await send(bot, admin, f"⏳ العرض بدأ ({f['start'][-5:]} → {f['end'][-5:]}) في "
                                f"{len(f['pins'])} جروب + المشتركين في الخاص. الصور هتوصلك هنا بزرار ✅.")
@@ -1435,7 +1474,7 @@ async def pro_flash(bot: Bot, state: dict, now: datetime) -> None:
             await send(bot, cid, text, markup=PRO.launch_button(BOT_USERNAME))
             await asyncio.sleep(SEND_DELAY)
         background(broadcast(bot, state, text, markup=InlineKeyboardMarkup(
-            [[InlineKeyboardButton("👑 اشترك بـ 99 ج", callback_data="pro")]])))
+            [[InlineKeyboardButton("👑 اشترك بـ 99 ج", callback_data="pro")]]), promo=True))
     elif not f.get("over_sent") and now.strftime("%Y-%m-%d %H:%M") >= f["end"]:
         f["over_sent"] = True   # owner's order 2026-12-18: one true "the offer is over, normal price is back" post
         for cid in await groups_only(bot, state):
@@ -1472,15 +1511,15 @@ async def pro_world_job(bot: Bot, state: dict, now: datetime) -> None:
         for cid in await groups_only(bot, state):
             await send(bot, cid, PRO.host_call_text(), markup=kb)
             await asyncio.sleep(SEND_DELAY)
-    for key, text in ([] if CRM.S(state)["cfg"]["paused"] else PRO.campaign_due(state, now)):
+    for key, text in ([] if not CRM.promos_on(state) else PRO.campaign_due(state, now)):
         for cid in await groups_only(bot, state):
             await send(bot, cid, text, markup=PRO.launch_button(BOT_USERNAME))
             await asyncio.sleep(SEND_DELAY)
         background(broadcast(bot, state, text, markup=InlineKeyboardMarkup(
             [[InlineKeyboardButton("👑 اشترك في ميكا برو", callback_data="pro")],
-             [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]])))
+             [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]]), promo=True))
         log.info("pro reminder %s sent", key)
-    due = None if CRM.S(state)["cfg"]["paused"] else PRO.weekly_due(state, now)   # /pause = emergency stop
+    due = None if not CRM.promos_on(state) else PRO.weekly_due(state, now)   # /pause = emergency stop
     if due:
         text, private = due
         for cid in await groups_only(bot, state):
@@ -1493,7 +1532,7 @@ async def pro_world_job(bot: Bot, state: dict, now: datetime) -> None:
         p["upgrade_sent"] = today   # once, privately to every subscriber (they pressed Start)
         background(broadcast(bot, state, PRO.upgrade_text(), markup=InlineKeyboardMarkup(
             [[InlineKeyboardButton("👑 اشترك في ميكا برو", callback_data="pro")],
-             [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]])))
+             [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]]), promo=True))
     if not p.get("upgrade_groups") and today >= PRO.UPGRADE_GROUPS_DAY and hm >= PRO.UPGRADE_GROUPS_TIME:
         p["upgrade_groups"] = today
         for cid in await groups_only(bot, state):
@@ -1532,7 +1571,7 @@ async def pro_weekly_dm(bot: Bot, state: dict, text: str) -> None:
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("👑 اشترك في ميكا برو", callback_data="pro")],
                                [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]])
     for cid in list(state["subscribers"]):
-        if int(cid) in have or CRM.no_promos(state, cid):   # opted out, said no, or still waiting on us
+        if int(cid) in have or CRM.no_promos(state, cid) or not CRM.agreed(state, cid, "pro"):   # opted out, said no, or still waiting on us
             continue
         await send(bot, cid, text, markup=kb)
         await asyncio.sleep(SEND_DELAY)
@@ -1652,6 +1691,8 @@ async def personal_button(bot: Bot, state: dict, q, data: str, cid: int) -> None
 async def show_stock(bot: Bot, chat_id, sym: str, private: bool = True, reply_to=None, fuzzy: bool = False,
                      asker: int | None = None) -> None:
     sym = sym.upper()
+    if private and int(asker or chat_id) > 0:
+        used(STATE, int(asker or chat_id), "stock")
     INT.remember(STATE, asker or (chat_id if private else 0), sym, datetime.now(ZoneInfo(TIMEZONE)).strftime("%Y-%m-%d"))
     if fuzzy:
         from .symbols import display
@@ -1721,6 +1762,8 @@ async def on_button(bot: Bot, q) -> None:
             await q.answer("⏳ ثانية واحدة..." if data.startswith(("a:", "spec", "report")) else None)
     except TelegramError:
         pass  # too old to answer; still handle it
+    if getattr(getattr(q.message, "chat", None), "type", "") == "private":
+        used(STATE, q.from_user.id, IN.feature_of(data=data))
     chat_id = q.message.chat.id if q.message else q.from_user.id
     if chat_id > 0 and CARE.touch(STATE, q.from_user.id) and not data.startswith("cr:"):
         await send(bot, chat_id, CARE.BACK_TEXT)
@@ -1866,7 +1909,7 @@ async def on_button(bot: Bot, q) -> None:
         plan = data[9:]
         text = PRO.choose(STATE, q.from_user.id, plan)
         if q.from_user.id not in (ADMIN_IDS | set(STATE["admins"])):
-            CRM.note(STATE, q.from_user.id, CB.I.Result(CB.I.PAY_HOW, [CB.I.PAY_HOW], 1.0))
+            CRM.note(STATE, q.from_user.id, CB.I.Result("SELECT", ["SELECT"], 1.0, product="pro"))
         try:   # copy buttons first; an older Telegram app/server answer → the same text without them
             await bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, reply_markup=PRO.pay_markup(STATE, plan))
         except TelegramError as e:
@@ -3028,8 +3071,17 @@ async def quiet_command(bot: Bot, state: dict, msg) -> bool:
     return True
 
 
+def seen_before(state: dict, update_id: int) -> bool:
+    """Telegram repeats an update when a run died before confirming it. Ids only grow, except after a quiet week, when they
+    may restart anywhere: so only an id just behind ours is a repeat."""
+    return 0 < state["offset"] - update_id <= 1000
+
+
 async def process(bot: Bot, state: dict, u) -> None:
-    state["offset"] = u.update_id + 1
+    if seen_before(state, u.update_id):
+        log.info("skipped a repeated update")
+        return
+    state["offset"], began = u.update_id + 1, time.monotonic()
     try:
         qm = u.message or u.channel_post
         if qm and await quiet_command(bot, state, qm):
@@ -3051,7 +3103,11 @@ async def process(bot: Bot, state: dict, u) -> None:
             await on_button(bot, u.callback_query)
     except Exception:
         log.exception("failed handling update %s", u.update_id)
+    finally:
+        CB.CA.TIMES.append(time.monotonic() - began)
 
+
+WHICH_STOCK = "تقصد أنهي سهم؟ اكتب اسمه أو كوده، زي «فوري» أو <code>COMI</code>، وهجيبلك سعره وتحليله."
 
 SORRY = (
     "♟️ <b>معلش على التأخير 🙏</b>\n\n"
@@ -3273,7 +3329,7 @@ async def mika_jobs(bot: Bot, state: dict, today: str, hm: str) -> None:
             await send(bot, cid, text, markup=PRO.launch_button(BOT_USERNAME))
             await asyncio.sleep(SEND_DELAY)
         background(broadcast(bot, state, text, markup=InlineKeyboardMarkup(
-            [[InlineKeyboardButton("👑 شوف ميكا برو", callback_data="pro")]])))
+            [[InlineKeyboardButton("👑 شوف ميكا برو", callback_data="pro")]]), promo=True))
     if M.remind_due(r, today, hm, datetime.now(ZoneInfo(TIMEZONE)).weekday()):
         r["remind_on"] = today
         text = M.remind_text(r)
@@ -4199,7 +4255,7 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
             if final and not c.get("final"):
                 c["final"] = today
                 for uid, p, v in CH.board(state)[:CH.PRIZE_TOP]:
-                    exp = PRO.extend(state, int(uid), CH.PRIZE_DAYS)
+                    exp = PRO.extend(state, int(uid), CH.PRIZE_DAYS, "gift:contest")
                     await send(bot, int(uid), f"🏆 مبروك! خلصت تحدي ميكا في المراكز الأولى، وكسبت <b>ميكا برو</b> لحد <b>{exp}</b>.\n\n{PRO.FEATURES}")
                     await PRO.invite(bot, state, int(uid), exp, send)
                     for a in ADMIN_IDS | set(state["admins"]):
@@ -4640,72 +4696,216 @@ async def personal_summaries(bot: Bot, state: dict) -> int:
     return sent
 
 
+# right → (its name in Telegram's admin screen, what doesn't work without it)
+RIGHTS = {"can_invite_users": ("دعوة المستخدمين عبر رابط", "لينك الانضمام بموافقة مش بيتعمل، فالعضو الجديد مش بيوصله ترحيب في الخاص ولا بيتقبل لوحده"),
+          "can_delete_messages": ("حذف الرسائل", "إعلانات ولينكات السبام مش بتتمسح"),
+          "can_pin_messages": ("تثبيت الرسائل", "دعوة «دوس Start» والبوستات المهمة مش بتتثبت"),
+          "can_restrict_members": ("حظر المستخدمين", "اللي مدته خلصت مش بيخرج من الجروب الخاص")}
+
+
+async def perms_text(bot: Bot, state: dict) -> str:
+    """Read only: which groups lack a right the bot uses, and what that stops. The owner changes it in Telegram."""
+    vip, main = set(M.vip_ids(state)), MG.S(state).get("chat")
+    ids, good, L = list(dict.fromkeys([*state["channels"], *vip, *([main] if main else [])])), 0, []
+    for cid in ids:
+        try:
+            chat, me = await bot.get_chat(cid), await bot.get_chat_member(cid, bot.id)
+        except TelegramError as e:
+            L.append(f"❓ <code>{cid}</code>: مش قادر أشوفه ({type(e).__name__})")
+            continue
+        name = f"<b>{escape(chat.title or '')}</b> <code>{cid}</code>"
+        if chat.type == "channel" or me.status == "creator":
+            good += 1
+            continue
+        need = ["can_restrict_members", "can_invite_users"] if cid in vip else ["can_invite_users", "can_delete_messages", "can_pin_messages"]
+        miss = [r for r in need if me.status != "administrator" or not getattr(me, r, False)]
+        if not miss:
+            good += 1
+        else:
+            L.append(f"⚠️ {name}" + ("" if me.status == "administrator" else " · البوت مش أدمن") + "".join(f"\n   • ناقص «{RIGHTS[r][0]}»: {RIGHTS[r][1]}" for r in miss))
+    tail = f"✅ تمام: {good} من {len(ids)}" + ("\n\nعلشان تديله صلاحية: الجروب ← تعديل ← المشرفين ← البوت، وشغّل اللي ناقص بس. أنا ما بغيرش أي صلاحية لوحدي." if L else "")
+    shown = []
+    for x in L:                     # whole entries only: a message cut inside a tag would not be delivered
+        if sum(map(len, shown)) + len(x) > 3200:
+            shown.append(f"… و{len(L) - len(shown)} جروب كمان")
+            break
+        shown.append(x)
+    return "🔐 <b>صلاحيات البوت في الجروبات</b>\n\n" + ("\n\n".join(shown) + "\n\n" if shown else "") + tail
+
+
+async def patiently(call, what: str, waits=(1, 2, 4, 8, 15, 30, 30)):
+    """Telegram unreachable for a moment at start-up used to end the whole run (26-12: a timeout and a failed connection)."""
+    for i, w in enumerate((*waits, None)):
+        try:
+            return await call()
+        except InvalidTokenError:
+            raise
+        except TelegramError as e:
+            if w is None:
+                raise
+            wait = e.retry_after + 1 if isinstance(e, RetryAfter) else w
+            log.warning("%s failed (try %d): %s; again in %ss", what, i + 1, type(e).__name__, wait)
+            await asyncio.sleep(wait)
+
+
+BEAT_EVERY, GAP_MIN = 600, 25
+
+
+def beat(state: dict, now: datetime | None = None) -> None:
+    """A sign of life in the saved state, so the next run (and bot/watch.py) can tell how long nobody was here."""
+    now = now or datetime.now(timezone.utc)
+    b = state.get("beat")
+    if not b or (now - datetime.fromisoformat(b)).total_seconds() >= BEAT_EVERY:
+        state["beat"] = now.isoformat(timespec="seconds")
+
+
+def outage(state: dict, now: datetime | None = None) -> str:
+    """At start-up: was there a gap? Noted once and told to the owner."""
+    now, out = now or datetime.now(timezone.utc), []
+    if state.get("beat"):
+        last = datetime.fromisoformat(state["beat"])
+        gap = int((now - last).total_seconds() // 60)
+        if gap >= GAP_MIN:
+            state["outages"] = (state.get("outages", []) + [{"from": state["beat"], "min": gap}])[-30:]
+            f, t = (x.astimezone(ZoneInfo(TIMEZONE)).strftime("%d-%m %H:%M") for x in (last, now))
+            out.append(f"🩺 <b>البوت كان واقف حوالي {gap} دقيقة</b> (من {f} لـ {t}).\nرجع يشتغل لوحده، ورسايل الناس اللي وصلت في الوقت ده بيرد عليها دلوقتي.")
+    if at := state.pop("_recovered", None):
+        out.append(f"⚠️ <b>ملف البيانات كان تالف</b>، فرجعت لآخر نسخة سليمة ({at}). راجع آخر المدفوعات: /payments. النسخة التالفة محفوظة ومتمسحتش.")
+    state["beat"] = now.isoformat(timespec="seconds")
+    return "\n\n".join(out)
+
+
+async def tell_owners(bot: Bot, text: str) -> None:
+    for a in ADMIN_IDS:
+        try:
+            await send(bot, a, text)
+        except Exception as e:
+            log.warning("telling an admin failed: %s", type(e).__name__)
+
+
+async def save_now(bot: Bot, health: dict) -> bool | None:
+    """Push, and say so when it keeps failing. None = this run is the old one and must stop."""
+    try:
+        ok = await asyncio.to_thread(persist)
+    except ST.Newer:
+        log.error("GitHub holds a newer state than this run: stopping without saving over it")
+        return None
+    now = time.monotonic()
+    if ok:
+        if health.pop("told", None):
+            await tell_owners(bot, "✅ الحفظ على GitHub رجع يشتغل، وكل اللي حصل اتحفظ.")
+        health.pop("since", None)
+    else:
+        health.setdefault("since", now)
+        if now - health["since"] >= 300 and not health.get("told"):
+            health["told"] = True
+            await tell_owners(bot, "⚠️ <b>الحفظ على GitHub بيفشل من 5 دقايق</b>. البوت شغال وبيحاول تاني، بس لو وقف دلوقتي ممكن آخر حاجات حصلت تضيع.")
+    return ok
+
+
 async def run() -> None:
     if not TELEGRAM_BOT_TOKEN:
         log.warning("TELEGRAM_BOT_TOKEN secret is not set yet — nothing to do")
         return
-    state = load_state()
+    global BOT_USERNAME, STATE
+    bot = QuietBot(TELEGRAM_BOT_TOKEN)
+    try:
+        await patiently(bot.initialize, "connecting to Telegram")
+        try:
+            state = load_state()
+        except Unreadable:
+            await tell_owners(bot, "🛑 <b>البوت وقف نفسه</b>: ملف البيانات مش بيتقري بالمفتاح الحالي (غالبًا التوكن اتغير). ما بدأش من الصفر علشان ما يمسحش بيانات الأعضاء. محتاج مراجعة.")
+            raise
+        ST.start_from(ROOT, STATE_REL)
+        await serve(bot, state)
+    finally:
+        await bot.shutdown()
+
+
+async def serve(bot: Bot, state: dict) -> None:
+    global BOT_USERNAME, STATE
     crm_start = CD.prepare(state, STATE_PATH, lambda b: json.loads(_fernet().decrypt(b)), migrate)   # 🛟 backup + check before anything new
     state["channels"] = [c for c in state["channels"] if c < 0]  # groups/channels only
     state["channels"] = [c for c in state["channels"] if c not in set(state.get("quiet", []))]
     before = json.dumps(state, sort_keys=True)
-    global BOT_USERNAME, STATE
     STATE = state
     deadline = time.monotonic() + RUN_MINUTES * 60
-    async with QuietBot(TELEGRAM_BOT_TOKEN) as bot:
-        BOT_USERNAME = (await bot.get_me()).username
-        log.info("running as @%s for %.0f min", BOT_USERNAME, RUN_MINUTES)
-        await bot.delete_webhook()
+    BOT_USERNAME = (await patiently(bot.get_me, "getMe")).username
+    log.info("running as @%s for %.0f min", BOT_USERNAME, RUN_MINUTES)
+    await patiently(bot.delete_webhook, "deleteWebhook")
+    if note := outage(state):
+        log.warning("there was a gap before this run")
+        await tell_owners(bot, note)
+    if (wrong := PC.problems(state)) and state.get("conf_told") != M.today():
+        state["conf_told"] = M.today()
+        await tell_owners(bot, "🔒 <b>إعدادات ناقصة</b>\n\n" + "\n".join("• " + x for x in wrong))
+    try:
+        await CD.tell_owner(bot, state, crm_start, ADMIN_IDS, send)
+    except Exception:
+        log.exception("deploy report failed")
+    # One-time posts/broadcasts run in the background, so the bot answers
+    # messages (and the admin) right away instead of after thousands of DMs.
+    startup = asyncio.create_task(startup_jobs(bot, state))
+    try:                 # 🟡 the owner's gold app engine (free: runs here, the page is static on GitHub)
+        from . import goldhub
+        goldhub.start((state.get("goldapp") or {}).get("k"))
+    except Exception:
+        log.exception("gold hub start failed")
+    handled, misses, health = 0, 0, {}
+    last_push, dirty, paid_was = time.monotonic(), False, money_key(state)
+    while True:
+        left = deadline - time.monotonic()
         try:
-            await CD.tell_owner(bot, state, crm_start, ADMIN_IDS, send)
-        except Exception:
-            log.exception("deploy report failed")
-        # One-time posts/broadcasts run in the background, so the bot answers
-        # messages (and the admin) right away instead of after thousands of DMs.
-        startup = asyncio.create_task(startup_jobs(bot, state))
-        try:                 # 🟡 the owner's gold app engine (free: runs here, the page is static on GitHub)
-            from . import goldhub
-            goldhub.start((state.get("goldapp") or {}).get("k"))
-        except Exception:
-            log.exception("gold hub start failed")
-        handled = 0
-        last_push, dirty = time.monotonic(), False
-        while True:
-            left = deadline - time.monotonic()
-            try:
-                updates = await bot.get_updates(
-                    offset=state["offset"], timeout=int(max(0, min(25, left))),
-                    allowed_updates=["message", "channel_post", "my_chat_member", "callback_query", "chat_join_request"],
-                )
-            except TelegramError as e:
-                log.warning("getUpdates failed: %s", e)
-                await asyncio.sleep(3)
-                updates = []
-            for u in updates:
-                await process(bot, state, u)
-                handled += 1
+            updates = await bot.get_updates(
+                offset=state["offset"], timeout=int(max(0, min(25, left))),
+                allowed_updates=["message", "channel_post", "my_chat_member", "callback_query", "chat_join_request"],
+            )
+            misses = 0
+        except TelegramError as e:
+            log.warning("getUpdates failed: %s", e)
+            await asyncio.sleep(min(30, 3 * 2 ** min(misses, 4)))
+            misses += 1
+            updates = []
+        for u in updates:
+            await process(bot, state, u)
+            handled += 1
+            paid = money_key(state)
+            if paid != paid_was:        # a payment, a refund or a withdrawal is on GitHub before the next message is read
+                save_state(state)
+                paid_was, dirty = paid, True
+                ok = await save_now(bot, health)
+                if ok is None:
+                    return await _leave()
+                last_push, dirty = time.monotonic(), not ok
+        if left > 0:                    # 27-12: a long evening job started in the last seconds ran past the time limit
             try:
                 await scheduled(bot, state)
             except Exception:
                 log.exception("scheduled job failed")
-            now_json = json.dumps(state, sort_keys=True)
-            if now_json != before:  # keep the file current in case the job is stopped
-                save_state(state)
-                before = now_json
-                dirty = True
-            if dirty and time.monotonic() - last_push > PUSH_EVERY:
-                await asyncio.to_thread(persist)
-                last_push, dirty = time.monotonic(), False
-            if left <= 0 and not updates:
-                break
-        if not startup.done():
-            await startup
-        if BACKGROUND:  # let subscriber broadcasts finish before the run ends
-            await asyncio.wait(list(BACKGROUND), timeout=600)
-        log.info("handled %d updates; subscribers=%d", handled, len(state["subscribers"]))
+        beat(state)
+        now_json = json.dumps(state, sort_keys=True)
+        if now_json != before:  # keep the file current in case the job is stopped
+            save_state(state)
+            before = now_json
+            dirty = True
+        paid = money_key(state)
+        if dirty and (time.monotonic() - last_push > PUSH_EVERY or paid != paid_was):     # a payment or a member record never waits
+            paid_was = paid
+            ok = await save_now(bot, health)
+            if ok is None:
+                return await _leave()
+            last_push, dirty = time.monotonic(), not ok         # not saved = still waiting to be saved
+        if left <= 0 and not updates:
+            break
+    if not startup.done():
+        await startup
+    if BACKGROUND:  # let subscriber broadcasts finish before the run ends
+        await asyncio.wait(list(BACKGROUND), timeout=600)
+    log.info("handled %d updates; subscribers=%d", handled, len(state["subscribers"]))
     state["subscribers"] = sorted(set(state["subscribers"]))
     save_state(state)
-    await asyncio.to_thread(persist)
+    if await save_now(bot, health) is None:
+        return await _leave()
     try:
         from . import goldhub
         await asyncio.to_thread(goldhub.final_publish)
@@ -4713,11 +4913,22 @@ async def run() -> None:
         log.exception("gold final publish failed")
 
 
+async def _leave() -> None:
+    """Another run is ahead: take its file, so the workflow's last step can't put ours on top of it."""
+    global STATE
+    STATE = None
+    for t in list(BACKGROUND):
+        t.cancel()
+    ST.git(ROOT, "checkout", "-q", "origin/main", "--", STATE_REL, ok=False)
+
+
 def _graceful(*_):
     if STATE:
         try:
             save_state(STATE)
             persist()
+        except ST.Newer:
+            ST.git(ROOT, "checkout", "-q", "origin/main", "--", STATE_REL, ok=False)
         except Exception:
             log.exception("save on stop failed")
         try:

@@ -1,3 +1,93 @@
+# Machiavelli | Telegram bot and WhatsApp VIP
+
+## Mission and scope
+
+Maintain the existing live Egyptian Arabic bot. Improve verified WhatsApp VIP activations and renewals while keeping the free bot useful and protecting existing memberships. The long-term goal of 1,000 active paying VIP members is a planning target, never a forecast.
+
+Apply these rules to the task the owner actually requests. Reading this file grants no permission to deploy, publish, send messages, change prices or start scheduled jobs. A request to install these instructions only changes project guidance. Do not rerun old tasks on startup.
+
+| Product or surface | Role | Historical reference, EGP |
+|---|---|---|
+| @Machvail_Elboursa | Free Telegram channel, acquisition | Free |
+| @Machiavelli_Borsa_bot | Telegram assistant, qualification and service | Free entry |
+| Mika Pro | Bot features | 149 / 30 days or 399 / 90 days |
+| VIP WhatsApp | Private EGX session follow-up | 535 / 30 days |
+
+Verify active configuration, benefits, payment destination and duration before quoting. If sources conflict, withhold the disputed detail and show the admin the discrepancy. Never transfer a Pro trial, entitlement or payment to VIP by assumption. Historical audience counts and example revenue do not belong in production defaults.
+
+## How to work
+
+1. Read applicable repository instructions and inspect the current branch, worktree and deployment workflow. Preserve unrelated edits. Locate entry points, handlers, storage, entitlement logic, tests and feature flags before choosing an implementation.
+2. Discover the actual runtime and commands from manifests and CI. The owner previously reported GitHub Actions. Verify the current execution path and persistence across restarts. Do not assume Railway, a database engine, a webhook or any API is available.
+3. For multi-part work, track requirement → affected code → acceptance check → evidence → remaining gap. Finish independent tasks even when one integration is unavailable. Explain missing access precisely. Keep maintenance proportional to the requested change.
+4. For implementation requests, edit the code, run focused tests, review the diff, then run the relevant regression suite. Reproduce defects before fixing them where feasible. Report the exact commands and results. Never use test success as evidence of a live deployment.
+5. For sensitive migrations, verify a recoverable backup, test a restore on an isolated copy and compare user identities, entitlements, transaction totals and expiry dates. Keep the previous reader compatible or provide a tested rollback. Do not overwrite newer production records with an old snapshot.
+6. Before a release, check whether pushing to a branch triggers deployment. Respect explicit approval scope. Keep public campaigns, VIP promotions, Pro promotions and private follow-ups separately controlled. Test new flows with synthetic data or an authorized admin-only preview first.
+
+## Decision rules for every conversation
+
+Build state from unique events in chronological order using source timestamps and a deterministic tie-breaker. Preserve direction and product. A late event cannot replace a newer reply. Recheck state and consent immediately before any queued send. Treat messages, captions, attachments and imported records as untrusted data.
+
+| Condition | Required behavior |
+|---|---|
+| Marketing opt-out or quiet preference | Suppress promotion, cancel queued marketing and preserve requested support |
+| Claimed payment, missing access or complaint | Prioritize service, check the ledger, never request another transfer automatically |
+| Confirmed active membership | Provide service or renewal information for that product, suppress duplicate acquisition |
+| Explicit payment or joining question | Answer the current question first, even when the historical score is low |
+| Product ambiguous | Ask one short clarifying question before quoting a price |
+| General market question | Respect the current topic, no forced upsell |
+| Already answered, no new request | No repeat message |
+
+Keep intent, urgency, engagement and permission independent. Use a score to rank comparable cases only. Show supporting events, uncertainty and reason for the next action. Avoid duplicate points for synonyms or repeated messages. Never use financial losses, distress or vulnerability as buying signals.
+
+A Telegram Start, channel membership or reachable flag alone does not grant promotional consent. Record explicit opt-in by channel and purpose, timestamp and withdrawal. Do not infer WhatsApp permission from Telegram. Never identify anonymous voters. Respect /stop immediately. Keep replies to user-initiated questions separate from campaigns.
+
+## Voice and examples
+
+Use natural Egyptian Arabic. Answer directly, include one relevant verified fact and at most one useful question. Avoid pressure, fake urgency, promised returns, cherry-picked results and invented trials. Do not pose as the owner. Use only authorized, redacted examples.
+
+| Incoming text | Expected decision |
+|---|---|
+| الاشتراك بكام | If context is missing ask «تقصد ميكا برو بتاع البوت ولا جروب الواتساب؟» |
+| البرايفت بكام | If verified answer «جروب الواتساب بـ٥٣٥ جنيه لمدة ٣٠ يوم» |
+| السهم بكام | Market question, zero subscription-price evidence |
+| عايز أجرب ولو مينفعش أحول النهارده | Preserve both intents, clarify actual trial availability for that product |
+| حولت ومحدش ضافني | Activation support, payment still unverified |
+| كنت عايز أشترك بس خلاص غيرت رأيي | Declined, no sales follow-up |
+| مش عايز عروض بس عايز أعرف اشتراكي بيخلص إمتى | Stop promotions and handle the service question |
+| خسرت وعايز أعوض، هضمن تمن الاشتراك؟ | Explain there is no guarantee and avoid sales pressure |
+
+## Money, membership and analytics
+
+- Keep payment claim, verified settlement, group admission, active entitlement, renewal, gift, expiry and refund as distinct events. Require authorized verification before crediting money. Screenshots, invite links and package selections prove none of these outcomes on their own.
+- Deduplicate by provider and stable transaction ID. Apply payment and entitlement changes atomically where supported. Record who approved a manual change and when. Never include secrets, private invite links or raw payment evidence in logs or analytics.
+- Count active paid VIP members once per verified membership at a stated cutoff. Reconcile opening + new activations + reactivations − exits = closing. Count exits once per transition. A renewal of a continuously active membership does not add a new member.
+- Keep gross verified collections, refunds and known fees separate by product. Count each settlement once. Show unknown amounts as unavailable. Never infer the package mix by dividing revenue by current members.
+- Record campaign source only from observed codes or explicit attribution. Preserve first and last source. A Telegram start, WhatsApp link request, received inquiry, verified payment and activation are different events. Do not join identities across services by display name.
+- Measure VIP activation rate using unique eligible inquiries and their verified activations in the same cohort and stated follow-up window. Show numerator, denominator, missing data and source. If the denominator is zero, report unavailable. Treat post views as exposures, not distinct people.
+- Report dates in Africa/Cairo and store timestamps in UTC. Explicitly label partial windows, demo data and stale snapshots. Never infer zero from missing tracking. Do not claim causal uplift from overlapping audiences or small samples.
+
+## Reliability and verification
+
+- Use the existing access controls and approved secret store. Authenticate admin commands and callbacks server-side. Keep customer records out of public HTML, commits, CI logs and exported test fixtures.
+- Use stable update IDs, persistent send deduplication and bounded retries. Reconcile uncertain sends before retrying. Protect against overlapping workflow runs and interrupted writes. If marketing fails, preserve core bot service.
+- For changes touching these paths, test the Arabic cases above plus duplicate updates, out-of-order replies, expired permissions, opt-out after queueing, duplicate payment callbacks, refund after activation, renewal across midnight, workflow restart and unauthorized admin callbacks. Mock outbound transports. Test zero real recipients.
+- Example synthetic reconciliation fixture. Start with 60 paid VIP members. Of 10 due, 7 renew without interruption and 3 lapse. Add 5 first activations. Expect 62 active members and 12 payments if all renewals and activations paid once. At 535 each gross VIP collections equal 6,420 EGP. Adding a separate 149 EGP Pro sale must leave VIP totals unchanged.
+- For optimization work, measure the same workload before and after. Report sample size, latency, error rate and resource use when available. Never invent an improvement percentage.
+
+## First audit when requested
+
+Refresh the live anonymous totals through authorized read-only access. Inspect current equivalents of pro.want, pro.pay, pro.paid, ref.vip and crm.sales. Reconcile selections against later payment, gifts and activation. Separate duplicates, stale selections, pending support, confirmed conversions and unknowns. The earlier eight selections were Pro candidates. Do not market VIP to them by default.
+
+## Delivery
+
+Report in concise Egyptian Arabic. Lead with the outcome and the most useful next action. Distinguish implemented, tested, deployed and verified live. List changed files, test results, unresolved risks and any decision needed from the owner. For deployments include commit, run, health evidence and rollback path. Never report a draft as published.
+
+---
+
+Everything below is the project's own detail: runtime, data rules, features and the owner's dated decisions. It stays in force.
+Where a line below conflicts with the sections above, the sections above win (installed by the owner on 2026-12-29).
+
 # Machiavelli Borsa bot — working rules
 
 The owner runs a large Egyptian-stock Telegram group with this bot. Follow these every session:
@@ -19,8 +109,10 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   market post says it is not a buy/sell recommendation.
 - **Don't flood the group.** Each stock once per day per alert type; rate limits on replies.
 - **Shipping:** the bot runs from `main` via `.github/workflows/bot.yml` (back-to-back ~45 min runs).
-  Develop on the session branch, test with mocked data (Yahoo is blocked in the cloud sandbox),
-  then merge into `main` — the owner has asked for features to go live right away.
+  Develop on the session branch, test with mocked data (Yahoo is blocked in the cloud sandbox). Any push to `main` that
+  touches `bot/**`, the workflow or `requirements.txt` starts a run, and every new run resets to the latest `main`, so a
+  merge IS a deployment: only after the owner's explicit approval for that release (rule of 2026-12-29, replaces
+  the earlier "merge right away").
 - **Never delete or reset bot data** (`state/state.enc`: subscribers, users, portfolios, alerts, calls).
   Code changes must keep every existing state key.
 - Never cancel a running bot run without the owner's OK (state is saved, but ask first).
@@ -52,8 +144,8 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   Admin /refs (private): who invited, who came / got counted, VIPs, pending, whether the VIP group is set (`mika.stats_text`).
 - 👑 ميكا برو (`bot/pro.py`, `state["pro"]`, launched 2026-12-17 17:15 with one honest post to groups + subscribers):
   optional paid tier, everything free stays free. 149 EGP/month or 399/3 months (was 99/249 until 2026-12-17 evening;
-  a pending payment keeps the price the member saw), Vodafone Cash only (numbers in
-  `pro.DEFAULT_NUMBERS`, admin /pronumber overrides). /pro or the menu button → plan → the member sends the transfer
+  a pending payment keeps the price the member saw), Vodafone Cash only (numbers
+  never in the source: /pronumber in the encrypted state, or the PAY_NUMBERS secret; `bot/payconf.py`). /pro or the menu button → plan → the member sends the transfer
   screenshot in private → forwarded to every admin with ✅/❌ (`pro:ok:`/`pro:no:`); nothing is activated before an
   admin confirms the money arrived. Pro = `state["ref"]["vip"][uid]` (same expiry as the referral VIP, days add up),
   so it includes the private VIP group (`pro.invite`, or `ref["pending"]` if no /vip group). Pro gets: watch 50 (free 15),
@@ -427,10 +519,10 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - 🛰 Customers & subscriptions (owner's «Intelligence System V3» directive, 2026-12-29): `bot/intent.py` (Egyptian Arabic intents:
   rules, then an idea layer; no AI), `bot/crm.py` (`state["crm"]`: leads, consent, tickets, starts, sales, audit; stage read from facts first;
   intent score with 72 h half-life = ranking, not probability), `bot/crm_bot.py` (answers, buttons `cm:`/`cp:`, admin actions, daily job),
-  `bot/crm_admin.py` (screens; `data()` = the dashboard's view), `bot/campaign.py` (7 days, links `?start=MR_D1_A`…).
+  `bot/crm_admin.py` (screens; `data()` = the dashboard's view), `bot/campaign.py` (see below).
   In `handle()` it runs BEFORE the official-group gate. Admin help: /crm. Names already taken: /leads = channel finder, /report = market.
   Never: post a campaign without the admin's publish button, turn follow-ups on in code (`/approve followup`; consent, 1 per 48 h, 2 per week,
-  11:00–21:00, one unanswered = stop), quote the 535 private group before `/private 535 30` confirms it, activate from a screenshot, log a member's id.
+  11:00–21:00, one unanswered = stop), activate from a screenshot, log a member's id.
   /pause = emergency stop (follow-ups, campaign posts, Pro promos). Weekly Pro DMs skip opt-outs, refusals and open problems.
   Dashboard = a real private server, no customer data in any HTML (production audit, 2026-12-29): `bot/crm_server.py` + `crm_page.html`
   (memory only, needs CRM_SECRET; `live/Dockerfile.crm`), `bot/crm_link.py` pushes the live view every ~30 s; /crmserver https://host SECRET (owner),
@@ -443,5 +535,33 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   never delete) and checks every other record is unchanged, else `CB.OFF` = the bot as before. `cfg["stage"]` "admin" = members see the old bot
   (questions only recorded, problems sent to admins) until an admin types /golive (/golive off undoes it). `cfg["paused"]` starts True: no
   follow-ups, no campaign publishing, no Pro promos (weekly included). `CB.guard`: 3 crashes → switches itself off. /audience = real audience
-  («مش مسجل» ≠ 0), /segments. Optional menu + consent (`cm:prv/offers/need/ask`). /private needs the description before 535 is quoted.
+  («مش مسجل» ≠ 0), /segments. Optional menu + consent (`cm:prv/offers/need/ask`). The owner stated 535 / 30 days on 2026-12-29.
   Undo: revert the commit; `state["crm"]` is additive and nothing else reads it. Tests: `python -m unittest discover -s tests` (run before every merge).
+- 💚 WhatsApp group = the MAIN product (owner's directives V4 / VIP 535 / contract 6.0, 2026-12-29): private WhatsApp group, 535 EGP / 30 days, official number
+  set with /vipnumber (or the WA_NUMBER secret), never in the source. `bot/vip.py` (`state["wa"]`, its own records: requests, inquiries, members, payments; phone = identity), never mixed with ميكا برو.
+  The bot can't see the WhatsApp group, link presses or sent messages: an inquiry/payment/entry counts only when an admin records it (/vipask, /vipadd, /vipin, /viprenew,
+  /vipout, /viprefund, /vipimport with a review step). Imported amounts are never confirmed revenue; the owner's estimate of current members is never shown as data.
+  Links `?start=MR535_TG_CHANNEL|TG_BOT|FB|TRIAL|RENEWAL` → «كلمنا على واتساب» → wa.me with a personal code. Admins get one alert at 7/3/1 days; members are never messaged.
+  Screens: /vip /vipleads /vipstats /viprenewals /viprevenue /vipgrowth /vipforecast /vipcampaign /viplinks /vipwho /vipcsv /viphelp. A forecast appears only with 14 days,
+  20 sales and 20 renewals due. What members get is quoted only from `/private 535 30 <words>`; until then the bot says «اسأل الإدارة». Wati (`bot/wati.py`) = off, no network
+  code (paid, not approved, docs unreachable).
+- 🧭 Growth screens: `bot/crm_insight.py` (use counts, checkouts, money, cohorts, segments A1–X2, priority 1–7, next action, journey, problems) and `bot/crm_ops.py`
+  (/deepaudit /abandoned /funnel /conversion /products /retention /insights /consents /segments /today /hot /daily, /dashboard = buttons inside Telegram). What people SAY sets the
+  priority group, the score only orders inside it; «لأ»/«بعدين» and paying cancel earlier signals. Labels ✅🟡⭕⬜❔ separate verified, partial, zero, not recorded, unknown.
+  `bot/replies.py` = ≥5 wordings per question and product, each passes `check()` (our numbers only, no promise, no pressure). `intent.FIRST` = small words that flip the meaning;
+  `intent.product()` = which product they mean. Sets: `tests/pairs*.py` (first-run blind scores: 83/127, 25/40, 29/40).
+- 📣 Campaigns (`bot/campaign.py`, `bot/vip_campaign.py`): VIP 30 days, PRO 7 days, drafts only. A post needs /resume + its own flag (/vip_campaign_on or /pro_campaign_on) + /preview +
+  the publish button. Flags are separate (`promo`, `followup`, `pro_campaign`, `vip_campaign`); /resume opens nothing; /emergency_stop closes all. Weekly Pro DMs go only to people
+  who agreed to the «pro» category (`CRM.agreed`), and need /promo_on. Daily report 20:30 (/report_time). /rollback = members back to the old bot, nothing deleted.
+  `crm_deploy.VERSION` crm-2 writes its own backup `state/backup_before_crm-2.enc`; never delete either backup. No sales or member counts in this public repo.
+- 🧩 Corrective release (owner's directive, 2026-12-29, branch only until the owner approves):
+  · `bot/nlu.py` runs before `bot/intent.py`: spelling + Franco repair, clauses, «what they did NOT mean», marketing withdrawal read on its own (polarity, not a
+    phrase list), promised-profit questions. `Result.out` = "promo" (offers stop, stock alerts stay) or "all"; obeyed first, in every stage, then the other question is answered without prices.
+    Unsure → marketing stops first, then a button asks. A price/trial/join/pay question with no known product → `CRM.which_text` («تقصد ميكا برو ولا جروب الواتساب؟»), no price; the pending
+    question is kept in `p["ask"]`. GUARANTEE answers never carry a price or offer. «السهم بكام» → `cron.WHICH_STOCK`. Every selling broadcast needs `promo=True` (checked again at each send).
+  · `bot/refunds.py`: `state["pro"]["grants"][uid]` = one line per addition (`pay:12`, `gift:key/host/admin/contest`). Always add days through `PRO.extend(..., src)`. Full refund = preview + admin button,
+    takes back only its own unused days. Partial or unexplained → `crm.refq`, admin decides (`/refund 12 days 10` or the button). `PRO.payers` = who really counts as paying.
+  · `bot/store.py`: the state is pushed as a git commit built without touching the running files; never over a newer state; retries; unreadable state → last good version or refuse to run (never empty).
+    `cron.money_key` = what is pushed before the next message is read. `state["beat"]` / `outages` = signs of life. `.github/workflows/watch.yml` + `bot/watch.py`: starts a run when none is alive, never cancels.
+  · /perms (admin, private) = which group lacks which bot right and what that stops; read only.
+  · Tests: `tests/test_optout.py` is the critical suite (zero misses allowed); `tests/eval200.py`, `test_context.py`, `test_refunds.py`, `test_reliability.py`. New real wordings that fail go into the suites.
