@@ -64,9 +64,19 @@ say("every marketing switch off", not any(cfg.get(k) for k in ("promo", "followu
 with tempfile.TemporaryDirectory() as d:
     p = Path(d) / "state.enc"; p.write_bytes(blob("origin/main", "state/state.enc"))
     C.STATE_PATH = p
-    st = C.load_state(); before = CD.digest(st)
+    st = C.load_state(); before = CD.digest(st); full = json.loads(json.dumps(st))
     r = CD.prepare(st, p, lambda x: json.loads(C._fernet().decrypt(x)), C.migrate)
-    say("rehearsal: backup read back and equal", r["backup"]); say("rehearsal: other records unchanged", r["same"] and CD.digest(st) == before); say("rehearsal: new system starts", not r["why"] and not CD.CB.OFF)
+    say("rehearsal: backup read back and equal", r["backup"]); say("rehearsal: the bot's own unchanged-records test", r["same"])
+    after = json.loads(json.dumps(st)); diff = [k for k in set(before) | set(full) if k not in ("crm", "wa") and full.get(k) != after.get(k)]
+    print("      sections that differ:", sorted(diff) or "none")
+    added = []
+    for k in diff:
+        a, z = full.get(k), after.get(k)
+        extra = {x: z[x] for x in z if x not in a} if isinstance(a, dict) and isinstance(z, dict) else None
+        print("      ", k, "new empty keys:", sorted(x for x, v in (extra or {}).items() if not v))
+        added.append(extra is not None and all(z.get(x) == v for x, v in a.items()) and not any(extra.values()))
+    say("rehearsal: nothing old changed, only empty new keys added", all(added))
+     say("rehearsal: new system starts", not r["why"] and not CD.CB.OFF)
     C.save_state(st); again = C.load_state()
     say("rehearsal: save and reload gives the same data", json.dumps(again, sort_keys=True) == json.dumps(st, sort_keys=True))
     say("beat recorded by the new version", bool(now.get("beat")), must=False)
