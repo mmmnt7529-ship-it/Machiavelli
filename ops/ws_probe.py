@@ -38,3 +38,4 @@ for s in syms:
 print("SCREEN ERRORS", dict(bad))
 for s, k in (("COMI", "vo"), ("COMI", "bk"), ("FWRY", "bk"), ("RUBX", "vo"), ("RUBX", "bk"), ("RUBX", "why")):
     print("\n==", s, k, "\n" + S.SCREENS[k](WS.Ctx(st, 1), s)[0])
+# py 3.12, like production
