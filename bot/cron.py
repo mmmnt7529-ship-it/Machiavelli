@@ -947,6 +947,9 @@ async def chat_reply(bot: Bot, msg) -> None:
         txt = " ".join(re.sub(rf"@{re.escape(BOT_USERNAME)}", " ", txt, flags=re.I).split()) or txt
     reply = await asyncio.to_thread(auto_reply, txt, private or to_bot or mentioned)
     reply_to = None if private else msg.message_id
+    if (private and msg.from_user and (reply == "H" or (reply or "").startswith("K:") and CB.I.ABOUT_PAYMENT.search(CB.I.normalize(msg.text)))
+            and await CB.ticket_text(bot, STATE, msg.from_user.id, msg.text, send)):
+        return          # someone with an open problem, adding to it; before the outside AI: a complaint is not sent there
     if reply == "SPEC":
         await send_spec(bot, msg.chat.id, private, reply_to)
     elif reply and reply.startswith(("A:", "A~:")):
@@ -964,8 +967,6 @@ async def chat_reply(bot: Bot, msg) -> None:
                    "<i>عندك سؤال تاني؟ اكتبه زي ما بتتكلم، أو اكتب اسم أي سهم.</i>", reply_to=reply_to,
                    markup=help_keyboard() if private else None)
     elif reply == "H":
-        if private and msg.from_user and await CB.ticket_text(bot, STATE, msg.from_user.id, msg.text, send):
-            return      # before the outside AI: a complaint is not sent there
         text = await ai_reply(msg) if private else None
         if text:
             await send(bot, msg.chat.id, f"🧠 {escape(text)}", reply_to=reply_to, markup=help_keyboard())

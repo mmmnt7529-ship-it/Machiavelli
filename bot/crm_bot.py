@@ -152,8 +152,9 @@ async def ticket_text(bot, state: dict, uid: int, t: str, send) -> bool:
     tk, day = p["ticket"], datetime.now(CRM.TZ).strftime("%Y-%m-%d")
     if tk.get("fd") != day:
         tk.update(fd=day, fn=0)
-    if tk["fn"] >= FORWARDS_A_DAY:
-        return False
+    if tk["fn"] >= FORWARDS_A_DAY:       # enough for today: the admins already have the case
+        await send(bot, uid, "رسايلك وصلت للإدارة ولسه بيراجعوها. لو سؤالك عن سهم، اكتب اسمه لوحده.", markup=keyboard(state, uid, "support"))
+        return True
     tk["fn"] += 1
     p.update(msg=CRM.redact(t), last_in=CRM.utc(), last_out=CRM.utc())
     await tell_admins(bot, state, uid, "💬 <b>كلام جديد في مشكلة مفتوحة</b>", t, send)
