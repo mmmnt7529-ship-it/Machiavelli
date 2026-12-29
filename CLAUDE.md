@@ -427,10 +427,10 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - 🛰 Customers & subscriptions (owner's «Intelligence System V3» directive, 2026-12-29): `bot/intent.py` (Egyptian Arabic intents:
   rules, then an idea layer; no AI), `bot/crm.py` (`state["crm"]`: leads, consent, tickets, starts, sales, audit; stage read from facts first;
   intent score with 72 h half-life = ranking, not probability), `bot/crm_bot.py` (answers, buttons `cm:`/`cp:`, admin actions, daily job),
-  `bot/crm_admin.py` (screens; `data()` = the dashboard's view), `bot/campaign.py` (7 days, links `?start=MR_D1_A`…).
+  `bot/crm_admin.py` (screens; `data()` = the dashboard's view), `bot/campaign.py` (see below).
   In `handle()` it runs BEFORE the official-group gate. Admin help: /crm. Names already taken: /leads = channel finder, /report = market.
   Never: post a campaign without the admin's publish button, turn follow-ups on in code (`/approve followup`; consent, 1 per 48 h, 2 per week,
-  11:00–21:00, one unanswered = stop), quote the 535 private group before `/private 535 30` confirms it, activate from a screenshot, log a member's id.
+  11:00–21:00, one unanswered = stop), activate from a screenshot, log a member's id.
   /pause = emergency stop (follow-ups, campaign posts, Pro promos). Weekly Pro DMs skip opt-outs, refusals and open problems.
   Dashboard = a real private server, no customer data in any HTML (production audit, 2026-12-29): `bot/crm_server.py` + `crm_page.html`
   (memory only, needs CRM_SECRET; `live/Dockerfile.crm`), `bot/crm_link.py` pushes the live view every ~30 s; /crmserver https://host SECRET (owner),
@@ -443,5 +443,22 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   never delete) and checks every other record is unchanged, else `CB.OFF` = the bot as before. `cfg["stage"]` "admin" = members see the old bot
   (questions only recorded, problems sent to admins) until an admin types /golive (/golive off undoes it). `cfg["paused"]` starts True: no
   follow-ups, no campaign publishing, no Pro promos (weekly included). `CB.guard`: 3 crashes → switches itself off. /audience = real audience
-  («مش مسجل» ≠ 0), /segments. Optional menu + consent (`cm:prv/offers/need/ask`). /private needs the description before 535 is quoted.
+  («مش مسجل» ≠ 0), /segments. Optional menu + consent (`cm:prv/offers/need/ask`). The owner stated 535 / 30 days on 2026-12-29.
   Undo: revert the commit; `state["crm"]` is additive and nothing else reads it. Tests: `python -m unittest discover -s tests` (run before every merge).
+- 💚 WhatsApp group = the MAIN product (owner's directives V4 / VIP 535 / contract 6.0, 2026-12-29): private WhatsApp group, 535 EGP / 30 days, official number in
+  `vip.NUMBER`. `bot/vip.py` (`state["wa"]`, its own records: requests, inquiries, members, payments; phone = identity), never mixed with ميكا برو.
+  The bot can't see the WhatsApp group, link presses or sent messages: an inquiry/payment/entry counts only when an admin records it (/vipask, /vipadd, /vipin, /viprenew,
+  /vipout, /viprefund, /vipimport with a review step). Imported amounts are never confirmed revenue; the owner's estimate of current members is never shown as data.
+  Links `?start=MR535_TG_CHANNEL|TG_BOT|FB|TRIAL|RENEWAL` → «كلمنا على واتساب» → wa.me with a personal code. Admins get one alert at 7/3/1 days; members are never messaged.
+  Screens: /vip /vipleads /vipstats /viprenewals /viprevenue /vipgrowth /vipforecast /vipcampaign /viplinks /vipwho /vipcsv /viphelp. A forecast appears only with 14 days,
+  20 sales and 20 renewals due. What members get is quoted only from `/private 535 30 <words>`; until then the bot says «اسأل الإدارة». Wati (`bot/wati.py`) = off, no network
+  code (paid, not approved, docs unreachable).
+- 🧭 Growth screens: `bot/crm_insight.py` (use counts, checkouts, money, cohorts, segments A1–X2, priority 1–7, next action, journey, problems) and `bot/crm_ops.py`
+  (/deepaudit /abandoned /funnel /conversion /products /retention /insights /consents /segments /today /hot /daily, /dashboard = buttons inside Telegram). What people SAY sets the
+  priority group, the score only orders inside it; «لأ»/«بعدين» and paying cancel earlier signals. Labels ✅🟡⭕⬜❔ separate verified, partial, zero, not recorded, unknown.
+  `bot/replies.py` = ≥5 wordings per question and product, each passes `check()` (our numbers only, no promise, no pressure). `intent.FIRST` = small words that flip the meaning;
+  `intent.product()` = which product they mean. Sets: `tests/pairs*.py` (first-run blind scores: 83/127, 25/40, 29/40).
+- 📣 Campaigns (`bot/campaign.py`, `bot/vip_campaign.py`): VIP 30 days, PRO 7 days, drafts only. A post needs /resume + its own flag (/vip_campaign_on or /pro_campaign_on) + /preview +
+  the publish button. Flags are separate (`promo`, `followup`, `pro_campaign`, `vip_campaign`); /resume opens nothing; /emergency_stop closes all. Weekly Pro DMs go only to people
+  who agreed to the «pro» category (`CRM.agreed`), and need /promo_on. Daily report 20:30 (/report_time). /rollback = members back to the old bot, nothing deleted.
+  `crm_deploy.VERSION` crm-2 writes its own backup `state/backup_before_crm-2.enc`; never delete either backup. No sales or member counts in this public repo.

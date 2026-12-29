@@ -15,10 +15,12 @@ CANCEL, DECLINE, RENEW, STATUS, HUMAN = "CANCEL", "DECLINE", "RENEW", "STATUS", 
 PAY_HOW, SUBSCRIBE, PRICE, DURATION, TRIAL = "PAY_HOW", "SUBSCRIBE", "PRICE", "DURATION", "TRIAL"
 PROOF, BENEFITS, COMPARE, CONFUSED = "PROOF", "BENEFITS", "COMPARE", "CONFUSED"
 GUARANTEE, TRUST, EXPENSIVE, FREE_OK = "GUARANTEE", "TRUST", "EXPENSIVE", "FREE_OK"
+WHY_US = "WHY_US"           # «اشمعنى إنتو؟»
+LATER, PAST, MUST, LAPSED = "LATER", "PAST", "MUST", "LAPSED"     # not now · used to want to · is it compulsory · used to be a member
 ASK = "ASK"         # about the subscription, wording not understood: show the menu, claim nothing
 
 # First match in this order = what gets answered. Problems and "leave me alone" always beat selling.
-PRIORITY = [OPT_OUT, COMPLAINT, ACTIVATION, NO_ACCESS, PAID, CANCEL, DECLINE, RENEW, STATUS, HUMAN, TRIAL, EXPENSIVE,
+PRIORITY = [OPT_OUT, COMPLAINT, ACTIVATION, NO_ACCESS, PAID, CANCEL, DECLINE, LATER, LAPSED, PAST, MUST, WHY_US, RENEW, STATUS, HUMAN, TRIAL, EXPENSIVE,
             TRUST, GUARANTEE, PAY_HOW, PRICE, DURATION, PROOF, COMPARE, CONFUSED, BENEFITS, SUBSCRIBE, FREE_OK, "ASK"]
 SUPPORT = {COMPLAINT, ACTIVATION, NO_ACCESS, PAID}
 OBJECTION = {EXPENSIVE: "PRICE", TRUST: "PREVIOUS_BAD_EXPERIENCE", GUARANTEE: "TRUST", TRIAL: "LACK_OF_PROOF",
@@ -31,9 +33,18 @@ class Result:
     intents: list = field(default_factory=list)
     confidence: float = 0.0
     review: bool = False        # understood something, but not enough to answer alone
+    product: str = ""           # "vip" = the WhatsApp group, "pro" = ميكا برو, "" = they didn't say
 
 
-SUB = r"(?:ال|لل|بال|و|ب|ل)*(?:اشتراك\w*|برايف[تي]\w*|بريفيت|private|vip|في ?اي ?بي|جروب (?:ال)?خاص|جروب (?:ال)?مدفوع|ميكا برو|برو\b)"
+def product(text: str) -> str:
+    """Which product the words name. Two products or none → "" and the answer covers both."""
+    t = normalize(text)
+    vip = re.search(r"واتس|whats|برايف[تي]|بريفيت|private|\bvip\b|\b535\b|جروب (?:ال)?(?:خاص|مدفوع)|متابعه (?:ال)?جلسه", t)
+    pro = re.search(r"\b[ولبف]*(?:ال|لل)?برو\b|\bpro\b|\b(?:149|399)\b|ادوات البوت", t)
+    return "vip" if vip and not pro else "pro" if pro and not vip else ""
+
+
+SUB = r"(?:ال|لل|بال|و|ب|ل)*(?:(?:جروب )?(?:ال)?واتس\w*|اشتراك\w*|برايف[تي]\w*|بريفيت|private|vip|في ?اي ?بي|جروب (?:ال)?خاص|جروب (?:ال)?مدفوع|ميكا برو|برو\b)"
 WANT = r"(?:عاوز\w*|عايز\w*|حابب|نفسي|ممكن|ينفع|محتاج|ناوي|هاخد|خلاص)"
 NEG = r"(?:مش|مو|ما|بلاش|من غير)"
 PAYW = r"(?:فودافون كاش|انستا ?باي|instapay|vodafone|المحفظه|محفظه كاش|رقم التحويل|رقم المحفظه|كود التحويل)"
@@ -121,6 +132,66 @@ RULES: list[tuple[str, str, bool]] = [      # (intent, pattern, needs a subscrip
     (FREE_OK, r"المجاني (?:كويس|حلو|تمام|كفايه)|(?:مبسوط|راضي|مرتاح) (?:ب|في |مع )(?:ال)?مجاني", False),
 ]
 _RULES = [(i, re.compile(p), ctx) for i, p, ctx in RULES]
+# Read first, in this order: the small word that changes the whole meaning (tests/pairs.py). None = nothing to do with buying.
+FIRST: list[tuple[str | None, str, bool]] = [
+    (None, r"^(?:هو |ده )?(?:انتو|انت|البوت|البرايفت|الاشتراك|الاداره|برو|البرو|السعر)? ?مش (?:غالي|نصاب|وحش)\w*(?: عليا| اوي| قوي)?$", False),
+    (None, r"(?:دفعت|حولت|اشتركت) .*(?:شكرا|تسلم\w*|مبسوط|تمام كده|رديتو?ا?)", False),
+    (None, r"جربت .*(?:وكسبت|وعجبني|وحلو\w*|وتمام)$|^شفت شغل\w*$|^كلمت (?:ال)?(?:اداره|ادمن)(?: خلاص)?$|^(?:ال)?(?:لينك|رابط) اشتغل", False),
+    (COMPLAINT, r"كنت (?:مشترك|معاكم).*(?:ضحكتو|نصب|رجعو)|(?:محدش|ماحدش) (?:من |في )?(?:ال)?اداره (?:بي)?رد", False),
+    (GUARANTEE, r"(?:هترجع\w*|بترجع\w*|ترجع\w*) (?:لي )?(?:ال)?فلوس\w* (?:لو|اذا)|ضمان(?:ك|كم|اتكم|اتك) (?:ايه|اي)|(?:ايه|فين) (?:ال)?ضمان", False),
+    # a paid customer's problem wins over everything else in the same message
+    (ACTIVATION, r"\b(?:حولت|دفعت|سددت|بعت (?:ال)?فلوس)\w*\b.*(?:محدش|ماحدش|مفيش حد|ولسه|ومفيش (?:رد|تفعيل))|(?:دخلوني|ضيفوني|فعلوني) .*(?:دفعت|حولت)", False),
+    (ACTIVATION, r"بقالي .*(?:دافع|محول|مستني).*(?:تفعيل|حد|دخول|اضاف)|طلبي .*(?:معلق|لسه)|(?:دافع|محول) .*(?:مفيش|محدش|ولسه)", False),
+    (COMPLAINT, r"مشترك .*(?:مفيش|مافيش|من غير) (?:اي )?(?:متابعه|رد|حد|اهتمام)", False),
+    (PAY_HOW, r"(?:رقم|المحفظه) .*(?:احول|ادفع)|(?:احول|ادفع|ابعت) (?:ال)?(?:535|149|399|فلوس|مبلغ) (?:لمين|فين|علي|ازاي)|^احول(?:لكم|كم|لكو) علي|(?:هبعت|ابعت|احول|ادفع) (?:ال)?فلوس .*(?:لمين|فين|علي مين|ازاي)|^(?:احول|هحول|ادفع)(?:لكم|لكو)? علي (?:ايه|انهي)", False),
+    (HUMAN, r"(?:مين|فين) (?:ال)?(?:مسوول|مسؤول|مسئول|ادمن|مدير)", False),
+    (TRUST, r"(?:نصب|ضحك) (?:عليا|علينا)|اخاف من (?:ال)?جروب", False),
+    (PROOF, r"(?:وروني|وريني|اشوف) (?:شغل|نتايج|نتائج)\w*", False),
+    (DURATION, r"(?:الباقه|الاشتراك) (?:مدت\w*|لحد امتي|كام يوم)", False),
+    (SUBSCRIBE, r"(?:سجلوني|ضيفوني|دخلوني) (?:في|معاكم)|(?:عندي )?رغبه (?:في )?(?:ا?شترك|ادخل)|^(?:يلا )?انا (?:داخل|معاكم) .*" + SUB, False),
+    (LATER, r"\bهحول(?:لكم|كم|لكو|لك) بعد|(?:هستني|مستني) (?:ال)?(?:راتب|مرتب|قبض)", False),
+    (LATER, r"(?:ما ?|م)(?:حولتش|دفعتش|اشتركتش|سددتش)\b", True),
+    (LATER, r"\b(?:هشترك|هحول|هدفع|هدخل|اشترك|احول|ادفع)\b.*(?:(?<!و)بعدين|(?<!من )بكره|بعد بكره|(?:الشهر|الاسبوع) الجاي|اخر الشهر|اول الشهر|لما (?:اقبض|الفلوس|ربنا|يبقي)|بعد (?:القبض|المرتب|العيد))|(?:^بعدين|لما اقبض|(?:الشهر|الاسبوع) الجاي) .*\b(?:هشترك|هحول|هدفع|اشترك)\b", False),
+    (DECLINE, r"^(?:لا |خلاص )?مش (?:هحول|هدفع|هسدد)", False),
+    (NO_ACCESS, r"(?:ما ?|م)(?:بعتليش|بعتوليش|جاليش|وصلنيش|وصلش) (?:ال)?(?:لينك|رابط)|اشتراكي (?:اتقفل|وقف|اتلغي|اتشال)", False),
+    (ACTIVATION, r"(?:حولت|دفعت|سددت) (?:من |بقالي |بقاله )(?:\w+ )?(?:ساع\w*|يوم\w*|امبارح|دقيق\w*|شويه|بدري)", False),
+    (CANCEL, r"(?:عاوز|ممكن|ازاي) (?:اخرج|اطلع|انسحب) من (?:ال)?(?:جروب|برايفت|خاص|اشتراك)", False),
+    (RENEW, r"كنت مشترك.*(?:عاوز|حابب|نفسي|ممكن) (?:ارجع|اجدد|ادخل|اشترك)|(?:عاوز|حابب) ارجع (?:اشترك|معاكم|للبرايفت|البرايفت)", False),
+    (EXPENSIVE, r"(?:535|149|399)(?: (?:ج|جنيه))? (?:ده |دول )?(?:كتير|غالي|كبير)", False),
+    (EXPENSIVE, r"كنت مشترك.*غالي", False),
+    (WHY_US, r"(?:يخليني|هيخليني) (?:ا?شترك|ادخل|ادفع)|(?:احسن|افضل) من (?:غيركم|الباقي|التانيين)|(?:اشمعني|اشمعنا|ليه) (?:ا?شترك |ادخل |ادفع )?(?:معاكم|عندكم|انتو|انتم|معاك)|(?:ايه|اي) (?:اللي )?(?:يميزكم|مميز\w* فيكم|بيميزكم)|(?:تفرقوا|بتفرقوا|تفرق) (?:ايه|في ايه|عن) (?:عن )?(?:غيركم|الباقي|التانيين)", False),
+    (TRUST, r"كنت مشترك (?:في|مع) (?:جروب|قناه|ناس|حد) (?:تاني\w*|غيركم)", False),
+    (DECLINE, r"\bكنت (?:عاوز|ناوي|حابب|هشترك).*(?:مش مهتم|صرفت نظر|غيرت رايي|مبقتش|مش عاوز)", False),
+    (NO_ACCESS, r"(?:خرجتوني|طلعتوني|شيلتوني|شلتوني) من", False),
+    (LAPSED, r"\bكنت (?:في|جوه) " + SUB + r".*(?:خرجت|بطلت|سبت|وقفت|طلعت)", False),
+    (LAPSED, r"\bكنت (?:مشترك|عضو|معاكم في " + SUB + r")", False),
+    (PAST, r"\bكنت (?:عاوز|ناوي|حابب|هشترك|هدفع|بفكر)(?: \w+)? ?(?:ا?شترك|ادخل|احول|ادفع|هشترك)?(?!.*(?:بس|ولسه|ودلوقتي) .*(?:ازاي|بكام|فين))\b.*(?:شترك|برايفت|برو|معاكم)|\bكنت (?:هشترك|هدفع)\b", False),
+    (MUST, r"^(?:هو )?لازم (?:ا|ن)دفع", False),
+    (GUARANTEE, r"لو (?:خسرت|ماكسبتش|مكسبتش) .*(?:ترجع|هترجع)", False),
+    (BENEFITS, r"بتعملو?ا? (?:ايه|اي) (?:في|جوه) |متابعه (?:لحظيه|وقت) .*(?:جروب|جلسه)|(?:فيه|هل) (?:ال)?متابعه .*(?:جلسه|جروب|لحظ)", False),
+    (BENEFITS, r"^(?:ادفع|اشترك|احول) و(?:ا|ه)خد ايه", False),
+    (ACTIVATION, r"(?:حولت|دفعت|بعت)(?:لكم|لك|لكو) من (?:ساع\w*|يوم\w*|امبارح|شويه)", False),
+    (LATER, r"\b(?:هحول|هدفع|هبعت)(?:لكم|لك|لكو)? (?:بعد|بكره|بالليل|الصبح)", True),
+    (PAY_HOW, r"^(?:احول|ادفع|ابعت)(?:لكم|لك|لكو) (?:علي|فين|ازاي|الفلوس)|مش عارف (?:احول|ادفع)", False),
+    (TRUST, r"^(?:انا )?خسرت (?:معاكم|بسببكم|منكم)|^(?:هو )?(?:البوت|الجروب|البرايفت) (?:ده |دا )?(?:نصب|نصاب)\b", False),
+    (GUARANTEE, r"\b(?:هكسب|حكسب|اكسب) (?:معاكم |منكم )(?:كام|قد ايه)", False),
+    (PRICE, r"^(?:هو )?(?:البوت|برو|البرايفت) (?:ده |دا )?(?:بفلوس|مدفوع|ببلاش ولا|مجاني ولا)", False),
+    (PAID, r"^(?:ا|ه)?بعت(?:لك|لكم) رقم (?:ال)?عمليه", True),
+    (SUBSCRIBE, r"^(?:خلاص )?(?:فكرت|قررت) و?(?:هشترك|موافق|عاوز)", True),
+    (None, r"^(?:ال)?(?:سعر|اسعار) (?:ده )?(?:كويس\w*|حلو\w*|معقول\w*|مناسب\w*|تمام)$", False),
+    (MUST, r"لازم (?:ا|ن)?شترك|لازم (?:ال)?اشتراك|" + SUB + r" (?:اجباري|الزامي|شرط|ضروري|لازم)|(?:استخدم\w*|البوت|اكمل|ينفع|يشتغل) .*(?:من غير|بدون) (?:ما )?(?:ال)?(?:اشتراك|اشترك|ادفع)", False),
+    (BENEFITS, r"^(?:طب |طيب |و)?(?:ا|ه)(?:شترك|دفع|حول) (?:ليه|علشان ايه)|(?:ليه|علشان ايه) (?:ا|ه)(?:شترك|دفع)\b", False),
+    (STATUS, r"^(?:انا )?(?:اشتركت|مشترك) (?:خلاص|بالفعل|فعلا|من زمان|من (?:شهر|اسبوع|يوم\w*|فتره))|(?:بيتجدد?|هيتجدد?|تجديد) (?:لوحده|تلقاي\w*|اوتوماتيك)", False),
+    (PRICE, r"(?:عاوز|حابب|ممكن|هو) (?:ا|ن)?شترك (?:\w+ )?(?:ب ?كام|بقد ايه)|^(?:هو )?(?:الخاص|الجروب الخاص|" + SUB + r") (?:ده )?(?:ب ?كام|سعره كام|مجاني ولا)(?!.*(?:احول|ادفع))|^(?:هو )?الاشتراك (?:مجاني|ببلاش|بفلوس)$", False),
+    (PRICE, r"^(?:طب |طيب )?(?:احول|ادفع|هدفع|هحول|ابعت) كام$", True),
+    (PAY_HOW, r"(?:معنديش|مفيش عندي|معييش|مش عندي) (?:انستا ?باي|فودافون(?: كاش)?|محفظه|فيزا)", True),
+    (PROOF, r"^(?:هو )?(?:شغلكم|شغلك|نتايجكم) (?:فين|ايه|عامل ايه)|^(?:انتو|انتم) (?:بت|ب)?(?:كسبو?ا?|تكسبو?ا?) (?:كام|قد ايه)", False),
+    (TRUST, r"جربت (?:قبل كده|زمان|كتير)?.*(?:خسرت|ندمت|اتنصب|ولا حاجه)|(?:كنت مشترك|اشتركت) في (?:جروب|قناه|حته) (?:تاني\w*|غيركم)", False),
+    (COMPARE, r"(?:ال)?فرق (?:ما ?)?(?:بينكم|بينهم|بينكو|ما بينكم)", False),
+    (PRICE, r"^(?:ابعت\w*|قول\w*|وريني|عاوز|ايه) (?:لي )?(?:ال)?(?:عروض|العروض|باقات)\w*$", False),
+    (SUBSCRIBE, r"^(?:خلاص |تمام |ماشي )+(?:عاوز|موافق|معاكم|هشترك)$", True),
+]
+_FIRST = [(i, re.compile(p), ctx) for i, p, ctx in FIRST]
 SARCASM = re.compile(r"ه{4,}|😂|🤣|😏|🙄")
 PRAISE = re.compile(r"ما ?شاء الله علي النصب|كلها مكاسب|هنغتني|هبقي مليونير|يا سلام علي")
 UNLESS = re.compile(r"(?:لو|اذا) (?:مش |ما ?|م)(?:ينفعش|نفعش|ينفع)?.*?(?:هحول|هشترك|احول|اشترك|ادفع|هدفع)")
@@ -206,6 +277,8 @@ def normalize(text: str) -> str:
     t = re.sub(r"\bال (?=[\u0621-\u064a])", "ال", t)
     t = re.sub(r"\b(?:3ayz|3ayez)\b", "عاوز", t)
     t = re.sub(r"\bعايز(ه|ين)?\b|\bعاوز(ه|ين)\b|\bعوز\b", "عاوز", t)
+    t = re.sub(r"\bfel\b", "في", re.sub(r"\b3a?y[ez]?z?\b", "عاوز", t))
+    t = re.sub(r"\bوعايز(ه|ين)?\b|\bوعاوز(ه|ين)\b", "وعاوز", t)
     t = re.sub(r"\b(?:الاشتراق|الاشتركا|الاشترك|الأشتراك|اشتراق|الشتراك)\b", "الاشتراك", t)
     t = re.sub(r"\b(ال|لل)?(?:بريفت|برفت|برايفيت|برايفد|بريفيت|برايڤت|برايفات)\b", r"\1برايفت", t)
     t = re.sub(r"\bعيز\b|\bعاوذ\b|\bعيزه?\b", "عاوز", t)
@@ -229,6 +302,12 @@ def classify(text: str, ctx: dict | None = None) -> Result:
         return Result(None, [], 0.0, True)
     if raw is unquoted and unquoted != (text or "") and re.search(r"(?:ده |دا )?(?:منكم|تبعكم|انتو|بتاعكم)", t):
         return Result(None, [], 0.0, True)      # «حد كتبلي "حول على الرقم ده"، ده منكم؟» → a person answers this one
+    stock = re.search(r"\bسهم\w*|\bاسهم\b|السهمين", t) and not re.search(SUB, t)
+    talk = ctx.get("sales") or ctx.get("member") or ctx.get("pending")
+    for name, rx, needs in ([] if stock or (OTHER.search(t) and not re.search(r"برايفت|ميكا|معاكم|عندكم|ضمان", t)) else _FIRST):
+        if (talk or not needs) and rx.search(t):
+            funny = bool(SARCASM.search(raw)) and name == SUBSCRIBE
+            return Result(name, [name], 0.4 if funny else 0.85, funny) if name else Result()
     got = []
     for name, rx, needs in _RULES:
         if needs and not ctx.get("sales"):

@@ -194,12 +194,15 @@ def pay_markup(state: dict, plan: str, copy: bool = True) -> InlineKeyboardMarku
     if copy:   # Bot API copy_text buttons (python-telegram-bot 21.6 has no class for them yet)
         rows.append([InlineKeyboardButton("📋 انسخ كود التحويل", api_kwargs={"copy_text": {"text": ussd(state, amount)}})])
         rows.append([InlineKeyboardButton("📋 انسخ رقم المحفظة", api_kwargs={"copy_text": {"text": wallet(state)}})])
+    rows.append([InlineKeyboardButton("❓ وقفت في خطوة؟", callback_data="cm:stuck")])
     rows.append([InlineKeyboardButton("↩️ غيّر الباقة", callback_data="pro")])
     return InlineKeyboardMarkup(rows)
 
 
 def choose(state: dict, uid: int, plan: str) -> str:
     S(state)["want"][str(uid)] = f"{plan}:{price(state, plan)}"  # the price the member saw
+    from . import crm_insight as IN
+    IN.selected(state, uid, plan, price(state, plan))      # when, for /abandoned
     return pay_text(state, plan)
 
 

@@ -36,6 +36,7 @@ from . import leads as LD
 from . import crm as CRM
 from . import crm_admin as CA
 from . import crm_bot as CB
+from . import crm_insight as IN
 from . import crm_link as CL
 from . import crm_deploy as CD
 from .config import (
@@ -161,10 +162,17 @@ def persist() -> None:
         log.warning("state push failed: %s", r.stderr.strip()[-300:])
 
 
+def money_key(state: dict) -> str:
+    """Changes when a payment is sent, decided or refunded, or a WhatsApp member record changes."""
+    return json.dumps([[p.get("status") for p in (state.get("pro") or {}).get("pay", {}).values()], (state.get("wa") or {}).get("mem"), (state.get("crm") or {}).get("sales")], sort_keys=True)
+
+
 def save_state(state: dict) -> None:
     STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
     state["subscribers"] = sorted(set(state["subscribers"]))
-    STATE_PATH.write_bytes(_fernet().encrypt(json.dumps(state, sort_keys=True).encode()))
+    tmp = STATE_PATH.with_name(STATE_PATH.name + ".tmp")      # whole file or nothing: a kill mid-write can't leave half a state
+    tmp.write_bytes(_fernet().encrypt(json.dumps(state, sort_keys=True).encode()))
+    os.replace(tmp, STATE_PATH)
 
 
 # ---------- sending ----------
@@ -250,6 +258,15 @@ async def session_wrap(bot: Bot, state: dict, today: str) -> bool:
 
 # ---------- commands ----------
 
+def used(state: dict, uid: int, feat: str) -> None:
+    """📊 First-party use counts for the admin screens. Never in the way: an error here is logged and forgotten."""
+    try:
+        if uid not in ADMIN_IDS | set(state["admins"]):
+            IN.track(state, uid, feat)
+    except Exception:
+        log.exception("usage count failed")
+
+
 async def handle(bot: Bot, state: dict, msg) -> None:
     if msg.chat.type in ("group", "supergroup") and msg.chat.id not in state["channels"]:
         if msg.chat.id not in M.vip_ids(state) and msg.chat.id != MG.S(state).get("chat"):   # official group: own feed  # the VIP comments group gets the channel's posts already
@@ -268,6 +285,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         return
     if not msg.text:
         return
+    if msg.chat.type == "private" and msg.from_user:
+        used(state, msg.from_user.id, IN.feature_of(text=msg.text))
     # 💬 subscription questions and payment problems come before the official-group gate: nobody joins a group to ask a price
     if (msg.chat.type == "private" and msg.from_user and not msg.text.startswith("/")
             and not (EM.waiting(state, msg.from_user.id) and "@" in msg.text) and await CB.guard(CB.text(bot, state, msg, send), bot, send, ADMIN_IDS)):
@@ -289,7 +308,7 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await chat_reply(bot, msg)
         return
     cmd = msg.text.split()[0].split("@")[0].lower()
-    arg = msg.text.partition(" ")[2].strip()
+    arg = msg.text[len(msg.text.split()[0]):].strip()      # also when the text starts on the next line
     chat, user = msg.chat, msg.from_user
     private = chat.type == "private"
     if private and user and cmd == "/start":
@@ -1472,7 +1491,7 @@ async def pro_world_job(bot: Bot, state: dict, now: datetime) -> None:
         for cid in await groups_only(bot, state):
             await send(bot, cid, PRO.host_call_text(), markup=kb)
             await asyncio.sleep(SEND_DELAY)
-    for key, text in ([] if CRM.S(state)["cfg"]["paused"] else PRO.campaign_due(state, now)):
+    for key, text in ([] if not CRM.promos_on(state) else PRO.campaign_due(state, now)):
         for cid in await groups_only(bot, state):
             await send(bot, cid, text, markup=PRO.launch_button(BOT_USERNAME))
             await asyncio.sleep(SEND_DELAY)
@@ -1480,7 +1499,7 @@ async def pro_world_job(bot: Bot, state: dict, now: datetime) -> None:
             [[InlineKeyboardButton("👑 اشترك في ميكا برو", callback_data="pro")],
              [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]])))
         log.info("pro reminder %s sent", key)
-    due = None if CRM.S(state)["cfg"]["paused"] else PRO.weekly_due(state, now)   # /pause = emergency stop
+    due = None if not CRM.promos_on(state) else PRO.weekly_due(state, now)   # /pause = emergency stop
     if due:
         text, private = due
         for cid in await groups_only(bot, state):
@@ -1532,7 +1551,7 @@ async def pro_weekly_dm(bot: Bot, state: dict, text: str) -> None:
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("👑 اشترك في ميكا برو", callback_data="pro")],
                                [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]])
     for cid in list(state["subscribers"]):
-        if int(cid) in have or CRM.no_promos(state, cid):   # opted out, said no, or still waiting on us
+        if int(cid) in have or CRM.no_promos(state, cid) or not CRM.agreed(state, cid, "pro"):   # opted out, said no, or still waiting on us
             continue
         await send(bot, cid, text, markup=kb)
         await asyncio.sleep(SEND_DELAY)
@@ -1652,6 +1671,8 @@ async def personal_button(bot: Bot, state: dict, q, data: str, cid: int) -> None
 async def show_stock(bot: Bot, chat_id, sym: str, private: bool = True, reply_to=None, fuzzy: bool = False,
                      asker: int | None = None) -> None:
     sym = sym.upper()
+    if private and int(asker or chat_id) > 0:
+        used(STATE, int(asker or chat_id), "stock")
     INT.remember(STATE, asker or (chat_id if private else 0), sym, datetime.now(ZoneInfo(TIMEZONE)).strftime("%Y-%m-%d"))
     if fuzzy:
         from .symbols import display
@@ -1721,6 +1742,8 @@ async def on_button(bot: Bot, q) -> None:
             await q.answer("⏳ ثانية واحدة..." if data.startswith(("a:", "spec", "report")) else None)
     except TelegramError:
         pass  # too old to answer; still handle it
+    if getattr(getattr(q.message, "chat", None), "type", "") == "private":
+        used(STATE, q.from_user.id, IN.feature_of(data=data))
     chat_id = q.message.chat.id if q.message else q.from_user.id
     if chat_id > 0 and CARE.touch(STATE, q.from_user.id) and not data.startswith("cr:"):
         await send(bot, chat_id, CARE.BACK_TEXT)
@@ -1866,7 +1889,7 @@ async def on_button(bot: Bot, q) -> None:
         plan = data[9:]
         text = PRO.choose(STATE, q.from_user.id, plan)
         if q.from_user.id not in (ADMIN_IDS | set(STATE["admins"])):
-            CRM.note(STATE, q.from_user.id, CB.I.Result(CB.I.PAY_HOW, [CB.I.PAY_HOW], 1.0))
+            CRM.note(STATE, q.from_user.id, CB.I.Result("SELECT", ["SELECT"], 1.0, product="pro"))
         try:   # copy buttons first; an older Telegram app/server answer → the same text without them
             await bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, reply_markup=PRO.pay_markup(STATE, plan))
         except TelegramError as e:
@@ -3029,7 +3052,7 @@ async def quiet_command(bot: Bot, state: dict, msg) -> bool:
 
 
 async def process(bot: Bot, state: dict, u) -> None:
-    state["offset"] = u.update_id + 1
+    state["offset"], began = u.update_id + 1, time.monotonic()
     try:
         qm = u.message or u.channel_post
         if qm and await quiet_command(bot, state, qm):
@@ -3051,6 +3074,8 @@ async def process(bot: Bot, state: dict, u) -> None:
             await on_button(bot, u.callback_query)
     except Exception:
         log.exception("failed handling update %s", u.update_id)
+    finally:
+        CB.CA.TIMES.append(time.monotonic() - began)
 
 
 SORRY = (
@@ -4669,7 +4694,7 @@ async def run() -> None:
         except Exception:
             log.exception("gold hub start failed")
         handled = 0
-        last_push, dirty = time.monotonic(), False
+        last_push, dirty, paid_was = time.monotonic(), False, money_key(state)
         while True:
             left = deadline - time.monotonic()
             try:
@@ -4693,7 +4718,9 @@ async def run() -> None:
                 save_state(state)
                 before = now_json
                 dirty = True
-            if dirty and time.monotonic() - last_push > PUSH_EVERY:
+            paid = money_key(state)
+            if dirty and (time.monotonic() - last_push > PUSH_EVERY or paid != paid_was):     # a payment or a member record never waits
+                paid_was = paid
                 await asyncio.to_thread(persist)
                 last_push, dirty = time.monotonic(), False
             if left <= 0 and not updates:

@@ -6,6 +6,7 @@ import io
 import json
 import logging
 import re
+import resource
 from collections import deque
 from datetime import datetime, timedelta, timezone
 from html import escape
@@ -91,7 +92,7 @@ def radar(state: dict, days: int = 1, off: int = 0) -> str:
     wait = [r for r in rows if r[1] in ("PAYMENT_REVIEW_PENDING", "ACTIVATION_PENDING", "SUPPORT_REQUIRED", "HUMAN_REVIEW")]
     todo = (f"خلّص الـ {len(wait)} اللي مستنيين رد أو تفعيل قبل أي حاجة: /support و/payments" if wait else
             f"كلم الـ {len(hot)} المهتمين جدًا: /hot" if hot else
-            "شغّل أول يوم في الحملة: /preview 1" if not CRM.S(state)["camp"] else "مفيش حاجة مستعجلة")
+            "شغّل أول يوم في الحملة: /preview vip 1" if not CRM.S(state)["camp"] else "مفيش حاجة مستعجلة")
     return "\n".join([
         "🛰 <b>رادار ميكافيلي</b>", title, "", f"المستخدمين المتاحين: <b>{aud[0][1]:,}</b>",
         f"اتكلموا عن الاشتراك: <b>{n['qualified']}</b>", f"مهتمين جدًا دلوقتي: <b>{len(hot)}</b>",
@@ -100,7 +101,7 @@ def radar(state: dict, days: int = 1, off: int = 0) -> str:
         f"اشتراكات مؤكدة: <b>{n['paid'] + n['hand']}</b> (جديد {n['new_paid']})", f"إيراد مؤكد: <b>{n['revenue'] - n['refunds']:,} ج</b>",
         f"أكبر اعتراض: {CRM.OBJ_AR[top[0]] + f' ({top[1]})' if top else 'مفيش بيانات كفاية'}",
         "متوسط وقت حل المشاكل: " + (f"{n['hours']:.1f} ساعة" if n["hours"] is not None else "مفيش مشاكل اتقفلت"),
-        "", f"<b>المقترح:</b> {todo}", "", f"<i>البيانات من أول تشغيل النظام {CRM.cairo(CRM.S(state)['since'])}. اشتراكات برايفت القناة مش داخلة "
+        "", f"<b>المقترح:</b> {todo}", "", f"<i>البيانات من أول تشغيل النظام {CRM.cairo(CRM.S(state)['since'])}. اشتراكات جروب واتساب مش داخلة "
         "غير لو سجلتها بـ /sale.</i>"])
 
 
@@ -112,7 +113,8 @@ def audience_text(state: dict) -> str:
 
 def draft(state: dict) -> str:
     from . import campaign as CP
-    return CP.build(state, 1, "A") + "\n\n📊 " + CP.POLL_Q + "\n" + "\n".join("• " + x for x in CP.POLL)
+    q = CP.poll("VIP", 1, "A")
+    return CP.build(state, "VIP", 1, "A") + "\n\n📊 " + q[0] + "\n" + "\n".join("• " + x for x in q[1])
 
 
 def text(state: dict, cmd: str, arg: str, bot_username: str = "") -> str | None:
@@ -154,7 +156,7 @@ def text(state: dict, cmd: str, arg: str, bot_username: str = "") -> str | None:
         return _list(state, "🔑 دفعوا ومستنيين الدخول", _rows(state, {"PAYMENT_REVIEW_PENDING", "ACTIVATION_PENDING"}), lambda u, p, sc, sup: CRM.next_step(state, u))
     if cmd == "/subscribers":
         rows = [r for r in _rows(state, {"ACTIVE_SUBSCRIBER", "RENEWAL_DUE", "ACTIVATION_PENDING"}) if CRM.ever_paid(state, r[0])]
-        return _list(state, "👑 المشتركين الدافعين في برو", rows, lambda u, p, sc, sup: f"لحد {CRM._until(state, u)}") + "\n\n<i>برايفت القناة مش متسجل في البوت.</i>"
+        return _list(state, "👑 المشتركين الدافعين في برو", rows, lambda u, p, sc, sup: f"لحد {CRM._until(state, u)}") + "\n\n<i>جروب واتساب مش متسجل في البوت.</i>"
     if cmd == "/renewals":
         return (_list(state, "⏳ هيخلصوا في 3 أيام", _rows(state, {"RENEWAL_DUE"}), lambda u, p, sc, sup: f"لحد {CRM._until(state, u)}")
                 + "\n\n" + _list(state, "⌛ خلصوا وما جددوش", [r for r in _rows(state) if CRM.ever_paid(state, r[0]) and not CRM._until(state, r[0])]))
@@ -168,7 +170,7 @@ def text(state: dict, cmd: str, arg: str, bot_username: str = "") -> str | None:
                          + (f" · رجع {x['refunded']:,} ج" if x["refunds"] else ""))
         m, bad = CRM.members(state), CRM.reconcile(state)
         return "\n".join(L + ["", f"برو ببلاش (دعوات وهدايا): {m['bot_free']} · مش محسوبين في الإيراد", "المطابقة: " + ("، ".join(bad) or "✅ متطابقة"),
-                              "", "اللي أكده أدمن بس، ورسوم التحويل مش محسوبة.", "برايفت القناة بيتسجل باليد: <code>/sale 535</code>"])
+                              "", "اللي أكده أدمن بس، ورسوم التحويل مش محسوبة.", "جروب واتساب بيتسجل باليد: <code>/sale 535</code>"])
     if cmd == "/campaign":
         return CP.overview(state)
     if cmd == "/experiment":
@@ -189,7 +191,7 @@ def text(state: dict, cmd: str, arg: str, bot_username: str = "") -> str | None:
     if cmd == "/health":
         size = len(json.dumps(state, ensure_ascii=False).encode()) / 1024
         return ("🩺 <b>الحالة</b>\n\n" f"أخطاء في الدورة دي: {ERR.n}\nحجم البيانات: {size:,.0f} KB (منها العملاء {len(json.dumps(c, ensure_ascii=False).encode()) / 1024:,.0f} KB)\n"
-                f"آخر حصاد جلسة: {state.get('last_wrap') or '—'}\nعملاء متسجلين: {len(c['leads'])}\nنسخة النظام: {c['v']}\nالتسويق: {'موقوف' if c['cfg']['paused'] else 'مش موقوف'}")
+                f"آخر حصاد جلسة: {state.get('last_wrap') or '—'}\nعملاء متسجلين: {len(c['leads'])}\nنسخة النظام: {c['v']}\nالتسويق: {'موقوف' if c['cfg']['paused'] else 'مش موقوف'}\n{timing()}\nالذاكرة: {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024:,.0f} MB")
     if cmd == "/log":
         return "🧾 <b>قرارات الأدمن</b>\n\n" + ("\n".join(f"{CRM.cairo(a['at'])} · {a['act']} · {escape(' '.join(str(v) for k, v in a.items() if k not in ('at', 'by', 'act')))} · {a['by']}"
                                                          for a in c["audit"][-15:][::-1]) or "مفيش لسه.")
@@ -199,6 +201,17 @@ def text(state: dict, cmd: str, arg: str, bot_username: str = "") -> str | None:
 HELP = ("🛰 <b>أوامر إدارة العملاء</b>\n\n/dashboard اللوحة المباشرة\n/audit جرد البيانات الفعلية ومصدر كل رقم\n/radar التقرير (أو <code>/radar 7</code>)\n/today شغل النهارده بالترتيب\n/hot المهتمين\n/who رقم · كارت العميل\n"
         "/support المشاكل المفتوحة\n/payments التحويلات\n/activation مستنيين الدخول\n/subscribers المشتركين\n/renewals التجديدات\n/revenue الإيراد\n/objections الاعتراضات\n"
         "/audience الجمهور الحقيقي\n/segments تقسيم العملاء\n/golive تشغيل النظام للناس\n/campaign الحملة\n/experiment التجارب\n/auto التشغيل الآلي\n/pause إيقاف التسويق\n/export ملف العملاء\n/health الحالة · /errors الأخطاء · /log القرارات")
+
+
+TIMES: deque = deque(maxlen=1000)      # seconds per incoming message in this run, waiting for sources and Telegram included
+
+
+def timing() -> str:
+    x = sorted(TIMES)
+    if len(x) < 20:
+        return f"سرعة الرد: لسه {len(x)} رسالة بس في الدورة دي"
+    at = lambda p: x[min(len(x) - 1, int(p * len(x)))]   # noqa: E731
+    return f"سرعة الرد ({len(x)} رسالة): نصهم في {at(.5):.2f} ث · 95% في {at(.95):.2f} ث · 99% في {at(.99):.2f} ث"
 
 
 def data(state: dict) -> dict:
@@ -248,9 +261,9 @@ def when_any(t: str) -> datetime:
     return CRM.when(t) if t.endswith("Z") else datetime.strptime(t[:16], "%Y-%m-%d %H:%M").replace(tzinfo=CRM.TZ)
 
 
-NAMES = {**CRM.WHY, I.TRIAL: "طلب تجربة", I.EXPENSIVE: "قال غالي", I.TRUST: "متردد", I.GUARANTEE: "سأل عن الضمان", I.DECLINE: "قال مش مهتم", I.CANCEL: "مش هيكمل",
+NAMES = {**CRM.WHY, I.TRIAL: "طلب تجربة", I.LATER: "قال بعدين", I.PAST: "كان عاوز يشترك", I.MUST: "سأل لازم يشترك", I.LAPSED: "كان مشترك", I.EXPENSIVE: "قال غالي", I.TRUST: "متردد", I.GUARANTEE: "سأل عن الضمان", I.DECLINE: "قال مش مهتم", I.CANCEL: "مش هيكمل",
          I.ACTIVATION: "مستني تفعيل", I.PAID: "قال دفع", I.NO_ACCESS: "مش عارف يدخل", I.COMPLAINT: "شكوى", I.HUMAN: "طلب الإدارة", I.RENEW: "تجديد", I.STATUS: "سأل عن اشتراكه",
-         I.CONFUSED: "مش فاهم الفرق", I.FREE_OK: "المجاني", I.OPT_OUT: "وقف الرسايل", I.ASK: "سؤال عن الاشتراك", "PRIVATE": "فتح تفاصيل البرايفت", "OFFERS": "سأل عن العروض"}
+         I.CONFUSED: "مش فاهم الفرق", I.FREE_OK: "المجاني", I.OPT_OUT: "وقف الرسايل", I.ASK: "سؤال عن الاشتراك", "PRIVATE": "فتح تفاصيل جروب واتساب", "OFFERS": "سأل عن العروض"}
 
 
 def export(state: dict) -> bytes:

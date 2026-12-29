@@ -7,3 +7,4 @@ gold_hub/
 live/btc_trend.json
 live/btc_fast.json
 live/gold_trend.json
+state/*.tmp

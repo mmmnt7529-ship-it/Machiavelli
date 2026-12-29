@@ -36,6 +36,40 @@ class Deploy(Base):
     def start(self, decrypt=None):
         return CD.prepare(self.st, self.path, decrypt or (lambda b: json.loads(C._fernet().decrypt(b))), C.migrate)
 
+    def test_upgrade_makes_its_own_backup_and_keeps_the_first(self):
+        where = mock.patch.object(C, "STATE_PATH", self.path)
+        where.start()
+        self.addCleanup(where.stop)
+        self.start()
+        c = CRM.S(self.st)
+        c.update(ver="crm-1")
+        c["cfg"]["private"] = {"price": 535, "days": 30, "what": "", "ok": False}          # as it is in the version before
+        CRM.note(self.st, 5, CB.I.Result("PRICE", ["PRICE"], 1.0))
+        C.save_state(self.st)
+        raw, first = self.path.read_bytes(), self.path.with_name(CD.NAME).read_bytes()
+        self.st = C.load_state()
+        before = CD.digest(self.st)
+        r = self.start()
+        self.assertEqual((r["backup"], r["same"], r["why"], CB.OFF, CD.digest(self.st)), (True, True, "", False, before))
+        self.assertEqual((self.path.with_name(CD.NEXT).read_bytes(), self.path.with_name(CD.NAME).read_bytes()), (raw, first))
+        self.assertIn("5", CRM.S(self.st)["leads"])
+        self.assertTrue(CRM.S(self.st)["cfg"]["private"]["ok"] and CRM.S(self.st)["cfg"]["paused"])
+        self.path.write_bytes(b"newer")                                                      # a later start never rewrites that backup
+        self.start()
+        self.assertEqual(self.path.with_name(CD.NEXT).read_bytes(), raw)
+
+    def test_a_backup_that_does_not_match_switches_it_off(self):
+        where = mock.patch.object(C, "STATE_PATH", self.path)
+        where.start()
+        self.addCleanup(where.stop)
+        self.start()
+        CRM.S(self.st)["ver"] = "crm-1"
+        C.save_state(self.st)
+        self.st["subscribers"].append(987654)
+        self.start()
+        self.assertTrue(CB.OFF)
+        self.assertIn("crm", self.st)
+
     def test_backup_is_exact_and_every_old_record_is_untouched(self):
         before = copy.deepcopy(self.st)
         r = self.start()
@@ -83,7 +117,7 @@ class Deploy(Base):
         self.start()
         with mock.patch("requests.post", side_effect=AssertionError("no server is configured")):
             self.assertFalse(CL.push(self.st, {7}))
-        self.assertIn("محتاجة استضافة", await self.say("/dashboard", ADMIN))
+        self.assertIn("لوحة ميكافيلي", await self.say("/dashboard", ADMIN))
 
     async def test_members_see_the_old_bot_until_golive(self):
         self.start()
@@ -105,11 +139,11 @@ class Deploy(Base):
     async def test_marketing_is_off_after_deployment(self):
         self.start()
         cfg = CRM.S(self.st)["cfg"]
-        self.assertEqual((cfg["paused"], cfg["followup"], cfg["private"]["ok"]), (True, False, False))
+        self.assertEqual((cfg["paused"], cfg["followup"], cfg["promo"], cfg["pro_campaign"], cfg["vip_campaign"]), (True,) + (False,) * 4)
         await self.say("/golive", ADMIN)
         self.assertTrue(cfg["paused"])
         self.assertIn("مسودة", await self.say("/preview 1", ADMIN))
-        await self.tap("cp:go:1:A", ADMIN)
+        await self.tap("cp:go:VIP:1:A", ADMIN)
         self.assertEqual(self.bot.to(CP.CHANNEL), [])
         due = mock.Mock(return_value=("عرض", True))
         self.st["pro"].update(flash={"start": "2026-12-26 13:00", "end": "2026-12-26 16:00", "over_sent": True, "pins": {}}, upgrade_sent="x", upgrade_groups="x", host_call="x")
@@ -135,7 +169,7 @@ class Deploy(Base):
             self.addCleanup(os.environ.pop, "GITHUB_SHA", None)
             await CD.tell_owner(self.bot, self.st, r, {ADMIN}, C.send)
         t = self.bot.to(ADMIN)
-        self.assertEqual((len(t), {c for _, c, _ in self.bot.out if c != "@"} - {ADMIN, None, CP.CHANNEL}), (3, set()))
+        self.assertEqual((len(t), {c for _, c, _ in self.bot.out if c != "@"} - {ADMIN, None, CP.CHANNEL}), (6, set()))
         self.assertIn("2,143 ← 2,143", t[0])
         self.assertTrue(all(len(x) < 4096 for x in t))
 
@@ -146,7 +180,7 @@ class Deploy(Base):
         self.assertEqual(a["تحويلات محتاجة قرار"], 1)
         self.assertEqual(a["أسئلة قديمة عن الاشتراك ما اتردش عليها"], 4)
         self.assertEqual(a["وافقوا على التسويق"], 0)
-        for k in ("نشطين آخر 24 ساعة", "مشتركين برايفت القناة", "قفلوا البوت"):
+        for k in ("نشطين آخر 24 ساعة", "أعضاء جروب واتساب المسجلين", "قفلوا البوت"):
             self.assertIsNone(a[k])
 
     def test_deploy_log_has_no_private_numbers(self):
@@ -161,13 +195,13 @@ class Qualification(Base):
         with mock.patch.object(CB, "show", mock.AsyncMock()) as sh:
             await self.tap("cm:home")
             labels = [b.text for row in sh.call_args.args[3].inline_keyboard for b in row]
-        for want in ("تفاصيل البرايفت", "شوف طريقة المتابعة", "الفرق بين البوت والبرايفت", "عاوز أعرف العروض", "متابعة الاشتراك", "التواصل مع الإدارة"):
+        for want in ("جروب واتساب الخاص", "مميزات الاشتراك", "شوف طريقة المتابعة", "الفرق بين البوت والجروب", "الاشتراك بـ 535 جنيه", "التواصل مع الإدارة", "العروض", "إعدادات الرسايل", "القايمة الرئيسية"):
             self.assertTrue(any(want in x for x in labels), want)
 
     async def test_private_product_is_not_offered_until_complete(self):
-        self.assertNotIn("535", await self.tap("cm:prv"))
-        await self.say("/private 535 30", ADMIN)                             # no description yet
-        self.assertNotIn("535", await self.tap("cm:prv"))
+        t = await self.tap("cm:prv")                                         # price stated by the owner; the contents aren't, and it says so
+        self.assertIn("535", t)
+        self.assertIn("اسألهم بيتابعوا إيه", t)
         await self.say("/private 535 30 متابعة وقت الجلسة", ADMIN)
         t = await self.tap("cm:prv")
         self.assertIn("535 ج لمدة 30 يوم", t)
