@@ -1,0 +1,1 @@
+cd /tmp/claude-0/s/287470098210/scratchpad/pr/film; rm -rf s; PAGE=film.html NODE_PATH=$(npm root -g) node shot.js s "$@" 2>&1 | grep -v "^{" | grep -v "^[0-9.]* [0-9]*$"; python3 sheet.py sh.jpg 400 s/*.jpg
