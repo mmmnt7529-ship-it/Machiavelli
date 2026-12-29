@@ -129,11 +129,22 @@ def value(p: dict) -> float | None:
     return sum(per * p["last"].get(s, b) / b for s, b in p["base"].items())
 
 
+def day_one(state: dict, p: dict) -> bool:
+    """Entry = the last scored close itself: 0% by definition, so there is nothing to rank yet."""
+    return bool(p.get("base")) and p["base_day"] == S(state).get("scored")
+
+
 def board(state: dict) -> list[tuple[str, dict, float]]:
-    out = [(uid, p, value(p)) for uid, p in S(state)["players"].items()]
+    out = [(uid, p, value(p)) for uid, p in S(state)["players"].items() if not day_one(state, p)]
     out = [x for x in out if x[2] is not None]
     out.sort(key=lambda x: -x[2])
     return out
+
+
+def rank_of(b: list, uid: int | str) -> int | None:
+    """Equal values share the same place."""
+    mine = next((v for k, _, v in b if k == str(uid)), None)
+    return None if mine is None else 1 + sum(1 for x in b if x[2] > mine + 0.005)
 
 
 def needed_syms(state: dict) -> list[str]:
@@ -175,10 +186,10 @@ def late_entries(state: dict, today: str) -> dict[str, set[str]]:
     return out
 
 
-def backfill(state: dict, back: dict[str, dict[str, float]]) -> int:
+def backfill(state: dict, back: dict[str, dict[str, float]]) -> list[str]:
     """Set each late player's entry to the confirmed closes of their real entry day (all 5 needed)."""
-    c, n = S(state), 0
-    for p in c["players"].values():
+    c, done = S(state), []
+    for uid, p in c["players"].items():
         want = base_day_for(datetime.strptime(p["joined"], "%Y-%m-%d %H:%M").replace(tzinfo=TZ))
         closes = back.get(want, {})
         if (not p["base"] or p["base_day"] > want) and all(s in closes for s in p["picks"]):
@@ -188,8 +199,10 @@ def backfill(state: dict, back: dict[str, dict[str, float]]) -> int:
             p["entry_checked"] = want
             if old:
                 p["entry_was"] = old       # kept for the record
-            n += 1
-    return n
+            for s in p["picks"]:        # never entered before: the value starts from the real entry too
+                p["last"].setdefault(s, c["prices"][s][1] if s in c["prices"] and c["prices"][s][0] >= want else closes[s])
+            done.append(uid)
+    return done
 
 
 def _pct(v: float) -> str:
@@ -203,9 +216,10 @@ def board_text(state: dict, top: int = 10, title: str = "🏆 ترتيب تحد�
     if not b:
         return ""
     medals = {1: "🥇", 2: "🥈", 3: "🥉"}
-    L = [f"<b>{title}</b>", f"<i>بعد إغلاق {S(state).get('scored')} · {len(b)} محفظة بدأت من {n_all} لاعب</i>", ""]
+    L = [f"<b>{title}</b>", f"<i>بعد إغلاق {S(state).get('scored')} · {len(b)} محفظة في الترتيب من {n_all} لاعب</i>", ""]
     from html import escape
-    for i, (uid, p, v) in enumerate(b[:top], 1):
+    for uid, p, v in b[:top]:
+        i = rank_of(b, uid)
         L.append(f"{medals.get(i, f'{i}.')} {escape(p['name'])}: {v:,.0f} ج ({_pct(v)}) · {' '.join(p['picks'])}")
     L += ["", "عاوز تدخل؟ ابعت للبوت في الخاص: <code>تحدي</code> وبعدها 5 أسهم.", "", FOOT]
     return "\n".join(L)
@@ -223,15 +237,18 @@ def me_text(state: dict, uid: int) -> str:
                 + "\n".join(duel_lines(state, uid)) + f"\n\n{FOOT}")
     v = value(p)
     b = board(state)
-    rank = next(i for i, x in enumerate(b, 1) if x[0] == str(uid))
-    L = [f"🏆 <b>محفظتك في تحدي ميكا</b>", f"ترتيبك: <b>{rank}</b> من {len(b)} · قيمتها {v:,.0f} ج ({_pct(v)})", ""]
+    rank = rank_of(b, uid)
+    L = ["🏆 <b>محفظتك في تحدي ميكا</b>",
+         (f"ترتيبك: <b>{rank}</b> من {len(b)} · " if rank else "") + f"قيمتها {v:,.0f} ج" + (f" ({_pct(v)})" if rank else ""),
+         f"دخلت التحدي: {p['joined']} · سعر دخولك: إغلاق {p['base_day']}", ""]
     for s in p["picks"]:
         b0, l0 = p["base"][s], p["last"].get(s, p["base"][s])
         L.append(f"{s}: دخول {px(b0)} ← آخر إغلاق {px(l0)} ({(l0 / b0 - 1) * 100:+.1f}٪)")
-    if p["base_day"] == S(state).get("scored"):
-        L += ["", f"ℹ️ سعر دخولك هو إغلاق {p['base_day']} نفسه، فالنتيجة صفر النهارده. الحساب الحقيقي من الجلسة الجاية."]
+    if day_one(state, p):
+        L += ["", "ℹ️ ده أول يوم ليك: سعر الدخول هو نفسه آخر إغلاق، فلسه مفيش مكسب ولا خسارة ولا ترتيب. "
+                  "أول نتيجة حقيقية بعد إغلاق الجلسة الجاية."]
     L += duel_lines(state, uid)
-    L += ["", f"<i>بعد إغلاق {S(state).get('scored')}.</i>", FOOT]
+    L += ["", f"<i>محسوبة بإغلاق {S(state).get('scored')}. بتتحدث مرة كل يوم تداول بعد القفل، مش لحظيًا.</i>", FOOT]
     return "\n".join(L)
 
 
@@ -258,7 +275,7 @@ def launch_text() -> str:
 def share_text(state: dict, uid: int) -> str:
     p = S(state)["players"].get(str(uid))
     b = board(state)
-    rank = next((i for i, x in enumerate(b, 1) if x[0] == str(uid)), None)
+    rank = rank_of(b, uid)
     if p and rank:
         return f"أنا رقم {rank} من {len(b)} في تحدي ميكا للبورصة المصرية بمحفظة {' '.join(p['picks'])}. تقدر تغلبني؟ 👇"
     return "دخلت تحدي ميكا للبورصة المصرية: 100 ألف افتراضي و5 أسهم. تعالى نشوف مين يكسب 👇"
@@ -302,7 +319,7 @@ def duel_invite_text(state: dict, inviter: str) -> str:
 def card_data(state: dict, uid: int) -> dict | None:
     p = S(state)["players"].get(str(uid))
     b = board(state)
-    rank = next((i for i, x in enumerate(b, 1) if x[0] == str(uid)), None)
+    rank = rank_of(b, uid)
     if not p or not rank or not S(state).get("scored"):
         return None
     v = value(p)

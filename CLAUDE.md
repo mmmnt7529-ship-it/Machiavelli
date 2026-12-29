@@ -138,6 +138,10 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   TradingView fetches of that dated bar (last 3 sessions) + Yahoo's series holding the same close (or its last close =
   an earlier TV close). `CH.late_entries`/`backfill`: the entry day is recomputed from the join time (no hindsight), set
   only if all 5 closes confirm; the old entry is kept in `entry_was`. A day-one portfolio says its 0% is the entry day.
+  2026-12-29 evening (owner: «ازي الارقام دي… فين تحديثات»): the entry fix used to try once and give up silently; now it
+  retries every 15 min (max 8/day, `fix_try`) while `late_entries` isn't empty and logs what's missing. Day-one portfolios
+  (`CH.day_one`) aren't ranked, equal values share a place (`rank_of`), the card shows join time + entry day, and every
+  player gets their own portfolio in private once a day after scoring (`challenge_dm`).
   First names shown (said in the rules). «لعبة بفلوس افتراضية… مش توصية» on every post.
 - 💬 Community posts (`bot/community.py`, `cron.community_job`, `state["community"]` done/ix; owner 2026-12-26: «ارجع اكتب في
   الجروب العام… حاجات مختلفة… قاعدة جماهيرية»): not market data. Session days 16:45 discussion question + 20:30 quiz

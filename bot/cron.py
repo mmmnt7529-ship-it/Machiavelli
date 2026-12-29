@@ -4073,6 +4073,19 @@ async def challenge_cmd(bot: Bot, state: dict, user, cid: int, arg: str) -> None
 CH_BUSY = False
 
 
+async def challenge_dm(bot: Bot, state: dict, uids: list[str], head: str) -> None:
+    """A player's own portfolio in private; not to people who stopped the bot or asked for quiet."""
+    from . import challenge as CH
+    off, n = set(state.get("stopped", [])) | CARE.asleep(state), 0
+    for uid in uids:
+        p = CH.S(state)["players"].get(uid)
+        if p and p.get("base") and int(uid) not in off:
+            await send(bot, int(uid), head + CH.me_text(state, int(uid)), markup=challenge_kb(int(uid)))
+            n += 1
+            await asyncio.sleep(0.06)
+    log.info("challenge: portfolio sent to %d players", n)
+
+
 async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int) -> None:
     """After the official closes: score every portfolio with confirmed closes (background), then post the board:
     every day in the official group, Thursday in every group, the final + prizes on the last day."""
@@ -4080,8 +4093,13 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
     from . import challenge as CH
     c = CH.S(state)
     if (CH_BUSY or not c["players"] or state.get("last_wrap") != today or today > CH.END_DAY
-            or (c.get("scored") == today and c.get("entry_fix") == today)):
+            or (c.get("scored") == today and not CH.late_entries(state, today))):
         return
+    if c.get("scored") == today:   # scored, but some entries still miss their real close: retry (it used to give up after one try)
+        tries = c.get("fix_try") if (c.get("fix_try") or [""])[0] == today else [today, 0, 0]
+        if tries[1] >= 8 or time.time() - tries[2] < 900:
+            return
+        c["fix_try"] = [today, tries[1] + 1, int(time.time())]
     CH_BUSY = True
 
     async def run():
@@ -4089,11 +4107,14 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
         try:
             syms = CH.needed_syms(state)
             late = CH.late_entries(state, today)     # players whose entry close was never recorded (Yahoo lagged)
+            if c.get("scored") == today:
+                syms = sorted(set().union(*late.values())) if late else []
+            fix_only = c.get("scored") == today
 
             def fetch():
                 out, back = {}, {}
                 for sym in syms:
-                    r = close_on(sym, today)
+                    r = None if fix_only else close_on(sym, today)
                     if r:
                         out[sym] = r
                     for day in sorted({d for d, ps in late.items() if sym in ps}):
@@ -4105,11 +4126,17 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
             closes, back = await asyncio.to_thread(fetch)
             fixed = CH.backfill(state, back)
             if fixed:
-                log.info("challenge: %d players got their real entry closes (%s)", fixed, ", ".join(sorted(back)))
-            if c.get("scored") == today:      # already scored and posted today: just the entry fix, no second board
-                c["entry_fix"] = today
+                log.info("challenge: %d players got their real entry closes (%s)", len(fixed), ", ".join(sorted(back)))
+            if fix_only:      # already scored and posted today: just the entry fix, no second board
+                left = CH.late_entries(state, today)
+                log.info("challenge entry fix: %d fixed, still missing %s", len(fixed),
+                         {d: sorted(x for x in ps if x not in back.get(d, {})) for d, ps in left.items()})
+                if not fixed:
+                    return
+                await challenge_dm(bot, state, fixed, "🛠 <b>صلّحنا سعر دخولك في التحدي</b>\nكان متسجل على يوم متأخر، "
+                                   "ودلوقتي بقى إغلاق أول جلسة بعد ما دخلت.\n\n")
                 for a in ADMIN_IDS | set(state["admins"]):
-                    await send(bot, a, f"🏆 تصحيح التحدي: {fixed} لاعب سعر دخولهم اتظبط على إغلاق أول جلسة بعد ما دخلوا "
+                    await send(bot, a, f"🏆 تصحيح التحدي: {len(fixed)} لاعب سعر دخولهم اتظبط على إغلاق أول جلسة بعد ما دخلوا "
                                        f"({', '.join(sorted(back)) or '—'}).\n\n" + CH.admin_text(state))
                 return
             if not closes:
@@ -4119,6 +4146,7 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
             log.info("challenge scored for %s: %d/%d closes, %d players", today, len(closes), len(syms), len(c["players"]))
             for a in ADMIN_IDS | set(state["admins"]):
                 await send(bot, a, CH.admin_text(state, len(syms), len(closes)))
+            await challenge_dm(bot, state, list(c["players"]), "")   # every player's own daily result, once a day
             text = CH.board_text(state)
             if not text:
                 return
