@@ -16,8 +16,8 @@ from telegram.error import TelegramError
 
 OK_TTL, NO_TTL = 6 * 3600, 20
 CACHE: dict[int, tuple[float, bool]] = {}
-FREE_CMDS = {"/start", "/stop", "/pro", "/key", "/help", "/maingroup", "/id"}
-FREE_DATA = ("p:", "pro", "key", "mg:", "vg:", "gq:", "em")
+FREE_CMDS = {"/start", "/stop", "/pro", "/key", "/help", "/maingroup", "/id", "/unsubscribe", "/forgetme"}
+FREE_DATA = ("p:", "pro", "key", "mg:", "vg:", "gq:", "em", "cm:")
 
 
 def S(state: dict) -> dict:

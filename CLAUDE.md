@@ -424,3 +424,12 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   t.me pages only (size, description, contact handle written there); ≥200 members, active in the last 30 days. Cards with a
   ready message + ✅/❌ (`ld:`). The bot NEVER messages leads, and never collects members. tgstat/telemetr/search
   engines block bots: don't scrape them.
+- 🛰 Customers & subscriptions (owner's «Intelligence System V3» directive, 2026-12-29): `bot/intent.py` (Egyptian Arabic intents:
+  rules, then an idea layer; no AI), `bot/crm.py` (`state["crm"]`: leads, consent, tickets, starts, sales, audit; stage read from facts first;
+  intent score with 72 h half-life = ranking, not probability), `bot/crm_bot.py` (answers, buttons `cm:`/`cp:`, admin actions, daily job),
+  `bot/crm_admin.py` + `crm_page.html` (screens, private HTML dashboard), `bot/campaign.py` (7 days, links `?start=MR_D1_A`…).
+  In `handle()` it runs BEFORE the official-group gate. Admin help: /crm. Names already taken: /leads = channel finder, /report = market.
+  Never: post a campaign without the admin's publish button, turn follow-ups on in code (`/approve followup`; consent, 1 per 48 h, 2 per week,
+  11:00–21:00, one unanswered = stop), quote the 535 private group before `/private 535 30` confirms it, activate from a screenshot, log a member's id.
+  /pause = emergency stop (follow-ups, campaign posts, Pro promos). Weekly Pro DMs skip opt-outs, refusals and open problems.
+  Undo: revert the commit; `state["crm"]` is additive and nothing else reads it. Tests: `python -m unittest discover -s tests` (run before every merge).

@@ -33,6 +33,9 @@ from . import optin as EM
 from . import maingroup as MG
 from . import care as CARE
 from . import leads as LD
+from . import crm as CRM
+from . import crm_admin as CA
+from . import crm_bot as CB
 from .config import (
     ADMIN_IDS, BOT_NAME, DAILY_TIME, GROUP_CHAT_ID, LOGO_PATH, TELEGRAM_BOT_TOKEN,
     TIMEZONE, WEBSITE_URL,
@@ -52,6 +55,7 @@ from .engage import auto_reply, group_mention, todays_engagement, random_greetin
 logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("cron")
+logging.getLogger().addHandler(CA.ERR)   # /errors: the last problems of this run
 
 STATE_PATH = Path(__file__).resolve().parent.parent / "state" / "state.enc"
 TRADING_DAYS = {6, 0, 1, 2, 3}  # Python weekday(): Sun, Mon, Tue, Wed, Thu
@@ -179,7 +183,7 @@ async def send(bot: Bot, chat_id, text: str, photo: bool = False, markup=None, r
         except Forbidden:
             return False
         except TelegramError as e:
-            log.warning("send to %s failed: %s", chat_id, e)
+            log.warning("send to %s failed: %s", chat_id if int(chat_id) < 0 else "a member", e)  # the run logs are public
             return True
     return True
 
@@ -256,7 +260,14 @@ async def handle(bot: Bot, state: dict, msg) -> None:
             and PRO.wants(state, msg.from_user.id)):
         await pro_payment(bot, state, msg)  # 👑 a Vodafone Cash screenshot for ميكا برو
         return
+    if msg.chat.type == "private" and msg.from_user and (msg.photo or msg.document):
+        await CB.photo(bot, state, msg, send)   # used to be ignored: someone who paid without picking a plan got silence
+        return
     if not msg.text:
+        return
+    # 💬 subscription questions and payment problems come before the official-group gate: nobody joins a group to ask a price
+    if (msg.chat.type == "private" and msg.from_user and not msg.text.startswith("/")
+            and not (EM.waiting(state, msg.from_user.id) and "@" in msg.text) and await CB.text(bot, state, msg, send)):
         return
     if msg.chat.type == "private" and msg.from_user and MG.active(state):
         # 👥 owner 2026-12-26: the bot's private tools are for members of the official group (MG docstring)
@@ -281,8 +292,9 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     if private and user and cmd == "/start":
         M.remember(state, user.id, "r" + arg[2:] if arg.startswith("vs") else arg,
                    str(user.id) not in state["users"] and chat.id not in state["subscribers"])
+        CRM.start(state, user.id, arg)     # 📣 campaign link (MR_D1_A …); any other value is ignored
     if private and user:
-        if chat.id not in state["subscribers"] and chat.id not in state.get("stopped", []) and cmd != "/stop":
+        if chat.id not in state["subscribers"] and chat.id not in state.get("stopped", []) and cmd not in ("/stop", "/unsubscribe", "/forgetme"):
             state["subscribers"].append(chat.id)
         u = F.user(state, user.id, user.first_name)
         if CARE.touch(state, user.id):
@@ -336,6 +348,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
                     await send(bot, chat.id, CH.duel_invite_text(state, inv), markup=challenge_kb())
                 else:
                     await challenge_cmd(bot, state, user, chat.id, "")
+            elif CRM.CODE.match(arg):
+                await CB.landing(bot, state, user.id, arg, send)
             elif arg == "pro":
                 text, kb = PRO.menu(state, user.id)
                 await send(bot, chat.id, text, markup=kb)
@@ -365,10 +379,11 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await send(bot, chat.id, f"👑 الجروب ده بقى جروب ميكا الخاص. اتبعت لينك دخول لـ {n} شخص كانوا مستنيين.")
         for a_id in admins:
             await send(bot, a_id, f"👑 «{escape(chat.title or '')}» بقى جروب ميكا الخاص. المشتركين في برو هيوصلهم لينك دخوله.")
-    elif cmd == "/stop" and private:
-        if chat.id in state["subscribers"]:
-            state["subscribers"].remove(chat.id)
-        state.setdefault("stopped", []).append(chat.id)
+    elif cmd == "/forgetme" and private and user:
+        CRM.forget(state, user.id)
+        await send(bot, chat.id, "🧹 مسحت محادثات الاشتراك ومصدر دخولك وملاحظات الإدارة عنك. سجل التحويلات بيفضل علشان الحسابات.")
+    elif cmd in ("/stop", "/unsubscribe") and private:
+        CB.stop(state, chat.id, cmd)
         await send(bot, chat.id, "تم إلغاء اشتراكك. تقدر ترجع في أي وقت بـ /start 👋")
     elif cmd == "/site":
         await send(bot, chat.id, f"🌐 {WEBSITE_URL or 'https://t.me/' + BOT_USERNAME}")
@@ -395,6 +410,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     elif cmd == "/myid":
         await send(bot, chat.id, f"User ID: <code>{user.id if user else '-'}</code>\nChat ID: <code>{chat.id}</code>")
     elif not admin:
+        return
+    elif private and await CB.admin(bot, state, user.id, chat.id, cmd, arg, send, BOT_USERNAME):
         return
     elif cmd == "/unknown" and private:
         await send(bot, chat.id, unknown_text(state))
@@ -947,6 +964,8 @@ async def chat_reply(bot: Bot, msg) -> None:
                    "<i>عندك سؤال تاني؟ اكتبه زي ما بتتكلم، أو اكتب اسم أي سهم.</i>", reply_to=reply_to,
                    markup=help_keyboard() if private else None)
     elif reply == "H":
+        if private and msg.from_user and await CB.ticket_text(bot, STATE, msg.from_user.id, msg.text, send):
+            return      # before the outside AI: a complaint is not sent there
         text = await ai_reply(msg) if private else None
         if text:
             await send(bot, msg.chat.id, f"🧠 {escape(text)}", reply_to=reply_to, markup=help_keyboard())
@@ -1296,7 +1315,9 @@ async def pro_payment(bot: Bot, state: dict, msg) -> None:
     """👑 a member sent the transfer screenshot → to every admin with ✅/❌."""
     user = msg.from_user
     file_id = msg.photo[-1].file_id if msg.photo else msg.document.file_id
-    pid, pay = PRO.new_payment(state, user.id, user.full_name or user.first_name or "", user.username, file_id)
+    src = ((CRM.lead(state, user.id, make=False) or {}).get("src") or [[""]])[-1][0]
+    pid, pay = PRO.new_payment(state, user.id, user.full_name or user.first_name or "", user.username, file_id,
+                               getattr(msg.photo[-1] if msg.photo else msg.document, "file_unique_id", "") or "", src)
     cap, kb = PRO.admin_caption(pid, pay), PRO.admin_buttons(pid)
     for admin in ADMIN_IDS | set(state["admins"]):
         try:
@@ -1305,7 +1326,7 @@ async def pro_payment(bot: Bot, state: dict, msg) -> None:
             else:
                 await bot.send_document(admin, file_id, caption=cap, parse_mode=ParseMode.HTML, reply_markup=kb)
         except TelegramError as e:
-            log.warning("PRO: forwarding payment %s to %s failed: %s", pid, admin, e)
+            log.warning("PRO: forwarding payment %s to an admin failed: %s", pid, type(e).__name__)
     await send(bot, msg.chat.id, "✅ وصلتنا صورة التحويل. بنراجعها ونفعّلك، وهيوصلك هنا رسالة أول ما يتفعل 👑")
 
 
@@ -1447,7 +1468,7 @@ async def pro_world_job(bot: Bot, state: dict, now: datetime) -> None:
         for cid in await groups_only(bot, state):
             await send(bot, cid, PRO.host_call_text(), markup=kb)
             await asyncio.sleep(SEND_DELAY)
-    for key, text in PRO.campaign_due(state, now):
+    for key, text in ([] if CRM.S(state)["cfg"]["paused"] else PRO.campaign_due(state, now)):
         for cid in await groups_only(bot, state):
             await send(bot, cid, text, markup=PRO.launch_button(BOT_USERNAME))
             await asyncio.sleep(SEND_DELAY)
@@ -1455,7 +1476,7 @@ async def pro_world_job(bot: Bot, state: dict, now: datetime) -> None:
             [[InlineKeyboardButton("👑 اشترك في ميكا برو", callback_data="pro")],
              [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]])))
         log.info("pro reminder %s sent", key)
-    due = PRO.weekly_due(state, now)
+    due = None if CRM.S(state)["cfg"]["paused"] else PRO.weekly_due(state, now)   # /pause = emergency stop
     if due:
         text, private = due
         for cid in await groups_only(bot, state):
@@ -1507,7 +1528,7 @@ async def pro_weekly_dm(bot: Bot, state: dict, text: str) -> None:
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("👑 اشترك في ميكا برو", callback_data="pro")],
                                [InlineKeyboardButton("🔑 جرّب 14 يوم ببلاش", callback_data="key")]])
     for cid in list(state["subscribers"]):
-        if int(cid) in have:
+        if int(cid) in have or CRM.no_promos(state, cid):   # opted out, said no, or still waiting on us
             continue
         await send(bot, cid, text, markup=kb)
         await asyncio.sleep(SEND_DELAY)
@@ -1733,6 +1754,9 @@ async def on_button(bot: Bot, q) -> None:
     if data in ("cr:yes", "cr:off"):   # 💛 the care question: no gate, always answered
         await send(bot, chat_id, CARE.answer(STATE, q.from_user.id, data == "cr:yes"))
         return
+    if data.startswith(("cm:", "cp:")):   # 💬 subscription & help screens · admin: close a problem, publish a campaign post
+        await CB.button(bot, STATE, q, data, send, ADMIN_IDS | set(STATE["admins"]), BOT_USERNAME)
+        return
     if chat_id > 0 and chat_id not in STATE.get("subscribers", []) and chat_id not in STATE.get("stopped", []):
         STATE["subscribers"].append(chat_id)
         F.user(STATE, q.from_user.id, q.from_user.first_name)
@@ -1837,6 +1861,8 @@ async def on_button(bot: Bot, q) -> None:
     elif data.startswith("pro:plan:") and data[9:] in PRO.PLANS:
         plan = data[9:]
         text = PRO.choose(STATE, q.from_user.id, plan)
+        if q.from_user.id not in (ADMIN_IDS | set(STATE["admins"])):
+            CRM.note(STATE, q.from_user.id, CB.I.Result(CB.I.PAY_HOW, [CB.I.PAY_HOW], 1.0))
         try:   # copy buttons first; an older Telegram app/server answer → the same text without them
             await bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, reply_markup=PRO.pay_markup(STATE, plan))
         except TelegramError as e:
@@ -1845,7 +1871,8 @@ async def on_button(bot: Bot, q) -> None:
     elif data.startswith(("pro:ok:", "pro:no:")):
         if q.from_user.id not in (ADMIN_IDS | set(STATE["admins"])):
             return
-        note = await PRO.decide(bot, STATE, data[7:], data.startswith("pro:ok:"), send)
+        note = await PRO.decide(bot, STATE, data[7:], data.startswith("pro:ok:"), send, q.from_user.id)
+        CB.decided(STATE, data[7:], q.from_user.id)
         try:
             await q.answer(note)
             await q.edit_message_caption((q.message.caption_html or "") + f"\n\n<b>{escape(note)}</b> ← {escape(q.from_user.first_name or '')}",
@@ -3728,6 +3755,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
         await gold_owner_job(bot, state, now)   # 🔔 owner's gold push alerts: every minute, every day
     except Exception:
         log.exception("gold owner job failed")
+    try:
+        await CB.job(bot, state, now, send, ADMIN_IDS)   # 🧾 daily admin radar, clean-up, approved follow-ups
+    except Exception:
+        log.exception("crm job failed")
     try:
         await leads_job(bot, state, now)   # 🧲 new public channels/groups for the owner to contact himself
     except Exception:

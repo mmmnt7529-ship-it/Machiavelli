@@ -209,7 +209,8 @@ def wants(state: dict, uid: int) -> str | None:
 
 # ---------- payments ----------
 
-def new_payment(state: dict, uid: int, name: str, username: str | None, file_id: str) -> tuple[str, dict]:
+def new_payment(state: dict, uid: int, name: str, username: str | None, file_id: str, uniq: str = "",
+                src: str = "") -> tuple[str, dict]:
     p = S(state)
     plan, _, seen = p["want"].pop(str(uid)).partition(":")
     price = int(seen) if seen.isdigit() else PLANS[plan]["price"]
@@ -218,6 +219,13 @@ def new_payment(state: dict, uid: int, name: str, username: str | None, file_id:
     p["pay"][pid] = {"uid": uid, "name": name[:40], "user": username or "", "plan": plan,
                      "price": price, "file": file_id, "status": "waiting",
                      "at": datetime.now(M.TZ).strftime("%Y-%m-%d %H:%M")}
+    if src:
+        p["pay"][pid]["src"] = src          # the campaign link this person last came from
+    if uniq:                                # the same picture sent before, by anyone → the admin is warned
+        dup = next((k for k, x in p["pay"].items() if x.get("uniq") == uniq), None)
+        p["pay"][pid]["uniq"] = uniq
+        if dup:
+            p["pay"][pid]["dup"] = dup
     return pid, p["pay"][pid]
 
 
@@ -225,7 +233,8 @@ def admin_caption(pid: str, pay: dict) -> str:
     plan = dict(PLANS[pay["plan"]], price=pay["price"])
     who = escape(pay["name"]) + (f" (@{escape(pay['user'])})" if pay["user"] else "")
     return (f"💳 <b>تحويل ميكا برو #{pid}</b>\n👤 {who} · <code>{pay['uid']}</code>\n"
-            f"🎫 {plan['name']} — <b>{plan['price']} ج</b>\n🕒 {pay['at']}\n\n"
+            f"🎫 {plan['name']} — <b>{plan['price']} ج</b>\n🕒 {pay['at']}\n"
+            + (f"⚠️ <b>نفس الصورة دي اتبعتت قبل كده في #{pay['dup']}</b>\n" if pay.get("dup") else "") + "\n"
             "افتح فودافون كاش واتأكد إن المبلغ وصل فعلًا قبل ما تدوس ✅")
 
 
@@ -267,12 +276,13 @@ async def invite(bot: Bot, state: dict, uid: int, exp: str, send) -> None:
         r["pending"].remove(uid)
 
 
-async def decide(bot: Bot, state: dict, pid: str, ok: bool, send) -> str:
+async def decide(bot: Bot, state: dict, pid: str, ok: bool, send, by: int = 0) -> str:
     """Admin pressed ✅/❌. Returns a short note for the admin's toast."""
     pay = S(state)["pay"].get(pid)
     if not pay or pay["status"] != "waiting":
         return "اتعمله قرار قبل كده"
     uid = int(pay["uid"])
+    pay.update(by=by, done=datetime.now(M.TZ).strftime("%Y-%m-%d %H:%M"))
     if not ok:
         pay["status"] = "rejected"
         await send(bot, uid, "⚠️ ماقدرناش نلاقي تحويلك. لو حوّلت فعلًا، ابعت صورة أوضح فيها رقم العملية "
@@ -282,7 +292,8 @@ async def decide(bot: Bot, state: dict, pid: str, ok: bool, send) -> str:
     S(state)["paid"].setdefault(str(uid), []).append(pid)
     exp = extend(state, uid, PLANS[pay["plan"]]["days"])
     await send(bot, uid, f"🎉 <b>أهلًا بيك في ميكا برو</b> 👑\nاشتراكك شغال لحد <b>{exp}</b>.\n\n{FEATURES}\n\n"
-                         f"جرب دلوقتي: <code>/deep COMI</code>\n\n{DISCLAIMER}")
+                         f"جرب دلوقتي: <code>/deep COMI</code>\n\n{DISCLAIMER}",
+               markup=InlineKeyboardMarkup([[InlineKeyboardButton("🧭 ابدأ من هنا", callback_data="cm:onb")]]))
     await invite(bot, state, uid, exp, send)
     return f"اتفعل لحد {exp}"
 

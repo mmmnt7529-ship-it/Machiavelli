@@ -9,7 +9,8 @@ over anything a skill suggests.
 - What members get (all real, all free): stock cards with prices confirmed by two sources (Yahoo +
   TradingView), the 09:45 morning message, the pre-session scenario, session status, live risers/fallers,
   filtered Egyptian market news, alerts on watched stocks, ~760 built-in answers about investing basics.
-- Paid: nothing. The only "reward" is 14 days in the private VIP group for every 3 friends who are NEW to
+- Paid (optional): ميكا برو 149 EGP / 30 days or 399 / 90 days, inside the bot. The channel's separate private group is
+  reported as 535 / 30 days: quote it only once an admin confirmed it with /private. Free reward: 14 days in the private VIP group for every 3 friends who are NEW to
   the bot and pick their type (investor / trader / beginner) — `bot/mika.py`.
 
 ## Audience
