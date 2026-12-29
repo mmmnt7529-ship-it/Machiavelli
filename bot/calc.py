@@ -10,7 +10,8 @@ N = r"(\d+(?:\.\d+)?)"
 FOOT = "\n\n<i>🧮 حساب بس من الأرقام اللي كتبتها، من غير العمولة والضرايب. مش توصية شراء أو بيع.</i>"
 
 BUY_W = r"(?:اشتريت|شريت|اشتري|داخل|دخلت|شاري|جايبه|جبته|جبت|متوسطي|سعر شرايا|سعر الشرا|شرايي)"
-NOW_W = r"(?:السعر|سعره|دلوقتي|دلوقت|بقي|بقا|وصل|الحالي|النهارده|هو|بقى|نزل ل|نزل|طلع ل|طلع)"
+SELL_W = r"(?:بعتهم|بعتها|بعته|بعت|بيعت|هبيع|ابيع|خرجت|قفلت)"
+NOW_W = r"(?:بعتهم|بعتها|بعته|بعت|بيعت|هبيع|ابيع|خرجت|قفلت|السعر|سعره|دلوقتي|دلوقت|بقي|بقا|وصل|الحالي|النهارده|هو|بقى|نزل ل|نزل|طلع ل|طلع)"
 AT = r"\s*(?:على|علي|عند|ب|بـ|بسعر|ب سعر|من|@)?\s*"
 PCT_W = r"(?:%|٪|في الميه|في الميا|في المية|بالميه|بالمية|في المائه)"
 
@@ -57,25 +58,28 @@ def average(t: str) -> str | None:
 
 def profit(t: str) -> str | None:
     """«اشتريت ب 10 والسعر 12» / «داخل على 8.5 ودلوقتي 7.9 ومعايا 300 سهم»"""
-    m1 = re.search(BUY_W + AT + N, t)
+    # «اشتريت 100 ب 10 وبعت ب 12»: the first number is the quantity when a price follows it (2026-12-29)
+    m0 = re.search(BUY_W + r"\s+" + N + r"\s*(?:سهم|اسهم)?\s*(?:على|علي|ب|بـ|بسعر|ب سعر|@)\s*" + N, t)
+    m1 = m0 or re.search(BUY_W + AT + N, t)
     if not m1:
         return None
     rest = t[m1.end():]
     m2 = re.search(NOW_W + AT + N, rest)
     if not m2:
         return None
-    buy, now = _f(m1.group(1)), _f(m2.group(1))
+    buy, now = (_f(m0.group(2)), _f(m2.group(1))) if m0 else (_f(m1.group(1)), _f(m2.group(1)))
     if buy <= 0 or now <= 0:
         return None
     qm = re.search(N + r"\s*(?:سهم|اسهم)", t)
-    qty = _f(qm.group(1)) if qm and _f(qm.group(1)) not in (buy, now) else None
+    qty = _f(m0.group(1)) if m0 else (_f(qm.group(1)) if qm and _f(qm.group(1)) not in (buy, now) else None)
+    sold = bool(re.search(SELL_W, rest))
     ch = (now - buy) / buy * 100
     word = "كسبان" if now > buy else ("خسران" if now < buy else "على التعادل")
-    out = (f"🧮 <b>مكسبك / خسارتك</b>\n\nسعر الشرا: <b>{px(buy)}</b>\nالسعر دلوقتي: <b>{px(now)}</b>\n"
+    out = (f"🧮 <b>مكسبك / خسارتك</b>\n\nسعر الشرا: <b>{px(buy)}</b>\n{'سعر البيع' if sold else 'السعر دلوقتي'}: <b>{px(now)}</b>\n"
            f"التغير: <b>{_pct(ch)}</b> · {word}")
     if qty:
         out += f"\nعلى {qty:g} سهم: <b>{(now - buy) * qty:+,.2f}</b> جنيه".replace("+-", "-")
-    if now < buy:
+    if now < buy and not sold:
         need = (buy / now - 1) * 100
         out += f"\n\nعشان ترجع لسعر شراك، السهم محتاج يطلع <b>{need:.2f}%</b> من {px(now)}."
     return out + FOOT

@@ -608,7 +608,8 @@ ACTIONS = [
                 "الاسهم النازله", "اكتر سهم طالع", "اكتر الاسهم طالعه", "اكتر سهم نازل", "مين طالع", "مين نازل",
                 "الطالع والنازل", "egx30 عامل ايه", "المؤشر عامل ايه", "مؤشر البورصه", "البورصه عامله ايه",
                 "التقرير", "تقرير النهارده", "تقرير السوق", "الماركت", "ايه الاحوال", "الاحوال ايه", "ايه الجديد",
-                "في جديد", "فيه جديد", "اخر الاخبار في السوق"]),
+                "في جديد", "فيه جديد", "اخر الاخبار في السوق", "egx30", "egx 30", "المؤشر", "مؤشر egx30",
+                "المؤشر الرئيسي", "ايجي اكس 30", "اي جي اكس 30"]),
     ("spec", ["رادار المضاربه", "اسهم المضاربه", "اسهم مضاربه", "المضاربه النهارده"]),
     ("key", ["المفتاح", "مفتاح ميكا", "ازاي ادعو صحابي", "ادعو صحابي", "لينك الدعوه", "اللينك بتاعي",
              "الجروب الخاص", "ادخل الجروب الخاص", "14 يوم", "vip", "الفي اي بي"]),
@@ -686,8 +687,10 @@ async def send_compare(bot: Bot, state: dict, chat_id: int, uid: int | None, arg
         miss = CMP.unknown_words(arg or "", resolve, syms) if (arg or "").strip() else []
         if syms or miss:   # tell exactly what was (and wasn't) understood instead of the bare help
             got = f"فهمت {escape(syms[0])} بس. " if syms else ""
-            await send(bot, chat_id, f"⚖️ {got}مش لاقي سهم باسم «{escape(' '.join(miss[:3]))}». "
-                                     "اكتب الكود أو اسم الشركة، مثلًا: <code>قارن COMI ETEL</code>" + CMP.FOOT)
+            why = (f"مش لاقي سهم باسم «{escape(' '.join(miss[:3]))}». " if miss
+                   else "المقارنة محتاجة سهم تاني جنبه. ")
+            await send(bot, chat_id, f"⚖️ {got}{why}اكتب الكود أو اسم الشركة، مثلًا: "
+                                     f"<code>قارن {escape(syms[0]) if syms else 'COMI'} ETEL</code>" + CMP.FOOT)
         else:
             await send(bot, chat_id, CMP.HELP)
         return
@@ -902,9 +905,9 @@ async def chat_reply(bot: Bot, msg) -> None:
         await send(bot, msg.chat.id, "🤔 <b>تقصد أنهي سهم؟</b>", reply_to=reply_to,
                    markup=symbols_keyboard(syms, private, BOT_USERNAME))
     elif reply and reply.startswith("K:"):
-        from .mika_kb import entry
+        from .mika_kb import entry, tg_text
         title, body, _ = entry(int(reply[2:]))
-        await send(bot, msg.chat.id, f"💡 <b>{escape(title)}</b>\n\n{escape(body)}\n\n"
+        await send(bot, msg.chat.id, f"💡 <b>{escape(title)}</b>\n\n{escape(tg_text(body))}\n\n"
                    "<i>عندك سؤال تاني؟ اكتبه زي ما بتتكلم، أو اكتب اسم أي سهم.</i>", reply_to=reply_to,
                    markup=help_keyboard() if private else None)
     elif reply == "H":
@@ -1197,6 +1200,8 @@ async def personal_text(bot: Bot, state: dict, msg, u: dict) -> bool:
     if t.strip(" ؟?") in ("السعر العادل", "القيمة العادلة", "القيمه العادله", "اساسيات", "أساسيات", "تحليل بالسعر العادل"):
         await send_fair_list(bot, cid, "disc", msg.from_user.id, state)
         return True
+    if re.match(r"^(تنبيه|نبه|نبهنى|ابعتلي لو)\s", t) and re.search(r"\d", t):   # «تنبيه COMI 130» = «نبهني COMI 130»
+        t = "نبهني " + t.split(None, 1)[1]
     if not t.startswith(("نبهني", "نبّهني", "ذكرني", "اشتريت", "شريت", "بعت", "/")):
         from . import worldask as WA   # «بيتكوين», «تحليل الدهب», «اسهم امريكا» → the real tools, not «البورصة بس»
         r = WA.route(t)
@@ -1230,7 +1235,6 @@ async def personal_text(bot: Bot, state: dict, msg, u: dict) -> bool:
         await send(bot, cid, await asyncio.to_thread(F.compare, *syms) if syms
                    else "اكتب كده: <code>قارن COMI و CIEB</code> أو <code>قارن طلعت مصطفى و بالم هيلز</code>", markup=menu)
     elif t.startswith("تابع"):
-        from .symbols import resolve
         sym = resolve(t[4:])[0]
         await send(bot, cid, watch_toggle(state, u, sym) if sym else "اكتب كده: <code>تابع COMI</code> أو <code>تابع جهينة</code>", markup=menu)
     elif t in ("محفظتي", "المحفظة", "محفظه"):
@@ -1814,11 +1818,11 @@ async def on_button(bot: Bot, q) -> None:
         except TelegramError:
             await send(bot, chat_id, text, markup=sector_keyboard(i))
     elif data.startswith("k:"):
-        from .mika_kb import KB, entry
+        from .mika_kb import KB, entry, tg_text
         i = int(data[2:]) if data[2:].isdigit() else -1
         if 0 <= i < len(KB):
             title, body, _ = entry(i)
-            await send(bot, chat_id, f"💡 <b>{escape(title)}</b>\n\n{escape(body)}\n\n"
+            await send(bot, chat_id, f"💡 <b>{escape(title)}</b>\n\n{escape(tg_text(body))}\n\n"
                        "<i>عندك سؤال تاني؟ اكتبه زي ما بتتكلم، أو اكتب اسم أي سهم.</i>", markup=help_keyboard())
     elif data.startswith("n:"):
         await send_stock_news(bot, chat_id, data[2:])
@@ -4359,7 +4363,8 @@ async def target_hits(bot: Bot, state: dict) -> None:
 async def personal_summaries(bot: Bot, state: dict) -> int:
     """After the daily report: a personal note for each subscriber (portfolio, watchlist, alerts, tips),
     and the speculation radar for traders."""
-    ch = await asyncio.to_thread(P.day_changes, F.personal_symbols(state)) if F.personal_symbols(state) else {}
+    from .market import last_changes   # the session just closed, TradingView-patched when Yahoo lags
+    ch = await asyncio.to_thread(last_changes, F.personal_symbols(state)) if F.personal_symbols(state) else {}
     spec = None
     sent = 0
     sleep = CARE.asleep(state)

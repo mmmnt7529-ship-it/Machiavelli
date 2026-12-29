@@ -601,6 +601,8 @@ def build_report_full(website_url: str, data=None, require_date: str | None = No
             log.exception("market data fetch failed")
             data = None
     raw = analyze(*data) if data is not None and not data[0].empty else {}
+    if not require_date and raw:
+        raw = latest_closes(raw)
     if require_date:
         raw = final_stats(raw, require_date)
         if not final_ready(raw, require_date):
@@ -656,10 +658,37 @@ def build_report_full(website_url: str, data=None, require_date: str | None = No
     return "\n".join(lines), featured
 
 
+def latest_closes(raw: dict) -> dict:
+    """On-demand report/radar (2026-12-29: /report said «آخر إغلاق 2026-12-27» on the 29th): Yahoo's EGX bars are
+    often a session behind, so the last FINISHED session is taken from TradingView for every stock that reconciles
+    with Yahoo (same rules as live). During today's session (before 15:10 Cairo) today's bar is not a close: skipped."""
+    from collections import Counter
+    from datetime import datetime as _dt
+    from zoneinfo import ZoneInfo as _Z
+    try:
+        tv = tv_snapshot()
+        days = Counter(d for s, d in getattr(tv, "days", {}).items() if s in WATCHLIST)
+        if not days:
+            return raw
+        day = days.most_common(1)[0][0]
+        now = _dt.now(_Z("Africa/Cairo"))
+        if day == now.strftime("%Y-%m-%d") and now.strftime("%H:%M") < "15:10":
+            return raw
+        if not raw or max(r["date"] for r in raw.values()) >= day:
+            return raw
+        rec = reconcile(raw, tv, day)
+        if len(rec) >= 0.5 * len([s for s in raw if s in WATCHLIST]):
+            log.info("on-demand data brought to %s from TradingView (%d stocks reconciled)", day, len(rec))
+            return {**raw, **rec}
+    except Exception:
+        log.exception("latest closes failed")
+    return raw
+
+
 def build_spec_report() -> tuple[str, list[str]]:
     """Speculation radar only (for /mudarba): (HTML text, symbols)."""
     try:
-        stats = fresh(analyze(*_fetch()))
+        stats = fresh(latest_closes(analyze(*_fetch())))
     except Exception:
         log.exception("market data fetch failed")
         return "⚠️ بيانات السوق مش متاحة دلوقتي، جرّب كمان شوية.", []
@@ -842,6 +871,31 @@ def live_changes(symbols: list[str]) -> dict[str, tuple[float, float]]:
         return {}
     return {s: (r["last"], r["pct"]) for s, r in stats.items() if s != INDEX}
 
+
+
+def last_changes(symbols: list[str]) -> dict[str, tuple[float, float]]:
+    """symbol -> (price, % change) of the latest session for watch lists and personal summaries.
+    During the session: today's live numbers (`live_changes` rules). Otherwise: the last finished session, from
+    TradingView where it reconciles with Yahoo (Yahoo alone is often a session behind; 2026-12-29 /watch showed
+    «مفيش بيانات» for every stock)."""
+    from datetime import datetime as _dt
+    from zoneinfo import ZoneInfo as _Z
+    syms = sorted(set(symbols))
+    if not syms:
+        return {}
+    now = _dt.now(_Z("Africa/Cairo"))
+    if now.weekday() in (6, 0, 1, 2, 3) and "10:00" <= now.strftime("%H:%M") < "15:10":
+        live = live_changes(syms)
+        if live:
+            return live
+    try:
+        data = yf.download([f"{s}.CA" for s in syms], period="1mo", interval="1d", progress=False,
+                           auto_adjust=False, group_by="column", threads=True)
+        stats = fresh(latest_closes(analyze(data["Close"], data["Volume"])))
+    except Exception:
+        log.exception("last changes fetch failed")
+        return {}
+    return {s: (r["last"], r["pct"]) for s, r in stats.items() if s != INDEX}
 
 
 def build_wrap(day: str, alerted: list[str], radar: list[str], hits: list[str], record: str) -> tuple[str, list[str]]:

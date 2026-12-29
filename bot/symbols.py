@@ -198,6 +198,37 @@ def _words(text: str) -> list[str]:
     return [w for w in norm(text).split() if w not in STOP and not w.replace(".", "").isdigit()]
 
 
+# listed tickers that are also everyday English/franco words: typed in small letters they are not a stock
+TICKER_WORDS = {"FIRE", "TOUR", "MISR", "ALEX", "SINA", "MENA", "BONY", "POCO", "TORA", "GROV", "VERT", "ROTO", "MILS",
+                "NAMI", "KORA", "TALM", "LUTS", "SPRK", "RUBX", "COPR", "GEOS", "ELAB", "MAAL", "WKOL"}
+
+
+def _osa1(a: str, b: str) -> bool:
+    """a and b differ by exactly one edit (substitution, insertion, deletion or swap of neighbours)."""
+    if a == b or abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        d = [i for i in range(len(a)) if a[i] != b[i]]
+        return len(d) == 1 or (len(d) == 2 and d[1] == d[0] + 1 and a[d[0]] == b[d[1]] and a[d[1]] == b[d[0]])
+    s, l = (a, b) if len(a) < len(b) else (b, a)
+    return any(l[:i] + l[i + 1:] == s for i in range(len(l)))
+
+
+def _one_off(w: str) -> str | None:
+    """The single listed ticker one typo away from `w` (ties → the bot's own list, same first two letters), else None."""
+    if w in _egx_all() or w in STOCKS:
+        return None
+    near = [k for k in set(_egx_all()) | set(STOCKS) if k.isalpha() and len(k) >= 4 and _osa1(w, k)]
+    if len(near) > 1:
+        near = [k for k in near if k in STOCKS and k[:2] == w[:2]] or [k for k in near if k[:2] == w[:2]]
+    return near[0] if len(near) == 1 else None
+
+
+def _egx_all() -> dict:
+    from .phonetic import EGX_ALL
+    return EGX_ALL
+
+
 def resolve(text: str) -> tuple[str | None, bool]:
     """Find the stock meant in `text`. Returns (symbol, exact). exact=False means a fuzzy guess."""
     # 1) a ticker typed directly
@@ -207,6 +238,8 @@ def resolve(text: str) -> tuple[str | None, bool]:
             return w.upper(), True
         if w.upper() in TICKER_ALIAS:
             return TICKER_ALIAS[w.upper()], True
+        if w.upper() in _egx_all() and (w.isupper() or w.upper() not in TICKER_WORDS):   # any listed ticker («ICID»), not only the 141
+            return w.upper(), True
     words = _words(text)
     if not words:
         return None, False
@@ -238,9 +271,11 @@ def resolve(text: str) -> tuple[str | None, bool]:
     ph, _ = _ph_find(text, STOP)
     if ph:
         return ph, False
-    # 5) an unknown ticker typed in Latin letters: let the data source try it
-    for w in re.findall(r"\b[A-Za-z]{4}\b", text):
-        return w.upper(), False
+    # 5) an unknown ticker typed in Latin letters: one letter off a listed ticker («MTEE» → MTIE) → that one, as a
+    #    guess; otherwise let the data source try it
+    for w in re.findall(r"\b[A-Za-z]{4,5}\b", text):
+        near = _one_off(w.upper())
+        return (near or w.upper()), False
     return None, False
 
 

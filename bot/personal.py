@@ -15,7 +15,33 @@ MAX_POSITIONS = 20
 
 
 def prices(symbols: list[str]) -> dict[str, float]:
-    """Latest price for each symbol (one batched request)."""
+    """Latest price for each symbol. Yahoo's EGX close is often a session behind (2026-12-29: «السعر دلوقتي 127.61»
+    when COMI was 126.50), so TradingView's price is used when it is tied to Yahoo's last close (same close, or
+    Yahoo = TradingView's previous close, or two sessions back); otherwise Yahoo's close, as before."""
+    y = _yahoo_prices(symbols)
+    if not y:
+        return y
+    try:
+        from .market import tv_snapshot, TV_TOL
+        tv = tv_snapshot()
+    except Exception:
+        return y
+    out = {}
+    for s, yl in y.items():
+        t = tv.get(s) if tv else None
+        if t and yl:
+            price, _chg, chg_abs, _vol = t
+            back = getattr(tv, "back", {}).get(s, [])
+            if (abs(price - yl) <= TV_TOL * yl or abs(price - chg_abs - yl) <= TV_TOL * yl
+                    or (len(back) == 2 and abs(back[1][1] - yl) <= 0.005 * yl)):
+                out[s] = float(price)
+                continue
+        out[s] = yl
+    return out
+
+
+def _yahoo_prices(symbols: list[str]) -> dict[str, float]:
+    """Yahoo's latest close for each symbol (one batched request)."""
     syms = sorted({s.upper() for s in symbols})
     if not syms:
         return {}
@@ -48,6 +74,8 @@ def _num(x: str) -> float | None:
 def add_alert(state: dict, uid: int, sym: str, target: float) -> str:
     from . import pro
     mine = [a for a in state["alerts"] if a["uid"] == uid]
+    if any(a["sym"] == sym and abs(a["price"] - target) < 1e-9 for a in mine):
+        return f"🔔 التنبيه ده موجود عندك بالفعل: {escape(sym)} عند {px(target)}\n\nشوف تنبيهاتك: /alerts"
     cap = pro.limit(state, uid, "alerts")
     if len(mine) >= cap:
         return f"⚠️ عندك {cap} تنبيهات بالفعل. امسح واحد من /alerts الأول." + pro.upsell(state, uid, "alerts")
@@ -81,7 +109,7 @@ def due_alerts(state: dict) -> list[tuple[int, str]]:
     """Check all alerts; remove the triggered ones and return (uid, message)."""
     if not state["alerts"]:
         return []
-    from .market import second_look, PRICE_TOL
+    from .market import tv_quote, cairo_today, PRICE_TOL
     now = prices([a["sym"] for a in state["alerts"]])
     fired, keep, checked = [], [], {}
 
@@ -92,8 +120,9 @@ def due_alerts(state: dict) -> list[tuple[int, str]]:
         p = now.get(a["sym"])
         hit = crossed(a, p)
         if hit:  # confirm with a second, separate fetch before alerting anyone
-            if a["sym"] not in checked:
-                checked[a["sym"]] = second_look(a["sym"])
+            if a["sym"] not in checked:   # a separate TradingView fetch: today's bar, traded, same price
+                q = tv_quote(a["sym"])
+                checked[a["sym"]] = (q["close"],) if q and q["day"] == cairo_today() and q["volume"] > 0 else None
             c = checked[a["sym"]]
             hit = bool(c and abs(c[0] - p) <= PRICE_TOL * p and crossed(a, c[0]))
             if not hit:
