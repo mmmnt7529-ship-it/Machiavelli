@@ -2152,6 +2152,43 @@ def pick_close(sym: str, day: str) -> tuple[float, float] | None:
     return (last, pct) if abs(pct) <= MAX_DAY_MOVE else None
 
 
+def close_on(sym: str, day: str) -> float | None:
+    """Official close of `sym` on session `day` (one of TradingView's last 3 sessions), even when Yahoo lags:
+    two separate TradingView fetches must give the same close for that dated bar, and Yahoo's own series must hold
+    the same close within a day of it, or (Yahoo behind) its last close must equal an earlier TradingView close."""
+    from .market import tv_quote
+    import yfinance as yf
+
+    def bars(q):
+        if not q:
+            return {}
+        d = {q["day"]: (q["close"], q["volume"])}
+        if "bar1" in q:
+            d[q["bar1"]["day"]] = (q["bar1"]["Close"], q["bar1"]["Volume"])
+            d[q["day2"]] = (q["close2"], 1)
+        return d
+    a = bars(tv_quote(sym))
+    time.sleep(0.3)
+    b = bars(tv_quote(sym))
+    if day not in a or day not in b or abs(a[day][0] - b[day][0]) > 0.001 * a[day][0] or a[day][1] <= 0:
+        return None
+    px = a[day][0]
+    try:
+        y = yf.Ticker(f"{sym.upper()}.CA").history(period="1mo", auto_adjust=False)["Close"].dropna()
+    except Exception:
+        return None
+    if y.empty:
+        return None
+    d0 = datetime.strptime(day, "%Y-%m-%d").date()
+    for ts, v in y.items():
+        if abs((ts.date() - d0).days) <= 1 and abs(float(v) - px) <= 0.005 * px:
+            return px
+    last = float(y.iloc[-1])
+    if y.index[-1].date() < d0 and any(dd < day and abs(last - c) <= 0.005 * c for dd, (c, _) in a.items()):
+        return px          # Yahoo behind: its last close is one of TradingView's earlier closes (same stock)
+    return None
+
+
 def picks_sections(state: dict, today: str) -> list[tuple[str, list[str]]]:
     sc = state.get("scenario_syms") or {}
     if sc.get("day") == today:
@@ -3970,7 +4007,8 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
     global CH_BUSY
     from . import challenge as CH
     c = CH.S(state)
-    if CH_BUSY or not c["players"] or state.get("last_wrap") != today or c.get("scored") == today or today > CH.END_DAY:
+    if (CH_BUSY or not c["players"] or state.get("last_wrap") != today or today > CH.END_DAY
+            or (c.get("scored") == today and c.get("entry_fix") == today)):
         return
     CH_BUSY = True
 
@@ -3978,16 +4016,30 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
         global CH_BUSY
         try:
             syms = CH.needed_syms(state)
+            late = CH.late_entries(state, today)     # players whose entry close was never recorded (Yahoo lagged)
 
             def fetch():
-                out = {}
+                out, back = {}, {}
                 for sym in syms:
-                    r = pick_close(sym, today)
+                    r = close_on(sym, today)
                     if r:
-                        out[sym] = r[0]
-                    time.sleep(0.5)
-                return out
-            closes = await asyncio.to_thread(fetch)
+                        out[sym] = r
+                    for day in sorted({d for d, ps in late.items() if sym in ps}):
+                        v = close_on(sym, day)
+                        if v:
+                            back.setdefault(day, {})[sym] = v
+                    time.sleep(0.3)
+                return out, back
+            closes, back = await asyncio.to_thread(fetch)
+            fixed = CH.backfill(state, back)
+            if fixed:
+                log.info("challenge: %d players got their real entry closes (%s)", fixed, ", ".join(sorted(back)))
+            if c.get("scored") == today:      # already scored and posted today: just the entry fix, no second board
+                c["entry_fix"] = today
+                for a in ADMIN_IDS | set(state["admins"]):
+                    await send(bot, a, f"🏆 تصحيح التحدي: {fixed} لاعب سعر دخولهم اتظبط على إغلاق أول جلسة بعد ما دخلوا "
+                                       f"({', '.join(sorted(back)) or '—'}).\n\n" + CH.admin_text(state))
+                return
             if not closes:
                 log.warning("challenge: no confirmed closes for %s yet (%d stocks) — will retry", today, len(syms))
                 return

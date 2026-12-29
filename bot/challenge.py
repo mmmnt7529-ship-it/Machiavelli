@@ -160,6 +160,36 @@ def apply_closes(state: dict, day: str, closes: dict[str, float]) -> None:
             if s in closes and p["base"]:
                 p["last"][s] = closes[s]
     c["scored"] = day
+    c["entry_fix"] = day
+
+
+def late_entries(state: dict, today: str) -> dict[str, set[str]]:
+    """{entry day: picks} for players whose first close after joining passed without being recorded: no entry yet,
+    or an entry taken on a later day because a close wasn't confirmed in time (2026-12-29: Yahoo was 2-3 sessions
+    behind on the 27th and 28th). The day is computed again from the join time, so it is never chosen with hindsight."""
+    out: dict[str, set[str]] = {}
+    for p in S(state)["players"].values():
+        want = base_day_for(datetime.strptime(p["joined"], "%Y-%m-%d %H:%M").replace(tzinfo=TZ))
+        if want < today and (not p["base"] or p["base_day"] > want) and not p.get("entry_checked") == want:
+            out.setdefault(want, set()).update(p["picks"])
+    return out
+
+
+def backfill(state: dict, back: dict[str, dict[str, float]]) -> int:
+    """Set each late player's entry to the confirmed closes of their real entry day (all 5 needed)."""
+    c, n = S(state), 0
+    for p in c["players"].values():
+        want = base_day_for(datetime.strptime(p["joined"], "%Y-%m-%d %H:%M").replace(tzinfo=TZ))
+        closes = back.get(want, {})
+        if (not p["base"] or p["base_day"] > want) and all(s in closes for s in p["picks"]):
+            old = dict(p["base"])
+            p["base"] = {s: closes[s] for s in p["picks"]}
+            p["base_day"] = want
+            p["entry_checked"] = want
+            if old:
+                p["entry_was"] = old       # kept for the record
+            n += 1
+    return n
 
 
 def _pct(v: float) -> str:
@@ -198,6 +228,8 @@ def me_text(state: dict, uid: int) -> str:
     for s in p["picks"]:
         b0, l0 = p["base"][s], p["last"].get(s, p["base"][s])
         L.append(f"{s}: دخول {px(b0)} ← آخر إغلاق {px(l0)} ({(l0 / b0 - 1) * 100:+.1f}٪)")
+    if p["base_day"] == S(state).get("scored"):
+        L += ["", f"ℹ️ سعر دخولك هو إغلاق {p['base_day']} نفسه، فالنتيجة صفر النهارده. الحساب الحقيقي من الجلسة الجاية."]
     L += duel_lines(state, uid)
     L += ["", f"<i>بعد إغلاق {S(state).get('scored')}.</i>", FOOT]
     return "\n".join(L)
