@@ -298,6 +298,13 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         return
     if not msg.text:
         return
+    if (msg.text.split(maxsplit=1) or [""])[0].lower() in ("/deal", "/terms", "/pitch"):
+        from .deal_review import preview
+        result = preview(msg.text, msg.chat.type == "private",
+                         bool(msg.from_user and msg.from_user.id in (ADMIN_IDS | set(state["admins"]))))
+        if result:
+            await send(bot, msg.chat.id, result)
+        return
     if msg.chat.type == "private" and msg.from_user:
         used(state, msg.from_user.id, IN.feature_of(text=msg.text))
     # 💬 subscription questions and payment problems come before the official-group gate: nobody joins a group to ask a price
