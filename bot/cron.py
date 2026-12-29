@@ -683,7 +683,13 @@ async def send_compare(bot: Bot, state: dict, chat_id: int, uid: int | None, arg
     pro = chat_id > 0 and fund_pro(state, uid)
     syms = CMP.split_syms(arg or "", resolve)
     if len(syms) < 2:
-        await send(bot, chat_id, CMP.HELP)
+        miss = CMP.unknown_words(arg or "", resolve, syms) if (arg or "").strip() else []
+        if syms or miss:   # tell exactly what was (and wasn't) understood instead of the bare help
+            got = f"فهمت {escape(syms[0])} بس. " if syms else ""
+            await send(bot, chat_id, f"⚖️ {got}مش لاقي سهم باسم «{escape(' '.join(miss[:3]))}». "
+                                     "اكتب الكود أو اسم الشركة، مثلًا: <code>قارن COMI ETEL</code>" + CMP.FOOT)
+        else:
+            await send(bot, chat_id, CMP.HELP)
         return
     cap = CMP.PRO_N if pro else CMP.FREE_N
     extra = ""
@@ -2101,7 +2107,7 @@ def picks_sections(state: dict, today: str) -> list[tuple[str, list[str]]]:
             ("📉 مرشحة الصبح للهبوط", down), ("👀 أسهم سلطنا عليها الضوء النهارده", spots)]
 
 
-EXTRA_NAMES = {"ICID": "العالمية للاستثمار والتنمية", "FERC": "فيركيم مصر للأسمدة", "AJWA": "أجواء للصناعات الغذائية"}
+from .symbols import EXTRA_AR as EXTRA_NAMES
 
 
 def build_picks_wrap(day: str, sections: list[tuple[str, list[str]]]) -> tuple[str, list[str]]:

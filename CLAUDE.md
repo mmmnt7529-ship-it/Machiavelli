@@ -358,7 +358,10 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - ⚖️ قارن ميكا (`bot/compare.py`, owner 2026-12-27 «تطوير قوي للعام + مخصوص لبرو»): «قارن COMI ETEL» / «قارن فوري جهينة» /
   /qaren in private: `FC.compute` per stock (same two-source checks), side by side, «—» for anything unconfirmed, no winner.
   Free 2 stocks, Pro 4 + quality rows (ROE, margins, D/E, P/B, current ratio, median of methods). `split_syms` = best split
-  into exact names. 🔥 /trend or «الأكثر سؤالا»: stocks asked about in the bot in the last 2 days (`interest.asked`, people
+  into exact names. Any of the ~298 listed tickers typed as-is counts (`compare._listed`, «ICID CLHO» used to fall to the
+  help text); if a name isn't understood the member is told which word. Yahoo a quarter behind on profit → the P/E
+  from TradingView alone, labelled «TradingView بس» (`pe_tv`, no fair value from it). Arabic names for listed stocks
+  outside the 141: `symbols.EXTRA_AR`. 🔥 /trend or «الأكثر سؤالا»: stocks asked about in the bot in the last 2 days (`interest.asked`, people
   counted), buttons to confirmed cards. Menu buttons `cmp` / `tr`. 👑 `cron.pro_fair_watch`: once a day (16:30–21:30) after
   today's 180 list is done, each Pro member gets their watch + portfolio stocks vs the fair range (`pro["fairdm"]`).
   One «🆕 الجديد في ميكا» post 2026-12-27 16:10 (CORP_POSTS `new_20261227`: groups + official group + subscribers).

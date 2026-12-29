@@ -32,6 +32,12 @@ CACHE: dict[str, tuple[float, str | None]] = {}
 TTL = 3 * 3600
 
 
+def _name(sym: str, tv: dict) -> str:
+    from .symbols import display
+    n = display(sym)
+    return n if n != sym else (tv.get("description") or sym)
+
+
 def _tv_day(tv: dict) -> str | None:
     """TradingView's own session date for the price shown (Yahoo's label can be a session or two behind)."""
     from datetime import datetime
@@ -195,7 +201,7 @@ def compute(sym: str, tv: dict | None = None, yh: dict | None = None) -> tuple[d
             or _close(tv.get("close[2]"), yh["close"], 0.003)):
         return None, "المصدرين مش متفقين على آخر سعر للسهم، فمش هطلع البطاقة دلوقتي."
     d = {"sym": sym, "tv": tv, "price": price, "chg": tv.get("change"), "m1": yh.get("m1"), "date": _tv_day(tv) or yh["date"],
-         "name": NAMES.get(sym) or tv.get("description") or sym}
+         "name": _name(sym, tv)}
     if _close(tv.get("price_52_week_high"), yh["hi"], 0.01) and _close(tv.get("price_52_week_low"), yh["lo"], 0.01):
         d["hi"], d["lo"] = tv["price_52_week_high"], tv["price_52_week_low"]
     d["ni_ok"] = ni_ok = _close(tv.get("net_income_ttm"), yh.get("ni4"), 0.02)
@@ -207,6 +213,10 @@ def compute(sym: str, tv: dict | None = None, yh: dict | None = None) -> tuple[d
     d["dps"] = dps = tv.get("dps_common_stock_prim_issue_fy")
     d["yield"] = dps / price * 100 if dps else None
     d["pe"] = price / eps if eps and eps > 0 else None
+    # Yahoo's last quarter often lags TradingView's by one: then the P/E from TradingView alone is shown, labelled
+    # «TradingView بس» (on-demand private cards only; the fair value still needs both sources).
+    tv_eps = tv.get("earnings_per_share_basic_ttm")
+    d["pe_tv"] = price / tv_eps if not ni_ok and tv_eps and tv_eps > 0 else None
     d["fwd"] = tv.get("earnings_per_share_forecast_next_fy")
     d["fair"] = fair(eps, d["bv"]) if eps else None
     return d, ""
@@ -307,8 +317,11 @@ def render(d: dict, pro: bool = False, store: dict | None = None) -> str:
               + (f" ({_pct(d['ni_g'])})" if d["ni_g"] is not None else ""), ""]
         if d["eps"]:
             L += [f"📌 ربحية السهم: {px(d['eps'])} جنيه", ""]
+    elif d.get("pe_tv") and tv.get("net_income_ttm"):
+        L += [f"📌 صافي الربح آخر 12 شهر: {_num(tv['net_income_ttm'])} · ربحية السهم {px(tv['earnings_per_share_basic_ttm'])} جنيه "
+              f"· مكرر {d['pe_tv']:.1f} <i>(TradingView بس: Yahoo لسه على ربع أقدم، فمفيش سعر عادل)</i>", ""]
     else:
-        L += ["📌 صافي الربح وربحية السهم: المصدرين مش متفقين على آخر أرباح، فمش هكتب رقم.", ""]
+        L += ["📌 صافي الربح وربحية السهم: مش متاحين من المصدرين دلوقتي، فمش هكتب رقم.", ""]
     if d["dps"]:
         L += [f"📌 التوزيعات: {px(d['dps'])} جنيه للسهم عن آخر سنة مالية، يعني {d['yield']:.1f}٪ على سعر النهارده", ""]
     else:
