@@ -150,8 +150,14 @@ _ASKS = re.compile(r"\b(?:عاوز|حابب|فيه|في|عندكم|ايه|ابع
 _NO = re.compile(r"\b(?:مش|لا|ما|مو|بلاش|محدش|كفايه|مبقتش)\b|\b(?:ما ?|م)تبعت\w*")
 
 
+# «كان إعلان النهارده ولا خبر قديم؟»: a company's announcement and «ولا» meaning «or», not our ads and a refusal (2026-12-29)
+_NEWSQ = re.compile(r"\b(?:ال)?(?:اعلان|خبر)\b.{0,25} ولا (?:ال)?(?:اعلان|خبر|قديم|جديد|متعاد|من)")
+
+
 def _keeps(c: str) -> bool:
     """They want our messages, or are only asking about them. «عايز العروض» asks; «والله ما عايز عروض» doesn't."""
+    if _NEWSQ.search(c) and not re.search(rf"{_STOP}|{_NOWANT}|{_TIRED}|\b(?:مش|لا|بلاش|كل يوم)\b", c):
+        return True
     return bool(_NOTOUT.search(c)) or bool((m := _ASKS.search(c)) and not _NO.search(c[:m.start() + 1] + " "))
 
 

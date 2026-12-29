@@ -41,6 +41,7 @@ from . import crm_bot as CB
 from . import crm_insight as IN
 from . import crm_link as CL
 from . import crm_deploy as CD
+from . import workshop as WS
 from .config import (
     ADMIN_IDS, BOT_NAME, DAILY_TIME, GROUP_CHAT_ID, LOGO_PATH, TELEGRAM_BOT_TOKEN,
     TIMEZONE, WEBSITE_URL,
@@ -388,6 +389,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
             elif arg == "pro":
                 text, kb = PRO.menu(state, user.id)
                 await send(bot, chat.id, text, markup=kb)
+            elif WS.on(state, user.id, ADMIN_IDS) and F.user(state, user.id, user.first_name)["type"]:
+                await WS.show(bot, state, user.id, "home:", send, None, ADMIN_IDS)
             else:
                 await send(bot, chat.id, welcome(), photo=True, markup=menu_keyboard(True, BOT_USERNAME))
                 u = F.user(state, user.id, user.first_name)
@@ -416,6 +419,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
             await send(bot, a_id, f"👑 «{escape(chat.title or '')}» بقى جروب ميكا الخاص. المشتركين في برو هيوصلهم لينك دخوله.")
     elif cmd == "/forgetme" and private and user:
         CRM.forget(state, user.id)
+        WS.root(state)["u"].pop(str(user.id), None)
+        WS.SESS.pop(user.id, None)
         await send(bot, chat.id, "🧹 مسحت محادثات الاشتراك ومصدر دخولك وملاحظات الإدارة عنك. سجل التحويلات بيفضل علشان الحسابات.")
     elif cmd in ("/stop", "/unsubscribe") and private:
         CB.stop(state, chat.id, cmd)
@@ -447,6 +452,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     elif not admin:
         return
     elif private and await CB.admin(bot, state, user.id, chat.id, cmd, arg, send, BOT_USERNAME, msg.message_id):
+        return
+    elif private and cmd in ("/ws", "/fact", "/facts", "/wspreview") and await WS.admin(bot, state, user.id, cmd, arg, send, ADMIN_IDS):
         return
     elif cmd in ("/perms", "/permissions") and private:
         await send(bot, chat.id, await perms_text(bot, state))
@@ -907,6 +914,8 @@ async def chat_reply(bot: Bot, msg) -> None:
             await send(bot, msg.chat.id, reply, markup=menu_keyboard(True, BOT_USERNAME) if done else None)
             return
         u = F.user(STATE, msg.from_user.id, msg.from_user.first_name)
+        if msg.chat.id == msg.from_user.id and await WS.text(bot, STATE, msg.from_user.id, msg.text, send, ADMIN_IDS):   # ♟️ ورشة السهم: «ليه نزل؟», «أقدر أصفي؟», follow-ups
+            return
         if await personal_text(bot, STATE, msg, u):
             return
     if not (private or to_bot or mentioned) and "تحليل" not in msg.text:
@@ -1005,10 +1014,17 @@ async def chat_reply(bot: Bot, msg) -> None:
     elif reply and reply.startswith("K:"):
         from .mika_kb import entry, tg_text
         title, body, _ = entry(int(reply[2:]))
+        near_q = WS.guess(STATE, msg.from_user.id, msg.text, ADMIN_IDS) if private else []
         await send(bot, msg.chat.id, f"💡 <b>{escape(title)}</b>\n\n{escape(tg_text(body))}\n\n"
                    "<i>عندك سؤال تاني؟ اكتبه زي ما بتتكلم، أو اكتب اسم أي سهم.</i>", reply_to=reply_to,
-                   markup=help_keyboard() if private else None)
+                   markup=(InlineKeyboardMarkup([[InlineKeyboardButton("🤔 ولا تقصد: " + b[0].text, callback_data=b[0].callback_data)] for b in near_q[:2]] + list(help_keyboard().inline_keyboard)) if near_q else help_keyboard()) if private else None)
     elif reply == "H":
+        asked = WS.guess(STATE, msg.from_user.id, msg.text, ADMIN_IDS) if private else []
+        if asked:                            # ♟️ close to one of the workshop's questions: ask, don't guess
+            await send(bot, msg.chat.id, "🤔 <b>تقصد واحدة من دي؟</b>\nدوس عليها، أو اكتبها بطريقة تانية.", reply_to=reply_to,
+                       markup=InlineKeyboardMarkup(asked + [[InlineKeyboardButton("❓ كل الأوامر", callback_data="h"), InlineKeyboardButton("💬 المساعدة", callback_data="cm:home")]]))
+            note_unknown(STATE, msg.text, True)
+            return
         text = await ai_reply(msg) if private else None
         if text:
             await send(bot, msg.chat.id, f"🧠 {escape(text)}", reply_to=reply_to, markup=help_keyboard())
@@ -1738,6 +1754,9 @@ async def show_stock(bot: Bot, chat_id, sym: str, private: bool = True, reply_to
     if private:
         u = F.user(STATE, chat_id)
         markup = F.card_keyboard(sym, u, metrics(hist), BOT_USERNAME or 'Machiavelli_Borsa_bot')
+        if WS.on(STATE, int(asker or chat_id), ADMIN_IDS):
+            markup = InlineKeyboardMarkup([[InlineKeyboardButton("❓ ليه السعر اتغيّر؟", callback_data=f"ws:why:{sym}"),
+                                            InlineKeyboardButton("🆘 عندي مشكلة فيه", callback_data=f"ws:st:{sym}")], *markup.inline_keyboard])
     else:
         markup = InlineKeyboardMarkup([[InlineKeyboardButton(
             "⭐ تابع السهم ونبهني", url=f"https://t.me/{BOT_USERNAME}?start=a_{sym}")]])
@@ -1811,6 +1830,10 @@ async def on_button(bot: Bot, q) -> None:
             and not MG.exempt(STATE, q.from_user.id, ADMIN_IDS | set(STATE["admins"]), PRO.is_pro)
             and not await MG.is_member(bot, STATE, q.from_user.id)):
         await send(bot, chat_id, MG.gate_text(STATE), markup=MG.keyboard(STATE))
+        return
+    if data.startswith("ws:"):
+        if chat_id == q.from_user.id:      # private only: nobody's numbers in a group
+            await WS.button(bot, STATE, q, data, send, ADMIN_IDS)
         return
     if data == "m":
         try:
@@ -3820,6 +3843,11 @@ async def scheduled(bot: Bot, state: dict) -> None:
         await CB.job(bot, state, now, send, bosses())   # 🧾 daily admin radar, clean-up, approved follow-ups
     except Exception:
         log.exception("crm job failed")
+    try:
+        WS.ADMIN_IDS = ADMIN_IDS
+        await WS.job(bot, state, now, send)   # ♟️ alerts members asked the workshop for (opt-in only)
+    except Exception:
+        log.exception("workshop job failed")
     try:
         await leads_job(bot, state, now)   # 🧲 new public channels/groups for the owner to contact himself
     except Exception:
