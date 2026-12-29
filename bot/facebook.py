@@ -43,6 +43,9 @@ GLOBAL = re.compile(r"الفيدرالي|الاحتياطي الفيدرالي|�
                     r"الرسوم الجمركية|الأسواق العالمية|الأسهم العالمية|البنوك المركزية|صندوق النقد|القمح|إنتاج النفط")
 NOT_FOR_US = re.compile(r"بيتكوين|البيتكوين|كريبتو|العملات المشفرة|العملات الرقمية|العملات المستقرة|إيثريوم|"
                         r"مايكروستراتيجي|استراتيجي|ميم|NFT")
+# crypto news sites (their macro stories are hype-heavy: «SpaceX ×25», «هجوم صيني…») and single-stock price calls
+CRYPTO_SRC = re.compile(r"beincrypto|cointelegraph|coindesk|crypto|decrypt|bitcoin|u\.today|newsbtc", re.I)
+HYPE = re.compile(r"ارتفاع(?:ًا|ا)? بمقدار \d+ مر|ارتفاع(?:ًا|ا)? بنسبة \d+ ?% لسهم|يرى ارتفاع|هيطير|سينفجر|سيتضاعف")
 GULF_ROUNDUP = re.compile(r"أسواق الأسهم الخليجية|الأسهم الخليجية|بورصات الخليج|البورصة السعودية|تاسي|سوق دبي|سوق أبوظبي|"
                           r"بورصة قطر|بورصة الكويت|البحرين|دبي|أبوظبي|جدة|الرياض")
 
@@ -81,7 +84,9 @@ def classify(x: dict, origin: str) -> str | None:
     """Category of a headline, or None if it doesn't belong on the page."""
     from . import news as N
     t = x.get("title", "")
-    if NOT_FOR_US.search(t):
+    if NOT_FOR_US.search(t) or HYPE.search(t):
+        return None
+    if origin != "egypt" and CRYPTO_SRC.search(f"{x.get('provider', '')} {x.get('source', '')}"):
         return None
     if origin == "egypt" or N.relevant(x):
         if not N.relevant(x):
@@ -163,6 +168,10 @@ EXPLAIN_DEFAULT = {
 
 
 def explain(cat: str, title: str) -> str:
+    if cat in ("gold", "silver"):   # a gold headline that mentions the Fed still gets the gold explanation
+        for pat, text in EXPLAIN:
+            if pat in (r"الذهب|الأونصة", r"الفضة") and re.search(pat, title):
+                return text
     for pat, text in EXPLAIN:
         if re.search(pat, title):
             return text
