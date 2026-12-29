@@ -377,6 +377,15 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await send_spec(bot, chat.id, private)
     elif cmd in ("/stocks", "/ashom", "/menu"):
         await send(bot, chat.id, MENU_TEXT, markup=menu_keyboard(private, BOT_USERNAME))
+    elif cmd in ("/fund", "/qima", "/fair") and not private:   # groups: the free card / list (2026-12-29)
+        if arg:
+            await send_fund(bot, chat.id, arg)
+        else:
+            await send_fair_list(bot, chat.id, "disc", None, state)
+    elif cmd in ("/qaren", "/compare") and not private:
+        await send_compare(bot, state, chat.id, None, arg)
+    elif cmd in ("/trend", "/top") and not private:
+        await send_trending(bot, state, chat.id)
     elif cmd in ("/a", "/tahlil") and arg:
         from .symbols import resolve
         sym, exact = resolve(arg)
@@ -845,7 +854,10 @@ async def chat_reply(bot: Bot, msg) -> None:
             await mention_reply(bot, msg, sym)
             return
     from . import calc as CALC, franco as FR
-    txt = FR.to_arabic(msg.text)          # Franco («el borsa 3amla eh») → Arabic letters; anything else unchanged
+    raw = msg.text
+    if mentioned:   # the @username must go BEFORE Franco: «Borsa» in it used to become «البورصه» (2026-12-29)
+        raw = " ".join(re.sub(rf"@{re.escape(BOT_USERNAME)}", " ", raw, flags=re.I).split()) or raw
+    txt = FR.to_arabic(raw)               # Franco («el borsa 3amla eh») → Arabic letters; anything else unchanged
     if private or to_bot or mentioned:
         calc = CALC.answer(txt.replace(f"@{BOT_USERNAME}", " "))
         if calc:
@@ -892,6 +904,25 @@ async def chat_reply(bot: Bot, msg) -> None:
         if act == "alerts":
             await send_alerts(bot, STATE, msg.chat.id)
             return
+    if not private and (to_bot or mentioned):   # «@bot السوق عامل ايه» / «@bot قارن …» / «@bot أساسيات …» (2026-12-29)
+        t0 = " ".join(re.sub(rf"@{re.escape(BOT_USERNAME)}", " ", txt, flags=re.I).split())
+        n0 = norm(t0)
+        if n0.startswith(("قارن", "مقارنه")):
+            await send_compare(bot, STATE, msg.chat.id, None, t0.split(None, 1)[1] if len(t0.split()) > 1 else "")
+            return
+        m0 = re.match(r"^(?:اساسيات|السعر العادل|القيمه العادله|سعر عادل)\s+(.+)$", n0)
+        if m0 and resolve(m0.group(1))[0]:
+            await send_fund(bot, msg.chat.id, m0.group(1))
+            return
+        act0 = action_ask(t0)
+        if act0 == "report":
+            await send_report(bot, msg.chat.id, False)
+            return
+        if act0 == "spec":
+            await send_spec(bot, msg.chat.id, False, msg.message_id)
+            return
+    if mentioned:   # «@Machiavelli_Borsa_bot …» contains «hi»: the greeting list used to answer every mention
+        txt = " ".join(re.sub(rf"@{re.escape(BOT_USERNAME)}", " ", txt, flags=re.I).split()) or txt
     reply = await asyncio.to_thread(auto_reply, txt, private or to_bot or mentioned)
     reply_to = None if private else msg.message_id
     if reply == "SPEC":
@@ -1058,7 +1089,8 @@ async def mention_reply(bot: Bot, msg, sym: str) -> None:
     if not text:
         return
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("📊 التحليل الكامل بالرسم والأهداف",
-                                                     url=f"https://t.me/{BOT_USERNAME}?start=a_{sym}")]])
+                                                     url=f"https://t.me/{BOT_USERNAME}?start=a_{sym}")],
+                               [InlineKeyboardButton("⚠️ شايف رقم غلط؟ بلّغ", callback_data="rp")]])
     await send(bot, chat, text, markup=kb, reply_to=msg.message_id)
     STATE.setdefault("hits", {})[sym] = STATE.get("hits", {}).get(sym, 0) + 1
     CALLS.record(STATE, sym, hist, datetime.now(ZoneInfo(TIMEZONE)).strftime("%Y-%m-%d"))
@@ -1896,12 +1928,37 @@ def looks_like_spam(msg) -> bool:
     return any(e.type in ("url", "text_link") for e in ents)
 
 
+MENTION_KIND: dict = {}   # @username -> "channel" / "group" / "bot" / "user"
+
+
+async def promo_mention(bot: Bot, msg) -> bool:
+    """«اشترك في قناتي @xyz»: a tagged CHANNEL, other group or another bot is an ad (2026-12-29). Tagging a person is fine."""
+    text = msg.text or msg.caption or ""
+    names = {m.lower() for m in re.findall(r"@([A-Za-z][A-Za-z0-9_]{4,31})", text)} - {BOT_USERNAME.lower()}
+    own = {"mika_borsa_eg", "machvail_elboursa",
+           (MG.S(STATE).get("link") or "").rstrip("/").rsplit("/", 1)[-1].lower()}
+    for n in list(names)[:3]:
+        if n in own:
+            continue                          # our own official group / channel
+        if n.endswith("bot"):
+            return True
+        if n not in MENTION_KIND:
+            try:
+                c = await bot.get_chat("@" + n)
+                MENTION_KIND[n] = {"channel": "channel", "group": "group", "supergroup": "group"}.get(c.type, "user")
+            except TelegramError:
+                MENTION_KIND[n] = "user"       # unknown / a person: never delete on a guess
+        if MENTION_KIND[n] in ("channel", "group") and getattr(msg.chat, "username", None) != n:
+            return True
+    return False
+
+
 async def block_spam(bot: Bot, state: dict, msg) -> bool:
     """Delete links/ads from non-admins in groups, with one short warning. True if deleted."""
     if msg.sender_chat and msg.sender_chat.id == msg.chat.id:
         return False  # posted anonymously as the group itself = an admin
     user = msg.from_user
-    if not user or user.is_bot or not looks_like_spam(msg):
+    if not user or user.is_bot or not (looks_like_spam(msg) or await promo_mention(bot, msg)):
         return False
     if user.id in (ADMIN_IDS | set(state["admins"])) or user.id in await group_admins(bot, msg.chat.id):
         return False
@@ -2605,8 +2662,10 @@ async def morning_post(bot: Bot, state: dict, today: str) -> None:
     from .session import build_morning
     text = await asyncio.to_thread(build_morning)
     if not text:
+        log.warning("morning message not confirmed yet (two sources) — retrying until 10:00")
         return
     state["last_morning"] = today
+    log.info("morning message sent to %d groups", len(state["channels"]))
     for cid in list(state["channels"]):
         if not await send(bot, cid, text):
             state["channels"].remove(cid)

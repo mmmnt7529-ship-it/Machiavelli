@@ -129,7 +129,8 @@ def faq_reply(t: str, c: str, addressed: bool) -> str | None:
             if (short and any(f" {k} " in padded for k in _FAQ_NORM[0])) or raw in keys or (raw and not c):
                 return _pick(reply)
             continue
-        if any(k in t for k in keys) or any(f" {k} " in padded for k in _FAQ_NORM[i]):
+        if any((k in t) if not k.isascii() else re.search(rf"(?<![a-z]){re.escape(k)}(?![a-z])", t.lower())
+               for k in keys) or any(f" {k} " in padded for k in _FAQ_NORM[i]):
             return _pick(reply)
     return None
 
@@ -166,7 +167,7 @@ def auto_reply(text: str, addressed: bool) -> str | None:
             return f"A:{sym}"
         if kb and kb[1] >= 90:          # a real question («يعني إيه وقف خسارة») beats a fuzzy stock guess
             return f"K:{kb[0]}"
-        if sym and (asks_price or len(t) <= 25):
+        if sym and addressed and (asks_price or len(t) <= 25):   # a guess is never posted unasked in a group
             return f"A~:{sym}"
         options = suggest(t)
         if options and (asks_price or addressed):
@@ -199,7 +200,7 @@ def group_mention(text: str) -> str | None:
     if not hit:
         return None
     sym, alias = hit
-    if alias in AMBIGUOUS and not any(k in text for k in STOCK_TALK):
+    if (alias in AMBIGUOUS or alias.startswith("~")) and not any(k in text for k in STOCK_TALK):
         return None
     return sym
 
