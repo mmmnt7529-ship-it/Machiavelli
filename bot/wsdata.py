@@ -19,6 +19,7 @@ COLS = ["name", "description", "isin", "close", "change", "change_abs", "open", 
         "dividend_amount_recent", "dividend_payment_date_recent"]
 _C: dict = {}
 _L: dict = {}                               # one lock per key: fifty presses at once = one request
+_F: dict = {}                               # when a kept key last failed
 _G = threading.Lock()
 KEEP = 900                                  # the last good scan may stand in for a failed one this long; the screens show when it was read
 CALLS = {"n": 0}
@@ -36,6 +37,9 @@ def _cached(key, ttl: float, make, keep: float = 0):
         hit = _C.get(key)
         if hit and time.monotonic() - hit[0] < ttl:
             return hit[1]
+        old = hit[1] if keep and hit and time.monotonic() - hit[0] < keep else None
+        if keep and time.monotonic() - _F.get(key, -1e9) < 8:            # it failed a moment ago: nobody queues behind the same dead source
+            return old
         CALLS["n"] += 1
         v = make()
         if v:                                # a failure is not remembered: the next press tries again
@@ -44,8 +48,9 @@ def _cached(key, ttl: float, make, keep: float = 0):
                     for k in sorted(_C, key=lambda k: _C[k][0])[:150]:
                         _C.pop(k, None)
                 _C[key] = (time.monotonic(), v)
-        elif keep and hit and time.monotonic() - hit[0] < keep:
-            return hit[1]
+        elif keep:
+            _F[key] = time.monotonic()
+            return old
         return v
 
 
@@ -195,8 +200,8 @@ def news(sym: str, days: int = 14) -> list[dict]:
 
     def make():
         cut = time.time() - days * 86400
-        return sorted([x for x in N.fetch(sym) if x.get("published", 0) >= cut and x.get("title")], key=lambda x: x["published"]) or None
-    return _cached(("n", sym, days), 300, make) or []
+        return (sorted([x for x in N.fetch(sym) if x.get("published", 0) >= cut and x.get("title")], key=lambda x: x["published"]),)
+    return (_cached(("n", sym, days), 180, make) or ([],))[0]          # «no news» is an answer too: not asked again for 3 minutes
 
 
 def coverage() -> dict | None:

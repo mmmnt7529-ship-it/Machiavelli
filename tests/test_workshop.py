@@ -54,7 +54,7 @@ class Shop(Base):
     def setUp(self):
         super().setUp()
         self.bot = Bot()
-        WS.SESS.clear(), WS.BUSY.clear(), W._C.clear()
+        WS.SESS.clear(), WS.BUSY.clear(), W._C.clear(), W._F.clear()
         WS.root(self.st)["stage"] = "all"
         WS.LAST["job"] = -1e9
         self.scans = 0
@@ -411,6 +411,12 @@ class Trust(Shop):
             time.sleep(.05)
             return market()
         with mock.patch.object(W, "exchange", REAL_EXCHANGE), mock.patch.object(W, "_scan", scan):
+            await asyncio.gather(*(self.tap("ws:st:FWRY", uid=9000 + i) for i in range(50)))
+        self.assertEqual(len(n), 1)
+
+    async def test_dead_source_makes_no_queue(self):
+        n = []
+        with mock.patch.object(W, "exchange", REAL_EXCHANGE), mock.patch.object(W, "_scan", lambda: (n.append(1), time.sleep(.05))[1]):
             await asyncio.gather(*(self.tap("ws:st:FWRY", uid=9000 + i) for i in range(50)))
         self.assertEqual(len(n), 1)
 
