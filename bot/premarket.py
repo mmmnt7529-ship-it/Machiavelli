@@ -121,7 +121,9 @@ def classify(x: dict) -> tuple[str, str] | None:
         return "break", f"اختراق قمة 20 يوم ({px(x['hi20'])}) بحجم ×{x['vr1']:.1f} وقفل قرب أعلى سعر"
     if x["last"] < x["lo20"] and x["vr1"] >= 1.5 and x["clv"] <= 0.4:
         return "dump", f"كسر قاع 20 يوم ({px(x['lo20'])}) بحجم ×{x['vr1']:.1f}"
-    if x["squeeze"] and x["vr5"] >= 1.2 and x["obv"] > 0.05 and x["last"] >= x["sma20"] and abs(x["r5"]) < 5:
+    # «quiet» accumulation: not after a big day (MHOT +6.2% was labelled «تجميع هادي», 2026-12-29)
+    if (x["squeeze"] and x["vr5"] >= 1.2 and x["obv"] > 0.05 and x["last"] >= x["sma20"] and abs(x["r5"]) < 5
+            and abs(x["chg"]) < 3):
         return "accum", f"السعر هادي والحجم زايد ×{x['vr5']:.1f} والسيولة داخلة = تجميع قبل حركة"
     return None
 

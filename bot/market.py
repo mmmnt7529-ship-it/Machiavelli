@@ -725,8 +725,12 @@ def build_pulse(weekly: bool = False) -> tuple[str, list[str]]:
     if weekly:  # a 5-session move above 50% is bad data, not a real week
         main = {s: r for s, r in main.items() if abs(r["ret5"]) <= 50}
     ranked = sorted(main.items(), key=lambda kv: kv[1][key], reverse=True)
-    top = confirmed(main, [s for s, r in ranked if r[key] > 0], 3, cache)
-    low = confirmed(main, [s for s, r in ranked[::-1] if r[key] < 0], 3, cache)
+    top = confirmed(main, [s for s, r in ranked if r[key] > 0], 5, cache)
+    low = confirmed(main, [s for s, r in ranked[::-1] if r[key] < 0], 5, cache)
+    if not weekly:   # live pulse: TradingView's own bar must be today's too (same rule as the live alerts)
+        top = [s for s in top if tv_live_ok(s, main[s]["last"], main[s]["pct"])]
+        low = [s for s in low if tv_live_ok(s, main[s]["last"], main[s]["pct"])]
+    top, low = top[:3], low[:3]
     if not top and not low:
         return "", []
     if weekly:
@@ -777,7 +781,8 @@ def build_watch(minutes_in: float, exclude: set[str]) -> tuple[str, list[str]]:
             picks.append((pace * (1 + r["pct"] / 3), sym, pace))
     picks.sort(reverse=True)
     pace_of = {sym: pace for _, sym, pace in picks}
-    syms = confirmed(stats, [sym for _, sym, _ in picks], 5, {})
+    syms = [s for s in confirmed(stats, [sym for _, sym, _ in picks], 7, {})
+            if tv_live_ok(s, stats[s]["last"], stats[s]["pct"])][:5]   # TradingView's bar dated today, same numbers
     if not syms:
         return "", []
     lines = ["👀 <b>أسهم عليها العين دلوقتي — لايف من الجلسة</b>", "",

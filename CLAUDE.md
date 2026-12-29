@@ -338,6 +338,12 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   Fuzzy guesses are never posted unasked in a group. Short group stock replies carry the «⚠️ بلّغ» button.
   Anti-spam: a tagged channel / other group / other bot (`promo_mention`, `bot.get_chat`, cached) = an ad; tagging a
   person, our official group or channel is fine. Morning message now logs sent / not confirmed.
+- 🗓 Scheduled posts + Facebook review (2026-12-29): every Zapier run of the page webhook finished (scenario, wrap, news,
+  pillars all reached the page). Target-hit posts: the confirmation is TradingView's bar dated TODAY (was a Yahoo
+  second look with no date). Radar (`build_watch`) and live pulse leaders also need `tv_live_ok`. Facebook: no news from
+  crypto sites (`CRYPTO_SRC`, e.g. Beincrypto «SpaceX ×25») or price-hype headlines (`HYPE`); gold/silver posts always
+  get the gold/silver explanation. Pre-market «🧲 تجميع هادي» only if the last day moved <3% (MHOT +6.2% had it).
+  New log lines: morning sent/not, radar posted, pulse/weekly posted, challenge scored n/m + duel announcement.
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - 🔎 Private understanding (`bot/phonetic.py`, `bot/egx_data/egx_all.json` = all 298 EGX stocks from TradingView):

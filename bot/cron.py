@@ -2021,6 +2021,7 @@ async def live_watch(bot: Bot, state: dict, now) -> None:
         log.info("live watch: nothing qualified")
         return
     w["syms"] += syms
+    log.info("live watch posted: %s", ", ".join(syms))
     for cid in list(state["channels"]):
         if not await send(bot, cid, text, markup=symbols_keyboard(syms, False, BOT_USERNAME)):
             state["channels"].remove(cid)
@@ -2732,6 +2733,7 @@ async def session_status(bot: Bot, state: dict, today: str, hm: str) -> None:
 
 async def group_pulse(bot: Bot, state: dict, weekly: bool) -> None:
     text, syms = await asyncio.to_thread(build_pulse, weekly)
+    log.info("%s: %s", "weekly wrap" if weekly else "market pulse", "posted " + ", ".join(syms) if text else "not confirmed")
     if not text:
         return
     for cid in list(state["channels"]):
@@ -3987,8 +3989,10 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
                 return out
             closes = await asyncio.to_thread(fetch)
             if not closes:
+                log.warning("challenge: no confirmed closes for %s yet (%d stocks) — will retry", today, len(syms))
                 return
             CH.apply_closes(state, today, closes)
+            log.info("challenge scored for %s: %d/%d closes, %d players", today, len(closes), len(syms), len(c["players"]))
             for a in ADMIN_IDS | set(state["admins"]):
                 await send(bot, a, CH.admin_text(state, len(syms), len(closes)))
             text = CH.board_text(state)
@@ -4014,6 +4018,7 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
                         await send(bot, a, f"🏆 جايزة التحدي: {escape(p['name'])} ({uid}) خد برو لحد {exp}")
             if today >= "2026-12-28" and not c.get("duel_dm") and CH.open_for_join():   # 🥊 once, after the first real moves
                 c["duel_dm"] = today
+                log.info("challenge duel announcement: groups + %d players", len(c["players"]))
                 kb_join = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 ادخل التحدي", url=f"https://t.me/{BOT_USERNAME}?start=tahadi")]])
                 for cid in (await groups_only(bot, state)) + ([gid] if gid else []):
                     await send(bot, cid, CH.DUEL_POST, markup=kb_join)
@@ -4402,9 +4407,13 @@ async def target_hits(bot: Bot, state: dict) -> None:
     open_calls = state.get("calls", {}).get("open", [])
     if not open_calls:
         return
-    from .market import PRICE_TOL, second_look
+    from .market import PRICE_TOL, tv_quote, cairo_today
+
+    def today_look(sym):   # the confirmation must be TradingView's bar dated TODAY, with trades (2026-12-29)
+        q = tv_quote(sym)
+        return (q["close"],) if q and q["day"] == cairo_today() and q["volume"] > 0 else None
     now = await asyncio.to_thread(P.prices, [x["sym"] for x in open_calls])
-    msgs = await asyncio.to_thread(CALLS.check, state, now, second_look, PRICE_TOL)
+    msgs = await asyncio.to_thread(CALLS.check, state, now, today_look, PRICE_TOL)
     today = datetime.now(ZoneInfo(TIMEZONE)).strftime("%Y-%m-%d")
     for sym, text in msgs:
         for uid in INT.targets(state, sym, "target"):
