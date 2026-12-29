@@ -133,6 +133,11 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   the player's real rank (`bot/sharecard.py`, Amiri + Cairo, bot link + «مش توصية») for WhatsApp/stories. One announcement
   after the first scoring from 2026-12-28 (`challenge["duel_dm"]`): `CH.DUEL_POST` in groups + official group, `CH.DUEL_DM`
   to every player.
+  🩹 Entry fix (2026-12-29, owner: «أرقام غلط في التحدي»): scoring needed Yahoo to be current (`pick_close`); Yahoo was 2-3
+  sessions behind on 27/28-12, so entries were taken late (29-12, everyone +0%). Now `cron.close_on(sym, day)` = two
+  TradingView fetches of that dated bar (last 3 sessions) + Yahoo's series holding the same close (or its last close =
+  an earlier TV close). `CH.late_entries`/`backfill`: the entry day is recomputed from the join time (no hindsight), set
+  only if all 5 closes confirm; the old entry is kept in `entry_was`. A day-one portfolio says its 0% is the entry day.
   First names shown (said in the rules). «لعبة بفلوس افتراضية… مش توصية» on every post.
 - 💬 Community posts (`bot/community.py`, `cron.community_job`, `state["community"]` done/ix; owner 2026-12-26: «ارجع اكتب في
   الجروب العام… حاجات مختلفة… قاعدة جماهيرية»): not market data. Session days 16:45 discussion question + 20:30 quiz
