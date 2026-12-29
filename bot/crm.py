@@ -24,6 +24,7 @@ from . import intent as I
 
 TZ = ZoneInfo("Africa/Cairo")
 VERSION = 1
+MONEY_ACTS = {"refund", "refund_review", "refund_decided", "viprefund", "sale", "sale_undo", "vip_paid", "vip_renewal", "pay_number", "wa_number", "grant"}
 KEEP_EV, KEEP_AUDIT, KEEP_DAYS, KEEP_LOG = 40, 500, 180, 40
 MSG_DAYS = 30               # the last message's text is dropped after this
 EV_DAYS = 180
@@ -130,7 +131,8 @@ def redact(text: str) -> str:
 def audit(state: dict, admin: int | str, act: str, **kw) -> None:
     a = S(state)["audit"]
     a.append({"at": utc(), "by": str(admin), "act": act, **kw})
-    del a[:-KEEP_AUDIT]
+    while len(a) > KEEP_AUDIT:           # money decisions are never the ones that go
+        a.pop(next((i for i, x in enumerate(a) if x["act"] not in MONEY_ACTS), 0))
 
 
 def forget(state: dict, uid: int | str) -> bool:
@@ -514,10 +516,13 @@ def _private(state: dict) -> str:
     return "لو تقصد جروب واتساب الخاص مش أدوات البوت، دوس «كلم الإدارة» وهيردوا عليك بتفاصيله."
 
 
-def prices(state: dict) -> str:
+def prices(state: dict, only: str = "") -> str:
     from . import pro as PRO
+    if only == "vip":
+        return _private(state)
     pr = " أو ".join(f"{PRO.price(state, k)} ج لمدة {p['days']} يوم" for k, p in PRO.PLANS.items())
-    return f"{_private(state)}\n• <b>ميكا برو</b> (أدوات جوه البوت + جروب ميكا): {pr}"
+    mine = f"• <b>ميكا برو</b> (أدوات جوه البوت + جروب ميكا): {pr}"
+    return mine if only == "pro" else f"{_private(state)}\n{mine}"
 
 
 def reply(state: dict, uid, res: I.Result) -> tuple[str, str]:
@@ -550,11 +555,19 @@ def reply(state: dict, uid, res: I.Result) -> tuple[str, str]:
         if ever_paid(state, uid):
             return "اشتراكك في ميكا برو خلص. تقدر تجدده من الزرار.\n\n" + prices(state), "sales"
         return ("مش لاقي اشتراك برو على حسابك هنا. لو مشترك في جروب واتساب الخاص، دوس «كلم الإدارة» وهما يقولولك الميعاد.", "sales")
+    if n in (I.NO_PROMO, I.OPT_OUT):
+        return "تمام، مش هتوصلك عروض ولا رسايل تسويقية تاني.", "plain"
     if n in (I.DECLINE, I.CANCEL):
         if exp:
             return f"تمام، مفيش تجديد تلقائي ومفيش حاجة هتتسحب منك. اشتراكك هيفضل شغال لحد <b>{exp}</b> وبعدها يقف لوحده.", "plain"
         return "ولا يهمك، ومش هبعتلك عروض. المجاني شغال زي ما هو، ولو احتجت أي سهم اكتب اسمه.", "plain"
-    if product_of(state, uid, res) == "vip" and (t := vip_reply(state, uid, n)):
+    which = product_of(state, uid, res)
+    if n == I.GUARANTEE:                      # never a price and never an offer here, whichever product they had in mind
+        return ("لأ، مفيش ضمان. " + NO_PROMISE + "\n\nوما نقدرش نقولك إن أي اشتراك هيرجع تمنه أو هيعوض خسارة. لو الفلوس دي محتاجها، ما تدفعهاش في اشتراك ولا في سهم.\n\n"
+                "اللي بيفيد فعلًا إنك تحدد هتخرج فين قبل ما تدخل. اكتب اسم أي سهم وشوف مستوى الوقف بتاعه، ببلاش.", "calm")
+    if not which and n in ASK_WHICH:
+        return which_text(state, uid, res), "which"
+    if which == "vip" and (t := vip_reply(state, uid, n)):
         return t, "vip"
     if n == I.WHY_US:
         return ("سؤال في محله. اللي نقدر نقوله ويتراجع:\n• كل سعر بيتراجع من مصدرين، ولو مش متفقين البوت بيسكت\n• القراءات اللي ما نجحتش بتفضل في السجل زي اللي نجحت\n"
@@ -562,7 +575,7 @@ def reply(state: dict, uid, res: I.Result) -> tuple[str, str]:
     if n == I.TRIAL:
         t = f"مفيش يوم تجربة منفصل، بس فيه طريقة تجرب برو من غير دفع: {M.GOAL} من صحابك يدخلوا البوت من لينكك وتاخد {M.VIP_DAYS} يوم."
         if I.SUBSCRIBE in res.intents:
-            t += "\n\nولو حابب تشترك على طول:\n" + prices(state)
+            t += "\n\nولو حابب تشترك على طول:\n" + prices(state, which)
         return t + "\n\nوقبل ده كله، جرب المجاني: اكتب اسم أي سهم وشوف الرد بنفسك.", "trial"
     if n == I.EXPENSIVE:
         return (f"ولا يهمك. لو الاشتراك هيضغط عليك خليك في المجاني، فيه التحليل والتنبيهات والتقرير اليومي.\n\n{free}.", "trial")
@@ -570,13 +583,11 @@ def reply(state: dict, uid, res: I.Result) -> tuple[str, str]:
         rec = CALLS.record_text(state)
         return ("من حقك تتأكد قبل ما تدفع أي حاجة. " + NO_PROMISE + "\n\n" + (rec + ". والباقي ما وصلش، وبنقولها زي ما هي.\n\n" if rec else "")
                 + "ابدأ بالمجاني أسبوع وقارن أرقامنا بشاشة شركتك، وبعدها قرر. إيه أكتر حاجة ضايقتك في التجربة اللي فاتت؟", "trust")
-    if n == I.GUARANTEE:
-        return (NO_PROMISE + " والاشتراك أدوات ومتابعة، مش وعد بربح.\n\nفي البرو بتاخد أرقام متراجعة من مصدرين وتنبيهات أسرع، والقرار بيفضل قرارك.", "trust")
     if n == I.PAY_HOW:
         return ("الدفع لميكا برو بفودافون كاش، أو من إنستاباي على رقم المحفظة. اختار الباقة وهيطلعلك الرقم والمبلغ وكود التحويل.\n\n"
-                "التفعيل بعد ما الإدارة تتأكد إن المبلغ وصل. ومحدش هيطلب منك كود أو رقم سري.\n\n" + _private(state), "plans")
+                "التفعيل بعد ما الإدارة تتأكد إن المبلغ وصل. ومحدش هيطلب منك كود أو رقم سري." + ("" if which == "pro" else "\n\n" + _private(state)), "plans")
     if n in (I.PRICE, I.DURATION):
-        return ("عندنا منتجين منفصلين:\n" + prices(state) + "\n\nوكل اللي في البوت المجاني بيفضل مجاني. إيه أكتر حاجة محتاجها في المتابعة؟", "sales")
+        return (("" if which == "pro" else "عندنا منتجين منفصلين:\n") + prices(state, which) + "\n\nوكل اللي في البوت المجاني بيفضل مجاني. إيه أكتر حاجة محتاجها في المتابعة؟", "sales")
     if n == I.PROOF:
         rec = CALLS.record_text(state)
         return ((rec + ".\nالرقم ده فيه اللي وصل واللي ما وصلش.\n\n" if rec else "لسه مفيش سجل كفاية أعرضه عليك بأمانة.\n\n")
@@ -593,7 +604,7 @@ def reply(state: dict, uid, res: I.Result) -> tuple[str, str]:
                 f"• متابعة {PRO.PRO['watch']} سهم و{PRO.PRO['alerts']} تنبيه سعر\n• تحليل عميق لأي سهم، والسعر العادل بأكتر من طريقة\n\n"
                 f"اللي مش فيه: توصيات مضمونة. {NO_PROMISE}\n\n" + prices(state) + "\n\nبتتابع كام سهم تقريبًا؟", "sales")
     if n == I.SUBSCRIBE:
-        return ("تمام. عندنا:\n" + prices(state) + "\n\nلو أول مرة تعرفنا، جرب المجاني الأول واتأكد إنه مناسب ليك.", "plans")
+        return ("تمام. " + ("" if which == "pro" else "عندنا:\n") + prices(state, which) + "\n\nلو أول مرة تعرفنا، جرب المجاني الأول واتأكد إنه مناسب ليك.", "plans")
     if n == I.LATER:
         return "تمام، مفيش استعجال. وقت ما تكون جاهز افتح /pro، ولحد ساعتها المجاني شغال معاك.", "plain"
     if n == I.PAST:
@@ -610,6 +621,36 @@ def reply(state: dict, uid, res: I.Result) -> tuple[str, str]:
 
 CONSENT = ("🔔 <b>رسايل اختيارية</b>\n\nتحب نبلغك بالعروض الجديدة ومميزات ميكا برو وتحديثات الاشتراكات من وقت للتاني؟\n\n"
            "رسالتين في الأسبوع بالكتير، وتقدر توقفها في أي وقت. ولو قلت لأ، كل حاجة في البوت شغالة زي ما هي.")
+
+
+ASK_WHICH = (I.PRICE, I.SUBSCRIBE, I.PAY_HOW, I.TRIAL)       # these answers differ by product, so the product comes first
+_WISH = {I.TRIAL: "تجرب الأول", I.PRICE: "تعرف السعر", I.PAY_HOW: "تعرف تحوّل إزاي", I.SUBSCRIBE: "تشترك", I.DURATION: "تعرف المدة", I.COMPARE: "تعرف الفرق", I.BENEFITS: "تعرف بتاخد إيه"}
+_WHICH = ("تقصد ميكا برو بتاع البوت ولا جروب الواتساب؟", "تقصد أنهي فيهم: ميكا برو (أدوات البوت) ولا جروب الواتساب الخاص؟", "علشان أرد صح: تقصد ميكا برو ولا جروب الواتساب؟",
+          "دول منتجين منفصلين. تقصد جروب الواتساب ولا ميكا برو بتاع البوت؟", "قولي بس تقصد أنهي واحد: جروب الواتساب ولا ميكا برو؟")
+
+
+def which_text(state: dict, uid, res: I.Result) -> str:
+    """One short question, and everything they asked for is repeated back and remembered until they pick."""
+    p, want = lead(state, uid, make=False), [i for i in res.intents if i in _WISH]
+    want.sort(key=lambda i: i != res.primary)
+    if p is not None:
+        p["ask"] = {"i": [res.primary] + [i for i in res.intents if i != res.primary], "at": utc()}
+        p["askn"] = p.get("askn", -1) + 1
+    q = _WHICH[(p or {}).get("askn", 0) % len(_WHICH)]
+    if I.TRIAL in want and I.SUBSCRIBE in want:
+        return "فهمتك: عاوز تجرب الأول، ولو مفيش تجربة مناسبة تشترك. الإجابة بتختلف حسب المنتج.\n\n" + q
+    return (f"فهمتك: عاوز {_WISH[want[0]]} و{_WISH[want[1]]}.\n\n" if len(want) > 1 else "") + q
+
+
+def answered(state: dict, uid, text: str, now: datetime | None = None) -> I.Result | None:
+    """They were asked «which product?» and this is the answer: go back to what they wanted."""
+    p = lead(state, uid, make=False) or {}
+    a, t = p.get("ask"), I.normalize(text)
+    left = re.sub(r"\b(?:ال|لل|ب|بال)?(?:ميكا|برو|بوت|بتاع|واتس\w*|جروب|خاص|برايفت|اتنين|اقصد|قصدي|هو|انا|عن|في|ال|طبعا|معلش|يعني|535|149|399|مع|بعض|لا|ايوه)\b", " ", t)
+    w = I.product(text) or ("pro" if re.search(r"\bبوت|البوت\b", t) else "")
+    if not a or not w or left.strip() or (now or datetime.now(timezone.utc)) - when(a["at"]) > timedelta(hours=24):
+        return None
+    return I.Result(a["i"][0], list(a["i"]), 0.95, product=w)
 
 
 def product_of(state: dict, uid, res: I.Result) -> str:
@@ -719,7 +760,7 @@ def numbers(state: dict, days: int = 1, off: int = 0, now: datetime | None = Non
     return {"talked": sum(1 for s in ev.values() if s), "qualified": len(q), "price": sum(1 for s in ev.values() if I.PRICE in s),
             "trial": sum(1 for s in ev.values() if I.TRIAL in s), "pay_how": sum(1 for s in ev.values() if I.PAY_HOW in s),
             "paid": len(ok), "new_paid": len(new_paid), "q_paid": len(q & new_paid), "hand": len(hand),
-            "revenue": sum(p["price"] for p in ok) + sum(s["price"] for s in hand), "refunds": sum(p["price"] for p in refunds) + sum(s["price"] for s in outside if in_period(s.get("back"), days, now, off)),
+            "revenue": sum(p["price"] for p in ok) + sum(s["price"] for s in hand), "refunds": sum(p["price"] for p in refunds) + sum(p["partial"]["amount"] for _, p in _pays(state, status="approved") if p.get("partial") and in_period(p["partial"]["at"], days, now, off)) + sum(s["price"] for s in outside if in_period(s.get("back"), days, now, off)),
             "objections": dict(sorted(objs.items(), key=lambda x: -x[1])), "solved": len(done),
             "hours": sum(done) / len(done) if done else None}
 
@@ -824,7 +865,8 @@ def ledger(state: dict) -> list[dict]:
         # records from before "list" existed: 299 was only ever the offer; 99 was the normal price until the first offer
         promo = p["price"] < p["list"] if p.get("list") else p["price"] == 299 or (p["price"] == 99 and p["at"] >= first_offer)
         out.append({"id": pid, "at": p.get("done") or p["at"], "product": "bot", "renewal": p["uid"] in seen, "promo": promo, "price": p["price"],
-                    "back": p.get("back") or (p["at"] if p["status"] == "refunded" else None), "uid": str(p["uid"]), "src": p.get("src", "")})
+                    "back": p.get("back") or (p["at"] if p["status"] == "refunded" else (p.get("partial") or {}).get("at")),
+                    "back_price": p["price"] if p["status"] == "refunded" else (p.get("partial") or {}).get("amount", p["price"]), "uid": str(p["uid"]), "src": p.get("src", "")})
         seen.add(p["uid"])
     for x in S(state)["sales"]:
         out.append({"id": x.get("id", "P?"), "at": x["at"], "product": "private", "renewal": bool(x.get("renewal")), "promo": False, "price": x["price"],
@@ -842,7 +884,7 @@ def products(state: dict, days: int = 30, off: int = 0, now: datetime | None = N
         back = [x for x in mine if in_period(x["back"], days, now, off)]
         out[k] = {"n": len(r), "gross": sum(x["price"] for x in r), "new": sum(not x["renewal"] for x in r), "renewal": sum(x["renewal"] for x in r),
                   "promo": sum(x["promo"] for x in r), "promo_gross": sum(x["price"] for x in r if x["promo"]), "refunds": len(back),
-                  "refunded": sum(x["price"] for x in back)}
+                  "refunded": sum(x.get("back_price", x["price"]) for x in back)}
         out[k]["net"] = out[k]["gross"] - out[k]["refunded"]
     return out
 
@@ -851,7 +893,7 @@ def members(state: dict, now: datetime | None = None) -> dict:
     """Memberships right now. Free access (invited friends, host gift, contest, admin gift) is never called a subscriber."""
     from . import pro as PRO, vip as V
     now = now or datetime.now(timezone.utc)
-    active, paid = {str(u) for u in PRO.pro_ids(state)}, set(PRO.S(state)["paid"])
+    active, paid = {str(u) for u in PRO.pro_ids(state)}, PRO.payers(state)
     sales = [x for x in S(state)["sales"] if not x.get("back")]
     return {"bot_paid": len(active & paid), "bot_free": len(active - paid), "bot_expired": len(paid - active),
             "private": sum(when(x["at"]) + timedelta(days=x.get("days", 30)) > now for x in sales) + V.count(state, V.today(now))

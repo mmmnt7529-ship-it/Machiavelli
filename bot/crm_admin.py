@@ -263,7 +263,7 @@ def when_any(t: str) -> datetime:
 
 NAMES = {**CRM.WHY, I.TRIAL: "طلب تجربة", I.LATER: "قال بعدين", I.PAST: "كان عاوز يشترك", I.MUST: "سأل لازم يشترك", I.LAPSED: "كان مشترك", I.EXPENSIVE: "قال غالي", I.TRUST: "متردد", I.GUARANTEE: "سأل عن الضمان", I.DECLINE: "قال مش مهتم", I.CANCEL: "مش هيكمل",
          I.ACTIVATION: "مستني تفعيل", I.PAID: "قال دفع", I.NO_ACCESS: "مش عارف يدخل", I.COMPLAINT: "شكوى", I.HUMAN: "طلب الإدارة", I.RENEW: "تجديد", I.STATUS: "سأل عن اشتراكه",
-         I.CONFUSED: "مش فاهم الفرق", I.FREE_OK: "المجاني", I.OPT_OUT: "وقف الرسايل", I.ASK: "سؤال عن الاشتراك", "PRIVATE": "فتح تفاصيل جروب واتساب", "OFFERS": "سأل عن العروض"}
+         I.CONFUSED: "مش فاهم الفرق", I.FREE_OK: "المجاني", I.OPT_OUT: "وقف الرسايل", I.NO_PROMO: "وقف العروض", I.ASK: "سؤال عن الاشتراك", "PRIVATE": "فتح تفاصيل جروب واتساب", "OFFERS": "سأل عن العروض"}
 
 
 def export(state: dict) -> bytes:

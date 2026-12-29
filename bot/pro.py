@@ -24,7 +24,7 @@ from html import escape
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.error import TelegramError
 
-from . import mika as M
+from . import mika as M, payconf as PC
 
 log = logging.getLogger(__name__)
 
@@ -32,7 +32,6 @@ PLANS = {
     "m1": {"price": 149, "days": 30, "name": "شهر"},   # was 99 (until 2026-12-17 evening)
     "m3": {"price": 399, "days": 90, "name": "3 شهور"},  # was 249
 }
-DEFAULT_NUMBERS = "01041492082 أو 01029229932"
 
 FREE = {"watch": 15, "alerts": 10, "positions": 20, "ai": 25}
 PRO = {"watch": 50, "alerts": 40, "positions": 60, "ai": 100}
@@ -45,7 +44,7 @@ DISCLAIMER = "<i>ميكا برو أدوات ومعلومات، مش توصية �
 
 def S(state: dict) -> dict:
     p = state.setdefault("pro", {})
-    for k, v in (("want", {}), ("pay", {}), ("seq", 0), ("numbers", None), ("paid", {}), ("warned", {})):
+    for k, v in (("want", {}), ("pay", {}), ("seq", 0), ("numbers", None), ("paid", {}), ("warned", {}), ("grants", {})):
         p.setdefault(k, v)
     return p
 
@@ -70,7 +69,8 @@ def upsell(state: dict, uid: int | str, kind: str) -> str:
 
 
 def numbers(state: dict) -> str:
-    return S(state)["numbers"] or DEFAULT_NUMBERS
+    """The wallets members see; "" = not configured (bot/payconf.py)."""
+    return " أو ".join(PC.pay_numbers(state))
 
 
 def until(state: dict, uid: int) -> str | None:
@@ -167,9 +167,7 @@ def menu(state: dict, uid: int) -> tuple[str, InlineKeyboardMarkup]:
 
 
 def wallet(state: dict) -> str:
-    import re
-    m = re.search(r"01\d{9}", numbers(state))
-    return m.group(0) if m else "01041492082"
+    return (PC.pay_numbers(state) or [""])[0]
 
 
 def ussd(state: dict, amount: int) -> str:
@@ -178,6 +176,9 @@ def ussd(state: dict, amount: int) -> str:
 
 
 def pay_text(state: dict, plan: str) -> str:
+    if not wallet(state):
+        return ("👑 اختيارك اتسجل بنفس السعر.\n\nالدفع واقف دلوقتي لحد ما الإدارة تأكد رقم المحفظة. ما تحوّلش على أي رقم قديم أو رقم جالك من حد، "
+                "ودوس «كلم الإدارة» وهيبعتولك الرقم هنا.")
     p = dict(PLANS[plan], price=price(state, plan))
     return (f"👑 اخترت <b>{p['name']} — {p['price']} ج</b>\n\n"
             "<b>1️⃣ حوّل في ثانية:</b> دوس «📋 انسخ كود التحويل» تحت، افتح الاتصال، الصق الكود واتصل، "
@@ -191,6 +192,8 @@ def pay_text(state: dict, plan: str) -> str:
 def pay_markup(state: dict, plan: str, copy: bool = True) -> InlineKeyboardMarkup:
     amount = price(state, plan)
     rows = []
+    if not wallet(state):
+        return InlineKeyboardMarkup([[InlineKeyboardButton("🙋 كلم الإدارة", callback_data="cm:hum")], [InlineKeyboardButton("↩️ غيّر الباقة", callback_data="pro")]])
     if copy:   # Bot API copy_text buttons (python-telegram-bot 21.6 has no class for them yet)
         rows.append([InlineKeyboardButton("📋 انسخ كود التحويل", api_kwargs={"copy_text": {"text": ussd(state, amount)}})])
         rows.append([InlineKeyboardButton("📋 انسخ رقم المحفظة", api_kwargs={"copy_text": {"text": wallet(state)}})])
@@ -246,14 +249,31 @@ def admin_buttons(pid: str) -> InlineKeyboardMarkup:
                                   InlineKeyboardButton("❌ ماوصلش", callback_data=f"pro:no:{pid}")]])
 
 
-def extend(state: dict, uid: int, days: int) -> str:
+def extend(state: dict, uid: int, days: int, src: str = "gift") -> str:
+    """Add days and write down what they were for (bot/refunds.py takes back exactly one of these lines). A payment is added once."""
     r = M.R(state)
-    k = str(uid)
-    start = max(M.today(), r["vip"].get(k) or M.today())
+    k, t = str(uid), M.today()
+    book, had = S(state)["grants"].setdefault(k, []), r["vip"].get(k)
+    if src.startswith("pay:") and any(g["id"] == src for g in book):
+        return had or t
+    if had and had >= t and (not book or book[-1]["to"] != had):
+        book[:] = [{"id": "old", "from": t, "to": had}]        # days from before the book: known to exist, not where from
+    start = max(t, had or t)
     exp = (datetime.strptime(start, "%Y-%m-%d") + timedelta(days=days)).strftime("%Y-%m-%d")
     r["vip"][k] = exp
+    book.append({"id": src, "at": datetime.now(M.TZ).strftime("%Y-%m-%d %H:%M"), "from": start, "to": exp})
+    del book[:-40]
+    r.get("quiet_end", {}).pop(k, None)
     S(state)["warned"].pop(k, None)
     return exp
+
+
+def payers(state: dict) -> set[str]:
+    """Has at least one confirmed payment that was not given back. A refunded person living on a gift is not a subscriber."""
+    p = S(state)
+    ok = {str(x["uid"]) for x in p["pay"].values() if x["status"] == "approved"}
+    gone = {str(x["uid"]) for x in p["pay"].values() if x["status"] == "refunded"} - ok
+    return {k for k in p["paid"] if k not in gone}
 
 
 async def invite(bot: Bot, state: dict, uid: int, exp: str, send) -> None:
@@ -293,7 +313,7 @@ async def decide(bot: Bot, state: dict, pid: str, ok: bool, send, by: int = 0) -
         return "اترفض"
     pay["status"] = "approved"
     S(state)["paid"].setdefault(str(uid), []).append(pid)
-    exp = extend(state, uid, PLANS[pay["plan"]]["days"])
+    exp = extend(state, uid, PLANS[pay["plan"]]["days"], f"pay:{pid}")
     await send(bot, uid, f"🎉 <b>أهلًا بيك في ميكا برو</b> 👑\nاشتراكك شغال لحد <b>{exp}</b>.\n\n{FEATURES}\n\n"
                          f"جرب دلوقتي: <code>/deep COMI</code>\n\n{DISCLAIMER}",
                markup=InlineKeyboardMarkup([[InlineKeyboardButton("🧭 ابدأ من هنا", callback_data="cm:onb")]]))
@@ -305,8 +325,9 @@ async def remind_expiring(bot: Bot, state: dict, send) -> None:
     """Paid members: one heads-up 3 days before the end (the referral VIPs get mika's own message)."""
     p = S(state)
     soon = (datetime.now(M.TZ) + timedelta(days=3)).strftime("%Y-%m-%d")
+    paying = payers(state)
     for k, exp in M.R(state)["vip"].items():
-        if k in p["paid"] and M.today() <= exp <= soon and p["warned"].get(k) != exp:
+        if k in paying and M.today() <= exp <= soon and p["warned"].get(k) != exp:
             p["warned"][k] = exp
             await send(bot, int(k), f"⏳ اشتراك <b>ميكا برو</b> بيخلص يوم <b>{exp}</b>.\n"
                                     "لو حابب تكمل، جدد من الزرار. الأيام الجديدة بتتزاد على اللي فاضل.",
@@ -317,7 +338,7 @@ def stats_text(state: dict) -> str:
     p = S(state)
     pays = p["pay"].values()
     ok = [x for x in pays if x["status"] == "approved"]
-    active = [k for k in p["paid"] if until(state, int(k))]
+    active = [k for k in payers(state) if until(state, int(k))]
     month = datetime.now(M.TZ).strftime("%Y-%m")
     return ("👑 <b>ميكا برو — الأرقام</b>\n\n"
             f"✅ مشتركين دافعين شغالين: <b>{len(active)}</b>\n"
@@ -325,7 +346,7 @@ def stats_text(state: dict) -> str:
             f"(الشهر ده {sum(x['price'] for x in ok if x['at'].startswith(month)):,} ج)\n"
             f"⏳ تحويلات مستنية مراجعة: <b>{sum(1 for x in pays if x['status'] == 'waiting')}</b>\n"
             f"❌ اترفضت: {sum(1 for x in pays if x['status'] == 'rejected')}\n"
-            f"📱 رقم الدفع الظاهر: <code>{escape(numbers(state))}</code> (غيّره بـ /pronumber)")
+            f"📱 رقم الدفع الظاهر: <code>{escape(numbers(state)) or "مش متسجل"}</code> (غيّره بـ /pronumber)")
 
 
 def launch_text() -> str:
@@ -445,7 +466,7 @@ def host_gift(state: dict, uid: int, chat_id: int) -> str | None:
     h = S(state).setdefault("hosts", {})
     if str(chat_id) in h or any(x.get("uid") == uid for x in h.values()):
         return None
-    exp = extend(state, uid, HOST_DAYS)
+    exp = extend(state, uid, HOST_DAYS, "gift:host")
     h[str(chat_id)] = {"uid": uid, "day": M.today(), "exp": exp}
     return exp
 

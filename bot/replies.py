@@ -42,10 +42,10 @@ V: dict[str, list[str]] = {
            "عندك حق تقلق، السوق ده فيه ناس كتير بتوعد وتختفي.\n\nإحنا مش بنوعد بمكسب، ومش بندير فلوس حد. استخدم المجاني قد ما تحب من غير ما تدفع جنيه، وبعدها احكم.",
            "ما تاخدش كلامنا مسلّم بيه. الأرقام عندك في شاشة شركتك، قارنها بأرقام البوت كام يوم.\n\nلو لقيت حاجة غلط، فيه زرار تبلغنا بيه.",
            "اللي حصلك قبل كده يخلي أي حد يتردد. نصيحة تنفع معانا ومع غيرنا: ما تدفعش لحد بيقولك المكسب أكيد.\n\nجرب المجاني، ولو ما اقتنعتش خلاص."],
- I.GUARANTEE: ["لأ، مفيش ضمان. البورصة فيها مكسب وخسارة، واللي بيقولك غير كده بيضحك عليك.\n\nاللي بتاخده أرقام متراجعة من مصدرين وتنبيه أسرع، والقرار قرارك.",
-               "محدش يقدر يضمنلك مكسب، ولا إحنا.\n\nالاشتراك أدوات بتساعدك تشوف السهم أوضح. ولو هتدفع من فلوس محتاجها، خليك في المجاني.",
-               "مقدرش أقولك المكسب هيبقى كام، لأن محدش يعرف.\n\nأقدر أقولك بتاخد إيه: تحليل أعمق، حدود أكبر، وتنبيه بدري. الباقي على قرارك.",
-               "الخوف من الخسارة طبيعي، ومفيش اشتراك بيشيله، ومفيش مكسب أكيد.\n\nاللي بيقلله إنك تحدد هتخرج فين قبل ما تدخل. وكل تحليل في البوت فيه مستوى وقف، حتى المجاني."],
+ I.GUARANTEE: ["لأ، محدش يقدر يضمن ده، ولا إحنا. البورصة فيها مكسب وخسارة.\n\nواللي بيقولك إن الخسارة بترجع باشتراك بيضحك عليك. لو خسران، راجع أسهمك بهدوء قبل ما تدفع في أي حاجة.",
+               "محدش يعرف المكسب هيبقى كام، فمش هقولك رقم.\n\nواللي مفيش حد يقدر يضمنه ما ينفعش تبني عليه قرار بفلوس محتاجها.",
+               "الإجابة الصريحة: لأ. مفيش مكسب أكيد، ومفيش اشتراك بيرجّع خسارة.\n\nلو عندك سهم مضايقك اكتب اسمه، نشوف مستويات الدعم والوقف بتاعته ببلاش.",
+               "الخوف من الخسارة طبيعي، ومفيش حاجة بتشيله خالص.\n\nاللي بيقلله إنك تحدد هتخرج فين قبل ما تدخل. وكل تحليل في البوت فيه مستوى وقف، حتى المجاني."],
  I.PROOF: ["أحسن حاجة تشوفها بنفسك: اكتب اسم سهم عندك، وقارن السعر والمستويات بشاشة شركتك.\n\nده نفس الشغل اللي بينزل كل يوم.",
            "مش هبعتلك سكرينات مكاسب، دي أي حد يعملها. اكتب للبوت أي سهم وشوف الرد دلوقتي.\n\nوبعد كل جلسة بينزل في الجروب الأسهم اللي قلناها قفلت على كام، طلعت أو نزلت.",
            "تابع الجروب المجاني كام جلسة. هتشوف إيه اللي قلناه الصبح وإيه اللي حصل بعد القفل، والغلط بيتكتب زي الصح.",
@@ -105,10 +105,10 @@ def key(product: str, name: str) -> str:
     return name if name in V else ""
 
 
-def facts(state: dict, uid) -> dict:
+def facts(state: dict, uid, product: str = "") -> dict:
     from . import crm as CRM, mika as M, pro as PRO
     w = CRM.S(state)["cfg"]["private"]
-    return {"prices": CRM.prices(state), "watch": PRO.FREE["watch"], "alerts": PRO.FREE["alerts"], "watch_pro": PRO.PRO["watch"], "alerts_pro": PRO.PRO["alerts"], "move_pro": f"{PRO.MOVE_PRO:g}",
+    return {"prices": CRM.prices(state, product if product == "pro" else ""), "watch": PRO.FREE["watch"], "alerts": PRO.FREE["alerts"], "watch_pro": PRO.PRO["watch"], "alerts_pro": PRO.PRO["alerts"], "move_pro": f"{PRO.MOVE_PRO:g}",
             "move_free": f"{PRO.MOVE_FREE:g}", "goal": M.GOAL, "days": M.VIP_DAYS, "until": CRM._until(state, uid) or "", "vip_price": w["price"], "vip_days": w["days"], "what": f" {w['what']}" if w["what"] else ""}
 
 
@@ -125,7 +125,7 @@ def check(text: str, allowed: str, needs: str = "") -> tuple[int, list[str]]:
     return 10 - len(bad), bad
 
 
-def pick(state: dict, uid, name: str, first: str) -> str:
+def pick(state: dict, uid, name: str, first: str, product: str = "") -> str:
     """The version for this turn: the live answer the first time, then one they haven't read, best score first."""
     from . import crm as CRM
     if name not in V or (name == I.RENEW and not CRM._until(state, uid)):
@@ -137,7 +137,7 @@ def pick(state: dict, uid, name: str, first: str) -> str:
         if p is not None:
             said[name] = [0]
         return first
-    f = facts(state, uid)
+    f = facts(state, uid, product)
     allowed = " ".join(str(x) for x in f.values())
     needs = f["prices"].split("\n")[0] if name in (I.PRICE, "ANY:" + I.PRICE) else ""
     options = [(check(t.format(**f), allowed, needs)[0], -i, t.format(**f)) for i, t in enumerate(V[name], 1) if i not in old]

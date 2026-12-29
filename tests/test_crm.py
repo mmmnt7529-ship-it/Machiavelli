@@ -70,6 +70,8 @@ class Base(unittest.IsolatedAsyncioTestCase):
         self.st["subscribers"] = [U]
         self.st["users"][str(U)] = {"name": "عضو", "type": "x", "seen": "2026-12-29"}
         self.bot, self.n = Bot(), 0
+        PRO.S(self.st)["numbers"] = "01012345678"        # made-up numbers: the real ones are never in this repository
+        self.st.setdefault("wa", {})["number"] = "01012345678"
         self.st["users"][str(U)] |= {"watch": [], "joined": "2026-12-20"}
         CB.LAST_TICK, CB.OFF, CB.CRASH["n"] = 0, False, 0
         CRM.S(self.st)["cfg"].update(stage="all", paused=False, vip_campaign=True, pro_campaign=True, promo=True)        # most tests: the fully open system
@@ -123,12 +125,15 @@ class Migration(Base):
 
 class Answers(Base):
     async def test_price_answer_uses_live_prices_of_both_products(self):
-        t = await self.say("الاشتراك بكام")
+        t = await self.say("الاشتراك بكام")            # which product? no price before that (owner, 2026-12-29)
+        self.assertIn("تقصد ميكا برو بتاع البوت ولا جروب الواتساب؟", t)
+        self.assertNotRegex(t, r"149|399|535")
+        self.assertIn("الرد الآلي", t)                 # says it is automatic, first time
+        t = await self.say("ميكا برو")                 # the answer picks up the question that was waiting
         self.assertIn("149 ج", t)
         self.assertIn("399 ج", t)
-        self.assertIn("535 ج", t)                      # the owner stated it on 2026-12-29
-        self.assertIn("منفصلين", t)
-        self.assertIn("الرد الآلي", t)                 # says it is automatic, first time
+        self.assertNotIn("535", t)
+        self.assertIn("535 ج", await self.say("والواتساب بكام"))
         self.assertNotIn("الرد الآلي", await self.say("مدة الاشتراك كام"))
 
     async def test_private_price_appears_after_admin_confirms_it(self):
@@ -161,7 +166,7 @@ class Answers(Base):
 
     async def test_works_before_the_official_group_gate(self):
         self.st["main"] = {"chat": -100, "link": "https://t.me/x", "on": True, "title": "x"}
-        self.assertIn("149 ج", await self.say("الاشتراك بكام"))
+        self.assertIn("تقصد", await self.say("الاشتراك بكام"))
 
     async def test_stock_talk_is_left_alone(self):
         self.assertFalse(await CB.text(self.bot, self.st, Message(9, NOW, Chat(U, "private"), from_user=User(U, "x", False), text="صباح الخير"), C.send))
@@ -384,6 +389,8 @@ class Payments(Base):
         await self.say("/sale 535 MR_D1_A", ADMIN)
         self.assertEqual(CRM.numbers(self.st)["revenue"], 684)
         await self.say(f"/refund {pid}", ADMIN)
+        self.assertEqual(CRM.numbers(self.st)["refunds"], 0)                 # nothing before the admin confirms
+        await self.tap(f"cp:rf:{pid}", ADMIN)
         n = CRM.numbers(self.st)
         self.assertEqual(n["revenue"] - n["refunds"], 535)
         await self.say("/sale undo", ADMIN)
@@ -572,6 +579,7 @@ class Corrections(Base):
         self.assertEqual({k: x["bot"][k] for k in ("n", "new", "renewal", "promo", "gross")}, {"n": 3, "new": 2, "renewal": 1, "promo": 1, "gross": 347})
         self.assertEqual({k: x["private"][k] for k in ("n", "new", "renewal", "gross")}, {"n": 2, "new": 1, "renewal": 1, "gross": 1070})
         await self.say("/refund P1", ADMIN)
+        await self.tap("cp:rf:P1", ADMIN)
         x = CRM.products(self.st, 30, 0, NOW)
         self.assertEqual((x["private"]["net"], x["bot"]["net"]), (535, 347))
         self.assertEqual(CRM.reconcile(self.st), [])

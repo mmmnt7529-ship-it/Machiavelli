@@ -1,0 +1,34 @@
+name: Bot watch
+
+# Free second pair of eyes: restarts the bot when no run is alive, and tells the owner. Never cancels a run (bot/watch.py).
+on:
+  workflow_run:
+    workflows: ["Machiavelli bot"]
+    types: [completed]
+  schedule:
+    - cron: "4,19,34,49 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: machiavelli-watch
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: bot/watch.py
+          sparse-checkout-cone-mode: false
+      - run: python3 bot/watch.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          ADMIN_IDS: ${{ vars.ADMIN_IDS }}

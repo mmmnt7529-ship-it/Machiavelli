@@ -17,9 +17,8 @@ from datetime import datetime, timedelta, timezone
 from html import escape
 from urllib.parse import quote
 
-from . import crm as CRM
+from . import crm as CRM, payconf as PC
 
-NUMBER = "201029229932"
 TARGET = 1000
 CODES = {"MR535_TG_CHANNEL": "قناة تليجرام", "MR535_TG_BOT": "البوت", "MR535_FB": "فيسبوك", "MR535_TRIAL": "سأل عن تجربة", "MR535_RENEWAL": "تجديد"}
 DAY = "%Y-%m-%d"
@@ -79,7 +78,8 @@ def link(code: str, ref: str = "", state: dict | None = None) -> str:
     t = ("السلام عليكم، عاوز أجدد اشتراكي في جروب واتساب الخاص." if code == "MR535_RENEWAL" else
          "السلام عليكم، عاوز أعرف هل فيه طريقة أجرب جروب واتساب الخاص قبل الاشتراك." if code == "MR535_TRIAL" else
          f"السلام عليكم، عاوز أعرف تفاصيل جروب واتساب الخاص ({v['price']} جنيه / {v['days']} يوم).")
-    return f"https://wa.me/{NUMBER}?text=" + quote(f"{t}\nكود المتابعة: {code}{'-' + ref if ref else ''}", safe="")
+    n = PC.wa_number(state or {})
+    return n and f"https://wa.me/{n}?text=" + quote(f"{t}\nكود المتابعة: {code}{'-' + ref if ref else ''}", safe="")
 
 
 def saw(state: dict, uid, now: datetime | None = None) -> None:

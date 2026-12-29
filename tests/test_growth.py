@@ -31,7 +31,7 @@ class Words(unittest.TestCase):
         self.assertGreaterEqual(ok, 37)
 
     def test_which_product(self):
-        for t, w in [("جروب الواتساب بكام", "vip"), ("البرايفت بكام", "vip"), ("ميكا برو بكام", "pro"), ("الاشتراك بكام", ""), ("ال 535 فيهم ايه", "vip"), ("باقة 399", "pro"), ("الفرق بين البرايفت وبرو", ""), ("الجروب الخاص بكام", "vip")]:
+        for t, w in [("جروب الواتساب بكام", "vip"), ("البرايفت بكام", "vip"), ("ميكا برو بكام", "pro"), ("الاشتراك بكام", ""), ("ال 535 فيهم ايه", "vip"), ("باقة 399", "pro"), ("الفرق بين البرايفت وبرو", "both"), ("الجروب الخاص بكام", "vip")]:
             self.assertEqual(I.product(t), w, t)
 
 
@@ -107,10 +107,10 @@ class WhatsApp(Base):
             CRM.start(self.st, U, start)
             t = await self.tap("cm:wa")
             u = unquote(self.url())
-            self.assertTrue(u.startswith("https://wa.me/201029229932?text="))
+            self.assertTrue(u.startswith("https://wa.me/201012345678?text="))
             ref = re.search(code + r"-([A-Z0-9]{5})", u)[1]
             self.assertEqual(V.S(self.st)["req"][ref]["code"], code)
-            self.assertIn("+201029229932", t)
+            self.assertIn("+201012345678", t)
 
     async def test_asking_twice_is_one_request_and_no_event_is_invented(self):
         await self.tap("cm:wa")
@@ -136,6 +136,7 @@ class WhatsApp(Base):
         self.assertEqual(CRM.numbers(self.st, 1)["revenue"], 1070)
         self.assertEqual(IN.money(self.st)["bad"], [])
         await self.say("/viprefund V1", ADMIN)
+        await self.tap(f"cp:rv:V1:{len(V.S(self.st)['mem']['V1']['pay']) - 1}", ADMIN)
         self.assertEqual(CRM.products(self.st, 1)["private"]["net"], 535)
 
     def test_dates_of_a_membership(self):

@@ -11,7 +11,7 @@ from html import escape
 from telegram import InlineKeyboardButton as B, InlineKeyboardMarkup as KB, InputFile
 from telegram.error import TelegramError
 
-from . import campaign as CP, crm as CRM, crm_admin as CA, crm_ops as OPS, intent as I, mika as M, pro as PRO, replies as R, vip as V, wati as W
+from . import campaign as CP, crm as CRM, crm_admin as CA, crm_ops as OPS, intent as I, mika as M, payconf as PC, pro as PRO, refunds as RF, replies as R, vip as V, wati as W
 from .config import ADMIN_IDS
 
 log = logging.getLogger(__name__)
@@ -62,6 +62,10 @@ def keyboard(state: dict, uid: int, name: str) -> KB:
         return KB([home])
     if name == "support":
         return KB([human, home])
+    if name == "calm":                 # nothing to sell on this one
+        return KB([human])
+    if name == "which":
+        return KB([[B("👑 ميكا برو (البوت)", callback_data="cm:w:pro"), B("🟢 جروب الواتساب", callback_data="cm:w:vip")], [B("❓ إيه الفرق بينهم؟", callback_data="cm:cmp")]])
     if name == "claim":
         return KB([[B("💳 أنا حوّلت لبرو", callback_data="cm:claim")], [B("🟢 حوّلت لجروب واتساب", callback_data="cm:wa")], human, home])
     if name == "renew":
@@ -133,10 +137,23 @@ def stop(state: dict, uid: int, source: str) -> None:
     CRM.consent(state, uid, False, source)
 
 
-async def _answer(bot, state: dict, uid: int, res: I.Result, send, edit=None) -> None:
+SECOND = (I.TRIAL, I.PRICE, I.PAY_HOW, I.COMPARE, I.STATUS)      # a second question worth its own answer in the same message
+
+
+async def _answer(bot, state: dict, uid: int, res: I.Result, send, edit=None, lead_in: str = "") -> None:
     text, kb = CRM.reply(state, uid, res)
-    shelf = R.key(CRM.product_of(state, uid, res), res.primary)
-    text = R.pick(state, uid, shelf, text) if shelf else text
+    which = CRM.product_of(state, uid, res)
+    shelf = R.key(which, res.primary)
+    if kb != "which":
+        text = R.pick(state, uid, shelf, text, which) if shelf else text
+        for n in [i for i in res.intents if i != res.primary and i in SECOND and res.primary in SECOND][:1]:
+            more = CRM.reply(state, uid, I.Result(n, [n], res.confidence, product=which))[0]
+            if more and len(text) + len(more) < 1100 and more not in text:
+                text += "\n\n" + more
+    if res.noprice:                     # «don't send me a price»: the paragraphs that carry one are left out
+        text = "\n\n".join(x for x in text.split("\n\n") if not re.search(r"\d+ ج\b", x)) or CRM.NO_PROMISE
+    if lead_in:                         # they just asked for no marketing: the answer comes without anything to sell
+        text, kb = lead_in + "\n\n" + text, "support"
     p = CRM.lead(state, uid, make=False)
     if p is not None:
         if not p.get("last_out"):
@@ -163,25 +180,47 @@ async def text(bot, state: dict, msg, send) -> bool:
         return False
     uid, t = msg.from_user.id, msg.text
     boss = uid in admins(state)
-    res = I.classify(t, CRM.ctx(state, uid))
+    res = CRM.answered(state, uid, t)
+    if not res:
+        res = I.classify(t, CRM.ctx(state, uid))
+        res.product = I.product(t)
+    if not res.primary and I.N.maybe_withdraw(I.normalize(t)):
+        CRM.note(state, uid, res, t, mid=msg.message_id, now=msg.date)
+        CRM.consent(state, uid, False, "text, unsure")       # stopped first, asked after: the safe side of a doubt
+        await send(bot, uid, "وقفت عنك العروض والرسايل التسويقية. تحب أوقف كل الرسايل كمان، ولا ترجع العروض؟",
+                   markup=KB([[B("⛔ وقف كل الرسايل", callback_data="cm:outall")], [B("↩️ لا، رجّع العروض", callback_data="cm:in")]]))
+        return True
     if not res.primary:
         return False
-    res.product = I.product(t)
     if boss:      # the owner trying it out: same answer, nothing recorded
-        if CRM.S(state)["cfg"]["replies"] and res.primary != I.OPT_OUT:
+        if CRM.S(state)["cfg"]["replies"] and not res.out:
             await _answer(bot, state, uid, res, send)
             return True
         return False
-    if uid not in state["subscribers"] and uid not in state.get("stopped", []) and res.primary != I.OPT_OUT:
+    if uid not in state["subscribers"] and uid not in state.get("stopped", []) and res.out != "all":
         state["subscribers"].append(uid)          # same rule as any private message
     from . import care as CARE, features as F
     F.user(state, uid, msg.from_user.first_name)
     CARE.touch(state, uid)
     CRM.note(state, uid, res, t, msg.message_id, msg.date)
-    if res.primary == I.OPT_OUT and not res.review:
-        stop(state, uid, "text")
-        await send(bot, uid, "تمام، وقفت كل الرسايل. لو كتبتلي هرد عليك عادي، ولو حبيت ترجع اكتب /start.", markup=KB([]))
-        return True
+    if res.out:                       # obeyed first and at once, in every stage; the question that came with it is answered after
+        if res.out == "all":
+            stop(state, uid, "text")
+        else:
+            CRM.consent(state, uid, False, "text")
+        done = ("تمام، وقفت كل الرسايل. لو كتبتلي هرد عليك عادي، ولو حبيت ترجع اكتب /start." if res.out == "all" else
+                "تمام، مش هتوصلك عروض ولا رسايل تسويقية تاني. تنبيهات أسهمك والتقرير زي ما هي، ولو عاوز توقفهم كمان اكتب /stop.")
+        if res.primary in (I.OPT_OUT, I.NO_PROMO):
+            await send(bot, uid, done, markup=KB([]))
+            return True
+        if not shown(state, uid) or not CRM.S(state)["cfg"]["replies"]:
+            await send(bot, uid, done, markup=KB([]))
+        else:
+            if res.primary in I.SUPPORT or res.primary == I.HUMAN:
+                if CRM.open_ticket(state, uid, res.primary):
+                    await tell_admins(bot, state, uid, f"🛟 <b>{CRM.TICKET_AR[res.primary]}</b>", t, send)
+            await _answer(bot, state, uid, res, send, lead_in=done)
+            return True
     if not shown(state, uid):         # admin-only stage: recorded and the admins told, but the member sees the bot as before
         if res.review or res.primary in I.SUPPORT or res.primary == I.HUMAN:
             if CRM.open_ticket(state, uid, "REVIEW" if res.review else res.primary):
@@ -295,7 +334,10 @@ async def button(bot, state: dict, q, data: str, send, adm: set, bot_username: s
         ref, code = V.request(state, uid), V.code_for(state, uid)
         if uid not in adm:
             CRM.note(state, uid, I.Result("WA_LINK", ["WA_LINK"], 1.0, product="vip"))
-        await send(bot, uid, f"🟢 <b>الإدارة على واتساب</b>\n\nدوس الزرار هتلاقي الرسالة مكتوبة. ابعتها زي ما هي علشان نعرف طلبك.\n\nالرقم الرسمي: <code>+{V.NUMBER}</code>\n"
+        if not PC.wa_number(state):
+            await send(bot, uid, "رقم واتساب الإدارة بيتراجع دلوقتي. دوس «كلم الإدارة» وهيردوا عليك هنا، وما تتعاملش مع أي رقم جالك من حد.", markup=KB([[B("🙋 كلم الإدارة", callback_data="cm:hum")]]))
+            return
+        await send(bot, uid, f"🟢 <b>الإدارة على واتساب</b>\n\nدوس الزرار هتلاقي الرسالة مكتوبة. ابعتها زي ما هي علشان نعرف طلبك.\n\nالرقم الرسمي: <code>+{PC.wa_number(state)}</code>\n"
                              "لو اتكلمت مع أي رقم تاني، ده مش إحنا. ومحدش هيطلب منك رقم سري أو كود.", markup=KB([[B("🟢 افتح واتساب", url=V.link(code, ref, state))], [B("💚 تفاصيل الجروب", callback_data="cm:prv")], [B("🏠 الاشتراك والمساعدة", callback_data="cm:home")]]))
     elif what == "set" or (what.startswith("c:") and what[2:] in CRM.CATS):
         if what != "set":
@@ -332,11 +374,20 @@ async def button(bot, state: dict, q, data: str, send, adm: set, bot_username: s
             if CRM.open_ticket(state, uid, I.HUMAN):
                 await tell_admins(bot, state, uid, "🙋 <b>عاوز يكلم الإدارة</b>", (CRM.lead(state, uid) or {}).get("msg", "داس على الزرار"), send)
         await _answer(bot, state, uid, res, send)
+    elif what in ("w:pro", "w:vip"):      # the answer to «which product?»
+        a = (CRM.lead(state, uid, make=False) or {}).get("ask") or {"i": [I.PRICE]}
+        res = I.Result(a["i"][0], list(a["i"]), 1.0, product=what[2:])
+        if uid not in adm:
+            CRM.lead(state, uid)["prod"] = [what[2:], CRM.utc()]
+        await _answer(bot, state, uid, res, send, q)
     elif what == "claim":
         await send(bot, uid, "حوّلت لأنهي باقة؟", markup=KB([[B(f"{p['name']} · {PRO.price(state, k)} ج", callback_data=f"cm:cl:{k}")] for k, p in PRO.PLANS.items()]))
     elif what.startswith("cl:") and what[3:] in PRO.PLANS:
         PRO.choose(state, uid, what[3:])
         await send(bot, uid, "تمام، ابعت صورة التحويل هنا دلوقتي. لازم يبان فيها المبلغ والوقت.", markup=keyboard(state, uid, "support"))
+    elif what == "outall":
+        stop(state, uid, "button")
+        await show(bot, uid, "تمام، وقفت كل الرسايل. لو كتبتلي هرد عليك عادي، ولو حبيت ترجع اكتب /start.", KB([]), send, q)
     elif what in ("in", "out"):
         CRM.consent(state, uid, what == "in", "button")
         if what == "in":
@@ -369,6 +420,21 @@ async def panel(bot, state: dict, uid: int, data: str, send, bot_username: str, 
         done = [V.add(state, x, uid, imported=True) for x in rows]
         ok = sum(bool(ref) for ref, _ in done)
         await send(bot, uid, f"✅ اتسجل {ok} عضو." + (f" و{len(done) - ok} ما اتسجلوش (مكررين)." if ok < len(done) else "") + "\n\nاللوحة: /vip")
+    elif a[1] == "rf" and len(a) == 3:             # «the money went back»: checked again and applied once
+        if a[2].startswith("P"):
+            sale = next((x for x in CRM.S(state)["sales"] if x.get("id") == a[2]), None)
+            if not sale or sale.get("back"):
+                await show(bot, uid, "اتسجل قبل كده. مش هيتنفذ مرتين.", KB([]), send, q)
+                return
+            sale["back"] = CRM.utc()
+            CRM.audit(state, uid, "refund", pid=a[2], price=sale["price"])
+            await show(bot, uid, f"↩️ اتسجل إن {a[2]} في جروب واتساب رجع ({sale['price']} ج).", KB([]), send, q)
+        else:
+            await show(bot, uid, RF.full_bot(state, a[2], uid)[1], KB([]), send, q)
+    elif a[1] == "rk" and len(a) == 3:
+        await show(bot, uid, RF.settle(state, a[2], uid)[1], KB([]), send, q)
+    elif a[1] == "rv" and len(a) == 4 and a[3].isdigit():
+        await show(bot, uid, RF.full_wa(state, a[2], int(a[3]), uid)[1], KB([]), send, q)
     elif a[1] == "back" and a[2] == "yes":
         CRM.S(state)["cfg"]["stage"] = "admin"
         CRM.emergency(state, uid)
@@ -568,18 +634,37 @@ async def admin(bot, state: dict, uid: int, cid: int, cmd: str, arg: str, send, 
         else:
             out = ("الأحسن تسجل باسم العضو: <code>/vipadd أحمد 01012345678 535</code>\n\nأو من غير عضو:\n<code>/sale 535</code>\nوتقدر تزود <code>تجديد</code> أو رقم العضو أو <code>MR_D1_A</code>")
     elif cmd == "/refund":
-        pay = PRO.S(state)["pay"].get(a[0].lstrip("#")) if a else None
-        sale = next((x for x in c["sales"] if a and x.get("id") == a[0].upper() and not x.get("back")), None)
-        if sale:
-            sale["back"] = CRM.utc()
-            CRM.audit(state, uid, "refund", pid=sale["id"], price=sale["price"])
-            out = f"↩️ اتسجل إن {sale['id']} في جروب واتساب رجع ({sale['price']} ج)."
-        elif pay and pay["status"] == "approved":
-            pay.update(status="refunded", back=datetime.now(CRM.TZ).strftime("%Y-%m-%d %H:%M"))
-            CRM.audit(state, uid, "refund", pid=a[0].lstrip("#"), price=pay["price"])
-            out = f"↩️ اتسجل إن #{a[0].lstrip('#')} رجع ({pay['price']} ج).\nاشتراكه لسه شغال لحد {CRM._until(state, pay['uid']) or '—'}. التسجيل هنا مش بيبعت فلوس."
+        pid = a[0].lstrip("#").upper() if a else ""
+        if pid.startswith("P"):
+            sale = next((x for x in c["sales"] if x.get("id") == pid), None)
+            out = "مش لاقي البيعة دي." if not sale else f"{pid} متسجل إنه رجع قبل كده. مش هيتنفذ مرتين." if sale.get("back") else ""
+            if sale and len(a) == 2 and a[1].isdigit() and int(a[1]) != sale["price"]:
+                out = "المبلغ ده مش قيمة البيعة كلها. الرجوع الجزئي في جروب واتساب قراره عندك: سجله في ملاحظاتك، والبوت مش هيغير حاجة لوحده."
+                CRM.audit(state, uid, "refund_review", pid=pid, price=int(a[1]), why="partial")
+            elif not out:
+                out, kb = f"هسجل إن {pid} رجع كامل: <b>{sale['price']} ج</b>.\n\nدوس بس لو الفلوس رجعت فعلًا.", KB([[B("✅ رجعت كلها، سجل", callback_data=f"cp:rf:{pid}")]])
+        elif pid and len(a) == 3 and a[1] == "days" and a[2].isdigit():
+            out = RF.settle(state, pid, uid, int(a[2]))[1]
+        elif pid and (len(a) == 1 or len(a) == 2 and a[1].isdigit()):
+            plan = RF.plan_bot(state, pid)
+            amount = int(a[1]) if len(a) == 2 else plan.get("price", 0)
+            why = "" if plan.get("err") else plan["review"] if amount == plan["price"] else "partial"
+            if plan.get("err"):
+                out = plan["err"]
+            elif not 0 < amount <= plan["price"]:
+                out = f"المبلغ لازم يكون بين 1 و{plan['price']} ج."
+            elif why:
+                out = RF.hold(state, pid, amount, why, uid) or (
+                    f"🔎 <b>محتاج قرارك</b> · #{pid}\nالمبلغ اللي رجع: {amount} ج من {plan['price']} ج" + ("" if why == "partial" else f"\nالسبب: {why}")
+                    + f"\nمدته دلوقتي لحد: {plan['before'] or '—'}\n\nما غيرتش أي حاجة. اختار:\n• تسيب المدة زي ما هي (الزرار)\n• تشيل عدد أيام: <code>/refund {pid} days 10</code>")
+                kb = KB([[B("سيب المدة زي ما هي", callback_data=f"cp:rk:{pid}")]])
+            else:
+                out = (f"↩️ <b>رجوع كامل</b> · #{pid} · {plan['price']} ج\n\nاللي هيحصل: " + RF._effect(plan).replace("اتشال", "هيتشال") + "\n\nدوس بس لو الفلوس رجعت فعلًا.")
+                kb = KB([[B("✅ رجعت كلها، نفّذ", callback_data=f"cp:rf:{pid}")]])
         else:
-            out = "ميكا برو: <code>/refund 12</code> · جروب واتساب: <code>/refund P3</code>"
+            q = RF.queue(state)
+            out = ("رجوع كامل: <code>/refund 12</code> · جزء من المبلغ: <code>/refund 12 100</code>\nجروب واتساب: <code>/viprefund V1</code> أو <code>/refund P3</code>"
+                   + ("\n\n<b>مستني قرارك</b>\n" + "\n".join(f"• #{k}: {x['amount']} ج" for k, x in q.items()) if q else ""))
     elif cmd == "/views":
         x = CP.parse(a[:3]) if len(a) == 4 else None
         k = f"{x[0]}_{x[1]}_{x[2]}" if x else ""
@@ -619,11 +704,17 @@ async def vip_admin(bot, state: dict, uid: int, cid: int, cmd: str, arg: str, bo
     m = V.S(state)["mem"].get(ref)
     if cmd == "/vipcampaign":
         return CP.overview(state, "VIP"), None
+    if cmd == "/vipnumber":
+        good = PC.wallets(arg)
+        if good:
+            V.S(state)["number"] = good[0]
+            CRM.audit(state, uid, "wa_number")
+        return (("" if good or not arg else "⚠️ الرقم مش مظبوط، فما غيرتش حاجة.\n") + f"🟢 رقم واتساب الإدارة: <code>{'+' + PC.wa_number(state) if PC.wa_number(state) else 'مش متسجل'}</code>\nللتغيير: <code>/vipnumber 01xxxxxxxxx</code>"), None
     if cmd == "/viphelp":
         return V.HELP, None
     if cmd == "/viplinks":
         b = f"https://t.me/{bot_username}?start="
-        return ("🔗 <b>اللينكات</b>\n\nاستخدم لينك البوت كل ما تقدر: بيسجل مين طلب واتساب ومنين.\n\n" + "\n\n".join(f"<b>{n}</b>\nالبوت: {b}{k}\nواتساب مباشر: {V.link(k, '', state)}" for k, n in V.CODES.items())
+        return ("🔗 <b>اللينكات</b>\n\nاستخدم لينك البوت كل ما تقدر: بيسجل مين طلب واتساب ومنين.\n\n" + "\n\n".join(f"<b>{n}</b>\nالبوت: {b}{k}\nواتساب مباشر: {V.link(k, '', state) or 'سجل الرقم الأول: /vipnumber'}" for k, n in V.CODES.items())
                 + "\n\n<i>واتساب المباشر مش بيتحسب عليه ضغطات، بيبان بس لما الرسالة توصلك.</i>"), None
     if cmd == "/vipask":
         code = W.ref_in(arg)
@@ -665,10 +756,11 @@ async def vip_admin(bot, state: dict, uid: int, cid: int, cmd: str, arg: str, bo
         elif cmd == "/vipout":
             m["left"] = V.today()
         elif cmd == "/viprefund":
-            x = V.last(m)
-            if not x or x["price"] is None or x["kind"] == "import":
-                return "مفيش مبلغ متأكد أسجل رجوعه للعضو ده.", None
-            x["back"] = CRM.utc()
+            x = RF.plan_wa(state, ref, int(a[1]) if len(a) == 2 and a[1].isdigit() else None)
+            if x.get("err"):
+                return x["err"], None
+            return (f"↩️ {V.name_of(ref, m)} · الدفعة {x['i'] + 1}: <b>{x['price']} ج</b> (من {x['start']} لـ {x['end']})\n\nهتتلغي مدة الدفعة دي بس ({x['take']} يوم فاضلين)، وباقي مدده زي ما هي. "
+                    "لو رجّعت جزء بس من المبلغ ما تدوسش، ده قرار عندك.\n\nدوس بس لو الفلوس رجعت كلها فعلًا."), KB([[B("✅ رجعت كلها، نفّذ", callback_data=f"cp:rv:{ref}:{x['i']}")]])
         if cmd != "/vipwho":
             CRM.audit(state, uid, cmd[1:], ref=ref)
         kb = KB([[B("🟢 افتح رسالة التجديد (إنت اللي تبعتها)", url=V.renewal_link(m))]]) if cmd == "/vipwho" and m["phone"] and V.last(m) else None

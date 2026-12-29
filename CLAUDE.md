@@ -144,8 +144,8 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   Admin /refs (private): who invited, who came / got counted, VIPs, pending, whether the VIP group is set (`mika.stats_text`).
 - 👑 ميكا برو (`bot/pro.py`, `state["pro"]`, launched 2026-12-17 17:15 with one honest post to groups + subscribers):
   optional paid tier, everything free stays free. 149 EGP/month or 399/3 months (was 99/249 until 2026-12-17 evening;
-  a pending payment keeps the price the member saw), Vodafone Cash only (numbers in
-  `pro.DEFAULT_NUMBERS`, admin /pronumber overrides). /pro or the menu button → plan → the member sends the transfer
+  a pending payment keeps the price the member saw), Vodafone Cash only (numbers
+  never in the source: /pronumber in the encrypted state, or the PAY_NUMBERS secret; `bot/payconf.py`). /pro or the menu button → plan → the member sends the transfer
   screenshot in private → forwarded to every admin with ✅/❌ (`pro:ok:`/`pro:no:`); nothing is activated before an
   admin confirms the money arrived. Pro = `state["ref"]["vip"][uid]` (same expiry as the referral VIP, days add up),
   so it includes the private VIP group (`pro.invite`, or `ref["pending"]` if no /vip group). Pro gets: watch 50 (free 15),
@@ -537,8 +537,8 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   follow-ups, no campaign publishing, no Pro promos (weekly included). `CB.guard`: 3 crashes → switches itself off. /audience = real audience
   («مش مسجل» ≠ 0), /segments. Optional menu + consent (`cm:prv/offers/need/ask`). The owner stated 535 / 30 days on 2026-12-29.
   Undo: revert the commit; `state["crm"]` is additive and nothing else reads it. Tests: `python -m unittest discover -s tests` (run before every merge).
-- 💚 WhatsApp group = the MAIN product (owner's directives V4 / VIP 535 / contract 6.0, 2026-12-29): private WhatsApp group, 535 EGP / 30 days, official number in
-  `vip.NUMBER`. `bot/vip.py` (`state["wa"]`, its own records: requests, inquiries, members, payments; phone = identity), never mixed with ميكا برو.
+- 💚 WhatsApp group = the MAIN product (owner's directives V4 / VIP 535 / contract 6.0, 2026-12-29): private WhatsApp group, 535 EGP / 30 days, official number
+  set with /vipnumber (or the WA_NUMBER secret), never in the source. `bot/vip.py` (`state["wa"]`, its own records: requests, inquiries, members, payments; phone = identity), never mixed with ميكا برو.
   The bot can't see the WhatsApp group, link presses or sent messages: an inquiry/payment/entry counts only when an admin records it (/vipask, /vipadd, /vipin, /viprenew,
   /vipout, /viprefund, /vipimport with a review step). Imported amounts are never confirmed revenue; the owner's estimate of current members is never shown as data.
   Links `?start=MR535_TG_CHANNEL|TG_BOT|FB|TRIAL|RENEWAL` → «كلمنا على واتساب» → wa.me with a personal code. Admins get one alert at 7/3/1 days; members are never messaged.
@@ -554,3 +554,14 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   the publish button. Flags are separate (`promo`, `followup`, `pro_campaign`, `vip_campaign`); /resume opens nothing; /emergency_stop closes all. Weekly Pro DMs go only to people
   who agreed to the «pro» category (`CRM.agreed`), and need /promo_on. Daily report 20:30 (/report_time). /rollback = members back to the old bot, nothing deleted.
   `crm_deploy.VERSION` crm-2 writes its own backup `state/backup_before_crm-2.enc`; never delete either backup. No sales or member counts in this public repo.
+- 🧩 Corrective release (owner's directive, 2026-12-29, branch only until the owner approves):
+  · `bot/nlu.py` runs before `bot/intent.py`: spelling + Franco repair, clauses, «what they did NOT mean», marketing withdrawal read on its own (polarity, not a
+    phrase list), promised-profit questions. `Result.out` = "promo" (offers stop, stock alerts stay) or "all"; obeyed first, in every stage, then the other question is answered without prices.
+    Unsure → marketing stops first, then a button asks. A price/trial/join/pay question with no known product → `CRM.which_text` («تقصد ميكا برو ولا جروب الواتساب؟»), no price; the pending
+    question is kept in `p["ask"]`. GUARANTEE answers never carry a price or offer. «السهم بكام» → `cron.WHICH_STOCK`. Every selling broadcast needs `promo=True` (checked again at each send).
+  · `bot/refunds.py`: `state["pro"]["grants"][uid]` = one line per addition (`pay:12`, `gift:key/host/admin/contest`). Always add days through `PRO.extend(..., src)`. Full refund = preview + admin button,
+    takes back only its own unused days. Partial or unexplained → `crm.refq`, admin decides (`/refund 12 days 10` or the button). `PRO.payers` = who really counts as paying.
+  · `bot/store.py`: the state is pushed as a git commit built without touching the running files; never over a newer state; retries; unreadable state → last good version or refuse to run (never empty).
+    `cron.money_key` = what is pushed before the next message is read. `state["beat"]` / `outages` = signs of life. `.github/workflows/watch.yml` + `bot/watch.py`: starts a run when none is alive, never cancels.
+  · /perms (admin, private) = which group lacks which bot right and what that stops; read only.
+  · Tests: `tests/test_optout.py` is the critical suite (zero misses allowed); `tests/eval200.py`, `test_context.py`, `test_refunds.py`, `test_reliability.py`. New real wordings that fail go into the suites.

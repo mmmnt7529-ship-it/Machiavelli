@@ -127,12 +127,12 @@ class Deploy(Base):
         self.assertTrue(any("محتاج رد" in t for t in self.bot.to(ADMIN)))     # and the admin hears about problems
         self.assertEqual(await self.pic(), "")
         self.assertFalse(analysis.SUBS_BUTTON)
-        self.assertIn("149", await self.say("الاشتراك بكام", ADMIN))          # the admin already sees the new one
+        self.assertIn("تقصد", await self.say("الاشتراك بكام", ADMIN))          # the admin already sees the new one
         await self.say("/golive")                                            # a member can't
         self.assertEqual(CRM.S(self.st)["cfg"]["stage"], "admin")
         await self.say("/golive", ADMIN)
         self.assertTrue(analysis.SUBS_BUTTON)
-        self.assertIn("149", await self.say("الاشتراك بكام"))
+        self.assertIn("تقصد", await self.say("الاشتراك بكام"))
         await self.say("/golive off", ADMIN)
         self.assertNotIn("149", await self.say("الاشتراك بكام"))
 

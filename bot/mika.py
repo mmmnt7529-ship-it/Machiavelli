@@ -112,10 +112,8 @@ async def credit(bot: Bot, state: dict, uid: int, send, admins: set, bot_usernam
 
 async def grant(bot: Bot, state: dict, uid: int, send, admins: set) -> None:
     r = R(state)
-    k = str(uid)
-    start = max(today(), r["vip"].get(k) or today())
-    exp = (datetime.strptime(start, "%Y-%m-%d") + timedelta(days=VIP_DAYS)).strftime("%Y-%m-%d")
-    r["vip"][k] = exp
+    from . import pro as PRO
+    exp = PRO.extend(state, uid, VIP_DAYS, "gift:key")
     if not r["vip_chat"]:
         if uid not in r["pending"]:
             r["pending"].append(uid)
@@ -192,6 +190,8 @@ async def expire(bot: Bot, state: dict, send, bot_username: str) -> None:
                 await bot.unban_chat_member(chat, int(k))
             except TelegramError as e:
                 log.warning("VIP removal of %s from %s failed: %s", k, chat, e)
+        if r.get("quiet_end", {}).pop(k, None):
+            continue                     # ended by a refund: no advert to come back
         await send(bot, int(k), f"⏳ مدة الـ VIP / ميكا برو خلصت. عايز ترجع؟ ابعت البوت لـ {GOAL} أصحاب جداد "
                                 f"وتاخد {VIP_DAYS} يوم كمان 🔑، أو اشترك في 👑 ميكا برو (/pro)",
                    markup=InlineKeyboardMarkup([[InlineKeyboardButton("📤 ابعت لصحابك",

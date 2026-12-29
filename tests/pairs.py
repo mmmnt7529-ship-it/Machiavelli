@@ -29,7 +29,7 @@ G = [   # each tuple of rows is one family
  [("الفرق بينكم ايه", "", "COMPARE"), ("الفرق بين البوت والبرايفت", "", "COMPARE"), ("الفرق بين السهمين ايه", "", ""), ("هو ده البوت ولا البرايفت", "", "CONFUSED"), ("هو ده البوت", "", "", "CONFUSED"), ("ده البرايفت", "", "CONFUSED"),
   ("فين البرايفت", "", "BENEFITS", "SUBSCRIBE", "ASK", "CONFUSED")],
  # stop
- [("متبعتليش تاني", "", "OPT_OUT"), ("ابعتلي تاني", "s", ""), ("متبعتليش عروض", "", "OPT_OUT"), ("ابعتلي العروض", "", "PRICE", "ASK", "OFFERS"), ("مبعتليش اللينك", "s", "ACTIVATION", "NO_ACCESS"), ("مش هكمل", "s", "DECLINE", "CANCEL"), ("هكمل", "m", "RENEW", ""),
+ [("متبعتليش تاني", "", "OPT_OUT"), ("ابعتلي تاني", "s", ""), ("متبعتليش عروض", "", "OPT_OUT", "NO_PROMO"), ("ابعتلي العروض", "", "PRICE", "ASK", "OFFERS"), ("مبعتليش اللينك", "s", "ACTIVATION", "NO_ACCESS"), ("مش هكمل", "s", "DECLINE", "CANCEL"), ("هكمل", "m", "RENEW", ""),
   ("خلاص مش عاوز", "s", "DECLINE"), ("خلاص عاوز", "s", "SUBSCRIBE", "ASK")],
  # member
  [("اشتراكي خلص", "", "STATUS", "RENEW"), ("اشتراكي مخلصش", "m", "STATUS", ""), ("اشتراكي لسه شغال", "m", "STATUS"), ("اشتراكي اتقفل", "m", "NO_ACCESS", "ACTIVATION", "STATUS"), ("عايز اجدد", "", "RENEW"), ("مش عايز اجدد", "", "CANCEL"), ("هو بيتجدد لوحده", "m", "STATUS", "RENEW")],
