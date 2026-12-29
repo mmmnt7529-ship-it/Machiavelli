@@ -414,3 +414,9 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   that day closed — morning scenario picks (`state["scenario_syms"]`) and sent spotlights (`state["spot_sent"]`) —
   up AND down, official closes confirmed by Yahoo-patched history + a second TradingView fetch (`pick_close`).
   Never call a stock «our recommendation» unless it really was one.
+- 🧲 Lead finder (`bot/leads.py`, `state["leads"]`, owner 2026-12-29): /leads (ADMIN_IDS only, private) and once a day at 18:00 →
+  public Telegram channels/groups about the Egyptian market, for the owner to contact himself. Sources: hand-checked `SEEDS`, channels
+  they link to, channels advertised in our groups (posts the anti-spam deletes, `LD.spotted`), and `/leads t.me/x`. Reads public
+  t.me pages only (size, description, contact handle written there); ≥200 members, active in the last 30 days. Cards with a
+  ready message + ✅/❌ (`ld:`). The bot NEVER messages leads, and never collects members. tgstat/telemetr/search
+  engines block bots: don't scrape them.

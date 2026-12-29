@@ -32,6 +32,7 @@ from . import pro as PRO
 from . import optin as EM
 from . import maingroup as MG
 from . import care as CARE
+from . import leads as LD
 from .config import (
     ADMIN_IDS, BOT_NAME, DAILY_TIME, GROUP_CHAT_ID, LOGO_PATH, TELEGRAM_BOT_TOKEN,
     TIMEZONE, WEBSITE_URL,
@@ -399,6 +400,10 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await send(bot, chat.id, unknown_text(state))
     elif cmd in ("/refs", "/keys") and private:
         await send(bot, chat.id, M.stats_text(state))
+    elif cmd in ("/leads", "/3omala") and private and user and user.id in ADMIN_IDS:
+        if arg:
+            await send(bot, chat.id, f"✅ اتضاف {LD.add(state, arg)} للبحث.")
+        await leads_send(bot, state, chat.id, search=True)
     elif cmd == "/maingroup" and private:
         await maingroup_admin(bot, state, chat.id, "")
     elif cmd in ("/jard", "/audit") and private and admin:
@@ -1715,6 +1720,16 @@ async def on_button(bot: Bot, q) -> None:
             for a in ADMIN_IDS | set(STATE["admins"]):
                 await send(bot, a, f"⚠️ <b>بلاغ رقم غلط</b> من {who} ({q.from_user.id}) في «{where}»:\n\n{body}")
         return
+    if data.startswith("ld:"):   # 🧲 leads: the owner only
+        if q.from_user.id not in ADMIN_IDS:
+            return
+        if data == "ld:more":
+            await leads_send(bot, STATE, chat_id, search=True)
+            return
+        _, st, u = data.split(":", 2)
+        if st in ("done", "no") and LD.mark(STATE, u, st):
+            await send(bot, chat_id, f"{'✅ اتسجل إنك كلمت' if st == 'done' else '❌ اتشال'} {escape(u)}")
+        return
     if data in ("cr:yes", "cr:off"):   # 💛 the care question: no gate, always answered
         await send(bot, chat_id, CARE.answer(STATE, q.from_user.id, data == "cr:yes"))
         return
@@ -1967,6 +1982,13 @@ async def block_spam(bot: Bot, state: dict, msg) -> bool:
     except TelegramError as e:
         log.warning("spam delete in %s failed: %s", msg.chat.id, e)
         return False
+    try:   # 🧲 whoever advertises a channel here owns/runs one: a candidate for the owner's lead list (public name only)
+        fwd = getattr(getattr(msg.forward_origin, "chat", None), "username", None)
+        ents = list(msg.entities or []) + list(msg.caption_entities or [])
+        LD.spotted(state, " ".join([msg.text or msg.caption or "", *(e.url or "" for e in ents),
+                                    f"t.me/{fwd}" if fwd else ""]))
+    except Exception:
+        log.exception("lead spotting failed")
     warns = state.setdefault("spam_warns", {})
     old = warns.get(str(msg.chat.id))
     try:
@@ -3538,6 +3560,52 @@ async def gold_code_job(bot: Bot, state: dict, now: datetime) -> None:
         await send(bot, admin, gold_code_text(ga["k"]))
 
 
+async def leads_send(bot: Bot, state: dict, chat_id: int, search: bool, quiet: bool = False) -> None:
+    """🧲 Owner only: search the public pages, then the next leads as cards. The bot never contacts them."""
+    if search and not getattr(leads_send, "busy", False):
+        leads_send.busy = True
+        try:
+            if not quiet:
+                await send(bot, chat_id, "🔎 بدوّر على جروبات وقنوات… حوالي دقيقة.")
+            d = LD.S(state)
+            own = {BOT_USERNAME, "mika_borsa_eg", "machvail_elboursa", *LD.links(str(MG.S(state).get("link") or ""))} - {""}
+            res = await asyncio.to_thread(LD.crawl, list(d["queue"]), list(d["seen"]), own, list(d["mine"]))
+            n = LD.merge(state, res)
+            log.info("leads: read %d, failed %d, new %d, queue %d", res["read"], res["failed"], n, len(d["queue"]))
+        finally:
+            leads_send.busy = False
+    rows = [r for r in LD.nxt(state) if not quiet or r["st"] == "new"]
+    if quiet and not rows:
+        return
+    await send(bot, chat_id, LD.summary(state) + ("" if rows else "\n\nمفيش جديد دلوقتي."),
+               markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔎 دوّر تاني", callback_data="ld:more")]]))
+    for r in rows:
+        r["st"] = "shown"
+        await send(bot, chat_id, LD.card(r, BOT_USERNAME), markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("افتح", url=f"https://t.me/{r['u']}")],
+            [InlineKeyboardButton("✅ كلمته", callback_data=f"ld:done:{r['u']}"),
+             InlineKeyboardButton("❌ مش مناسب", callback_data=f"ld:no:{r['u']}")]]))
+
+
+async def leads_job(bot: Bot, state: dict, now: datetime) -> None:
+    """Every day at 18:00 (once): up to 5 new leads to the owner, nothing if there are none."""
+    today = now.strftime("%Y-%m-%d")
+    d = LD.S(state)
+    if d["day"] == today or not "18:00" <= now.strftime("%H:%M") <= "21:00":
+        return
+    d["day"] = today
+    task = asyncio.create_task(_leads_daily(bot, state))   # in the background: the search takes about a minute
+    leads_job.task = task
+
+
+async def _leads_daily(bot: Bot, state: dict) -> None:
+    try:
+        for admin in sorted(ADMIN_IDS)[:1]:
+            await leads_send(bot, state, admin, search=True, quiet=True)
+    except Exception:
+        log.exception("leads job failed")
+
+
 async def gold_owner_job(bot: Bot, state: dict, now: datetime) -> None:
     """🔔 Push alerts from the owner's gold app (bot/goldpro.hot) to the owner (ADMIN_IDS) only, every minute,
     every day (gold trades nights and Sundays too; closed Saturday). /goldalerts on|off in private."""
@@ -3660,6 +3728,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
         await gold_owner_job(bot, state, now)   # 🔔 owner's gold push alerts: every minute, every day
     except Exception:
         log.exception("gold owner job failed")
+    try:
+        await leads_job(bot, state, now)   # 🧲 new public channels/groups for the owner to contact himself
+    except Exception:
+        log.exception("leads job failed")
     try:
         await fb_job(state)   # Facebook page news: every day, weekends too
     except Exception:
