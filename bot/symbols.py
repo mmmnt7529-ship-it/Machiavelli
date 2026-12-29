@@ -295,7 +295,10 @@ def suggest(text: str, limit: int = 6) -> list[str]:
     return out[:limit]
 
 
+EXTRA_AR = {"ICID": "العالمية للاستثمار والتنمية", "FERC": "فيركيم مصر للأسمدة", "AJWA": "أجواء للصناعات الغذائية"}
+
+
 def display(sym: str) -> str:  # noqa: F811  (falls back to the report's short names)
     from .market import ALL_NAMES
     from .phonetic import EGX_ALL
-    return NAMES.get(sym) or ALL_NAMES.get(sym) or EGX_ALL.get(sym) or sym
+    return NAMES.get(sym) or ALL_NAMES.get(sym) or EXTRA_AR.get(sym) or EGX_ALL.get(sym) or sym

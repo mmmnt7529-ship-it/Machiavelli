@@ -11,6 +11,27 @@ FREE_N, PRO_N = 2, 4
 FOOT = "\n\n<i>مقارنة أرقام من مصدرين متفقين، مش توصية بشرا أو بيع.</i>"
 
 
+def _listed(chunk: str, sym) -> bool:
+    """A ticker typed as-is that is a real EGX listing (all ~298, not only the bot's 141): «ICID» = exact."""
+    from .phonetic import EGX_ALL
+    c = chunk.strip().upper()
+    return bool(sym) and c.isascii() and c.isalpha() and c == sym and c in EGX_ALL
+
+
+def unknown_words(text: str, resolve, found: list[str]) -> list[str]:
+    """Words of the request that didn't become a stock (to tell the member what wasn't understood)."""
+    import re
+    out = []
+    for w in re.split(r"[\s,،/|]+", text):
+        w = w.strip()
+        if not w or w in ("و", "vs", "ضد", "مع"):
+            continue
+        s, e = resolve(w)
+        if not (s and (e or _listed(w, s)) and s in found):
+            out.append(w)
+    return out
+
+
 def split_syms(text: str, resolve) -> list[str]:
     """«COMI ETEL» / «التجاري الدولي و المصرية للاتصالات» / «COMI, ETEL» → tickers (unique, in order)."""
     import re
@@ -26,6 +47,7 @@ def split_syms(text: str, resolve) -> list[str]:
                     break
                 chunk = " ".join(words[i:i + n])
                 sym, exact = resolve(chunk)
+                exact = exact or _listed(chunk, sym)
                 if sym and exact:
                     nxt = best[i + n]
                     opts.append((nxt[0] + 1, nxt[1], nxt[2] - 1, [chunk] + nxt[3]))
@@ -64,7 +86,9 @@ def text(ds: list[dict], pro: bool) -> str:
         else:
             rng.append("— (المصدرين مش متفقين)")
     row("مدى 52 أسبوع", rng)
-    row("مكرر الربحية", [_v(d.get("pe"), "{:.1f}") if d.get("ni_ok") else "— (الربح مش متطابق)" for d in ds])
+    row("مكرر الربحية", [_v(d.get("pe"), "{:.1f}") if d.get("ni_ok")
+                         else f"{d['pe_tv']:.1f} (TradingView بس، Yahoo لسه على ربع أقدم)" if d.get("pe_tv")
+                         else "— (أرقام الربح مش متاحة)" for d in ds])
     row("عائد التوزيعات", [_v(d.get("yield"), "{:.1f}٪") for d in ds])
     row("نمو صافي الربح (سنوي)", [_v(d.get("ni_g"), "{:+.0f}٪") for d in ds])
     fr = []
