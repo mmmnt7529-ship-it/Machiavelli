@@ -9,6 +9,7 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {n: [1, 2, 3, 4]}}
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4

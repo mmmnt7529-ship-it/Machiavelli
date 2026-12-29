@@ -396,6 +396,12 @@ class Trust(Shop):
                 W._C["scan"] = (W._C["scan"][0] - 2000, W._C["scan"][1])
                 self.assertIn("مش عارف أوصل", await self.tap("ws:st:FWRY"))
 
+    async def test_a_failed_scan_is_tried_once_more(self):
+        n = []
+        with mock.patch.object(W, "_scan1", lambda: (n.append(1), None if len(n) == 1 else market())[1]), mock.patch.object(W.time, "sleep", lambda s: None):
+            self.assertTrue(W._scan())
+        self.assertEqual(len(n), 2)
+
     async def test_fifty_presses_one_request(self):
         n = []
 

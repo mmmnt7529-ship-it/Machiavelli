@@ -50,6 +50,11 @@ def _cached(key, ttl: float, make, keep: float = 0):
 
 
 def _scan() -> dict | None:
+    """One quick second try: from GitHub's machines the first call sometimes fails."""
+    return _scan1() or (time.sleep(1), _scan1())[1]
+
+
+def _scan1() -> dict | None:
     import requests
     from .market import TV_URL, _bar_day
     try:
