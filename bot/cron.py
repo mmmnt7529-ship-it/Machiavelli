@@ -36,6 +36,7 @@ from . import leads as LD
 from . import crm as CRM
 from . import crm_admin as CA
 from . import crm_bot as CB
+from . import crm_link as CL
 from .config import (
     ADMIN_IDS, BOT_NAME, DAILY_TIME, GROUP_CHAT_ID, LOGO_PATH, TELEGRAM_BOT_TOKEN,
     TIMEZONE, WEBSITE_URL,
@@ -411,7 +412,7 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await send(bot, chat.id, f"User ID: <code>{user.id if user else '-'}</code>\nChat ID: <code>{chat.id}</code>")
     elif not admin:
         return
-    elif private and await CB.admin(bot, state, user.id, chat.id, cmd, arg, send, BOT_USERNAME):
+    elif private and await CB.admin(bot, state, user.id, chat.id, cmd, arg, send, BOT_USERNAME, msg.message_id):
         return
     elif cmd == "/unknown" and private:
         await send(bot, chat.id, unknown_text(state))
@@ -3757,6 +3758,7 @@ async def scheduled(bot: Bot, state: dict) -> None:
     except Exception:
         log.exception("gold owner job failed")
     try:
+        CL.push(state, ADMIN_IDS | set(state["admins"]))     # 🖥 live dashboard: a fresh view every ~30 s, if a server is connected
         await CB.job(bot, state, now, send, ADMIN_IDS)   # 🧾 daily admin radar, clean-up, approved follow-ups
     except Exception:
         log.exception("crm job failed")

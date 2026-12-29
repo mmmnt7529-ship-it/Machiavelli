@@ -91,6 +91,7 @@ async def _answer(bot, state: dict, uid: int, res: I.Result, send, edit=None) ->
         if not p.get("last_out"):
             text = CRM.INTRO + text
         p["last_out"] = CRM.utc()
+        CRM.say(p, "bot", text)
     await show(bot, uid, text, keyboard(state, uid, kb), send, edit)
 
 
@@ -122,7 +123,7 @@ async def text(bot, state: dict, msg, send) -> bool:
     from . import care as CARE, features as F
     F.user(state, uid, msg.from_user.first_name)
     CARE.touch(state, uid)
-    CRM.note(state, uid, res, t, msg.message_id)
+    CRM.note(state, uid, res, t, msg.message_id, msg.date)
     if res.primary == I.OPT_OUT and not res.review:
         stop(state, uid, "text")
         await send(bot, uid, "تمام، وقفت كل الرسايل. لو كتبتلي هرد عليك عادي، ولو حبيت ترجع اكتب /start.", markup=KB([]))
@@ -157,6 +158,7 @@ async def ticket_text(bot, state: dict, uid: int, t: str, send) -> bool:
         return True
     tk["fn"] += 1
     p.update(msg=CRM.redact(t), last_in=CRM.utc(), last_out=CRM.utc())
+    CRM.say(p, "in", t)
     await tell_admins(bot, state, uid, "💬 <b>كلام جديد في مشكلة مفتوحة</b>", t, send)
     await send(bot, uid, "وصلت للإدارة. لو سؤالك عن سهم، اكتب اسمه لوحده.", markup=keyboard(state, uid, "support"))
     return True
@@ -283,18 +285,53 @@ async def publish(bot, state: dict, day: int, v: str, by: int, bot_username: str
     return f"✅ نزل في {CP.CHANNEL}." + note
 
 
-async def admin(bot, state: dict, uid: int, cid: int, cmd: str, arg: str, send, bot_username: str) -> bool:
+async def channel_rights(bot) -> str:
+    """What Telegram itself says the bot may do in the channel, asked live."""
+    try:
+        me = await bot.get_me()
+        m = await bot.get_chat_member(CP.CHANNEL, me.id)
+    except TelegramError as e:
+        return f"❌ البوت مش قادر يشوف {CP.CHANNEL} ({type(e).__name__})"
+    if getattr(m, "status", "") not in ("administrator", "creator"):
+        return f"❌ البوت مش أدمن في {CP.CHANNEL}"
+    return "✅ أدمن وبيقدر ينشر" if m.status == "creator" or getattr(m, "can_post_messages", False) else "⚠️ أدمن بس من غير صلاحية النشر"
+
+
+async def admin(bot, state: dict, uid: int, cid: int, cmd: str, arg: str, send, bot_username: str, msg_id: int = 0) -> bool:
     """Admin only; cron checks who is asking before calling."""
     c, a = CRM.S(state), arg.split()
     out, kb = None, None
     if cmd == "/crm":
         out = CA.HELP
-    elif cmd in ("/dashboard", "/export"):
-        page = cmd == "/dashboard"
-        blob = CA.dashboard(state) if page else CA.export(state)
-        name = f"machiavelli_{'dashboard' if page else 'customers'}_{datetime.now(CRM.TZ):%Y-%m-%d_%H%M}.{'html' if page else 'csv'}"
-        CRM.audit(state, uid, cmd[1:])
-        await bot.send_document(cid, InputFile(blob, filename=name), caption="افتح الملف في المتصفح. " * page + "فيه بيانات عملاء، ما تبعتهوش لحد.")
+    elif cmd == "/dashboard":
+        from . import crm_link as CL
+        url = CL.login_url(state, uid)
+        if url:
+            CRM.audit(state, uid, "dashboard")
+            await bot.send_message(cid, "🖥 <b>لوحة العملاء</b>\nاللينك ليك إنت بس، بيتفتح مرة واحدة وخلال 5 دقايق.\n" + CL.status_text(),
+                                   parse_mode="HTML", reply_markup=KB([[B("🔐 افتح اللوحة", url=url)]]))
+            return True
+        out = ("🖥 اللوحة محتاجة استضافة، ولسه مفيش سيرفر متوصل.\nلحد ما تتوصل، نفس البيانات هنا: /radar و/today و/hot و/revenue و/audit")
+    elif cmd == "/crmserver":
+        from . import crm_link as CL
+        if msg_id:
+            try:
+                await bot.delete_message(cid, msg_id)       # the secret doesn't stay in the chat
+            except TelegramError:
+                pass
+        out = CL.configure(state, a) if uid in ADMIN_IDS else "ده لصاحب البوت بس."
+        CRM.audit(state, uid, "server_config")
+    elif cmd == "/audit":
+        o = CRM.origin(state)
+        chan = await channel_rights(bot)
+        out = (f"🔎 <b>جرد البيانات الفعلية</b>\nالمصدر: {'✅ بيانات الإنتاج' if o['env'] == 'production' else '⚠️ بيئة تجربة، مش الإنتاج'}\n"
+               f"الوقت: {datetime.now(CRM.TZ):%Y-%m-%d %H:%M:%S} · دورة {o['run']} · كود {o['code']}\n\n"
+               + "\n".join(f"• {n}: <b>{'مش متسجل' if v is None else f'{v:,}'}</b>\n   <i>{q}</i>" for n, v, q in CRM.evidence(state))
+               + "\n\n<b>مطابقة الفلوس:</b> " + ("، ".join(CRM.reconcile(state)) or "✅ متطابقة") + f"\n<b>القناة:</b> {chan}")
+    elif cmd == "/export":
+        CRM.audit(state, uid, "export")
+        await bot.send_document(cid, InputFile(CA.export(state), filename=f"machiavelli_customers_{datetime.now(CRM.TZ):%Y-%m-%d_%H%M}.csv"),
+                                caption="فيه بيانات عملاء، ما تبعتهوش لحد.")
         return True
     elif cmd == "/preview" or (cmd == "/approve" and arg and a[0].isdigit()):
         d, v = (int(a[0]) if a and a[0].isdigit() else 0), (a[1].upper() if len(a) > 1 else "A")
@@ -338,6 +375,7 @@ async def admin(bot, state: dict, uid: int, cid: int, cmd: str, arg: str, send, 
                 ok = False
             if ok:
                 CRM.lead(state, a[0])["last_out"] = CRM.utc()
+                CRM.say(CRM.lead(state, a[0]), "admin", body)
                 CRM.audit(state, uid, "reply", uid=a[0])
             out = "✅ اتبعت. لو المشكلة اتحلت: <code>/done " + a[0] + "</code>" if ok else "❌ ما وصلتش. الشخص ده قافل البوت أو عمره ما داس Start."
         else:
@@ -351,24 +389,33 @@ async def admin(bot, state: dict, uid: int, cid: int, cmd: str, arg: str, send, 
     elif cmd == "/done":
         out = "✅ اتقفلت." if a and a[0].isdigit() and CRM.close_ticket(state, a[0], uid) else "مفيش مشكلة مفتوحة للرقم ده."
     elif cmd == "/sale":
-        if a and a[0].isdigit() and 0 < int(a[0]) <= 100000 and (len(a) == 1 or CRM.CODE.match(a[1])):
-            c["sales"].append({"at": CRM.utc(), "price": int(a[0]), "src": a[1] if len(a) > 1 else "", "by": str(uid)})
-            CRM.audit(state, uid, "sale", price=int(a[0]))
-            out = f"✅ اتسجل اشتراك بـ {int(a[0]):,} ج. لو غلط: <code>/sale undo</code>"
+        extra = a[1:]
+        if a and a[0].isdigit() and 0 < int(a[0]) <= 100000 and all(CRM.CODE.match(x) or x == "تجديد" or (x.isdigit() and len(x) >= 5) for x in extra):
+            c["sale_seq"] = c.get("sale_seq", 0) + 1
+            sid = f"P{c['sale_seq']}"
+            c["sales"].append({"id": sid, "at": CRM.utc(), "price": int(a[0]), "days": c["cfg"]["private"]["days"], "renewal": "تجديد" in extra,
+                               "src": next((x for x in extra if CRM.CODE.match(x)), ""), "uid": next((x for x in extra if x.isdigit()), ""), "by": str(uid)})
+            CRM.audit(state, uid, "sale", price=int(a[0]), pid=sid)
+            out = f"✅ اتسجل اشتراك برايفت {sid} بـ {int(a[0]):,} ج لمدة {c['cfg']['private']['days']} يوم. لو غلط: <code>/sale undo</code>"
         elif arg.strip() == "undo" and c["sales"]:
             x = c["sales"].pop()
             CRM.audit(state, uid, "sale_undo", price=x["price"])
             out = f"↩️ اتشال آخر اشتراك ({x['price']:,} ج)."
         else:
-            out = "اشتراك اتدفع بره البوت واتأكدت منه: <code>/sale 535</code> أو <code>/sale 535 MR_D1_A</code>"
+            out = ("اشتراك في برايفت القناة اتدفع بره البوت واتأكدت منه:\n<code>/sale 535</code>\nوتقدر تزود <code>تجديد</code> أو رقم العضو أو <code>MR_D1_A</code>")
     elif cmd == "/refund":
         pay = PRO.S(state)["pay"].get(a[0].lstrip("#")) if a else None
-        if pay and pay["status"] == "approved":
+        sale = next((x for x in c["sales"] if a and x.get("id") == a[0].upper() and not x.get("back")), None)
+        if sale:
+            sale["back"] = CRM.utc()
+            CRM.audit(state, uid, "refund", pid=sale["id"], price=sale["price"])
+            out = f"↩️ اتسجل إن {sale['id']} في البرايفت رجع ({sale['price']} ج)."
+        elif pay and pay["status"] == "approved":
             pay.update(status="refunded", back=datetime.now(CRM.TZ).strftime("%Y-%m-%d %H:%M"))
             CRM.audit(state, uid, "refund", pid=a[0].lstrip("#"), price=pay["price"])
             out = f"↩️ اتسجل إن #{a[0].lstrip('#')} رجع ({pay['price']} ج).\nاشتراكه لسه شغال لحد {CRM._until(state, pay['uid']) or '—'}. التسجيل هنا مش بيبعت فلوس."
         else:
-            out = "اكتب رقم تحويل متأكد: <code>/refund 12</code>"
+            out = "ميكا برو: <code>/refund 12</code> · البرايفت: <code>/refund P3</code>"
     elif cmd == "/views":
         if len(a) == 3 and f"{a[0]}_{a[1].upper()}" in c["camp"] and a[2].isdigit():
             c["camp"][f"{a[0]}_{a[1].upper()}"]["views"] = int(a[2])

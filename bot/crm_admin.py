@@ -9,11 +9,9 @@ import re
 from collections import deque
 from datetime import datetime, timedelta, timezone
 from html import escape
-from pathlib import Path
 
 from . import crm as CRM, intent as I
 
-PAGE = Path(__file__).resolve().parent / "crm_page.html"
 MAX = 12
 
 
@@ -87,7 +85,7 @@ def radar(state: dict, days: int = 1, off: int = 0) -> str:
     n = CRM.numbers(state, days, off)
     aud = CRM.audience(state)
     rows = _rows(state)
-    hot = [r for r in rows if CRM.STAGES[r[1]][1] and r[2] >= 65]
+    hot = [r for r in rows if CRM.eligible(state, r[0])[0] and r[2] >= 65]
     title = "تقرير اليوم" if days == 1 and not off else "تقرير امبارح" if days == 1 else f"آخر {days} يوم"
     top = next(iter(n["objections"].items()), None)
     wait = [r for r in rows if r[1] in ("PAYMENT_REVIEW_PENDING", "ACTIVATION_PENDING", "SUPPORT_REQUIRED", "HUMAN_REVIEW")]
@@ -115,11 +113,11 @@ def text(state: dict, cmd: str, arg: str, bot_username: str = "") -> str | None:
         d = {"امبارح": (1, 1), "7": (7, 0), "30": (30, 0)}.get(arg.strip(), (1, 0))
         return radar(state, *d)
     if cmd == "/today":
-        rows = sorted((r for r in _rows(state) if r[3] or (CRM.STAGES[r[1]][1] and r[2] >= 40)), key=lambda r: (-r[3], -r[2]))
+        rows = sorted((r for r in _rows(state) if r[3] or (r[2] >= 40 and CRM.eligible(state, r[0])[0])), key=lambda r: (-r[3], -r[2]))
         return _list(state, "📌 شغل النهارده بالترتيب", rows, lambda u, p, sc, sup: CRM.next_step(state, u), "مفيش حد مستني حاجة.")
     if cmd == "/hot":
-        rows = sorted((r for r in _rows(state) if CRM.STAGES[r[1]][1] and r[2] >= 40), key=lambda r: -r[2])
-        return _list(state, "🔥 المهتمين بالاشتراك", rows, score) + "\n\n<i>النقاط ترتيب للأولوية، مش احتمال شراء.</i>"
+        rows = sorted((r for r in _rows(state) if r[2] >= 40 and CRM.eligible(state, r[0])[0]), key=lambda r: -r[2])
+        return _list(state, "🔥 المهتمين بالاشتراك", rows, score) + "\n\n<i>النقاط ترتيب للأولوية، مش احتمال شراء. المشتركين الحاليين والسابقين مش في القايمة دي.</i>"
     if cmd == "/who":
         return customer(state, arg.strip()) if arg.strip().isdigit() else "اكتب كده: <code>/who 123456789</code>"
     if cmd == "/objections":
@@ -150,11 +148,16 @@ def text(state: dict, cmd: str, arg: str, bot_username: str = "") -> str | None:
         return (_list(state, "⏳ هيخلصوا في 3 أيام", _rows(state, {"RENEWAL_DUE"}), lambda u, p, sc, sup: f"لحد {CRM._until(state, u)}")
                 + "\n\n" + _list(state, "⌛ خلصوا وما جددوش", [r for r in _rows(state) if CRM.ever_paid(state, r[0]) and not CRM._until(state, r[0])]))
     if cmd == "/revenue":
-        L = ["💰 <b>الإيراد المؤكد</b>", ""]
-        for name, d, o in (("النهارده", 1, 0), ("امبارح", 1, 1), ("آخر 7 أيام", 7, 0), ("آخر 30 يوم", 30, 0)):
-            n = CRM.numbers(state, d, o)
-            L.append(f"{name}: <b>{n['revenue'] - n['refunds']:,} ج</b> · {n['paid'] + n['hand']} اشتراك" + (f" · رجع {n['refunds']:,} ج" if n["refunds"] else ""))
-        return "\n".join(L + ["", "اللي أكده أدمن بس. رسوم التحويل مش محسوبة.", "اشتراك برايفت حصل بره البوت؟ <code>/sale 535</code> أو <code>/sale 535 MR_D1_A</code>"])
+        L = ["💰 <b>الإيراد المؤكد، كل منتج لوحده</b>"]
+        for k, name in CRM.PRODUCTS.items():
+            L += ["", f"<b>{name}</b>"]
+            for t, d, o in (("النهارده", 1, 0), ("آخر 7 أيام", 7, 0), ("آخر 30 يوم", 30, 0)):
+                x = CRM.products(state, d, o)[k]
+                L.append(f"{t}: <b>{x['net']:,} ج</b> · {x['new']} جديد · {x['renewal']} تجديد" + (f" · منهم {x['promo']} بسعر عرض" if x["promo"] else "")
+                         + (f" · رجع {x['refunded']:,} ج" if x["refunds"] else ""))
+        m, bad = CRM.members(state), CRM.reconcile(state)
+        return "\n".join(L + ["", f"برو ببلاش (دعوات وهدايا): {m['bot_free']} · مش محسوبين في الإيراد", "المطابقة: " + ("، ".join(bad) or "✅ متطابقة"),
+                              "", "اللي أكده أدمن بس، ورسوم التحويل مش محسوبة.", "برايفت القناة بيتسجل باليد: <code>/sale 535</code>"])
     if cmd == "/campaign":
         return CP.overview(state)
     if cmd == "/experiment":
@@ -181,46 +184,61 @@ def text(state: dict, cmd: str, arg: str, bot_username: str = "") -> str | None:
     return None
 
 
-HELP = ("🛰 <b>أوامر إدارة العملاء</b>\n\n/dashboard لوحة التحكم\n/radar التقرير (أو <code>/radar 7</code>)\n/today شغل النهارده بالترتيب\n/hot المهتمين\n/who رقم · كارت العميل\n"
+HELP = ("🛰 <b>أوامر إدارة العملاء</b>\n\n/dashboard اللوحة المباشرة\n/audit جرد البيانات الفعلية ومصدر كل رقم\n/radar التقرير (أو <code>/radar 7</code>)\n/today شغل النهارده بالترتيب\n/hot المهتمين\n/who رقم · كارت العميل\n"
         "/support المشاكل المفتوحة\n/payments التحويلات\n/activation مستنيين الدخول\n/subscribers المشتركين\n/renewals التجديدات\n/revenue الإيراد\n/objections الاعتراضات\n"
         "/audience الجمهور المتاح\n/campaign الحملة\n/experiment التجارب\n/auto التشغيل الآلي\n/pause إيقاف التسويق\n/export ملف العملاء\n/health الحالة · /errors الأخطاء · /log القرارات")
 
 
 def data(state: dict) -> dict:
+    """Everything the private dashboard shows, computed now from the live records."""
     from . import pro as PRO
     now = datetime.now(timezone.utc)
+    day = lambda t: (when_any(t).astimezone(CRM.TZ).strftime("%Y-%m-%d") if t else "")   # noqa: E731
+    paid_for: dict[str, set] = {}
+    for x in CRM.ledger(state):
+        paid_for.setdefault(x["uid"], set()).add(CRM.PRODUCTS[x["product"]])
     ppl = []
     for u, st, sc, sup in _rows(state):
         p = CRM.lead(state, u, make=False) or {"ev": [], "obj": {}, "src": []}
-        o = CRM.objection(p)
+        o, (ok, why_not) = CRM.objection(p), CRM.eligible(state, u, now)
         ppl.append({"id": u, "n": (state.get("users", {}).get(u) or {}).get("name") or "عضو", "st": CRM.STAGES[st][0], "s": sc, "b": CRM.band(sc),
-                    "e": CRM.engagement_score(state, u), "u": sup, "o": CRM.OBJ_AR.get(o, ""), "src": p["src"][-1][0] if p["src"] else "",
+                    "e": CRM.engagement_score(state, u, now), "ew": [[n, w] for n, w in CRM.engagement(state, u, now)], "u": sup, "o": CRM.OBJ_AR.get(o, ""),
+                    "src": p["src"][-1][0] if p["src"] else "", "src1": p["src"][0][0] if p["src"] else "", "d": day(p.get("last_in")),
                     "in": CRM.cairo(p.get("last_in")), "out": CRM.cairo(p.get("last_out")), "msg": p.get("msg", ""), "next": CRM.next_step(state, u),
                     "tk": CRM.TICKET_AR[p["ticket"]["kind"]] if p.get("ticket") else "", "ok": {"in": "موافق", "out": "رافض"}.get(p.get("consent"), "ما اتسألش"),
-                    "why": [[CRM.WHY[n], round(w), CRM.cairo(at)] for n, w, at in CRM.intent_score(p)[1]],
-                    "tl": [[CRM.cairo(e[0]), e[1]] for e in p["ev"][-12:][::-1]], "notes": [x[1] for x in p.get("notes", [])],
-                    "till": CRM._until(state, u) or "", "act": bool(CRM.STAGES[st][1])})
-    ppl.sort(key=lambda x: (-x["u"], -x["s"]))
+                    "why": [[CRM.WHY[n], round(w), CRM.cairo(at)] for n, w, at in CRM.intent_score(p, now)[1]],
+                    "tl": [[CRM.cairo(e[0]), NAMES.get(e[1], e[1])] for e in p["ev"][-15:][::-1]], "notes": [x[1] for x in p.get("notes", [])],
+                    "log": [[CRM.cairo(a), side, t] for a, side, t in p.get("log", [])],
+                    "int": sorted({NAMES[e[1]] for e in p["ev"] if e[1] in NAMES}), "prod": sorted(paid_for.get(u, [])),
+                    "till": CRM._until(state, u) or "", "act": ok, "no": why_not})
+    ppl.sort(key=lambda x: (-x["u"], -x["act"], -x["s"]))
     P = {}
     for k, d, o in (("today", 1, 0), ("yest", 1, 1), ("d7", 7, 0), ("d30", 30, 0)):
         n = CRM.numbers(state, d, o, now)
         n["objections"] = {CRM.OBJ_AR[a]: b for a, b in n["objections"].items()}
+        n["products"] = CRM.products(state, d, o, now)
         P[k] = n
     trend = []
     for i in range(29, -1, -1):
-        n = CRM.numbers(state, 1, i, now)
-        trend.append([(now.astimezone(CRM.TZ) - timedelta(days=i)).strftime("%d/%m"), n["revenue"] - n["refunds"]])
-    camp = [[k, len(v["all"])] for k, v in sorted(CRM.S(state)["starts"].items())]
-    return {"at": f"{now.astimezone(CRM.TZ):%Y-%m-%d %H:%M}", "since": CRM.cairo(CRM.S(state)["since"]), "people": ppl, "p": P, "trend": trend, "camp": camp,
-            "aud": CRM.audience(state, now), "waiting": len([1 for p in PRO.S(state)["pay"].values() if p["status"] == "waiting"]),
-            "cfg": CRM.S(state)["cfg"], "names": {**{k: v for k, v in CRM.WHY.items()}, I.TRIAL: "طلب تجربة", I.EXPENSIVE: "قال غالي", I.TRUST: "متردد",
-            I.GUARANTEE: "سأل عن الضمان", I.DECLINE: "قال مش مهتم", I.CANCEL: "مش هيكمل", I.ACTIVATION: "مستني تفعيل", I.PAID: "قال دفع", I.NO_ACCESS: "مش عارف يدخل",
-            I.COMPLAINT: "شكوى", I.HUMAN: "طلب الإدارة", I.RENEW: "تجديد", I.STATUS: "سأل عن اشتراكه", I.CONFUSED: "مش فاهم الفرق", I.FREE_OK: "المجاني", I.ASK: "سؤال عن الاشتراك", I.OPT_OUT: "وقف الرسايل"}}
+        x = CRM.products(state, 1, i, now)
+        trend.append([(now.astimezone(CRM.TZ) - timedelta(days=i)).strftime("%d/%m"), x["bot"]["net"], x["private"]["net"]])
+    camp = []
+    for code, v in sorted(CRM.S(state)["starts"].items()):
+        led = [x for x in CRM.ledger(state) if x["src"] == code]
+        asked = sum(any(e[1] in CRM.QUALIFIED for e in (CRM.lead(state, u, make=False) or {"ev": []})["ev"]) for u in v["all"])
+        camp.append([code, len(v["all"]), asked, len(led), sum(x["price"] for x in led)])
+    return {"at": f"{now.astimezone(CRM.TZ):%Y-%m-%d %H:%M:%S}", "origin": CRM.origin(state), "since": CRM.cairo(CRM.S(state)["since"]), "people": ppl, "p": P, "trend": trend,
+            "camp": camp, "aud": CRM.evidence(state, now), "waiting": sum(p["status"] == "waiting" for p in PRO.S(state)["pay"].values()), "members": CRM.members(state, now),
+            "bad": CRM.reconcile(state), "prod": CRM.PRODUCTS, "private": CRM.S(state)["cfg"]["private"]}
 
 
-def dashboard(state: dict) -> bytes:
-    blob = json.dumps(data(state), ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", " ").replace("\u2029", " ")
-    return PAGE.read_text(encoding="utf-8").replace("/*DATA*/null", blob).encode()
+def when_any(t: str) -> datetime:
+    return CRM.when(t) if t.endswith("Z") else datetime.strptime(t[:16], "%Y-%m-%d %H:%M").replace(tzinfo=CRM.TZ)
+
+
+NAMES = {**CRM.WHY, I.TRIAL: "طلب تجربة", I.EXPENSIVE: "قال غالي", I.TRUST: "متردد", I.GUARANTEE: "سأل عن الضمان", I.DECLINE: "قال مش مهتم", I.CANCEL: "مش هيكمل",
+         I.ACTIVATION: "مستني تفعيل", I.PAID: "قال دفع", I.NO_ACCESS: "مش عارف يدخل", I.COMPLAINT: "شكوى", I.HUMAN: "طلب الإدارة", I.RENEW: "تجديد", I.STATUS: "سأل عن اشتراكه",
+         I.CONFUSED: "مش فاهم الفرق", I.FREE_OK: "المجاني", I.OPT_OUT: "وقف الرسايل", I.ASK: "سؤال عن الاشتراك"}
 
 
 def export(state: dict) -> bytes:

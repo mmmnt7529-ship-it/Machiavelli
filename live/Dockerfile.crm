@@ -1,0 +1,8 @@
+# 🖥 The private customers dashboard (bot/crm_server.py). Holds the last view in memory only. Env: CRM_SECRET.
+FROM python:3.12-slim
+WORKDIR /app
+RUN pip install --no-cache-dir "aiohttp>=3.9" && useradd -m app
+COPY bot/__init__.py bot/crm_link.py bot/crm_server.py bot/crm_page.html ./bot/
+USER app
+ENV PYTHONUNBUFFERED=1
+CMD ["python", "-m", "bot.crm_server"]

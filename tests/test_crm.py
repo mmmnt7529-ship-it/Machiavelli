@@ -24,7 +24,7 @@ NOW = datetime(2026, 12, 30, 10, 0, tzinfo=timezone.utc)       # Wednesday 12:00
 class Bot:
     """Records (method, chat, text). fail = chats that refuse."""
     def __init__(self):
-        self.out, self.fail, self.mid = [], set(), 100
+        self.out, self.fail, self.mid, self.role = [], set(), 100, "administrator"
 
     def __getattr__(self, name):
         async def f(*a, **k):
@@ -37,7 +37,7 @@ class Bot:
                 return Poll("1", "q", [PollOption("a", 3), PollOption("b", 1)], 4, True, True, "regular", False)
             if name == "create_chat_invite_link":
                 return type("L", (), {"invite_link": "https://t.me/+x"})()
-            return type("M", (), {"message_id": self.mid})()
+            return type("M", (), {"message_id": self.mid, "id": 1, "status": self.role, "can_post_messages": self.role == "administrator"})()
         return f
 
     def to(self, chat):
@@ -457,7 +457,7 @@ class Campaign(Base):
 
 class Admin(Base):
     CMDS = ["/crm", "/radar", "/radar 7", "/radar امبارح", "/today", "/hot", f"/who {U}", "/objections", "/unanswered", "/support", "/payments", "/activation", "/subscribers", "/renewals",
-            "/revenue", "/campaign", "/experiment", "/audience", "/auto", "/errors", "/health", "/log", "/preview 1", "/private"]
+            "/revenue", "/campaign", "/experiment", "/audience", "/auto", "/errors", "/health", "/log", "/preview 1", "/private", "/audit"]
 
     async def test_all_screens_open_empty_and_full(self):
         for full in (False, True):
@@ -474,7 +474,7 @@ class Admin(Base):
                 self.assertEqual(t.count("<b>"), t.count("</b>"), c)
 
     async def test_members_get_none_of_them(self):
-        for c in self.CMDS + ["/dashboard", "/export", "/reply 7 x", "/done 555", "/pause", "/approve 1 A", "/views 1 A 5", "/note 555 x"]:
+        for c in self.CMDS + ["/audit", "/crmserver https://x.com aaaa", "/dashboard", "/export", "/reply 7 x", "/done 555", "/pause", "/approve 1 A", "/views 1 A 5", "/note 555 x"]:
             before = copy.deepcopy(CRM.S(self.st))
             self.assertEqual(await self.say(c), "", c)
             self.assertEqual(CRM.S(self.st), before, c)
@@ -492,10 +492,9 @@ class Admin(Base):
     async def test_dashboard_and_export_are_safe(self):
         await self.say("الاشتراك بكام 01012345678")
         self.st["users"][str(U)]["name"] = "=cmd</script><img src=x>"
-        page = CA.dashboard(self.st).decode()
-        self.assertNotIn("<img src=x>", page)
-        self.assertNotIn("01012345678", page)
-        self.assertNotIn("1:x", page)
+        self.assertNotIn("01012345678", json.dumps(CA.data(self.st), ensure_ascii=False))
+        page = (Path(CRM.__file__).parent / "crm_page.html").read_text(encoding="utf-8")
+        self.assertNotIn("innerHTML", page)                         # names are only ever written as text
         self.assertNotRegex(page, r"https?://(?!www\.w3\.org)")
         self.assertIn("'=cmd", CA.export(self.st).decode())
 
@@ -509,6 +508,84 @@ class Admin(Base):
             CB.LAST_TICK = 0
             await CB.job(self.bot, self.st, t, C.send, {ADMIN})
         self.assertEqual([c for _, c, _ in self.bot.out], [ADMIN])
+
+
+class Corrections(Base):
+    """The production-audit findings of 2026-12-29."""
+    async def test_trial_request_has_points(self):
+        await self.say("عايز اجرب البرو اسبوع")
+        self.assertEqual(CRM.intent_score(CRM.lead(self.st, U))[0], 18)
+
+    def test_engagement_differs_between_people(self):
+        self.st["users"]["556"] = {"name": "x", "seen": "2026-12-20", "watch": ["COMI"]}
+        self.st["users"][str(U)]["seen"] = "2026-12-30"
+        self.st["pf"][str(U)] = {"COMI": {"q": 1}}
+        self.assertEqual((CRM.engagement_score(self.st, U, NOW), CRM.engagement_score(self.st, 556, NOW)), (30, 15))
+
+    def test_late_message_never_becomes_the_latest(self):
+        r = lambda n: I.Result(n, [n], 0.9)   # noqa: E731
+        CRM.note(self.st, U, r(I.SUBSCRIBE), "عايز اشترك", 2, NOW - timedelta(days=5))
+        CRM.note(self.st, U, r(I.PRICE), "بكام", 1, NOW - timedelta(days=9))
+        p = CRM.lead(self.st, U)
+        self.assertEqual((p["msg"], p["last_in"]), ("عايز اشترك", CRM.utc(NOW - timedelta(days=5))))
+        self.assertEqual([e[0] for e in p["ev"]], sorted(e[0] for e in p["ev"]))
+        self.assertEqual([x[0] for x in p["log"]], sorted(x[0] for x in p["log"]))
+        self.assertEqual(CRM.stage(self.st, U), "READY_TO_SUBSCRIBE")
+
+    async def test_subscribers_keep_history_but_leave_the_sales_ranking(self):
+        for t in ("عايز اشترك النهارده", "ادفع ازاي"):
+            await self.say(t)
+        self.assertIn("(1)", await self.say("/hot", ADMIN))
+        for days in (20, -1):                                  # current, then former
+            self.paid(days=days)
+            self.assertGreaterEqual(CRM.intent_score(CRM.lead(self.st, U))[0], 85)
+            self.assertFalse(CRM.eligible(self.st, U)[0])
+            self.assertIn("(0)", await self.say("/hot", ADMIN))
+
+    async def test_products_never_mix(self):
+        pay = PRO.S(self.st)["pay"]
+        self.st["pro"]["flash"] = {"start": "2026-12-17 20:00", "end": "2026-12-17 22:00"}
+        base = {"uid": U, "name": "x", "plan": "m1", "status": "approved", "file": "f"}
+        pay["1"] = {**base, "price": 99, "at": "2026-12-17 18:00"}                       # the normal price of that day
+        pay["2"] = {**base, "price": 99, "at": "2026-12-17 21:00", "uid": 600}           # the offer
+        pay["3"] = {**base, "price": 149, "list": 149, "at": "2026-12-28 10:00"}         # same person again = renewal
+        PRO.S(self.st)["paid"].update({str(U): ["1", "3"], "600": ["2"]})
+        await self.say("/sale 535", ADMIN)
+        await self.say("/sale 535 تجديد", ADMIN)
+        x = CRM.products(self.st, 30, 0, NOW)
+        self.assertEqual({k: x["bot"][k] for k in ("n", "new", "renewal", "promo", "gross")}, {"n": 3, "new": 2, "renewal": 1, "promo": 1, "gross": 347})
+        self.assertEqual({k: x["private"][k] for k in ("n", "new", "renewal", "gross")}, {"n": 2, "new": 1, "renewal": 1, "gross": 1070})
+        await self.say("/refund P1", ADMIN)
+        x = CRM.products(self.st, 30, 0, NOW)
+        self.assertEqual((x["private"]["net"], x["bot"]["net"]), (535, 347))
+        self.assertEqual(CRM.reconcile(self.st), [])
+        self.assertEqual(CRM.members(self.st)["private"], 1)
+
+    def test_free_access_is_not_a_paid_subscription(self):
+        self.st.setdefault("ref", {})["vip"] = {"901": "2099-01-01", "902": "2099-01-01"}
+        PRO.S(self.st)["paid"]["902"] = ["1"]
+        m = CRM.members(self.st)
+        self.assertEqual((m["bot_paid"], m["bot_free"], m["private"]), (1, 1, None))
+        self.assertTrue(CRM.reconcile(self.st))          # a subscription without a confirmed payment is reported
+
+    async def test_test_data_is_labelled_and_counted(self):
+        self.st["users"]["1000"] = {"name": "محمود تجربة"}
+        self.assertEqual(CRM.origin(self.st)["env"], "test")
+        self.assertIn("مش الإنتاج", await self.say("/audit", ADMIN))
+        self.assertGreater(CRM.evidence(self.st)[-1][1], 0)
+
+    async def test_channel_permission_is_asked_from_telegram(self):
+        self.assertIn("بيقدر ينشر", await CB.channel_rights(self.bot))
+        self.bot.role = "member"
+        self.assertIn("مش أدمن", await CB.channel_rights(self.bot))
+        self.bot.fail.add(CP.CHANNEL)
+        self.assertIn("مش قادر يشوف", await CB.channel_rights(self.bot))
+
+    async def test_conversation_history_is_redacted(self):
+        await self.say("الاشتراك بكام ورقمي 01012345678")
+        log = CRM.lead(self.st, U)["log"]
+        self.assertEqual([x[1] for x in log], ["in", "bot"])
+        self.assertNotIn("01012345678", str(log))
 
 
 class Privacy(Base):

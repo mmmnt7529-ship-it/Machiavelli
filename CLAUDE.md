@@ -427,9 +427,16 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - 🛰 Customers & subscriptions (owner's «Intelligence System V3» directive, 2026-12-29): `bot/intent.py` (Egyptian Arabic intents:
   rules, then an idea layer; no AI), `bot/crm.py` (`state["crm"]`: leads, consent, tickets, starts, sales, audit; stage read from facts first;
   intent score with 72 h half-life = ranking, not probability), `bot/crm_bot.py` (answers, buttons `cm:`/`cp:`, admin actions, daily job),
-  `bot/crm_admin.py` + `crm_page.html` (screens, private HTML dashboard), `bot/campaign.py` (7 days, links `?start=MR_D1_A`…).
+  `bot/crm_admin.py` (screens; `data()` = the dashboard's view), `bot/campaign.py` (7 days, links `?start=MR_D1_A`…).
   In `handle()` it runs BEFORE the official-group gate. Admin help: /crm. Names already taken: /leads = channel finder, /report = market.
   Never: post a campaign without the admin's publish button, turn follow-ups on in code (`/approve followup`; consent, 1 per 48 h, 2 per week,
   11:00–21:00, one unanswered = stop), quote the 535 private group before `/private 535 30` confirms it, activate from a screenshot, log a member's id.
   /pause = emergency stop (follow-ups, campaign posts, Pro promos). Weekly Pro DMs skip opt-outs, refusals and open problems.
+  Dashboard = a real private server, no customer data in any HTML (production audit, 2026-12-29): `bot/crm_server.py` + `crm_page.html`
+  (memory only, needs CRM_SECRET; `live/Dockerfile.crm`), `bot/crm_link.py` pushes the live view every ~30 s; /crmserver https://host SECRET (owner),
+  /dashboard = one-time login link. NOT hosted yet (Railway account inactive). Test data shows a red banner: `CRM.origin` says production only
+  inside the bot's GitHub run on main. /audit = aggregates from the live state + the record each came from + the bot's channel rights.
+  Products never mix (`CRM.ledger`): ميكا برو = the bot's payment records (149/399; offers 99/299), channel private group = /sale only (535 is the
+  owner's figure, not in any bot record). Free Pro (invites, gifts, contest) isn't a subscriber. Score = past interest; `CRM.eligible` = may be
+  sold to now (current and former subscribers never in /hot). Events are ordered by Telegram's own message time.
   Undo: revert the commit; `state["crm"]` is additive and nothing else reads it. Tests: `python -m unittest discover -s tests` (run before every merge).

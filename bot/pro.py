@@ -218,7 +218,7 @@ def new_payment(state: dict, uid: int, name: str, username: str | None, file_id:
     pid = str(p["seq"])
     p["pay"][pid] = {"uid": uid, "name": name[:40], "user": username or "", "plan": plan,
                      "price": price, "file": file_id, "status": "waiting",
-                     "at": datetime.now(M.TZ).strftime("%Y-%m-%d %H:%M")}
+                     "at": datetime.now(M.TZ).strftime("%Y-%m-%d %H:%M"), "list": PLANS[plan]["price"]}
     if src:
         p["pay"][pid]["src"] = src          # the campaign link this person last came from
     if uniq:                                # the same picture sent before, by anyone → the admin is warned

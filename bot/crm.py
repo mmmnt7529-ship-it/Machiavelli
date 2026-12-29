@@ -24,7 +24,7 @@ from . import intent as I
 
 TZ = ZoneInfo("Africa/Cairo")
 VERSION = 1
-KEEP_EV, KEEP_AUDIT, KEEP_DAYS = 40, 500, 180
+KEEP_EV, KEEP_AUDIT, KEEP_DAYS, KEEP_LOG = 40, 500, 180, 40
 MSG_DAYS = 30               # the last message's text is dropped after this
 EV_DAYS = 180
 SALES_WINDOW_H = 72
@@ -44,7 +44,7 @@ STAGES = {   # stage: (Arabic name, may get acquisition messages, needs a person
     "ACTIVATION_PENDING": ("مستني دخول الجروب", False, True),
     "ACTIVE_SUBSCRIBER": ("مشترك", False, False),
     "RENEWAL_DUE": ("قرب يجدد", False, False),
-    "EXPIRED_SUBSCRIBER": ("اشتراكه خلص", True, False),
+    "EXPIRED_SUBSCRIBER": ("اشتراكه خلص", False, False),      # win-back is its own list (/renewals), never a new prospect
     "SUPPORT_REQUIRED": ("محتاج دعم", False, True),
     "DECLINED": ("رفض", False, False),
     "OPTED_OUT": ("وقّف الرسايل", False, False),
@@ -60,10 +60,12 @@ MOVES = {
     I.CANCEL: "DECLINED", I.ASK: "GENERAL_INQUIRY",
 }
 QUALIFIED = {I.PRICE, I.DURATION, I.SUBSCRIBE, I.PAY_HOW, I.TRIAL, I.PROOF, I.BENEFITS, I.COMPARE}
-WEIGHTS = {I.PAY_HOW: 45, I.SUBSCRIBE: 40, I.PRICE: 25, "READY": 20, I.PROOF: 18, I.BENEFITS: 15, I.DURATION: 12,
+# A trial request had no weight at first (the directive's list has none), so it showed 0. It counts like asking for a
+# real example: both are «let me see before I pay».
+WEIGHTS = {I.PAY_HOW: 45, I.SUBSCRIBE: 40, I.PRICE: 25, "READY": 20, I.PROOF: 18, I.TRIAL: 18, I.BENEFITS: 15, I.DURATION: 12,
            I.COMPARE: 12, "FOLLOWUP": 10, "RETURN": 8}
 WHY = {I.PAY_HOW: "طلب طريقة الدفع", I.SUBSCRIBE: "قال عاوز يشترك", I.PRICE: "سأل عن السعر", "READY": "قال النهارده/دلوقتي",
-       I.PROOF: "طلب مثال", I.BENEFITS: "سأل بياخد إيه", I.DURATION: "سأل عن المدة", I.COMPARE: "قارن المجاني بالمدفوع",
+       I.PROOF: "طلب مثال", I.TRIAL: "طلب تجربة", I.BENEFITS: "سأل بياخد إيه", I.DURATION: "سأل عن المدة", I.COMPARE: "قارن المجاني بالمدفوع",
        "FOLLOWUP": "كمّل بسؤال تاني", "RETURN": "رجع بعد يوم أو أكتر"}
 OBJ_AR = {"PRICE": "السعر", "TRUST": "الثقة والضمان", "LACK_OF_PROOF": "عاوز يشوف قبل ما يدفع", "PREVIOUS_BAD_EXPERIENCE":
           "تجربة سابقة وحشة", "UNCLEAR_PRODUCT": "مش فاهم الفرق", "FREE_CONTENT_PREFERENCE": "المجاني مكفيه"}
@@ -143,6 +145,8 @@ def tidy(state: dict, now: datetime | None = None) -> None:
         p["ev"] = [e for e in p["ev"] if now - when(e[0]) < timedelta(days=EV_DAYS)][-KEEP_EV:]
         if p.get("msg") and p.get("last_in") and now - when(p["last_in"]) > timedelta(days=MSG_DAYS):
             p.pop("msg")
+        if p.get("log"):
+            p["log"] = [x for x in p["log"] if now - when(x[0]) <= timedelta(days=MSG_DAYS)]
     for d in sorted(c["days"])[:-KEEP_DAYS]:
         del c["days"][d]
 
@@ -201,13 +205,19 @@ def stage(state: dict, uid, now: datetime | None = None) -> str:
 
 # ---------- recording ----------
 
+def say(p: dict, side: str, text: str, at: datetime | None = None) -> None:
+    """One line of the subscription conversation (in / bot / admin), redacted, in time order, kept MSG_DAYS."""
+    p["log"] = sorted(p.get("log", []) + [[utc(at), side, redact(re.sub(r"<[^>]+>", "", text))]], key=lambda x: x[0])[-KEEP_LOG:]
+
+
 def note(state: dict, uid, res: I.Result, text: str = "", mid: int = 0, now: datetime | None = None) -> dict:
-    """Record one incoming message. The same Telegram message is never counted twice."""
-    now = now or datetime.now(timezone.utc)
+    """Record one incoming message at the time it was sent (`now` = Telegram's date), wherever it falls in the history.
+    The same Telegram message is never counted twice, and an old message arriving late never becomes «the last one»."""
+    now = min(now or datetime.now(timezone.utc), datetime.now(timezone.utc)) if now is None or mid else now
     p = lead(state, uid, now=now)
     if mid and any(e[2] == mid for e in p["ev"]):
         return p
-    before = [e for e in p["ev"] if e[1] in QUALIFIED]
+    before = [e for e in p["ev"] if e[1] in QUALIFIED and e[0] <= utc(now)]
     names = list(res.intents)
     if I.SUBSCRIBE in names or I.PAY_HOW in names:
         if re.search(r"النهارده|دلوقتي|حالا|علطول", I.normalize(text)):
@@ -221,16 +231,21 @@ def note(state: dict, uid, res: I.Result, text: str = "", mid: int = 0, now: dat
     # the primary goes last: stage() reads the latest conversational event
     for n in sorted(names, key=lambda n: n == res.primary):
         p["ev"].append([utc(now), n, mid])
-    p["ev"] = p["ev"][-KEEP_EV:]
-    p["last_in"] = utc(now)
+    p["ev"] = sorted(p["ev"], key=lambda e: e[0])[-KEEP_EV:]
+    p["first"] = min(p["first"], utc(now))
+    newest = utc(now) >= p.get("last_in", "")
+    if newest:
+        p["last_in"] = utc(now)
     if text:
-        p["msg"] = redact(text)
+        if newest:
+            p["msg"] = redact(text)
+        say(p, "in", text, now)
     for n in res.intents:
         o = I.OBJECTION.get(n)
         if o:
             x = p["obj"].setdefault(o, {"first": utc(now), "n": 0})
             x["n"] += 1
-            x["last"] = utc(now)
+            x["first"], x["last"] = min(x["first"], utc(now)), max(x.get("last", ""), utc(now))
     return p
 
 
@@ -303,10 +318,38 @@ def intent_score(p: dict, now: datetime | None = None) -> tuple[int, list[tuple[
     return min(100, round(sum(x[1] for x in parts))), parts
 
 
-def engagement_score(state: dict, uid) -> int:
+def engagement(state: dict, uid, now: datetime | None = None) -> list[tuple[str, int]]:
+    """What this person really uses, with points (100 at most). At first anyone seen in 14 days got a flat 25, so
+    everybody who had just written looked the same; now recency and number of days are graded."""
     from . import care as CARE
-    w = {"seen": 25, "portfolio": 20, "watch": 15, "alerts": 15, "challenge": 10, "asked": 10, "invited": 10, "ai": 5}
-    return min(100, sum(w.get(s, 0) for s in CARE.signals(state, int(uid))))
+    now = now or datetime.now(timezone.utc)
+    sig = CARE.signals(state, int(uid))
+    seen = (state.get("users", {}).get(str(uid)) or {}).get("seen", "")
+    out = []
+    if seen:
+        d = (now.astimezone(TZ).date() - datetime.strptime(seen, "%Y-%m-%d").date()).days
+        out.append(("آخر استخدام", 15 if d <= 1 else 10 if d <= 7 else 5 if d <= 14 else 0))
+    p = lead(state, uid, make=False) or {}
+    out.append(("أيام اتكلم فيها عن الاشتراك", 5 * min(4, len({cairo(e[0])[:10] for e in p.get("ev", []) if now - when(e[0]) < timedelta(days=30)}))))
+    out += [(n, w) for k, n, w in (("portfolio", "مسجل محفظة", 15), ("watch", "بيتابع أسهم", 10), ("alerts", "عامل تنبيهات", 10), ("challenge", "داخل التحدي", 10),
+                                   ("asked", "سأل عن سهم", 10), ("invited", "دعا أصحابه", 5), ("ai", "سأل ميكا", 5)) if k in sig]
+    return [x for x in out if x[1]]
+
+
+def engagement_score(state: dict, uid, now: datetime | None = None) -> int:
+    return min(100, sum(w for _, w in engagement(state, uid, now)))
+
+
+def eligible(state: dict, uid, now: datetime | None = None) -> tuple[bool, str]:
+    """May this person be in a sales ranking today? Separate from the score, which only says what they once asked for."""
+    st = stage(state, uid, now)
+    if st in ("ACTIVE_SUBSCRIBER", "RENEWAL_DUE", "ACTIVATION_PENDING"):
+        return False, "مشترك فعلًا"
+    if ever_paid(state, uid):
+        return False, "مشترك سابق، مكانه في التجديدات"
+    if not STAGES[st][1]:
+        return False, STAGES[st][0]
+    return True, "متاح"
 
 
 def support_score(state: dict, uid, now: datetime | None = None) -> int:
@@ -567,7 +610,7 @@ def audience(state: dict, now: datetime | None = None) -> list[tuple[str, int | 
             ("اشتراكهم خلص", sum(1 for u in paid if not PRO.until(state, int(u))), "تحويلات أكدها أدمن"),
             ("مستنيين مراجعة أو تفعيل", len({str(p["uid"]) for _, p in _pays(state, status="waiting")})
              + sum(1 for s in st.values() if s == "ACTIVATION_PENDING"), "التحويلات + لينكات الجروب"),
-            ("مهتمين جدًا ومش مشتركين", sum(1 for u, s in st.items() if STAGES[s][1] and intent_score(c["leads"][u], now)[0] >= 65), "نقاط الاهتمام"),
+            ("مهتمين جدًا ومش مشتركين", sum(1 for u, s in st.items() if eligible(state, u, now)[0] and intent_score(c["leads"][u], now)[0] >= 65), "نقاط الاهتمام"),
             ("وقّفوا الرسايل", len(set(state.get("stopped", [])) | {int(u) for u, p in c["leads"].items() if p.get("consent") == "out"}), "/stop + زرار الإيقاف"),
             ("مشاكل مفتوحة", sum(1 for p in c["leads"].values() if p.get("ticket")), "التذاكر"),
             ("مشتركين برايفت القناة", None, "مش متسجلين في البوت خالص")]
@@ -585,3 +628,103 @@ def no_promos(state: dict, uid) -> bool:
     if opted_out(state, uid) or int(uid) in CARE.asleep(state):
         return True
     return stage(state, uid) in ("DECLINED", "SUPPORT_REQUIRED", "HUMAN_REVIEW", "PAYMENT_REVIEW_PENDING", "ACTIVATION_PENDING")
+
+
+# ---------- money, one product at a time ----------
+
+PRODUCTS = {"bot": "ميكا برو (البوت)", "private": "برايفت القناة"}
+
+
+def ledger(state: dict) -> list[dict]:
+    """Every confirmed sale: which product, new or renewal, normal price or offer. Nothing is guessed from the amount:
+    bot payments come from the bot's own payment records, private-group ones only from /sale."""
+    from . import pro as PRO
+    s, out, seen = PRO.S(state), [], set()
+    offers = [f for f in s.get("flash_hist", []) + [s.get("flash") or {}] if f.get("start")]
+    first_offer = min((f["start"] for f in offers), default="9")
+    for pid, p in sorted(s["pay"].items(), key=lambda x: (x[1].get("done") or x[1]["at"])):
+        if p["status"] not in ("approved", "refunded"):
+            continue
+        # records from before "list" existed: 299 was only ever the offer; 99 was the normal price until the first offer
+        promo = p["price"] < p["list"] if p.get("list") else p["price"] == 299 or (p["price"] == 99 and p["at"] >= first_offer)
+        out.append({"id": pid, "at": p.get("done") or p["at"], "product": "bot", "renewal": p["uid"] in seen, "promo": promo, "price": p["price"],
+                    "back": p.get("back") or (p["at"] if p["status"] == "refunded" else None), "uid": str(p["uid"]), "src": p.get("src", "")})
+        seen.add(p["uid"])
+    for x in S(state)["sales"]:
+        out.append({"id": x.get("id", "P?"), "at": x["at"], "product": "private", "renewal": bool(x.get("renewal")), "promo": False, "price": x["price"],
+                    "back": x.get("back"), "uid": x.get("uid", ""), "src": x.get("src", "")})
+    return out
+
+
+def products(state: dict, days: int = 30, off: int = 0, now: datetime | None = None) -> dict:
+    now = now or datetime.now(timezone.utc)
+    led, out = ledger(state), {}
+    for k in PRODUCTS:
+        mine = [x for x in led if x["product"] == k]
+        r = [x for x in mine if in_period(x["at"], days, now, off)]
+        back = [x for x in mine if in_period(x["back"], days, now, off)]
+        out[k] = {"n": len(r), "gross": sum(x["price"] for x in r), "new": sum(not x["renewal"] for x in r), "renewal": sum(x["renewal"] for x in r),
+                  "promo": sum(x["promo"] for x in r), "promo_gross": sum(x["price"] for x in r if x["promo"]), "refunds": len(back),
+                  "refunded": sum(x["price"] for x in back)}
+        out[k]["net"] = out[k]["gross"] - out[k]["refunded"]
+    return out
+
+
+def members(state: dict, now: datetime | None = None) -> dict:
+    """Memberships right now. Free access (invited friends, host gift, contest, admin gift) is never called a subscriber."""
+    from . import pro as PRO
+    now = now or datetime.now(timezone.utc)
+    active, paid = {str(u) for u in PRO.pro_ids(state)}, set(PRO.S(state)["paid"])
+    sales = [x for x in S(state)["sales"] if not x.get("back")]
+    return {"bot_paid": len(active & paid), "bot_free": len(active - paid), "bot_expired": len(paid - active),
+            "private": sum(when(x["at"]) + timedelta(days=x.get("days", 30)) > now for x in sales) if S(state)["sales"] else None}
+
+
+def reconcile(state: dict) -> list[str]:
+    """Where the money records disagree with each other. Empty = they match."""
+    from . import pro as PRO
+    s, bad = PRO.S(state), []
+    ok = {k for k, p in s["pay"].items() if p["status"] in ("approved", "refunded")}
+    listed = {str(i) for v in s["paid"].values() if isinstance(v, list) for i in v}
+    if ok - listed:
+        bad.append(f"{len(ok - listed)} تحويل متأكد ومش مربوط بمشترك")
+    if listed - ok:
+        bad.append(f"{len(listed - ok)} اشتراك متسجل ومفيش تحويل متأكد وراه")
+    dup = sum(1 for k in ok if s["pay"][k].get("dup"))
+    if dup:
+        bad.append(f"{dup} تحويل اتأكد بصورة اتبعتت قبل كده")
+    total = sum(s["pay"][k]["price"] for k in ok) + sum(x["price"] for x in S(state)["sales"])
+    if total != sum(x["price"] for x in ledger(state)):
+        bad.append("مجموع المنتجات مش مساوي لمجموع التحويلات")
+    return bad
+
+
+# ---------- where do these numbers come from ----------
+
+def origin(state: dict) -> dict:
+    """production only inside the bot's own GitHub run with a real Telegram position; everything else says so."""
+    import os
+    prod = os.environ.get("GITHUB_ACTIONS") == "true" and bool(state.get("offset")) and os.environ.get("GITHUB_REF_NAME") == "main"
+    return {"env": "production" if prod else "test", "run": os.environ.get("GITHUB_RUN_ID", "—"), "code": os.environ.get("GITHUB_SHA", "—")[:7]}
+
+
+def evidence(state: dict, now: datetime | None = None) -> list[tuple[str, int | None, str]]:
+    """Aggregates only, each with the exact record it was counted from."""
+    from . import care as CARE, pro as PRO
+    users, subs, c, m = state.get("users", {}), [u for u in state.get("subscribers", []) if u > 0], S(state), members(state, now)
+    sleep, stopped = CARE.asleep(state), set(state.get("stopped", []))
+    known = {int(k) for k in users} | set(subs) | stopped
+    fake = sum(1 for u in known if u < 10000) + sum("تجربة" in (v.get("name") or "") for v in users.values())
+    return [("ناس حقيقيين البوت يعرفهم", len(known), "users ∪ subscribers ∪ stopped"),
+            ("داسوا Start أو كتبوا للبوت ولسه بيوصلهم", len(subs), "subscribers"),
+            ("نقدر نبعتلهم فعلًا (من غير اللي نايمين)", len([u for u in subs if u not in sleep]), "subscribers − care.sleep"),
+            ("وقّفوا الرسايل", len(stopped), "stopped"),
+            ("وافقوا على التسويق", sum(p.get("consent") == "in" for p in c["leads"].values()), "crm.leads[consent=in]"),
+            ("مشتركين دافعين في ميكا برو", m["bot_paid"], "pro.paid ∩ ref.vip الشغال"),
+            ("برو ببلاش (دعوات وهدايا)", m["bot_free"], "ref.vip الشغال − pro.paid"),
+            ("اشتراكهم خلص", m["bot_expired"], "pro.paid − ref.vip الشغال"),
+            ("مشتركين برايفت القناة", m["private"], "crm.sales (متسجلة بـ /sale)"),
+            ("تحويلات مستنية مراجعة", len(_pays(state, status="waiting")), "pro.pay[waiting]"),
+            ("مستنيين دخول الجروب", len((state.get("ref") or {}).get("pending") or []), "ref.pending"),
+            ("محادثات اشتراك متسجلة", sum(bool(p.get("log")) for p in c["leads"].values()), "crm.leads.log من " + cairo(c["since"])),
+            ("سجلات شكلها تجريبي", fake, "id أقل من 10000 أو اسم فيه «تجربة»")]
