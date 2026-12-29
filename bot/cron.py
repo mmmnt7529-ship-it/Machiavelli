@@ -37,6 +37,7 @@ from . import crm as CRM
 from . import crm_admin as CA
 from . import crm_bot as CB
 from . import crm_link as CL
+from . import crm_deploy as CD
 from .config import (
     ADMIN_IDS, BOT_NAME, DAILY_TIME, GROUP_CHAT_ID, LOGO_PATH, TELEGRAM_BOT_TOKEN,
     TIMEZONE, WEBSITE_URL,
@@ -135,6 +136,7 @@ def load_state() -> dict:
         return migrate({**empty, **json.loads(_fernet().decrypt(STATE_PATH.read_bytes()))})
     except InvalidToken:
         log.error("state file can't be decrypted (token changed?) — starting fresh")
+        STATE_PATH.with_name("unreadable.enc").write_bytes(STATE_PATH.read_bytes())   # never lose it to the next save
         return empty
 
 
@@ -262,13 +264,13 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await pro_payment(bot, state, msg)  # 👑 a Vodafone Cash screenshot for ميكا برو
         return
     if msg.chat.type == "private" and msg.from_user and (msg.photo or msg.document):
-        await CB.photo(bot, state, msg, send)   # used to be ignored: someone who paid without picking a plan got silence
+        await CB.guard(CB.photo(bot, state, msg, send), bot, send, ADMIN_IDS)   # used to be ignored: someone who paid without picking a plan got silence
         return
     if not msg.text:
         return
     # 💬 subscription questions and payment problems come before the official-group gate: nobody joins a group to ask a price
     if (msg.chat.type == "private" and msg.from_user and not msg.text.startswith("/")
-            and not (EM.waiting(state, msg.from_user.id) and "@" in msg.text) and await CB.text(bot, state, msg, send)):
+            and not (EM.waiting(state, msg.from_user.id) and "@" in msg.text) and await CB.guard(CB.text(bot, state, msg, send), bot, send, ADMIN_IDS)):
         return
     if msg.chat.type == "private" and msg.from_user and MG.active(state):
         # 👥 owner 2026-12-26: the bot's private tools are for members of the official group (MG docstring)
@@ -4643,6 +4645,7 @@ async def run() -> None:
         log.warning("TELEGRAM_BOT_TOKEN secret is not set yet — nothing to do")
         return
     state = load_state()
+    crm_start = CD.prepare(state, STATE_PATH, lambda b: json.loads(_fernet().decrypt(b)), migrate)   # 🛟 backup + check before anything new
     state["channels"] = [c for c in state["channels"] if c < 0]  # groups/channels only
     state["channels"] = [c for c in state["channels"] if c not in set(state.get("quiet", []))]
     before = json.dumps(state, sort_keys=True)
@@ -4653,6 +4656,10 @@ async def run() -> None:
         BOT_USERNAME = (await bot.get_me()).username
         log.info("running as @%s for %.0f min", BOT_USERNAME, RUN_MINUTES)
         await bot.delete_webhook()
+        try:
+            await CD.tell_owner(bot, state, crm_start, ADMIN_IDS, send)
+        except Exception:
+            log.exception("deploy report failed")
         # One-time posts/broadcasts run in the background, so the bot answers
         # messages (and the admin) right away instead of after thousands of DMs.
         startup = asyncio.create_task(startup_jobs(bot, state))

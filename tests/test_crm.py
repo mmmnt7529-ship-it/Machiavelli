@@ -69,7 +69,8 @@ class Base(unittest.IsolatedAsyncioTestCase):
         self.st["subscribers"] = [U]
         self.st["users"][str(U)] = {"name": "عضو", "type": "x", "seen": "2026-12-29"}
         self.bot, self.n = Bot(), 0
-        CB.LAST_TICK = 0
+        CB.LAST_TICK, CB.OFF, CB.CRASH["n"] = 0, False, 0
+        CRM.S(self.st)["cfg"].update(stage="all", paused=False)        # most tests: the fully open system
 
     async def say(self, text, uid=U, mid=None):
         self.n += 1
@@ -98,6 +99,7 @@ class Base(unittest.IsolatedAsyncioTestCase):
 
 class Migration(Base):
     def test_adds_only_its_own_key_and_is_repeatable(self):
+        self.st.pop("crm")
         before = copy.deepcopy(self.st)
         CRM.S(self.st)
         once = copy.deepcopy(self.st)
@@ -105,6 +107,7 @@ class Migration(Base):
         self.assertEqual(self.st, once)
         crm = once.pop("crm")
         self.assertEqual(once, before)
+        self.assertEqual((crm["cfg"]["stage"], crm["cfg"]["paused"]), ("admin", True))
         self.assertFalse(crm["cfg"]["followup"])
         self.assertFalse(crm["cfg"]["private"]["ok"])
 
@@ -457,7 +460,7 @@ class Campaign(Base):
 
 class Admin(Base):
     CMDS = ["/crm", "/radar", "/radar 7", "/radar امبارح", "/today", "/hot", f"/who {U}", "/objections", "/unanswered", "/support", "/payments", "/activation", "/subscribers", "/renewals",
-            "/revenue", "/campaign", "/experiment", "/audience", "/auto", "/errors", "/health", "/log", "/preview 1", "/private", "/audit"]
+            "/revenue", "/campaign", "/experiment", "/audience", "/auto", "/errors", "/health", "/log", "/preview 1", "/private", "/audit", "/segments", "/golive off"]
 
     async def test_all_screens_open_empty_and_full(self):
         for full in (False, True):
@@ -500,7 +503,7 @@ class Admin(Base):
 
     async def test_audience_never_invents_private_members(self):
         self.assertIn(None, [v for _, v, _ in CRM.audience(self.st)])
-        self.assertIn("مش متاح", await self.say("/audience", ADMIN))
+        self.assertIn("مش مسجل", await self.say("/audience", ADMIN))
 
     async def test_daily_radar_once_to_the_owner_only(self):
         t = datetime(2026, 12, 30, 21, 20, tzinfo=CRM.TZ)

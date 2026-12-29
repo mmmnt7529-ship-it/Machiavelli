@@ -91,7 +91,8 @@ def _send(url: str, key: str, body: bytes) -> None:
 
 
 def push(state: dict, admins: set) -> bool:
-    c = conf(state)
+    from . import crm_bot as CB
+    c = {} if CB.OFF else conf(state)
     if not c or L["busy"] or time.time() - L["at"] < EVERY:
         return False
     from . import crm_admin as CA

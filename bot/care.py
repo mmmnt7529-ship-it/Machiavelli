@@ -32,6 +32,7 @@ def touch(state: dict, uid: int) -> bool:
     u = state.get("users", {}).get(str(uid))
     if u is not None:
         u["seen"] = today
+        u["ts"] = int(now().timestamp())      # the exact time (since 2026-12-29), for «active in the last 24 hours»
     c = state.get("care")
     if c and uid in c.get("sleep", []):
         c["sleep"].remove(uid)

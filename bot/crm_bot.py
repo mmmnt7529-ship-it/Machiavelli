@@ -15,6 +15,8 @@ from .config import ADMIN_IDS
 
 log = logging.getLogger(__name__)
 LAST_TICK = 0.0
+OFF = False        # True = the start check failed or it kept crashing: the bot behaves as before this system
+CRASH = {"n": 0}
 FORWARDS_A_DAY = 5
 CTA = {"A": "👑 شوف الباقات", "B": "👑 اختار باقتك"}
 REASONS = [("السعر", I.EXPENSIVE), ("تجربة سابقة وحشة", I.TRUST), ("عاوز أشوف الأول", I.PROOF), ("مش فاهم الفرق", I.COMPARE), ("المجاني مكفيني", I.FREE_OK)]
@@ -22,6 +24,33 @@ REASONS = [("السعر", I.EXPENSIVE), ("تجربة سابقة وحشة", I.TRU
 
 def admins(state: dict) -> set[int]:
     return ADMIN_IDS | set(state.get("admins", []))
+
+
+def shown(state: dict, uid: int) -> bool:
+    """Customers see the new screens only after an admin tried them and typed /golive."""
+    return not OFF and (uid in admins(state) or CRM.S(state)["cfg"]["stage"] == "all")
+
+
+def sync_menu(state: dict) -> None:
+    from . import analysis
+    analysis.SUBS_BUTTON = not OFF and CRM.S(state)["cfg"]["stage"] == "all"
+
+
+async def guard(coro, bot, send, owners: set) -> bool:
+    """Runs one CRM step for a member. If it breaks, the old behaviour answers instead; after 3 breaks it switches itself off."""
+    global OFF
+    try:
+        return bool(await coro)
+    except Exception:
+        log.exception("crm step failed")
+        CRASH["n"] += 1
+        if CRASH["n"] == 3:
+            OFF = True
+            from . import analysis
+            analysis.SUBS_BUTTON = False
+            for a in owners:
+                await send(bot, a, "⚠️ نظام العملاء وقع 3 مرات فقفل نفسه. البوت شغال عادي. التفاصيل: /errors")
+        return False
 
 
 def keyboard(state: dict, uid: int, name: str) -> KB:
@@ -39,22 +68,23 @@ def keyboard(state: dict, uid: int, name: str) -> KB:
     v = CRM.variant(uid)
     if p is not None and uid not in admins(state) and "cta" not in p:
         p["cta"], p["cta_at"] = v, CRM.utc()       # counted only for people who really saw the button
+    if name == "home":
+        out = CRM.opted_out(state, uid)
+        return KB([[B("🔒 تفاصيل البرايفت", callback_data="cm:prv"), B(CTA[v], callback_data="pro")], [B("🔍 شوف طريقة المتابعة", callback_data="cm:proof")],
+                   [B("❓ الفرق بين البوت والبرايفت", callback_data="cm:cmp")], [B("🎁 عاوز أعرف العروض", callback_data="cm:offers"), B("📄 متابعة الاشتراك", callback_data="cm:st")],
+                   [B("📚 أسئلة متكررة", callback_data="cm:faq"), B("🙋 التواصل مع الإدارة", callback_data="cm:hum")],
+                   [B("🔔 رجّع الرسايل التسويقية" if out else "🔕 وقف الرسايل التسويقية", callback_data="cm:in" if out else "cm:out")], [B("📋 قايمة الأسهم", callback_data="m")]])
     rows = [[B(CTA[v], callback_data="pro")]]
     if name == "trial":
         rows.insert(0, [B(f"🔑 {M.VIP_DAYS} يوم من غير دفع", callback_data="key")])
-    if name in ("sales", "trust", "home"):
-        rows.append([B("❓ الفرق بين المجاني والمدفوع", callback_data="cm:cmp")])
-    if name == "home":
-        rows += [[B("🔍 شوف طريقة المتابعة", callback_data="cm:proof")], [B("📄 حالة اشتراكي", callback_data="cm:st"), B("📚 أسئلة متكررة", callback_data="cm:faq")]]
+    if name in ("sales", "trust"):
+        rows.append([B("❓ الفرق بين البوت والبرايفت", callback_data="cm:cmp")])
+    if p is not None and not p.get("need") and not CRM.ever_paid(state, uid):
+        rows.append([B("🧭 ساعدني أختار", callback_data="cm:need")])
     rows.append(human)
-    if name == "home":
-        out = CRM.opted_out(state, uid)
-        rows.append([B("🔔 رجّع الرسايل التسويقية" if out else "🔕 وقف الرسايل التسويقية", callback_data="cm:in" if out else "cm:out")])
-        rows.append([B("📋 قايمة الأسهم", callback_data="m")])
-    else:
-        if p is not None and p.get("consent") is None:
-            rows.append([B("🔔 فكّرني مرة واحدة بعد يومين", callback_data="cm:in")])
-        rows.append(home)
+    if p is not None and p.get("consent") is None:
+        rows.append([B("🔔 عرّفني بالعروض الجاية", callback_data="cm:ask")])
+    rows.append(home)
     return KB(rows)
 
 
@@ -108,6 +138,8 @@ async def show(bot, uid: int, text: str, kb: KB, send, q=None) -> None:
 
 async def text(bot, state: dict, msg, send) -> bool:
     """True = this was about the subscription and it has been handled."""
+    if OFF:
+        return False
     uid, t = msg.from_user.id, msg.text
     boss = uid in admins(state)
     res = I.classify(t, CRM.ctx(state, uid))
@@ -128,6 +160,11 @@ async def text(bot, state: dict, msg, send) -> bool:
         stop(state, uid, "text")
         await send(bot, uid, "تمام، وقفت كل الرسايل. لو كتبتلي هرد عليك عادي، ولو حبيت ترجع اكتب /start.", markup=KB([]))
         return True
+    if not shown(state, uid):         # admin-only stage: recorded and the admins told, but the member sees the bot as before
+        if res.review or res.primary in I.SUPPORT or res.primary == I.HUMAN:
+            if CRM.open_ticket(state, uid, "REVIEW" if res.review else res.primary):
+                await tell_admins(bot, state, uid, "🛟 <b>عضو محتاج رد</b>", t, send)
+        return False
     if res.review:
         if CRM.open_ticket(state, uid, "REVIEW"):
             await tell_admins(bot, state, uid, "🤔 <b>رسالة محتاجة مراجعة</b>", t, send)
@@ -147,8 +184,8 @@ async def text(bot, state: dict, msg, send) -> bool:
 
 async def ticket_text(bot, state: dict, uid: int, t: str, send) -> bool:
     """A message the bot couldn't answer from someone with an open problem: it is probably about that problem."""
-    p = CRM.lead(state, uid, make=False)
-    if not p or not p.get("ticket") or uid in admins(state):
+    p = CRM.lead(state, uid, make=False) if not OFF else None
+    if not p or not p.get("ticket") or uid in admins(state) or not shown(state, uid):
         return False
     tk, day = p["ticket"], datetime.now(CRM.TZ).strftime("%Y-%m-%d")
     if tk.get("fd") != day:
@@ -167,7 +204,7 @@ async def ticket_text(bot, state: dict, uid: int, t: str, send) -> bool:
 async def photo(bot, state: dict, msg, send) -> None:
     """A private picture from someone who didn't pick a plan. It is never treated as proof of payment."""
     uid = msg.from_user.id
-    if uid in admins(state) or getattr(msg, "media_group_id", None):
+    if OFF or not shown(state, uid) or uid in admins(state) or getattr(msg, "media_group_id", None):
         return
     if CRM._pays(state, uid, "waiting"):
         await send(bot, uid, "صورة التحويل وصلتنا قبل كده ولسه بتتراجع. مش محتاج تبعتها تاني، هتوصلك رسالة هنا.", markup=keyboard(state, uid, "support"))
@@ -194,6 +231,9 @@ async def landing(bot, state: dict, uid: int, code: str, send) -> None:
 
 async def button(bot, state: dict, q, data: str, send, adm: set, bot_username: str) -> None:
     uid = q.from_user.id
+    if OFF:
+        await send(bot, uid, "الجزء ده واقف دلوقتي. لو عندك سؤال اكتبه هنا.")
+        return
     if data.startswith("cm:done:") or data.startswith("cp:"):
         if uid not in adm:
             return
@@ -217,6 +257,19 @@ async def button(bot, state: dict, q, data: str, send, adm: set, bot_username: s
         if uid not in adm:
             CRM.note(state, uid, res)
         await _answer(bot, state, uid, res, send, q)
+    elif what in ("prv", "offers"):
+        if uid not in adm:
+            ev = "PRIVATE" if what == "prv" else "OFFERS"
+            CRM.note(state, uid, I.Result(ev, [ev], 1.0))
+        await show(bot, uid, CRM.private_text(state) if what == "prv" else CRM.offers_text(state), keyboard(state, uid, "sales"), send, q)
+    elif what == "need":
+        await show(bot, uid, "سؤال واحد، وتقدر تسيبه: بتتابع البورصة إزاي؟", KB([[B(t, callback_data=f"cm:n:{k}")] for k, t in CRM.NEEDS.items()] + [[B("مش عاوز أجاوب", callback_data="cm:home")]]), send, q)
+    elif what.startswith("n:") and what[2:] in CRM.NEEDS:
+        if uid not in adm:
+            CRM.lead(state, uid)["need"] = what[2:]
+        await show(bot, uid, CRM.fit_text(state, what[2:]), keyboard(state, uid, "sales"), send, q)
+    elif what == "ask":
+        await show(bot, uid, CRM.CONSENT, KB([[B("✅ موافق", callback_data="cm:in"), B("لأ، شكرًا", callback_data="cm:home")]]), send, q)
     elif what == "faq":
         await show(bot, uid, FAQ, keyboard(state, uid, "plain"), send, q)
     elif what == "onb":
@@ -236,8 +289,7 @@ async def button(bot, state: dict, q, data: str, send, adm: set, bot_username: s
     elif what in ("in", "out"):
         CRM.consent(state, uid, what == "in", "button")
         if what == "in":
-            on = CRM.S(state)["cfg"]["followup"]
-            t = "تمام، سجلت موافقتك. " + ("هبعتلك رسالة متابعة واحدة لو ما كملناش كلام." if on else "المتابعة لسه مش شغالة، وأول ما تشتغل مش هتزيد عن رسالة واحدة.") + " وتقدر توقفها في أي وقت."
+            t = "✅ اتسجلت موافقتك. لو فيه عرض أو جديد في الاشتراك هنقولك، ومش أكتر من رسالتين في الأسبوع. تقدر توقفها من نفس القايمة في أي وقت."
         else:
             t = "تمام، مش هتوصلك رسايل تسويقية عن الاشتراك. التقرير والتنبيهات زي ما هي، ولو عاوز توقفهم كمان اكتب /stop."
         await show(bot, uid, t, keyboard(state, uid, "plain"), send, q)
@@ -299,6 +351,8 @@ async def channel_rights(bot) -> str:
 
 async def admin(bot, state: dict, uid: int, cid: int, cmd: str, arg: str, send, bot_username: str, msg_id: int = 0) -> bool:
     """Admin only; cron checks who is asking before calling."""
+    if OFF and cmd not in ("/errors", "/health"):
+        return False
     c, a = CRM.S(state), arg.split()
     out, kb = None, None
     if cmd == "/crm":
@@ -339,7 +393,9 @@ async def admin(bot, state: dict, uid: int, cid: int, cmd: str, arg: str, send, 
             out = "اكتب كده: <code>/preview 1</code> أو <code>/preview 1 B</code>"
         else:
             out = CP.preview(state, d, v, bot_username)
-            if not CP.blocked(state, d) and f"{d}_{v}" not in c["camp"]:
+            if c["cfg"]["paused"]:
+                out = "📝 <b>مسودة</b>. النشر مقفول طول ما التسويق موقوف.\n\n" + out
+            elif not CP.blocked(state, d) and f"{d}_{v}" not in c["camp"]:
                 kb = KB([[B(f"✅ انشر دلوقتي في {CP.CHANNEL}", callback_data=f"cp:go:{d}:{v}")]])
     elif cmd == "/approve":
         if arg.strip() == "followup":
@@ -353,17 +409,26 @@ async def admin(bot, state: dict, uid: int, cid: int, cmd: str, arg: str, send, 
         CRM.audit(state, uid, cmd[1:])
         out = ("⛔ وقفت المتابعة وبوستات الحملة وتذكيرات برو الأسبوعية. الردود على الناس لسه شغالة." if cmd == "/pause" else
                "▶️ الإيقاف اتشال. المتابعة " + ("شغالة." if c["cfg"]["followup"] else "لسه مقفولة لحد ما توافق عليها."))
+    elif cmd == "/golive":
+        on = arg.strip() != "off"
+        c["cfg"]["stage"] = "all" if on else "admin"
+        sync_menu(state)
+        CRM.audit(state, uid, "golive" if on else "golive_off")
+        out = ("✅ النظام بقى شغال للناس كلها: الرد على أسئلة الاشتراك وزرار «الاشتراك والمساعدة». التسويق لسه موقوف."
+               + ("" if c["cfg"]["private"]["ok"] else "\n\n⚠️ البرايفت لسه ما اتأكدش، فالبوت مش هيقول سعره. أكده: <code>/private 535 30 اللي بياخده المشترك</code>")
+               if on else "↩️ رجع للأدمن بس. الناس شايفة البوت زي الأول.")
     elif cmd == "/auto" and len(a) == 2 and a[0] == "replies" and a[1] in ("on", "off"):
         c["cfg"]["replies"] = a[1] == "on"
         CRM.audit(state, uid, "replies_" + a[1])
         out = "✅ الرد على أسئلة الاشتراك " + ("شغال." if a[1] == "on" else "مقفول. المشاكل لسه بتوصلك.")
     elif cmd == "/private":
-        if len(a) >= 2 and a[0].isdigit() and a[1].isdigit() and int(a[0]) > 0 and 0 < int(a[1]) <= 400:
+        if len(a) >= 3 and a[0].isdigit() and a[1].isdigit() and int(a[0]) > 0 and 0 < int(a[1]) <= 400:
             c["cfg"]["private"] = {"price": int(a[0]), "days": int(a[1]), "what": " ".join(a[2:])[:200], "ok": True}
             CRM.audit(state, uid, "private_set", price=int(a[0]), days=int(a[1]))
         v = c["cfg"]["private"]
         out = (f"🔒 <b>برايفت القناة</b>: {v['price']} ج لمدة {v['days']} يوم · {'✅ متأكد والبوت بيقوله للناس' if v['ok'] else '⚠️ لسه محدش أكده، والبوت مش بيقوله'}"
-               + (f"\nبياخد: {escape(v['what'])}" if v["what"] else "") + "\n\nللتأكيد أو التغيير: <code>/private 535 30 اللي بياخده المشترك</code>")
+               + (f"\nبياخد: {escape(v['what'])}" if v["what"] else "") + "\n\nللتأكيد أو التغيير: <code>/private 535 30 اللي بياخده المشترك</code>\nلازم تكتب اللي بياخده، علشان الناس تعرف بتدفع في إيه."
+               + "\n\n<b>ميكا برو</b>: " + " · ".join(f"{p['price']} ج / {p['days']} يوم" for p in PRO.PLANS.values()))
     elif cmd == "/reply":
         body = arg.partition(" ")[2].strip()
         if a and a[0].isdigit() and body:
@@ -445,7 +510,7 @@ async def admin(bot, state: dict, uid: int, cid: int, cmd: str, arg: str, send, 
 async def job(bot, state: dict, now, send, owners: set) -> None:
     """Once a minute at most: approved follow-ups. Once a day at 21:15: the radar to the owner, totals, clean-up."""
     global LAST_TICK
-    if time.monotonic() - LAST_TICK < 60 and LAST_TICK:
+    if OFF or time.monotonic() - LAST_TICK < 60 and LAST_TICK:
         return
     LAST_TICK = time.monotonic()
     c, today = CRM.S(state), now.strftime("%Y-%m-%d")

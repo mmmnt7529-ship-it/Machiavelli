@@ -291,13 +291,17 @@ def stock_button(sym: str, private: bool, bot_username: str) -> InlineKeyboardBu
     return InlineKeyboardButton(label, url=f"https://t.me/{bot_username}?start=a_{sym}")
 
 
+SUBS_BUTTON = False      # the subscription menu button; set from state["crm"]["cfg"]["stage"] (crm_bot.sync_menu)
+
+
 def menu_keyboard(private: bool, bot_username: str) -> InlineKeyboardMarkup:
     if not private:
         return InlineKeyboardMarkup([[InlineKeyboardButton("📋 حلل أي سهم", url=f"https://t.me/{bot_username}?start=menu")]])
     rows = [[InlineKeyboardButton(title, callback_data=f"s:{i}")] for i, (title, _) in enumerate(SECTORS)]
     rows.insert(0, [InlineKeyboardButton("🔑 مفتاح ميكا — ادخل الجروب الخاص مجانًا", callback_data="key")])
     rows.insert(1, [InlineKeyboardButton("👑 ميكا برو — أدوات أكتر", callback_data="pro")])
-    rows.insert(2, [InlineKeyboardButton("💬 الاشتراك والمساعدة", callback_data="cm:home")])
+    if SUBS_BUTTON:
+        rows.insert(2, [InlineKeyboardButton("💬 الاشتراك والمساعدة", callback_data="cm:home")])
     rows.append([InlineKeyboardButton("🎲 رادار المضاربة", callback_data="spec"),
                  InlineKeyboardButton("📊 تقرير النهارده", callback_data="report")])
     rows.append([InlineKeyboardButton("⭐ متابعاتي", callback_data="wl"),

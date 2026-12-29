@@ -95,7 +95,7 @@ def S(state: dict) -> dict:
     for k, v in (("leads", {}), ("audit", []), ("days", {}), ("camp", {}), ("sales", []), ("starts", {}), ("wins", {})):
         c.setdefault(k, v)
     cfg = c.setdefault("cfg", {})
-    for k, v in (("replies", True), ("followup", False), ("paused", False),
+    for k, v in (("replies", True), ("followup", False), ("paused", True), ("stage", "admin"),   # stage: admin = only admins see it, all = everyone
                  ("private", {"price": 535, "days": 30, "what": "", "ok": False})):   # reported, not verified yet
         cfg.setdefault(k, v)
     return c
@@ -535,6 +535,32 @@ def reply(state: dict, uid, res: I.Result) -> tuple[str, str]:
     return "", ""
 
 
+CONSENT = ("🔔 <b>رسايل العروض</b>\n\nلو وافقت، هنبعتلك هنا لما يكون فيه عرض أو جديد في الاشتراك. رسالتين في الأسبوع بالكتير، وتقدر توقفها في أي وقت.\n\n"
+           "لو ما وافقتش، كل حاجة في البوت شغالة زي ما هي.")
+
+
+def private_text(state: dict) -> str:
+    v = S(state)["cfg"]["private"]
+    if not v["ok"]:
+        return "🔒 <b>برايفت القناة</b>\n\nجروب متابعة منفصل عن البوت، وتفاصيله وسعره عند الإدارة. دوس «كلم الإدارة» وهيردوا عليك هنا."
+    return (f"🔒 <b>برايفت القناة</b>\n\n{escape(v['what'])}\n\n<b>{v['price']} ج لمدة {v['days']} يوم.</b> الاشتراك مع الإدارة، والتفعيل بعد التأكد إن المبلغ وصل.\n\n"
+            f"ده منتج منفصل عن ميكا برو، والاشتراك في واحد مش بيفتح التاني. {NO_PROMISE}")
+
+
+def offers_text(state: dict) -> str:
+    from . import mika as M, pro as PRO
+    now = (f"فيه عرض شغال لحد الساعة {PRO.flash_end(state)}:" if PRO.flash_on(state) else "مفيش خصم شغال دلوقتي. الأسعار العادية:")
+    return (f"🎁 <b>العروض</b>\n\n{now}\n{prices(state)}\n\nومن غير دفع: {M.GOAL} من صحابك يدخلوا البوت من لينكك، وتاخد {M.VIP_DAYS} يوم برو."
+            "\n\nلو عاوز نعرّفك بالعرض الجاي، دوس «عرّفني بالعروض الجاية». اختياري.")
+
+
+def fit_text(state: dict, need: str) -> str:
+    from . import pro as PRO
+    return {"new": "لو لسه بتبدأ، المجاني كفاية دلوقتي: اكتب اسم أي سهم، واسأل عن أي مصطلح مش فاهمه. ما تدفعش غير لما تعرف محتاج إيه.",
+            "few": f"لو بتتابع كام سهم، المجاني بيديك متابعة {PRO.FREE['watch']} سهم و{PRO.FREE['alerts']} تنبيهات. جربه الأول، ولو الحد ده ضاق عليك فكر في برو.",
+            "live": f"لو بتتابع وقت الجلسة، الفرق في برو إن التنبيه بيجيلك عند {PRO.MOVE_PRO:g}% بدل {PRO.MOVE_FREE:g}%، وتحركات السوق بتوصلك في الخاص قبل الجروبات."}[need] + "\n\n" + NO_PROMISE
+
+
 def variant(uid) -> str:
     """Stable A/B assignment inside the bot (one variable only: the wording of the main button)."""
     return "AB"[int(hashlib.sha256(f"cta1:{uid}".encode()).hexdigest(), 16) % 2]
@@ -592,28 +618,72 @@ def numbers(state: dict, days: int = 1, off: int = 0, now: datetime | None = Non
             "hours": sum(done) / len(done) if done else None}
 
 
+def old_inquiries(state: dict) -> dict:
+    """What people had asked before this system existed: the texts the old bot couldn't answer (last 300, no names)."""
+    n: dict[str, int] = {}
+    for e in state.get("unknown", []):
+        r = I.classify(e["t"])
+        k = r.primary or ("REVIEW" if r.review else None)
+        if k:
+            n[k] = n.get(k, 0) + e.get("n", 1)
+    return n
+
+
 def audience(state: dict, now: datetime | None = None) -> list[tuple[str, int | None, str]]:
-    """(name, value, where it comes from / what is missing). None = we don't have it, never a guess."""
-    from . import pro as PRO
+    """(name, value, source). None = not recorded, never shown as zero."""
+    from . import care as CARE, pro as PRO
     now = now or datetime.now(timezone.utc)
-    users, c = state.get("users", {}), S(state)
-    day = lambda n: (now.astimezone(TZ) - timedelta(days=n)).strftime("%Y-%m-%d")   # noqa: E731
-    seen = lambda n: sum(1 for u in users.values() if u.get("seen", "") >= day(n))    # noqa: E731
-    paid = PRO.S(state)["paid"]
-    st = {u: stage(state, u, now) for u in c["leads"]}
-    src = "تاريخ آخر استخدام متسجل من 27-12 بس، بالأيام مش بالساعات"
-    return [("ناس داسوا Start وبيوصلهم رسايل", len(state.get("subscribers", [])), "قايمة المشتركين في البوت"),
-            ("كل اللي استخدموا البوت", len(users), "سجل المستخدمين"),
-            ("نشطين النهارده أو امبارح", seen(1), src), ("نشطين آخر 7 أيام", seen(6), src), ("نشطين آخر 30 يوم", seen(29), src),
-            ("وافقوا على متابعة تسويقية", sum(1 for p in c["leads"].values() if p.get("consent") == "in"), "زرار الموافقة، من أول تشغيل النظام"),
-            ("مشتركين دافعين شغالين", sum(1 for u in paid if PRO.until(state, int(u))), "تحويلات أكدها أدمن"),
-            ("اشتراكهم خلص", sum(1 for u in paid if not PRO.until(state, int(u))), "تحويلات أكدها أدمن"),
-            ("مستنيين مراجعة أو تفعيل", len({str(p["uid"]) for _, p in _pays(state, status="waiting")})
-             + sum(1 for s in st.values() if s == "ACTIVATION_PENDING"), "التحويلات + لينكات الجروب"),
-            ("مهتمين جدًا ومش مشتركين", sum(1 for u, s in st.items() if eligible(state, u, now)[0] and intent_score(c["leads"][u], now)[0] >= 65), "نقاط الاهتمام"),
-            ("وقّفوا الرسايل", len(set(state.get("stopped", [])) | {int(u) for u, p in c["leads"].items() if p.get("consent") == "out"}), "/stop + زرار الإيقاف"),
-            ("مشاكل مفتوحة", sum(1 for p in c["leads"].values() if p.get("ticket")), "التذاكر"),
-            ("مشتركين برايفت القناة", None, "مش متسجلين في البوت خالص")]
+    users, c, s, m = state.get("users", {}), S(state), PRO.S(state), members(state, now)
+    subs = [u for u in state.get("subscribers", []) if u > 0]
+    seen = lambda n: sum(1 for u in users.values() if u.get("seen", "") >= (now.astimezone(TZ) - timedelta(days=n)).strftime("%Y-%m-%d"))   # noqa: E731
+    full_day = now - when(c["since"]) >= timedelta(hours=24)
+    old = old_inquiries(state)
+    waiting = _pays(state, status="waiting")
+    care_days = (now.astimezone(TZ).date() - datetime(2026, 12, 27).date()).days
+    part = lambda n: "" if care_days >= n else f". ناقص: التسجيل بدأ 27-12، يعني {care_days} يوم بس"   # noqa: E731
+    return [
+        ("كل اللي البوت يعرفهم", len({int(k) for k in users} | set(subs) | set(state.get("stopped", []))), "users ∪ subscribers ∪ stopped"),
+        ("بيوصلهم رسايل", len(subs), "subscribers"),
+        ("بيوصلهم ومش طالبين هدوء", len(set(subs) - CARE.asleep(state)), "subscribers − care.sleep"),
+        ("نشطين آخر 24 ساعة", sum(1 for u in users.values() if now.timestamp() - u.get("ts", 0) < 86400) if full_day else None,
+         "users.ts" if full_day else f"الوقت بالساعة بدأ يتسجل من {cairo(c['since'])}. أقرب رقم: {seen(1)} النهارده أو امبارح"),
+        ("نشطين آخر 7 أيام", seen(6), "users.seen" + part(7)), ("نشطين آخر 30 يوم", seen(29), "users.seen" + part(30)),
+        ("مشتركين دافعين في ميكا برو", m["bot_paid"], "pro.paid وله مدة شغالة"), ("برو ببلاش (دعوات وهدايا)", m["bot_free"], "مدة شغالة من غير تحويل متأكد"),
+        ("اشتراكهم خلص", m["bot_expired"], "pro.paid ومدته خلصت"),
+        ("أسئلة قديمة عن الاشتراك ما اتردش عليها", sum(v for k, v in old.items() if k not in (I.OPT_OUT, "REVIEW")), "unknown، آخر 300 رسالة بس ومن غير أسماء"),
+        ("محادثات اشتراك من أول النظام", sum(any(e[1] in QUALIFIED for e in p["ev"]) for p in c["leads"].values()), "crm.leads من " + cairo(c["since"])),
+        ("اختاروا باقة وما بعتوش تحويل", len(s["want"]), "pro.want"), ("بعتوا تحويل", len({p["uid"] for p in s["pay"].values()}), "pro.pay"),
+        ("تحويلات محتاجة قرار", len(waiting), "pro.pay[waiting]"), ("اترفضت", len(_pays(state, status="rejected")), "pro.pay[rejected]"),
+        ("مستنيين دخول الجروب", len((state.get("ref") or {}).get("pending") or []), "ref.pending"),
+        ("مشاكل مفتوحة", sum(bool(p.get("ticket")) for p in c["leads"].values()), "crm.leads.ticket"),
+        ("وافقوا على التسويق", sum(p.get("consent") == "in" for p in c["leads"].values()), "crm.leads.consent"),
+        ("مشتركين برايفت القناة", m["private"], "مش بيتسجلوا في البوت غير بـ /sale"),
+        ("أسئلة البوت ما فهمهاش", len(state.get("unknown", [])), "unknown، بحد أقصى 300"),
+        ("وقّفوا الرسايل بنفسهم", len(set(state.get("stopped", []))), "stopped"),
+        ("طلبوا هدوء أو سكتوا", len(CARE.asleep(state)), "care.sleep"), ("قفلوا البوت", None, "تليجرام بيشيلهم من القايمة وما بنسجلش عددهم")]
+
+
+NEEDS = {"new": "لسه ببدأ", "few": "بتابع كام سهم", "live": "بتابع وقت الجلسة"}
+SEGMENTS = {   # name: who, from recorded actions only
+    "سألوا عن السعر": lambda p, st: any(e[1] in (I.PRICE, I.DURATION) for e in p["ev"]),
+    "طلبوا طريقة الدفع": lambda p, st: any(e[1] == I.PAY_HOW for e in p["ev"]),
+    "عاوزين يشوفوا أو يجربوا الأول": lambda p, st: any(e[1] in (I.TRIAL, I.PROOF) for e in p["ev"]),
+    "مترددين في الثقة": lambda p, st: bool({"TRUST", "PREVIOUS_BAD_EXPERIENCE"} & set(p.get("obj", {}))),
+    "السعر عالي عليهم": lambda p, st: "PRICE" in p.get("obj", {}),
+    "مش فاهمين الفرق": lambda p, st: "UNCLEAR_PRODUCT" in p.get("obj", {}),
+    "سألوا عن العروض": lambda p, st: any(e[1] == "OFFERS" for e in p["ev"]),
+    "سألوا عن البرايفت": lambda p, st: any(e[1] == "PRIVATE" for e in p["ev"]),
+    **{f"قال: {v}": (lambda p, st, k=k: p.get("need") == k) for k, v in NEEDS.items()},
+}
+
+
+def segments(state: dict) -> list[tuple[str, int, int]]:
+    """(name, people, how many of them may be written to: agreed, no problem open, not a subscriber)."""
+    out = []
+    for name, f in SEGMENTS.items():
+        who = [(u, p) for u, p in S(state)["leads"].items() if f(p, None)]
+        out.append((name, len(who), sum(p.get("consent") == "in" and not no_promos(state, u) and eligible(state, u)[0] for u, p in who)))
+    return out
 
 
 def snapshot(state: dict, now: datetime | None = None) -> None:

@@ -439,4 +439,9 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   Products never mix (`CRM.ledger`): ميكا برو = the bot's payment records (149/399; offers 99/299), channel private group = /sale only (535 is the
   owner's figure, not in any bot record). Free Pro (invites, gifts, contest) isn't a subscriber. Score = past interest; `CRM.eligible` = may be
   sold to now (current and former subscribers never in /hot). Events are ordered by Telegram's own message time.
+  Staged rollout (owner's order 2026-12-29): `bot/crm_deploy.py` backs up the encrypted state before the first start (`state/backup_before_crm.enc`,
+  never delete) and checks every other record is unchanged, else `CB.OFF` = the bot as before. `cfg["stage"]` "admin" = members see the old bot
+  (questions only recorded, problems sent to admins) until an admin types /golive (/golive off undoes it). `cfg["paused"]` starts True: no
+  follow-ups, no campaign publishing, no Pro promos (weekly included). `CB.guard`: 3 crashes → switches itself off. /audience = real audience
+  («مش مسجل» ≠ 0), /segments. Optional menu + consent (`cm:prv/offers/need/ask`). /private needs the description before 535 is quoted.
   Undo: revert the commit; `state["crm"]` is additive and nothing else reads it. Tests: `python -m unittest discover -s tests` (run before every merge).

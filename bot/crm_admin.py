@@ -104,6 +104,17 @@ def radar(state: dict, days: int = 1, off: int = 0) -> str:
         "غير لو سجلتها بـ /sale.</i>"])
 
 
+def audience_text(state: dict) -> str:
+    return (f"👥 <b>الجمهور الحقيقي</b> · {'الإنتاج' if CRM.origin(state)['env'] == 'production' else '⚠️ بيئة تجربة'}\nاتحسب {datetime.now(CRM.TZ):%Y-%m-%d %H:%M}\n\n"
+            + "\n".join(f"• {n}: <b>{'مش مسجل' if v is None else f'{v:,}'}</b>\n   <i>{s}</i>" for n, v, s in CRM.audience(state))
+            + "\n\n<i>«مش مسجل» غير الصفر: معناها إن البوت ما عندوش الرقم.</i>")
+
+
+def draft(state: dict) -> str:
+    from . import campaign as CP
+    return CP.build(state, 1, "A") + "\n\n📊 " + CP.POLL_Q + "\n" + "\n".join("• " + x for x in CP.POLL)
+
+
 def text(state: dict, cmd: str, arg: str, bot_username: str = "") -> str | None:
     """Every read-only admin screen; None = not one of ours."""
     from . import campaign as CP, pro as PRO
@@ -162,14 +173,15 @@ def text(state: dict, cmd: str, arg: str, bot_username: str = "") -> str | None:
         return CP.overview(state)
     if cmd == "/experiment":
         return CP.experiment(state)
+    if cmd == "/segments":
+        return ("🧩 <b>تقسيم العملاء</b> من كلامهم المسجل بس\n\n" + "\n".join(f"• {n}: <b>{a}</b> · وافقوا على رسايل: {b}" for n, a, b in CRM.segments(state))
+                + "\n\n<i>الشخص ممكن يبقى في أكتر من مجموعة.</i>")
     if cmd == "/audience":
-        return "👥 <b>الجمهور المتاح فعلًا</b>\n" + f"اتحسب {datetime.now(CRM.TZ):%Y-%m-%d %H:%M}\n\n" + "\n".join(
-            f"• {n}: <b>{'مش متاح' if v is None else f'{v:,}'}</b>\n   <i>{s}</i>" for n, v, s in CRM.audience(state)) + \
-            "\n\n<i>متابعين القناة مش معناهم إن البوت يقدر يبعتلهم. بس اللي داس Start.</i>"
+        return audience_text(state)
     if cmd == "/auto":
         f = c["cfg"]
         return ("⚙️ <b>التشغيل الآلي</b>\n\n" + f"الرد على أسئلة الاشتراك: {'شغال' if f['replies'] else 'مقفول'}\n"
-                f"رسايل المتابعة: {'شغالة' if f['followup'] else 'مقفولة'}\nإيقاف الطوارئ: {'متفعل' if f['paused'] else 'لأ'}\n\n"
+                f"رسايل المتابعة: {'شغالة' if f['followup'] else 'مقفولة'}\nالتسويق: {'موقوف' if f['paused'] else 'مسموح'}\nمين شايف النظام: {'كل الناس' if f['stage'] == 'all' else 'الأدمن بس'}\n\n"
                 f"نص المتابعة:\n«{CRM.FOLLOW['ask']}»\n\nبتروح بس للي وافق، مرة واحدة، من 11 الصبح لـ 9 بالليل.\n\n"
                 "<code>/approve followup</code> تشغيل المتابعة\n<code>/pause</code> إيقاف كل التسويق فورًا\n<code>/resume</code> رجوع\n<code>/auto replies off</code> قفل الردود")
     if cmd == "/errors":
@@ -186,7 +198,7 @@ def text(state: dict, cmd: str, arg: str, bot_username: str = "") -> str | None:
 
 HELP = ("🛰 <b>أوامر إدارة العملاء</b>\n\n/dashboard اللوحة المباشرة\n/audit جرد البيانات الفعلية ومصدر كل رقم\n/radar التقرير (أو <code>/radar 7</code>)\n/today شغل النهارده بالترتيب\n/hot المهتمين\n/who رقم · كارت العميل\n"
         "/support المشاكل المفتوحة\n/payments التحويلات\n/activation مستنيين الدخول\n/subscribers المشتركين\n/renewals التجديدات\n/revenue الإيراد\n/objections الاعتراضات\n"
-        "/audience الجمهور المتاح\n/campaign الحملة\n/experiment التجارب\n/auto التشغيل الآلي\n/pause إيقاف التسويق\n/export ملف العملاء\n/health الحالة · /errors الأخطاء · /log القرارات")
+        "/audience الجمهور الحقيقي\n/segments تقسيم العملاء\n/golive تشغيل النظام للناس\n/campaign الحملة\n/experiment التجارب\n/auto التشغيل الآلي\n/pause إيقاف التسويق\n/export ملف العملاء\n/health الحالة · /errors الأخطاء · /log القرارات")
 
 
 def data(state: dict) -> dict:
@@ -238,7 +250,7 @@ def when_any(t: str) -> datetime:
 
 NAMES = {**CRM.WHY, I.TRIAL: "طلب تجربة", I.EXPENSIVE: "قال غالي", I.TRUST: "متردد", I.GUARANTEE: "سأل عن الضمان", I.DECLINE: "قال مش مهتم", I.CANCEL: "مش هيكمل",
          I.ACTIVATION: "مستني تفعيل", I.PAID: "قال دفع", I.NO_ACCESS: "مش عارف يدخل", I.COMPLAINT: "شكوى", I.HUMAN: "طلب الإدارة", I.RENEW: "تجديد", I.STATUS: "سأل عن اشتراكه",
-         I.CONFUSED: "مش فاهم الفرق", I.FREE_OK: "المجاني", I.OPT_OUT: "وقف الرسايل", I.ASK: "سؤال عن الاشتراك"}
+         I.CONFUSED: "مش فاهم الفرق", I.FREE_OK: "المجاني", I.OPT_OUT: "وقف الرسايل", I.ASK: "سؤال عن الاشتراك", "PRIVATE": "فتح تفاصيل البرايفت", "OFFERS": "سأل عن العروض"}
 
 
 def export(state: dict) -> bytes:
