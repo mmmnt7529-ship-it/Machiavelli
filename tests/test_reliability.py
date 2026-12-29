@@ -138,6 +138,13 @@ class Start(Base):
             self.assertIn("تالف", C.outage(st))
             self.assertNotIn("_recovered", st)
 
+    async def test_alerts_reach_admins_saved_in_the_data(self):
+        """Production has no ADMIN_IDS setting: the admin claimed the bot with /admin."""
+        self.st["admins"] = [4242]
+        with mock.patch.object(C, "ADMIN_IDS", set()), mock.patch.object(C, "STATE", self.st):
+            await C.tell_owners(self.bot, "تنبيه")
+        self.assertEqual(self.bot.to(4242), ["تنبيه"])
+
     def test_outage_is_noticed_once(self):
         t = datetime(2026, 12, 23, 2, 27, tzinfo=timezone.utc)
         C.beat(self.st, t)
