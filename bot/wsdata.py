@@ -62,8 +62,8 @@ def _scan() -> dict | None:
             if q["name"] and q.get("close") and q["day"]:
                 out[str(q["name"]).upper()] = q
         return {"rows": out, "at": datetime.now(TZ)} if len(out) > 50 else None
-    except Exception:
-        log.warning("exchange scan failed")
+    except Exception as e:
+        log.warning("exchange scan failed: %s %s", type(e).__name__, str(e)[:160])
         return None
 
 
