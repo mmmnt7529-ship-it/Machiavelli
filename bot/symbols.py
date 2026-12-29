@@ -308,6 +308,8 @@ def find_mention(text: str) -> tuple[str, str] | None:
     for w in re.findall(r"\b[A-Z]{3,5}\b", text):
         if w in STOCKS:
             return w, w
+        if w in _egx_all():          # a listed ticker outside the 141 («ICID»): needs stock talk (see group_mention)
+            return w, "~" + w
     joined = " ".join(_words(text))
     best = None
     for alias, sym in ALIASES.items():

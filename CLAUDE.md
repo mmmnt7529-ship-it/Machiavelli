@@ -330,6 +330,14 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   Duplicate alerts refused; «تنبيه COMI 130» = «نبهني». «COMI عامل ايه» = the stock, not a greeting. Franco keeps
   egx30/rsi14/q3 (`franco.KEEP`). Calculator: «اشتريت 100 ب 10 وبعت ب 12». KB live-only lines reworded in Telegram
   (`mika_kb.tg_text`). «egx30» / «المؤشر» → the market report.
+- 👥 Group review (owner 2026-12-29 «راجع الجروبات»): any mention of the bot used to get a greeting («hi» is inside
+  «Machiavelli»; Franco also turned «Borsa» in the @username into «البورصه») → the @username is removed before
+  Franco/understanding, ASCII FAQ keys match whole words only. Addressed in a group: «قارن …», «أساسيات X»,
+  «السوق عامل ايه»/«egx30» → compare / free fund card / report; /fund /qima /fair /qaren /trend work in groups (free
+  versions). Listed tickers outside the 141 («ICID») answered in groups with stock talk (`find_mention` alias «~SYM»).
+  Fuzzy guesses are never posted unasked in a group. Short group stock replies carry the «⚠️ بلّغ» button.
+  Anti-spam: a tagged channel / other group / other bot (`promo_mention`, `bot.get_chat`, cached) = an ad; tagging a
+  person, our official group or channel is fine. Morning message now logs sent / not confirmed.
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - 🔎 Private understanding (`bot/phonetic.py`, `bot/egx_data/egx_all.json` = all 298 EGX stocks from TradingView):
