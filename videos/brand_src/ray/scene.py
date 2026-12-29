@@ -236,7 +236,7 @@ def look(t):
 key(CO,'location',lambda t:look(t)[0]);key(CO,'rotation_quaternion',lambda t:(look(t)[1]-look(t)[0]).to_track_quat('-Z','Y'))
 key(cam.dof,'focus_distance',lambda t:(Vector((-.7*(1-sm((t-2)/1.2)),-.1,look(t)[1].z))-look(t)[0]).length)
 # ---- render
-S.render.engine='CYCLES';c=S.cycles;c.samples=SPP;c.use_adaptive_sampling=True;c.adaptive_threshold=float(os.environ.get('TH','.03'));c.use_denoising=True;c.denoiser='OPENIMAGEDENOISE';c.max_bounces=5;c.diffuse_bounces=2;c.glossy_bounces=4;c.volume_bounces=0;c.transmission_bounces=1;c.caustics_reflective=c.caustics_refractive=False;c.sample_clamp_indirect=4;c.use_light_tree=True
+S.render.engine='CYCLES';c=S.cycles;c.samples=SPP;c.use_adaptive_sampling=True;c.adaptive_threshold=float(os.environ.get('TH','.03'));c.use_denoising=True;c.denoiser='OPENIMAGEDENOISE';c.max_bounces=int(os.environ.get('MB','5'));c.diffuse_bounces=int(os.environ.get('DB','2'));c.glossy_bounces=3;c.volume_bounces=0;c.transmission_bounces=1;c.caustics_reflective=c.caustics_refractive=False;c.sample_clamp_indirect=4;c.use_light_tree=True
 for a,v_ in(('denoising_prefilter','ACCURATE'),('volume_step_rate',4)):
     try:setattr(c,a,v_)
     except Exception as e:print(e)
