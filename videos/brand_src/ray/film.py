@@ -7,7 +7,7 @@ from mathutils import Vector,Quaternion,Matrix,Euler
 SHOT,F0,F1,ST,SC,SPP=sys.argv[1],*[int(x) for x in sys.argv[2:7]]
 OUT='f/'+SHOT if len(sys.argv)<8 else sys.argv[7]
 #        start   end   fps
-SH=dict(A1=(0,2.25,15),A2=(2.2,4.4,15),A3=(4.35,6.5,15),A4=(6.43,10.0,30),B=(9.97,17.2,15),C1=(17.16,20.6,20),C2=(20.5,23.7,20),E=(38.0,47.65,12),F=(47.55,53.0,15),H=(60.65,65.7,15))
+SH=dict(A1=(0,2.25,15),A2=(2.2,4.4,15),A3=(4.35,6.5,15),A4=(6.43,10.0,30),B=(9.97,17.2,15),C1=(17.16,20.6,20),C2=(20.5,23.7,20),E=(38.0,47.65,24),F=(47.55,53.0,15),H=(60.65,65.7,15))
 T0,T1,FPS=SH[SHOT];NF=int(math.ceil((T1-T0)*FPS))+2;SCALE=SHOT[0]=='A';TEMPLE=SHOT!='E';random.seed(7);rng=np.random.default_rng(7)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 S=bpy.context.scene;D=bpy.data;col=S.collection
