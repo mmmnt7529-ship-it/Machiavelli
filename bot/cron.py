@@ -280,7 +280,7 @@ def used(state: dict, uid: int, feat: str) -> None:
         log.exception("usage count failed")
 
 
-async def investor_preview(bot, chat, user, state, *, command=None, callback=None):
+async def investor_preview(bot, chat, user, state, *, command=None, callback=None, panel=None):
     """Acknowledge callbacks in on_button. Never include private numbers in buttons."""
     if (not chat or chat.type != "private" or not user or chat.id != user.id
             or user.id not in (ADMIN_IDS | set(state.get("admins", [])))):
@@ -296,6 +296,13 @@ async def investor_preview(bot, chat, user, state, *, command=None, callback=Non
     text, rows = page
     markup = InlineKeyboardMarkup([[InlineKeyboardButton(label, callback_data=key)
                                     for label, key in row] for row in rows])
+    if callback is not None and callable(getattr(panel, "edit_text", None)):
+        try:
+            await panel.edit_text(text, parse_mode=ParseMode.HTML, reply_markup=markup)
+            return
+        except TelegramError as exc:
+            if "message is not modified" in str(exc).lower() or isinstance(exc, (Forbidden, RetryAfter)):
+                return
     await send(bot, chat.id, text, markup=markup)
 
 
@@ -1786,7 +1793,7 @@ async def on_button(bot: Bot, q) -> None:
     except TelegramError:
         pass  # too old to answer; still handle it
     if data.startswith("iv:"):
-        await investor_preview(bot, getattr(q.message, "chat", None), q.from_user, STATE, callback=data)
+        await investor_preview(bot, getattr(q.message, "chat", None), q.from_user, STATE, callback=data, panel=q.message)
         return
     if getattr(getattr(q.message, "chat", None), "type", "") == "private":
         used(STATE, q.from_user.id, IN.feature_of(data=data))
