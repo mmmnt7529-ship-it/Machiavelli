@@ -56,9 +56,21 @@ class Scenarios(TestCase):
                     if key not in seen:
                         seen.add(key)
                         queue.append(desk.callback(key))
-        self.assertEqual(len(seen),19)
+        self.assertEqual(len(seen),27)
         for val in ["iv:deal:9876543","iv:plan:alt:","iv:desk:fake","iv:bad:help"]:
             self.assertIsNone(desk.callback(val))
+
+    def test_stress(self):
+        for mode,start in (("split",1100),("full",1500)):
+            for n in (1,3,6,12):
+                text, rows = desk.callback(f"iv:stress:{mode}{n}")
+                amount = start - 190*n
+                self.assertIn(("عجز " if amount<0 else "متبقي ")+format(abs(amount),","),text)
+                self.assertEqual(sum("✓" in l for l,_ in rows[0]),1)
+                self.assertTrue(rows[1][0][1].endswith(str(n)))
+                self.assertNotIn(mode,rows[1][0][1])
+        for code in ["iv:stress:split0","iv:stress:full100","iv:stress:split6:admin"]:
+            self.assertIsNone(desk.callback(code))
 
     def test_private_data(self):
         _,rows=desk.view("peer","987654 12 11 10 100 10 5 2")
@@ -72,7 +84,7 @@ class Router(TestCase):
         nodes=[n for n in ast.parse(src).body if isinstance(n,ast.AsyncFunctionDef)
                and n.name in {"investor_preview","handle","on_button"}]
         state={"admins":[20]}
-        env=dict(__package__="bot", Bot=object, ADMIN_IDS={10}, STATE=state, send=AsyncMock(),
+        env=dict(__package__="bot", Bot=object, ParseMode=Obj(HTML="HTML"), TelegramError=ValueError, ADMIN_IDS={10}, STATE=state, send=AsyncMock(),
                  InlineKeyboardMarkup=lambda x:x,InlineKeyboardButton=lambda label,callback_data:callback_data)
         exec(compile(ast.Module(nodes,[]),"cron-test","exec"),env)
         async def run():
@@ -93,5 +105,16 @@ class Router(TestCase):
                 self.assertEqual(env["send"].await_count,int(ok))
                 if ok:
                     self.assertIn("-110",env["send"].await_args.args[2])
+                msg.edit_text=AsyncMock()
+                q.data="iv:stress:split6"
+                env["send"].reset_mock()
+                await env["on_button"](None,q)
+                self.assertEqual(msg.edit_text.await_count,int(ok))
+                env["send"].assert_not_awaited()
+                if ok:
+                    self.assertIn("عجز 40",msg.edit_text.await_args.args[0])
+                    msg.edit_text.side_effect=ValueError("Message is not modified")
+                    await env["on_button"](None,q)
+                    env["send"].assert_not_awaited()
         asyncio.run(run())
         self.assertEqual(state,{"admins":[20]})
