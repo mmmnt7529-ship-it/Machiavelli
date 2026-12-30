@@ -1,0 +1,19 @@
+name: Workshop data probe
+# Public market data only, no secrets, sends nothing. Lives on the development branch.
+on:
+  push:
+    branches: [claude/mika-egx]
+    paths: ["ops/**"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {n: [1, 2, 3, 4]}}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -q -r requirements.txt
+      - run: python ops/ws_probe.py

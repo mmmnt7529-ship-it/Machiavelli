@@ -565,12 +565,17 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
     `cron.money_key` = what is pushed before the next message is read. `state["beat"]` / `outages` = signs of life. `.github/workflows/watch.yml` + `bot/watch.py`: starts a run when none is alive, never cancels.
   · /perms (admin, private) = which group lacks which bot right and what that stops; read only.
   · Tests: `tests/test_optout.py` is the critical suite (zero misses allowed); `tests/eval200.py`, `test_context.py`, `test_refunds.py`, `test_reliability.py`. New real wordings that fail go into the suites.
+<<<<<<< HEAD
 - ♟️ ورشة السهم (owner's Mika-EGX.md, 2026-12-29; merged for admins only on 2026-12-30; only the owner opens it to members with `/ws on`): private only, never in groups.
+=======
+- ♟️ ورشة السهم (owner's Mika-EGX.md, 2026-12-29; branch `claude/mika-egx`, not merged until the owner approves the final version): private only, never in groups.
+>>>>>>> origin/claude/mika-egx
   `bot/workshop.py` (session in memory 30 min, back / start over, late and double presses dropped, opt-in alerts, `/ws`), `wscreens.py` (one function per screen, buttons `ws:<screen>:<arg>`),
   `wtext.py` (which question a text asks: ideas in any order, then the closest examples in `egx_data/asks.json` = buttons «تقصد واحدة من دي؟», never an answer), `wcalc.py` (Decimal sums), `wsdata.py`
   (one TradingView scan for the exchange, Yahoo candles, last good scan kept 15 min with its read time), `evidence.py` + `egx_data/facts.json` (dated facts with their source; corrections keep the old line), `wcard.py`.
   Stage `state["ws"]["stage"]`: "admin" (default) / "all" / "off" by `/ws on|admin|off`. Quantities and prices a member types are never saved. `/fact SYM field value | date | https link | title`, `/facts SYM`, `/wspreview`.
   A fact is «مؤكد» only from an official document an admin opened; press = «احتمال يحتاج تأكيد». No holder names, order book, rights price or executed trades without a source: say it's missing.
+<<<<<<< HEAD
   Workshop answers never carry a price or an offer. Tests: `tests/test_workshop.py`, `tests/test_wcalc.py`.
 - 🏢 مركز قرارات الشركات (owner's handover directive 10.0, 2026-12-30; branch `codex/mika-deal-review-20261229`, PR #2, not merged without the owner's approval):
   · `bot/bizcalc.py` (sums only, no network) + `bot/bizdesk.py` (screens, `bz:` buttons, /biz, link `?start=bz_<tool>`): 10 tools (cash, branch, price, ads, rescue, plant, client, subs,
@@ -586,3 +591,6 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   07:00–23:59 into `state["wire"]` (title facts + link only). A company name that isn't certain is dropped, never guessed (`_NOT`, `_OTHER`, `names_press.json`); title and text must agree. Screens: `wh` (who holds),
   `sp` (split/coupon/free), `hm` (stake moves, whole market), `cl` (coming coupons/free shares); follow alerts `fa:SYM|facts` use it too. Mubasher and the EGX site block programs: don't scrape them.
   Egypt has no market maker mechanism yet (FRA: early 2027, `MAKER`); update that sentence when it starts. Buttons: green = sets an alert, red = removes, blue = main next step (`workshop.keyboard`).
+=======
+  Workshop answers never carry a price or an offer. `ops/` and `.github/workflows/ws-probe.yml` stay on the branch. Tests: `tests/test_workshop.py`, `tests/test_wcalc.py`.
+>>>>>>> origin/claude/mika-egx

@@ -195,6 +195,7 @@ def peers(sym: str) -> dict | None:
     return {"pe": pe, "n": len(same), "med": median(r["price_earnings_ttm"] for r in same), "names": [r["name"] for r in same]} if len(same) >= 4 else None
 
 
+<<<<<<< HEAD
 def actions(sym: str) -> list[tuple]:
     """[(day, "div" | "split", value)] newest first, last 5 years, from Yahoo alone; empty when it has none or doesn't answer."""
     def make():
@@ -212,6 +213,8 @@ def actions(sym: str) -> list[tuple]:
     return (_cached(("act", sym), 21600, make) or ([],))[0]
 
 
+=======
+>>>>>>> origin/claude/mika-egx
 def news(sym: str, days: int = 14) -> list[dict]:
     from . import news as N
 

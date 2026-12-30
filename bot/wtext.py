@@ -187,10 +187,13 @@ def _tool(text: str) -> str | None:
     t = norm(text)
     if _LEARN.search(t) or OUR.search(t) or len(t.split()) > 25:
         return None
+<<<<<<< HEAD
     if re.search(r"مين (?:زود|قلل|اشتري|باع).*(?:السوق|النهارده|الاسبوع|حصته|حصتهم)|(?:حركات?|تحركات) (?:المساهمين|كبار المساهمين)|زود ومين قلل", t) and not re.search(r"سهم \S+$", t):
         return "hm"
     if re.search(r"(?:كوبونات|توزيعات|مجاني|اسهم مجانيه)\b.*(?:جايه|جاي|الجايه|القادمه|قريب|الاسبوع|الشهر)|(?:مواعيد|جدول|اجنده) (?:ال)?(?:كوبونات|توزيعات)", t):
         return "cl"
+=======
+>>>>>>> origin/claude/mika-egx
     i = ideas(t)
     h = lambda *k: all(x in i for x in k)      # noqa: E731
     if h("mine", "market") and ("red" in i or "why" in i) or re.search(r"محفظتي .*(?:حمر|بتنزل|نازل|خسران)", t):
@@ -301,9 +304,12 @@ def stock(text: str) -> tuple[str, bool] | None:
 
 
 NAMES_AR: dict[str, str] = json.loads((Path(__file__).parent / "egx_data" / "names_ar.json").read_text(encoding="utf-8"))    # TradingView's Arabic names
+<<<<<<< HEAD
 for _s, _n in json.loads((Path(__file__).parent / "egx_data" / "names_press.json").read_text(encoding="utf-8")).items():      # the 71 it only has in English, as the press writes them
     NAMES_AR.setdefault(_s, _n[0])
 NAMES_AR["CRST"] = "كريستمارك للمقاولات"          # its name since the change; TradingView still has the old one
+=======
+>>>>>>> origin/claude/mika-egx
 _AR = {norm(v): k for k, v in NAMES_AR.items() if len(norm(v)) >= 4}
 
 

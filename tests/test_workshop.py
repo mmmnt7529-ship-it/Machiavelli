@@ -439,6 +439,7 @@ class Trust(Shop):
         self.assertIn("كفاية رأس المال", await self.tap("ws:fn:COMI"))
         self.assertNotIn("كاش التشغيل:", await self.tap("ws:fc:COMI"))
 
+<<<<<<< HEAD
     async def test_no_names_without_a_source(self):
         """Names come only from a document or a published story, each with its link; a market maker is never named by guess."""
         r = await self.tap("ws:wh:DSCW")
@@ -446,6 +447,12 @@ class Trust(Shop):
             self.assertIn(w, r)
         moves = r.split("مين زوّد ومين قلّل؟")[1].split("النسب دي")[0]
         self.assertEqual(len(re.findall("🟢|🔴", moves)), len(re.findall(r"\n   \d+/\d+/\d{4} · <a href=", moves)))
+=======
+    async def test_no_names_without_a_document(self):
+        r = await self.tap("ws:wh:DSCW")
+        for w in ("المستند التفصيلي غير متاح", "مفيش عندي إفصاح يحدد صانع سوق للسهم ده", "30/9/2026"):
+            self.assertIn(w, r)
+>>>>>>> origin/claude/mika-egx
 
     async def test_no_accusations_and_no_advice(self):
         for d in ("ws:vo:FWRY", "ws:bk:FWRY", "ws:why:FWRY", "ws:pl"):
