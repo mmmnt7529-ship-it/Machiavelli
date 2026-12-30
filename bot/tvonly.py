@@ -14,7 +14,9 @@ COLS = ["description", "close", "change", "open", "high", "low", "volume", "time
 
 def _fetch(sym: str) -> dict | None:
     import requests
-    from .market import TV_URL
+    from .market import STOPPED, TV_URL
+    if sym.upper() in STOPPED:
+        return None
     try:
         r = requests.post(TV_URL, timeout=15, json={"symbols": {"tickers": [f"EGX:{sym}"]}, "columns": COLS})
         r.raise_for_status()

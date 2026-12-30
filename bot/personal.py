@@ -18,7 +18,8 @@ def prices(symbols: list[str]) -> dict[str, float]:
     """Latest price for each symbol. Yahoo's EGX close is often a session behind (2026-12-29: «السعر دلوقتي 127.61»
     when COMI was 126.50), so TradingView's price is used when it is tied to Yahoo's last close (same close, or
     Yahoo = TradingView's previous close, or two sessions back); otherwise Yahoo's close, as before."""
-    y = _yahoo_prices(symbols)
+    from .market import STOPPED
+    y = {s: v for s, v in _yahoo_prices(symbols).items() if s not in STOPPED}
     if not y:
         return y
     try:

@@ -144,7 +144,10 @@ def _bar_day(ts) -> str | None:
     return datetime.fromtimestamp(int(ts), ZoneInfo("Africa/Cairo")).strftime("%Y-%m-%d")
 
 
-def tv_snapshot() -> "TVData":
+STOPPED: dict[str, str] = {}      # 🛡 symbol → why: bot/guard.py found its numbers can't be trusted. Every reader below leaves it out.
+
+
+def tv_snapshot(raw: bool = False) -> "TVData":
     """symbol -> (price, % change, change in EGP, volume) from TradingView (15-min delayed),
     with .days[symbol] = the session date of that bar. EGX30 comes back under INDEX.
     Empty on any error."""
@@ -170,6 +173,9 @@ def tv_snapshot() -> "TVData":
     except Exception:
         log.exception("TradingView fetch failed")
         return TVData()
+    if not raw:                              # raw = the guard itself, which must see a stopped stock to let it back
+        for s in list(STOPPED):
+            out.pop(s, None)
     return out
 
 
@@ -203,6 +209,8 @@ def tv_bars() -> dict[str, list[dict]]:
     except Exception:
         log.exception("TradingView bars fetch failed")
         return {}
+    for s in list(STOPPED):
+        out.pop(s, None)
     return out
 
 
@@ -258,6 +266,8 @@ def fill_frames(frames: dict, bars: dict, before: str | None = None) -> int:
 def tv_quote(sym: str) -> dict | None:
     """Today's OHLCV for one stock from TradingView (15-min delayed), or None."""
     import requests
+    if sym.upper() in STOPPED:
+        return None
     try:
         r = requests.post(TV_INDEX_URL, timeout=15, json={
             "symbols": {"tickers": [f"EGX:{sym.upper()}"]},
@@ -513,6 +523,8 @@ def analyze(close, volume) -> dict:
         if len(c) < 6:
             continue
         sym = col.removesuffix(".CA")
+        if sym in STOPPED:
+            continue
         if sym != INDEX and volume is not None and col in volume.columns and dead_feed(c, volume[col]):
             continue
         last, prev = float(c.iloc[-1]), float(c.iloc[-2])

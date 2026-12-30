@@ -188,6 +188,9 @@ SECTOR_AR = {"Finance": "المالي", "Communications": "الاتصالات", 
 def compute(sym: str, tv: dict | None = None, yh: dict | None = None) -> tuple[dict | None, str]:
     """All checked numbers for one stock (no text). (data or None, reason)."""
     sym = sym.upper()
+    from .market import STOPPED
+    if sym in STOPPED:
+        return None, "سعر السهم ده متوقف عندي للمراجعة، فمش هطلع عليه أرقام."
     tv = tv or tv_fund(sym)
     if not tv or not tv.get("close"):
         return None, "مش لاقي بيانات السهم ده على TradingView دلوقتي."
@@ -390,7 +393,8 @@ KINDS = {"disc": "الفرق بين السعر ومتوسط التقدير", "pe
 
 
 def rank(store: dict, kind: str) -> list[dict]:
-    rows = [r for r in store.get("rows", {}).values() if r.get("mid")]
+    from .market import STOPPED
+    rows = [r for s, r in store.get("rows", {}).items() if r.get("mid") and s not in STOPPED]
     if kind == "disc":
         return sorted(rows, key=lambda r: r["p"] / r["mid"])
     if kind == "pe":

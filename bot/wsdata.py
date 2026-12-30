@@ -78,7 +78,9 @@ def _scan1() -> dict | None:
 
 
 def exchange() -> dict | None:
-    return _cached("scan", 45, _scan, KEEP)
+    from .market import STOPPED
+    x = _cached("scan", 45, _scan, KEEP)
+    return x | {"rows": {k: v for k, v in x["rows"].items() if k not in STOPPED}} if x and STOPPED else x
 
 
 def quote(sym: str) -> dict | None:

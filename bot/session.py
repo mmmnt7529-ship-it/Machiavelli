@@ -12,7 +12,7 @@ import time
 from datetime import datetime
 from html import escape
 
-from .market import (INDEX, ALL_NAMES, analyze, _fetch, cairo_today, confirmed, fresh,
+from .market import (STOPPED, INDEX, ALL_NAMES, analyze, _fetch, cairo_today, confirmed, fresh,
                      with_live, _bar_day, TV_URL, TV_INDEX_URL, MIN_TRADED_EGP, tv_bars)
 from .symbols import px, display
 
@@ -71,7 +71,7 @@ def _scan() -> dict | None:
     try:
         r = requests.post(TV_URL, timeout=20, json={"columns": cols, "range": [0, 2000]})
         r.raise_for_status()
-        rows = r.json().get("data", [])
+        rows = [x for x in r.json().get("data", []) if x["d"][0] not in STOPPED]
         r = requests.post(TV_INDEX_URL, timeout=20, json={
             "symbols": {"tickers": ["EGX:EGX30"]}, "columns": ["close", "change", "open", "high", "low", "time"]})
         r.raise_for_status()
@@ -224,7 +224,7 @@ def _last_session() -> dict | None:
     try:
         r = requests.post(TV_URL, timeout=20, json={"columns": cols, "range": [0, 2000]})
         r.raise_for_status()
-        rows = r.json().get("data", [])
+        rows = [x for x in r.json().get("data", []) if x["d"][0] not in STOPPED]
         r = requests.post(TV_INDEX_URL, timeout=20, json={"symbols": {"tickers": ["EGX:EGX30"]},
                           "columns": ["close", "change", "open", "high", "low", "time"]})
         r.raise_for_status()
