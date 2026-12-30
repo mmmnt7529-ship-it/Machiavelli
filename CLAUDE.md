@@ -577,7 +577,7 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
     gone, fx). A missing number is None and named, never zero. People's numbers are NOT stored: they sit in the bot's own message (folded list) and are read back from it on a press; never in
     callback_data, state or logs. `state["biz"]` = stage (admin by default; /biz on · admin · off), daily counts per tool, favourites, and lab notes people agreed to save (/lab, cleared by /forgetme).
   · ♟ `bot/investor_desk.py` + growth/diligence/company_review/deal_review + `bot/revval.py` (/desk /grow /inspect /reverse …): admins only, private.
-  · `bot/datum.py` = what every published figure must carry and when two may be compared. Edita's balances are «unverified» until someone opens the PDF.
+  · `bot/datum.py` = what every published figure must carry and when two may be compared. Edita was checked against the company report on 2026-12-30.
   · `ai.numbers_ok`: a member's own number is no proof of a price; a move may not be told the other way round. Ordinary small counts still pass.
   · Not built yet: PDF reading, ownership/promise records, peer comparison on real statements, personalisation settings, weekly report, D1/D7/D30 return rates.
   · Tests: `tests/test_bizcenter.py`, `tests/test_desk_routes.py` (through `cron.handle` / `on_button`).

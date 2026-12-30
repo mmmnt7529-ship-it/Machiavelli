@@ -4,6 +4,9 @@ Model: this year's EPS grows at g for YEARS, then at END forever; every pound of
 a company that must reinvest, so the needed growth shown is the LOWEST one. Inputs: bot/fundcard.compute (price and profit agreed by two sources)."""
 from __future__ import annotations
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 from .deal_review import fmt as f
 
 YEARS = 5
@@ -38,7 +41,8 @@ def say(g: float | None) -> str:
     return "خارج المدى" if g is None else f"{g:+.1f}٪"
 
 
-def page(sym: str, d: dict | None, why: str = "") -> str:
+def page(sym: str, d: dict | None, why: str = "", now: datetime | None = None) -> str:
+    now = now or datetime.now(ZoneInfo("Africa/Cairo"))
     if not d:
         return f"🔄 <b>{sym}</b>\n{why or 'البيانات مش متاحة.'}"
     if not d.get("eps"):
@@ -47,12 +51,14 @@ def page(sym: str, d: dict | None, why: str = "") -> str:
     if eps <= 0:
         return f"🔄 <b>{sym}</b>\nالشركة خسرانة في آخر 12 شهر. الطريقة دي محتاجة ربح موجب."
     mid = implied(price, eps, RATES[1])
-    out = [f"🔄 <b>{d.get('name') or sym}</b> ({sym}) • السعر بيفترض إيه؟", f"إغلاق {d['date']}: {f(price)} جنيه • ربح السهم آخر 12 شهر {f(eps)} • المكرر {f(price / eps)}", "",
+    live = d["date"] == now.strftime("%Y-%m-%d") and (now.hour, now.minute) < (15, 0)       # today's bar before the official close
+    when = "آخر سعر ظهر النهارده، متأخر حوالي ربع ساعة ومش إغلاق" if live else f"إغلاق {d['date']}"
+    out = [f"🔄 <b>{d.get('name') or sym}</b> ({sym}) • السعر بيفترض إيه؟", f"{when}: {f(price)} جنيه • ربح السهم آخر 12 شهر {f(eps)} • المكرر {f(price / eps)}", "",
            f"عشان السعر ده يتبرر بعائد مطلوب {RATES[1]:.0f}٪، ربح السهم لازم يتغير <b>{say(mid)} كل سنة لـ{YEARS} سنين</b>." if mid is not None else "مفيش نمو بين −90٪ و300٪ في السنة يبرر السعر بالافتراضات دي.", "",
            "<b>لو العائد المطلوب اتغير</b>"] + [f"• {r:.0f}٪: {say(implied(price, eps, r))} في السنة" for r in RATES] + ["", "<b>لو هامش الربح اتغير الأول والمبيعات ثابتة</b>"]
     out += [f"• الربح {n}: {say(implied(price, eps * k, RATES[1]))} في السنة" for n, k in (("أقل 20٪", .8), ("أعلى 20٪", 1.2))]
     if d.get("ni_g") is not None:
         out += ["", f"للمقارنة: صافي الربح اتغير {d['ni_g']:+.1f}٪ في آخر 12 شهر. سنة واحدة مش دليل على اللي جاي."]
     out += ["", f"الافتراضات بتاعتنا: نمو {END:.0f}٪ بعد السنة الخامسة، وكل الربح كاش للمساهم. الشركة اللي بتعيد استثمار ربحها محتاجة نمو أعلى من ده.",
-            "المصدر: TradingView وYahoo Finance، السعر وصافي الربح متطابقين في الاتنين.", "<i>حساب على افتراضات، مش سعر مستهدف ولا توصية.</i>"]
+            "المصدر: TradingView وYahoo Finance، صافي الربح متطابق في الاتنين، والسعر من TradingView ومتطابق مع إغلاقات Yahoo الأخيرة.", "<i>حساب على افتراضات، مش سعر مستهدف ولا توصية.</i>"]
     return "\n".join(out)

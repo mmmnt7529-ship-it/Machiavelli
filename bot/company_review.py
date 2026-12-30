@@ -1,5 +1,6 @@
 """Manually verified release snapshots. No live feed or automated credit decisions."""
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from decimal import Decimal as D
 from .datum import SCOPES, STATUS, Datum
 from .deal_review import fmt
@@ -43,18 +44,17 @@ DEC = Position("2025-12-31",*map(D,"4741.1 4474.6 2315.1 243.5 266.5".split()))
 SEP = Position("2026-09-30",*map(D,"5890.0 5904.7 3164.0 519.2 -14.7".split()))
 # Quarterly year-on-year growth, followed by old/new gross and net margins.
 Q3 = tuple(map(D,"32.9 20.2 18.5 35.0 32.9 12.1 12.9".split()))
-# Every figure above with its contract. The statements' page could not be opened from the development machine on 2026-12-30, so the balances
-# stay «unverified»; revenue and profit growth were found again in published news about the same release.
+# Every figure above with its contract, read on 2026-12-30 in the company's report itself (page 10 for balances, pages 1–2 for growth and margins).
 def data() -> list[Datum]:
     out = []
     for name, end in (("cash", None), ("debt", None), ("stock", None), ("receivable", None)):
         for p in (DEC, SEP):
             out.append(Datum(name, getattr(p, name), "تقرير نتائج إيديتا للربع الثالث 2026", PDF, "2026-11-15", "2026-12-30", None, p.date, "EGP", "million",
-                             "consolidated", "as reported", "unverified"))
+                             "consolidated", "as reported (IFRS, unaudited)", "primary"))
     names = ("sales_growth", "tons_growth", "packs_growth")
     for name, v in zip(names, Q3):
-        out.append(Datum(name, v, "بيان نتائج إيديتا للربع الثالث 2026", RELEASE, "2026-11-15", "2026-12-30", "2026-07-01", "2026-09-30", None, "percent",
-                         "consolidated", "as reported, year on year", "secondary" if name == "sales_growth" else "unverified", "quarter"))
+        out.append(Datum(name, v, "بيان نتائج إيديتا للربع الثالث 2026", PDF.split("#")[0] + "#page=1", "2026-11-15", "2026-12-30", "2026-07-01", "2026-09-30", None, "percent",
+                         "consolidated", "as reported, year on year", "primary", "quarter"))
     return out
 
 
@@ -112,6 +112,7 @@ def page(tab):
                 "اسأل عن مساهمة مصاريف التشغيل والتمويل والضرائب والبنود الاستثنائية. الأرقام دي لوحدها ما تحددش السبب."
             ]
     d = next(x for x in data() if x.name == ("sales_growth" if tab in ("volume", "margin") else "cash"))
-    body.append(f"حالة الأرقام: {STATUS['unverified']}. القوائم {SCOPES[d.consolidation_scope]}، والنشر {d.published_at}."
-                + (" نمو الإيراد 32.9٪ بس متطابق مع أخبار منشورة." if d.verification_status == "secondary" else ""))
+    old = d.freshness_status(datetime.now(timezone.utc).strftime("%Y-%m-%d")) == "stale"
+    body.append(f"الأرقام: {STATUS[d.verification_status]} يوم {d.retrieved_at}. القوائم {SCOPES[d.consolidation_scope]}، والنشر {d.published_at}."
+                + (" في نتايج أحدث غالبًا نزلت بعدها، راجعها الأول." if old else ""))
     return header+"\n"+"\n\n".join(body)+f'\n\n<a href="{url}">{source}</a>',rows

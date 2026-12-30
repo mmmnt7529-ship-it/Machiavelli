@@ -427,11 +427,14 @@ class Contract(unittest.TestCase):
         self.assertEqual(self.one().freshness_status("2026-12-30"), "fresh")
         self.assertEqual(self.one().freshness_status("2027-06-30"), "stale")
 
-    def test_edita_says_it_is_unverified(self):
+    def test_edita_carries_its_contract(self):
         from bot import company_review as C
         self.assertEqual(len(C.data()), 11)
         for t in C.TABS:
-            self.assertIn("ما اتراجعش", C.page(t)[0])
+            self.assertIn("المستند الأصلي", C.page(t)[0])
+            self.assertIn("2026-11-15", C.page(t)[0])
+        with patch.object(datum.Datum, "freshness_status", return_value="stale"):
+            self.assertIn("نتايج أحدث", C.page("debt")[0])
 
 
 class Reverse(unittest.TestCase):
@@ -448,6 +451,9 @@ class Reverse(unittest.TestCase):
         for d in (None, {"eps": None}, {"eps": -2, "price": 5}):
             self.assertNotRegex(revval.page("ABC", d, "x"), r"كل سنة لـ")
         t = revval.page("ABC", {"eps": 10, "price": 60, "date": "2026-12-29", "ni_g": 12.0, "name": "تجربة"})
+        self.assertIn("إغلاق 2026-12-29", t)
+        self.assertIn("آخر سعر ظهر", revval.page("ABC", {"eps": 10, "price": 60, "date": "2026-12-30", "name": "x"}, now=datetime(2026, 12, 30, 11, 0)))
+        self.assertIn("إغلاق", revval.page("ABC", {"eps": 10, "price": 60, "date": "2026-12-30", "name": "x"}, now=datetime(2026, 12, 30, 16, 0)))
         self.assertIn("+8.0٪ كل سنة", t)
         self.assertIn("ولا توصية", t)
 
