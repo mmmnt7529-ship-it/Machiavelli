@@ -41,9 +41,12 @@ def rows(income,cash):
 def fetch(symbol):
     import yfinance as yf
     ticker=yf.Ticker(symbol+".CA")
-    return rows(ticker.get_income_stmt(freq="yearly"),ticker.get_cash_flow(freq="yearly"))
+    return rows(ticker.get_income_stmt(freq="yearly",pretty=True),ticker.get_cash_flow(freq="yearly",pretty=True))
 
 def compare(data):
+    empty=[s for s,d in data.items() if not any(x is not None for r in d.values() for x in r)]
+    if empty:
+        return "المصدر رجّع قوائم فاضية لـ"+" و".join(empty)+". ما عملتش مقارنة."
     periods=sorted(set.intersection(*(set(d) for d in data.values())),reverse=True)[:4]
     if not periods:
         return "مفيش فترات متطابقة متاحة. ما عملتش مقارنة."

@@ -64,13 +64,26 @@ class Decisions(TestCase):
         dt=datetime(2025,12,31)
         a=d.rows(SimpleNamespace(columns=[dt],loc={("Total Revenue",dt):100,("Net Income",dt):10}),None)
         self.assertIn("نقد التشغيل —",d.compare({"ABC":a}))
-        self.assertIn("متطابقة",d.compare({"ABC":a,"XYZ":{}}))
+        self.assertIn("فاضية لـXYZ",d.compare({"ABC":a,"XYZ":{}}))
+        b=d.rows(SimpleNamespace(columns=[datetime(2024,6,30)],loc={("Total Revenue",datetime(2024,6,30)):5}),None)
+        self.assertIn("متطابقة",d.compare({"ABC":a,"XYZ":b}))
 
     def test_multi(self):
         with patch.object(d,"fetch",side_effect=lambda s:{str(y):(D("100"),D("10" if s=="ABC" else "20"),D("7"),D("4")) for y in range(2020,2026)}):
             out=asyncio.run(d.inspect("annual ABC XYZ"))[0]
             self.assertEqual(out.count("-10 نقطة"),4)
             self.assertNotIn("2021",out)
+    def test_empty_statements_are_not_a_table_of_dashes(self):
+        """2026-12-30, seen on real data: the library's short labels («TotalRevenue») matched nothing."""
+        self.assertIn("فاضية لـABC",d.compare({"ABC":{"2025-12-31":(None,)*4}}))
+        from unittest.mock import MagicMock
+        t=MagicMock()
+        t.return_value.get_income_stmt.return_value=SimpleNamespace(columns=[],loc={})
+        with patch("yfinance.Ticker",t):
+            d.fetch("ABC")
+        self.assertTrue(t.return_value.get_income_stmt.call_args.kwargs["pretty"])
+        self.assertTrue(t.return_value.get_cash_flow.call_args.kwargs["pretty"])
+
     def test_failure(self):
         with patch.object(d,"fetch",side_effect=RuntimeError("no feed")):
             self.assertIn("تعذّر",asyncio.run(d.inspect("annual ABC"))[0])
