@@ -56,7 +56,7 @@ class Scenarios(TestCase):
                     if key not in seen:
                         seen.add(key)
                         queue.append(desk.callback(key))
-        self.assertEqual(len(seen),31)
+        self.assertEqual(len(seen),48)
         for val in ["iv:deal:9876543","iv:plan:alt:","iv:desk:fake","iv:bad:help"]:
             self.assertIsNone(desk.callback(val))
 
