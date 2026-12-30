@@ -572,3 +572,12 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   Stage `state["ws"]["stage"]`: "admin" (default) / "all" / "off" by `/ws on|admin|off`. Quantities and prices a member types are never saved. `/fact SYM field value | date | https link | title`, `/facts SYM`, `/wspreview`.
   A fact is «مؤكد» only from an official document an admin opened; press = «احتمال يحتاج تأكيد». No holder names, order book, rights price or executed trades without a source: say it's missing.
   Workshop answers never carry a price or an offer. Tests: `tests/test_workshop.py`, `tests/test_wcalc.py`.
+- 🏢 مركز قرارات الشركات (owner's handover directive 10.0, 2026-12-30; branch `codex/mika-deal-review-20261229`, PR #2, not merged without the owner's approval):
+  · `bot/bizcalc.py` (sums only, no network) + `bot/bizdesk.py` (screens, `bz:` buttons, /biz, link `?start=bz_<tool>`): 10 tools (cash, branch, price, ads, rescue, plant, client, subs,
+    gone, fx). A missing number is None and named, never zero. People's numbers are NOT stored: they sit in the bot's own message (folded list) and are read back from it on a press; never in
+    callback_data, state or logs. `state["biz"]` = stage (admin by default; /biz on · admin · off), daily counts per tool, favourites, and lab notes people agreed to save (/lab, cleared by /forgetme).
+  · ♟ `bot/investor_desk.py` + growth/diligence/company_review/deal_review + `bot/revval.py` (/desk /grow /inspect /reverse …): admins only, private.
+  · `bot/datum.py` = what every published figure must carry and when two may be compared. Edita was checked against the company report on 2026-12-30.
+  · `ai.numbers_ok`: a member's own number is no proof of a price; a move may not be told the other way round. Ordinary small counts still pass.
+  · Not built yet: PDF reading, ownership/promise records, peer comparison on real statements, personalisation settings, weekly report, D1/D7/D30 return rates.
+  · Tests: `tests/test_bizcenter.py`, `tests/test_desk_routes.py` (through `cron.handle` / `on_button`).

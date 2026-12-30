@@ -8,7 +8,7 @@ from decimal import Decimal as D
 from html import escape
 from statistics import median
 
-from . import evidence as E, wcalc as K, wsdata as W
+from . import bizdesk as BZ, evidence as E, wcalc as K, wsdata as W
 from .symbols import display, px
 from .wtext import NAMES_AR
 
@@ -126,6 +126,7 @@ def home(w, arg=""):
     return t, [[("🔎 حلّل سهم", "ws:pick"), ("🆘 عندي مشكلة", "ws:prob")],
                [("🆕 إيه اتغيّر؟", "ws:ch"), ("💓 نبض الجلسة", "ws:pl")],
                [("⭐ متابعتي", "ws:my"), ("🌍 مصر والعالم", "ws:wo")],
+               *([[("🏢 مركز قرارات الشركات", "bz:home")]] if BZ.on(w.state, w.uid, (w.uid,) if w.admin else ()) else []),
                [("🧰 كل الأدوات", "ws:all"), ("👤 حسابي", "ws:me")]]
 
 

@@ -41,6 +41,7 @@ from . import crm_bot as CB
 from . import crm_insight as IN
 from . import crm_link as CL
 from . import crm_deploy as CD
+from . import bizdesk as BZ
 from . import workshop as WS
 from .config import (
     ADMIN_IDS, BOT_NAME, DAILY_TIME, GROUP_CHAT_ID, LOGO_PATH, TELEGRAM_BOT_TOKEN,
@@ -281,6 +282,58 @@ def used(state: dict, uid: int, feat: str) -> None:
         log.exception("usage count failed")
 
 
+DESK_CMDS = ("/desk", "/cash", "/peer", "/plan", "/deal", "/terms", "/pitch", "/grow", "/inspect", "/reverse")
+
+
+async def investor_preview(bot, chat, user, state, *, command=None, callback=None, panel=None) -> bool:
+    """♟ The admin's investor desk, private only. False = not theirs, so the rest of the bot answers as usual. Never private numbers in buttons."""
+    if (not chat or chat.type != "private" or not user or chat.id != user.id
+            or user.id not in (ADMIN_IDS | set(state.get("admins", [])))):
+        return False
+    from . import investor_desk as desk
+    if callback is not None:
+        page = desk.callback(callback)
+    else:
+        cmd, _, arg = command.partition(" ")
+        cmd, arg = cmd.split("@")[0].lower(), arg.strip()
+        home = [[("🏠 مكتب المستثمر", "iv:desk:base")]]
+        if cmd == "/grow":
+            from . import growth
+            page = growth.page(arg)
+        elif cmd == "/inspect":
+            from . import diligence
+            page = await diligence.inspect(arg)
+        elif cmd == "/reverse":
+            from . import fundcard, revval
+            from .symbols import resolve
+            sym = resolve(arg)[0] if arg else None
+            if sym:
+                try:
+                    d, why = await asyncio.wait_for(asyncio.to_thread(fundcard.compute, sym), 25)
+                except Exception:
+                    log.warning("reverse valuation: data failed")
+                    d, why = None, "البيانات مش راضية تحمل دلوقتي. جرّب بعد شوية."
+                page = revval.page(sym, d, why), home
+            else:
+                page = "اكتب كود السهم بعد الأمر: <code>/reverse COMI</code>", home
+        else:
+            page = desk.view(cmd[1:], arg)
+    if not page:
+        return True
+    text, rows = page
+    markup = InlineKeyboardMarkup([[InlineKeyboardButton(label, callback_data=key)
+                                    for label, key in row] for row in rows])
+    if callback is not None and callable(getattr(panel, "edit_text", None)):
+        try:
+            await panel.edit_text(text, parse_mode=ParseMode.HTML, reply_markup=markup)
+            return True
+        except TelegramError as exc:
+            if "message is not modified" in str(exc).lower() or isinstance(exc, (Forbidden, RetryAfter)):
+                return True
+    await send(bot, chat.id, text, markup=markup)
+    return True
+
+
 async def handle(bot: Bot, state: dict, msg) -> None:
     if msg.chat.type in ("group", "supergroup") and msg.chat.id not in state["channels"]:
         if msg.chat.id not in M.vip_ids(state) and msg.chat.id != MG.S(state).get("chat"):   # official group: own feed  # the VIP comments group gets the channel's posts already
@@ -299,8 +352,14 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         return
     if not msg.text:
         return
+    if ((msg.text.split(maxsplit=1) or [""])[0].split("@")[0].lower() in DESK_CMDS
+            and await investor_preview(bot, msg.chat, msg.from_user, state, command=msg.text)):
+        return
     if msg.chat.type == "private" and msg.from_user:
         used(state, msg.from_user.id, IN.feature_of(text=msg.text))
+    if (msg.chat.type == "private" and msg.from_user and msg.chat.id == msg.from_user.id
+            and await BZ.text(bot, state, msg.from_user.id, msg.text, send, ADMIN_IDS, BOT_USERNAME)):   # 🏢 a number a company tool is waiting for
+        return
     # 💬 subscription questions and payment problems come before the official-group gate: nobody joins a group to ask a price
     if (msg.chat.type == "private" and msg.from_user and not msg.text.startswith("/")
             and not (EM.waiting(state, msg.from_user.id) and "@" in msg.text) and await CB.guard(CB.text(bot, state, msg, send), bot, send, bosses())):
@@ -389,6 +448,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
             elif arg == "pro":
                 text, kb = PRO.menu(state, user.id)
                 await send(bot, chat.id, text, markup=kb)
+            elif arg.startswith("bz") and BZ.on(state, user.id, ADMIN_IDS):   # 🏢 a shared tool link
+                await BZ.show(bot, state, user.id, arg[3:], send, BOT_USERNAME)
             elif WS.on(state, user.id, ADMIN_IDS) and F.user(state, user.id, user.first_name)["type"]:
                 await WS.show(bot, state, user.id, "home:", send, None, ADMIN_IDS)
             else:
@@ -399,6 +460,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
                     await send(bot, chat.id, text, markup=kb)
         elif arg != "host":   # "add to group" link: the intro is already posted
             await send(bot, chat.id, "اشترك من هنا علشان يوصلك التقرير اليومي 👇", markup=join)
+    elif cmd in ("/biz", "/sherka") and private and user and not (admin and arg) and BZ.on(state, user.id, ADMIN_IDS):
+        await BZ.show(bot, state, user.id, "", send, BOT_USERNAME)
     elif cmd in ("/news", "/akhbar"):
         from . import news as N
         items = await asyncio.to_thread(N.latest, 72)
@@ -421,6 +484,7 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         CRM.forget(state, user.id)
         WS.root(state)["u"].pop(str(user.id), None)
         WS.SESS.pop(user.id, None)
+        BZ.forget(state, user.id)
         await send(bot, chat.id, "🧹 مسحت محادثات الاشتراك ومصدر دخولك وملاحظات الإدارة عنك. سجل التحويلات بيفضل علشان الحسابات.")
     elif cmd in ("/stop", "/unsubscribe") and private:
         CB.stop(state, chat.id, cmd)
@@ -455,6 +519,10 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         return
     elif private and cmd in ("/ws", "/fact", "/facts", "/wspreview") and await WS.admin(bot, state, user.id, cmd, arg, send, ADMIN_IDS):
         return
+    elif private and cmd in ("/biz", "/lab") and (arg or cmd == "/lab" or BZ.root(state)["stage"] == "off"):
+        await BZ.admin(bot, state, user.id, cmd, arg, send)
+    elif private and cmd == "/bizstats":
+        await BZ.admin(bot, state, user.id, "/biz", "", send)
     elif cmd in ("/perms", "/permissions") and private:
         await send(bot, chat.id, await perms_text(bot, state))
     elif cmd == "/unknown" and private:
@@ -1781,6 +1849,9 @@ async def on_button(bot: Bot, q) -> None:
             await q.answer("⏳ ثانية واحدة..." if data.startswith(("a:", "spec", "report")) else None)
     except TelegramError:
         pass  # too old to answer; still handle it
+    if data.startswith("iv:"):
+        await investor_preview(bot, getattr(q.message, "chat", None), q.from_user, STATE, callback=data, panel=q.message)
+        return
     if getattr(getattr(q.message, "chat", None), "type", "") == "private":
         used(STATE, q.from_user.id, IN.feature_of(data=data))
     chat_id = q.message.chat.id if q.message else q.from_user.id
@@ -1834,6 +1905,16 @@ async def on_button(bot: Bot, q) -> None:
     if data.startswith("ws:"):
         if chat_id == q.from_user.id:      # private only: nobody's numbers in a group
             await WS.button(bot, STATE, q, data, send, ADMIN_IDS)
+        return
+    if data == "bz:main" and chat_id == q.from_user.id:      # home = the workshop when it is open to them, else the usual menu
+        BZ.WAIT.pop(chat_id, None)
+        data = "ws:home" if WS.on(STATE, chat_id, ADMIN_IDS) else "m"
+        if data == "ws:home":
+            await WS.button(bot, STATE, q, data, send, ADMIN_IDS)
+            return
+    if data.startswith("bz:"):
+        if chat_id == q.from_user.id:
+            await BZ.button(bot, STATE, q, data, send, ADMIN_IDS, BOT_USERNAME)
         return
     if data == "m":
         try:
