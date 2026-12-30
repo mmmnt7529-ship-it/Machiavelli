@@ -63,7 +63,8 @@ def symbols(state: dict) -> list[str]:
 
 def _already_follows(state: dict, uid: str, sym: str) -> bool:
     u = state.get("users", {}).get(uid) or {}
-    return sym in u.get("watch", []) or sym in state.get("pf", {}).get(uid, {})
+    from .follow import follows
+    return follows(state, uid, sym) or sym in u.get("watch", []) or sym in state.get("pf", {}).get(uid, {})
 
 
 def targets(state: dict, sym: str, kind: str) -> list[int]:

@@ -94,7 +94,8 @@ def watch_text(u: dict) -> str:
 def card_keyboard(sym: str, u: dict, m: dict | None, bot_username: str = "Machiavelli_Borsa_bot") -> InlineKeyboardMarkup:
     star = "❌ إلغاء المتابعة" if sym in u["watch"] else "⭐ تابع السهم"
     rows = [[InlineKeyboardButton(star, callback_data=f"w:{sym}"),
-             InlineKeyboardButton("🔄 تحديث", callback_data=f"a:{sym}")]]
+             InlineKeyboardButton("🔄 تحديث", callback_data=f"a:{sym}")],
+            [InlineKeyboardButton("👀 خلّي ميكا يتابعه ويكلمني", callback_data=f"fo:add:{sym}")]]
     if m:  # one-tap alerts at meaningful levels
         lv = [("🔔 المقاومة", m["hi20"]), ("🔔 الدعم", m["lo20"]),
               ("🔔 +5%", m["last"] * 1.05), ("🔔 -5%", m["last"] * 0.95)]
@@ -217,6 +218,7 @@ def big_moves(state: dict, ch: dict, today: str) -> list[tuple[int, str]]:
     Each move is double-checked (once per stock per run) before anyone is told."""
     from .personal import confirm_move
     from . import pro
+    from .follow import follows
     seen: dict = {}
 
     def confirm(sym, p, pct):
@@ -230,7 +232,7 @@ def big_moves(state: dict, ch: dict, today: str) -> list[tuple[int, str]]:
     for uid_s, u in state["users"].items():
         held = set(state["pf"].get(uid_s, {}))
         for sym in set(u["watch"]) | held:
-            if sym not in ch:
+            if sym not in ch or follows(state, uid_s, sym):      # 👀 «ميكا بيتابعك» tells them, once
                 continue
             p, pct = ch[sym]
             key = f"{uid_s}:{sym}"
@@ -255,6 +257,7 @@ HELP = (
     "📊 <code>/fund ETEL</code> أو «أساسيات جهينة»: الأرباح والتوزيعات والمكرر ونطاق سعر عادل تقديري (مش توصية) · <code>/fair</code> قايمة أكبر 180 سهم\n"
     "👑 /pro ميكا برو: حدود أكبر، تحليل عميق <code>/deep COMI</code>، الدهب والكريبتو وأسهم أمريكا /world\n"
     "🟡 /dahab مكتب الدهب: السعر والجرام بالجنيه + دخول سريع بوقف وأهداف (أو اكتب «دهب»)\n"
+    "👀 <code>خليك متابع فوري وجهينة</code> أو <code>فكرني بفوري بكرة قبل الجلسة</code>: ميكا يفتكر ويكلمك هو (/mika)\n"
     "🔔 /alerts تنبيهاتك · <code>نبهني COMI 90</code>\n"
     "🧮 الحاسبة: <code>اشتريت 100 ب 10 و 50 ب 8</code> · <code>من 10 ل 12 كام في المية</code> · <code>20 لو نزل 7%</code>\n\n"
     "👤 /profile غيّر نوعك (مستثمر / مضارب / مبتدئ)\n"

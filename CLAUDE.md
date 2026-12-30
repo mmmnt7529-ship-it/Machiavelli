@@ -599,3 +599,11 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   goes into `market.STOPPED`, which EVERY price reader must obey (snapshot, bars, quote, analyze, get_history, personal.prices, tvonly, fundcard, wsdata, session): a new price
   reader has to check it too. It comes back when the price is back, or by an admin (`/guard`, `/guard stop SYM`, `/guard ok SYM`, button `gu:ok:`); a manual stop only by hand.
   Never messages members. It can't see a mistake both sources share, and the gold app / TikTok live services don't read the list. Tests: `tests/test_guard.py`.
+- 👀 «ميكا بيتابعك» (`bot/follow.py`, `state["follow"]`, owner 2026-12-30: «ابدا واطلاقة لي للكل بس ميكا برو زود شويه تفاصيل»): a member says in private «معايا جهينة وفوري، خليك متابعهم» → a preview they
+  confirm, then ONE merged message when something really happened to THEIR stock (move, big-holder change, report, news, last coupon day), and reminders in their words. Followed stocks are skipped by the general big-move DM.
+  Free 15 stocks / 10 reminders / 3 messages a day; Pro 50 / 30 / 8 + detail lines (volume vs average, sector, range, own P/L). Service, never marketing: no offers in these messages; every message has «وقف». Stage "all";
+  owner: `/follow admin|off|on`. Members: /mika. Tests: `tests/test_follow.py`.
+- 💬 «اسأل ميكا» (`bot/qa.py`, owner 2026-12-30: «يرد على كل الأسئلة… كأنه شات»): checked answers (EGX, funds, tax, short selling, risk, scams, freelancing, small business, personal money) with «تفاصيل ومثال», related questions and
+  follow-ups («اشرح أكتر», «مثال»; memory only, 30 min). Runs in private before the workshop, never when a stock is named; addressed group messages get the short answer. `CHECKED` = date the rules were verified: tax law 153/2026
+  (stamp 0.5‰ each side, 0.25‰ same session), short selling from 17-12-2026 (80 stocks), EGX30 futures from March 2026, deposit rate 20% (17-12-2026). Review those entries when a rule changes. `unsure()` = the ready answer looks
+  off the point → the AI first (same daily caps, `ai.answer(known=, talk=)`), ready answer as the fallback. The AI may not name holders or managers or state a current rule from memory. Tests: `tests/test_qa.py`.
