@@ -91,6 +91,14 @@ def moved(x) -> str:
     return "ثابت" if abs(x) < 0.005 else f"{'طالع' if x > 0 else 'نازل'} {abs(x):.2f}%"
 
 
+def day_move(q: dict) -> str:
+    """Today against the last close. Over the session's limits the share itself changed (rights, split): nobody lost or gained that."""
+    c = q.get("change")
+    if c is not None and abs(c) > 21:
+        return "وسعره اتعدل النهارده بسبب تغيير في السهم نفسه (غالبًا حق اكتتاب أو تجزئة أو مجاني)، فمقارنته بامبارح مش مكسب ولا خسارة"
+    return moved(c) + (" عن الإقفال اللي قبله" if c is not None else "")
+
+
 def closed(w, q) -> bool:
     return q["day"] != w.today or not "10:00" <= w.now.strftime("%H:%M") < "14:45"
 
@@ -168,7 +176,7 @@ def tk(w, sym):
     t = [f"🧪 <b>توصية {name}: {head}</b>\n"]
     if said:
         t.append(f"<b>بتقول:</b> {said}")
-    t.append(f"<b>السعر:</b> {price(q['close'])} ({moved(q.get('change'))})" if q else "سعر السهم مش متاح عندي دلوقتي، فراجعت الكلام بس. جرّب كمان شوية.")
+    t.append(f"<b>السعر:</b> {price(q['close'])} ({moved(q.get('change')) if abs(q.get('change') or 0) <= 21 else 'اتعدل النهارده، مش مكسب ولا خسارة'})" if q else "سعر السهم مش متاح عندي دلوقتي، فراجعت الكلام بس. جرّب كمان شوية.")
     if not flags and q:
         t.append("ده مش معناه إنها هتنجح.")
     if flags[1:]:
@@ -220,7 +228,7 @@ def st(w, sym):
         return gone(sym)
     a, ev = W.around(sym), E.rights(w.state, sym, w.today)
     old = w.seen(sym, q)
-    lines = [f"🔎 <b>{nm(sym)}</b> ({sym})", f"آخر سعر <b>{price(q['close'])}</b> ج، {moved(q.get('change'))}{' عن الإقفال اللي قبله' if q.get('change') is not None else ''}."]
+    lines = [f"🔎 <b>{nm(sym)}</b> ({sym})", f"آخر سعر <b>{price(q['close'])}</b> ج، {day_move(q)}."]
     if a:
         lines.append(f"السوق في نفس الجلسة: الحركة الوسيطة {pct(a['med'])}" + (f"، وقطاعه {pct(a['smed'])}." if a["smed"] is not None else "."))
     if ev and ev["phase"] != "done":

@@ -41,8 +41,15 @@ def get_history(sym: str):
         h = yf.Ticker(f"{sym.upper()}.CA").history(period="1y", auto_adjust=False)
         if h is None or len(h["Close"].dropna()) < 30:
             return None
-        from .market import patch_today
-        return patch_today(h, sym)  # today's bar from TradingView, only if it agrees with Yahoo
+        from .market import dead_feed, jump, patch_today
+        if dead_feed(h["Close"], h["Volume"]):
+            log.warning("%s: Yahoo repeats one price with no trading, ignored", sym)
+            return None
+        h = patch_today(h, sym)  # today's bar from TradingView, only if it agrees with Yahoo
+        if h.attrs.get("conflict"):
+            return None            # not «an older close»: a different price altogether (ORAS 71 vs 729)
+        h.attrs["jump"] = jump(h["Close"])
+        return h
     except Exception:
         log.exception("history fetch failed for %s", sym)
         return None

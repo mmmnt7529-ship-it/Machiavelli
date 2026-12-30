@@ -39,22 +39,29 @@ def quote(sym: str) -> dict | None:
     return b
 
 
-def card(sym: str, code: str, name: str) -> str | None:
+def card(sym: str, code: str, name: str, why: str = "Yahoo مش مدي بيانات سليمة للسهم ده", leap: bool = False) -> str | None:
+    """leap: the share itself changed (split, rights) lately → the day's own numbers only, no averages across the change."""
     from html import escape
     from .symbols import px
     q = quote(sym)
     if not q:
         return None
     chg = q.get("change") or 0.0
+    odd = abs(chg) > 21                    # no EGX session allows it: the share itself changed today, it isn't a loss or a gain
+    leap = leap or odd
     icon = "🟢" if chg > 0 else "🔴" if chg < 0 else "⚪"
     lines = [f"♟️ <b>{escape(name)} ({code})</b>  🗓 {q['day']}",
-             f"💵 <b>{px(q['close'])}</b> ج.م  {icon} {chg:+.2f}%"]
+             f"💵 <b>{px(q['close'])}</b> ج.م" + ("" if odd else f"  {icon} {chg:+.2f}%")]
+    if odd:
+        lines.append("🔀 السعر اتعدل النهارده بشكل أكبر من حدود الجلسة، غالبًا بسبب حق اكتتاب أو تجزئة أو أسهم مجانية. مقارنته بسعر امبارح مش مكسب ولا خسارة.")
     if q.get("low") and q.get("high"):
         lines.append(f"📏 مدى اليوم: {px(q['low'])} – {px(q['high'])}" + (f" · فتح {px(q['open'])}" if q.get("open") else ""))
     if q.get("volume") and q.get("average_volume_30d_calc"):
         r = q["volume"] / q["average_volume_30d_calc"]
         word = "أعلى من العادي" if r >= 1.3 else "عادي" if r >= 0.8 else "أقل من العادي"
         lines.append(f"📊 الحجم {q['volume']:,.0f} سهم — {word} (×{r:.1f} من متوسط 30 يوم)")
+    if leap:
+        q = {k: v for k, v in q.items() if k not in ("SMA50", "SMA200", "RSI", "Low.1M", "High.1M", "price_52_week_low", "price_52_week_high")}
     trend = []
     if q.get("SMA50"):
         trend.append(("فوق" if q["close"] > q["SMA50"] else "تحت") + f" متوسط 50 يوم ({px(q['SMA50'])})")
@@ -70,7 +77,7 @@ def card(sym: str, code: str, name: str) -> str | None:
         lines.append(f"🧱 دعم شهر: {px(q['Low.1M'])} · مقاومة شهر: {px(q['High.1M'])}")
     if q.get("price_52_week_low") and q.get("price_52_week_high"):
         lines.append(f"📅 مدى سنة: {px(q['price_52_week_low'])} – {px(q['price_52_week_high'])}")
-    lines += ["", "ℹ️ <i>الأرقام دي من TradingView بس، لأن Yahoo مش مدي بيانات للسهم ده. اتأكدنا إن قراءتين منفصلتين "
+    lines += ["", "ℹ️ <i>الأرقام دي من TradingView بس، لأن " + why + ". اتأكدنا إن قراءتين منفصلتين "
               "اتطابقوا، بس ده مصدر واحد، فراجع السعر عند السمسار قبل أي قرار. مش توصية شراء أو بيع.</i>"]
     return "\n".join(lines)
 
@@ -82,4 +89,4 @@ def data_line(sym: str, code: str) -> str:
     if not q:
         return ""
     return (f"سهم {code} (من TradingView بس، Yahoo مش مدي بياناته) بتاريخ {q['day']}: آخر سعر {px(q['close'])} جنيه، "
-            f"التغير اليومي {(q.get('change') or 0):+.2f}%.")
+            + (f"التغير اليومي {(q.get('change') or 0):+.2f}%." if abs(q.get("change") or 0) <= 21 else "وسعره اتعدل النهارده بسبب تغيير في السهم نفسه، فمفيش نسبة تغير تتقال."))

@@ -590,3 +590,6 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   (`reach`: target or stop first within 20 sessions, a tie counts against the tip), liquidity, published events and words like «مضمون». Never «safe», never buy/sell, never who sent it; the pasted text isn't kept.
   `workshop.is_tip` runs before the subscription answers (a tip that says «VIP» isn't a question about us); a member's own opt-out still wins. Pictures aren't read. Same stage as the workshop (/ws).
   Wire kind `out` = delisting / suspended trading, always first in the checker for 60 days.
+- 💵 Wrong prices (owner 2026-12-30: ORAS card said 71.05, market 729): Yahoo repeated one old number for a year with no volume, the bot saw it disagree with TradingView and still showed it as «the last close». Now
+  `market.dead_feed` (20 sessions, one close, no volume) and `market.contradicts` (over the session limit away from TradingView) → `get_history` returns None → the card comes from TradingView alone, labelled; no portfolio
+  price or alert from it. A one-day move over 21% = the share changed (rights, split): price only, no averages, never called a loss. An unconfirmed price may be shown as «last close» only when it is merely late.
