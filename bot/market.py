@@ -296,6 +296,24 @@ def tv_live_ok(sym: str, last: float, pct: float) -> bool:
     return ok
 
 
+def dead_feed(close, volume, n: int = 20) -> bool:
+    """Yahoo keeps repeating one old number: the same close and not one share traded in n sessions (ORAS, 2026-12-30: 71.05 for a year, really 729)."""
+    c = close.dropna()
+    return len(c) >= n and c.iloc[-n:].nunique() == 1 and not volume.reindex(c.index).fillna(0).iloc[-n:].sum()
+
+
+def jump(close, n: int = 60) -> bool:
+    """A one-day move no EGX session allows inside the last n: a split, free shares or a rights issue Yahoo didn't adjust. Averages and RSI across it are wrong."""
+    c = close.dropna()
+    return bool((c.pct_change().abs().iloc[-n:] * 100 > MAX_DAY_MOVE + 1).any())
+
+
+def contradicts(last: float, price: float, prev: float) -> bool:
+    """The two sources aren't one session apart, they describe different prices: Yahoo's number must not be shown, not even as «the last close»."""
+    lim = MAX_DAY_MOVE / 100 + .01
+    return abs(price / last - 1) > lim or abs(prev / last - 1) > lim
+
+
 def patch_today(hist, sym: str):
     """Bring Yahoo's daily history up to today with TradingView's bar, only when the two agree.
     Sets hist.attrs["confirmed"] = True when the last bar is confirmed by both sources,
@@ -347,6 +365,7 @@ def patch_today(hist, sym: str):
         return hist
     log.warning("%s: Yahoo %.3f vs TradingView %.3f/%.3f don't match", sym, last, q["close"], q["prev"])
     hist.attrs["stale"] = True
+    hist.attrs["conflict"] = contradicts(last, q["close"], q["prev"])
     return hist
 
 
@@ -494,6 +513,8 @@ def analyze(close, volume) -> dict:
         if len(c) < 6:
             continue
         sym = col.removesuffix(".CA")
+        if sym != INDEX and volume is not None and col in volume.columns and dead_feed(c, volume[col]):
+            continue
         last, prev = float(c.iloc[-1]), float(c.iloc[-2])
         if not prev:
             continue

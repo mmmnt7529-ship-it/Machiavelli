@@ -4,7 +4,7 @@ import unittest
 from unittest import mock
 
 from tests.test_crm import ADMIN, U          # first: it sets the test admin before the bot is imported
-from tests.test_workshop import NOW, Shop
+from tests.test_workshop import NOW, Shop, market, row
 from bot import cron as C, tipcheck as TP, workshop as WS, wsdata as W
 from telegram import Chat, Message, MessageOriginChannel, PhotoSize, User
 
@@ -19,6 +19,7 @@ READ = [
     ("فوري هدف 1: 7.5 هدف 2: 8 وقف 6", "FWRY", [], [7.5, 8], 6),
     ("مستهدف التجاري الدولي 150 جنيه خلال 3 شهور والدخول من 120 جنيه", "COMI", [120], [150], None),
     ("ادخل 1000 سهم من فوري شراء 20 هدف 23 ووقف 18.", "FWRY", [20], [23], 18),
+    ("كابو دخول .95 هدف 1.30 وقف .9", "KABO", [.95], [1.3], .9),
     ("كابو تجميع 6,50 تارجت 7,25 كسر 6,10 وقف 6,10", "KABO", [6.5], [7.25], 6.1),
 ]
 # everyday messages that must keep their old answers
@@ -147,6 +148,16 @@ class Talk(Shop):
         r = await self.say("جهينة شراء 14 هدف 17 وقف 13")
         self.assertIn("خبر شطب", r.splitlines()[0])
         self.assertIn("amwalalghad.com/?p=9000009", r)
+
+    async def test_the_day_a_price_is_adjusted(self):
+        m = market()
+        m["rows"]["FWRY"] = row("FWRY", 8.0, -35.0)
+        with mock.patch.object(W, "exchange", lambda: m):
+            r = await self.say("فوري شراء 12 هدف 15 وقف 11")
+            s = await self.tap("ws:st:FWRY")
+        self.assertIn("اتعدل النهارده", r.splitlines()[0])
+        for x in (r, s):
+            self.assertNotRegex(x, "نازل 35|نزل 35|تحت وقف")
 
     async def test_no_price_no_guess(self):
         with mock.patch.object(W, "exchange", lambda: None):

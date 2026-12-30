@@ -46,6 +46,7 @@ def _tokens(text: str) -> list[str]:
     t = light(re.sub(r"[\u200e\u200f\ufe0f]", "", text))
     t = re.sub(r"\b20\d\d[-/]\d{1,2}[-/]\d{1,2}\b|\b\d{1,2}[-/]\d{1,2}[-/]20\d\d\b", " ", t)      # dates aren't prices
     t = re.sub(r"https?://\S+|\S+\.(?:me|com|net)/\S*|@\w{4,}|\+?\d{10,}", " ", t)
+    t = re.sub(r"(?<![\d.,])[.,](?=\d)", "0.", t)                                                       # «.95» is 0.95, never 95
     t = re.sub(r"(\d)\.(?=\s|$)", r"\1 ", t)                                                          # «6.80.» the full stop
     t = re.sub(r"[🎯🛑✅📈📌💰🚀🔥*_~\[\]]", " ", t)
     return re.findall(r"\d+(?:[.,]\d+)*|%|[^\W\d_]+\d?(?!\w)|[^\W\d_]+", re.sub(r"\b(tp|t)(\d) ", r"target \2 ", t))
@@ -179,7 +180,12 @@ def check(w, p: dict) -> dict:
     r["tg"] = tg
     F, A = r["flags"].append, r["facts"].append
     low = entry[0] if entry else base
-    if base and tg and tg[0] <= base or stop and low and stop >= low or stop and tg and stop >= tg[0]:
+    odd = bool(q and abs(q.get("change") or 0) > 21)
+    if odd:                               # rights or a split today: prices before and after can't be compared
+        r["bad"] = True
+        F("سعر السهم اتعدل النهارده (غالبًا حق اكتتاب أو تجزئة أو مجاني)")
+        A("لو التوصية اتكتبت قبل التعديل، أرقامها القديمة ما تنفعش مع السعر الجديد.")
+    elif base and tg and tg[0] <= base or stop and low and stop >= low or stop and tg and stop >= tg[0]:
         r["bad"] = True
         F("أرقام التوصية نفسها مش راكبة على بعض")
     if now:
@@ -220,7 +226,7 @@ def check(w, p: dict) -> dict:
             seen = [x[0] for x in rows if x[2] <= entry[-1] and x[1] >= entry[0]]
             if seen and len(rows) > 6 and seen[-1] < rows[-6][0]:
                 F(f"السهم ما اتداولش عند سعر الدخول من يوم {E.dmy(seen[-1])}")
-        m1, wk = q.get("Perf.1M"), q.get("Perf.W")
+        m1, wk = (None, None) if odd else (q.get("Perf.1M"), q.get("Perf.W"))
         if m1 is not None and m1 >= 25 or wk is not None and wk >= 15:
             F("السهم طالع جامد قبل التوصية")
         if m1 is not None:

@@ -1792,14 +1792,17 @@ async def show_stock(bot: Bot, chat_id, sym: str, private: bool = True, reply_to
                    markup=InlineKeyboardMarkup([[InlineKeyboardButton("📋 مش ده؟ اختار من القايمة", callback_data="m")]])
                    if private else menu_keyboard(False, BOT_USERNAME))
     hist = await asyncio.to_thread(get_history, sym)
-    if hist is None:
-        from .phonetic import EGX_ALL, has_ticker
+    leap = hist is not None and hist.attrs.get("jump")        # a split or rights issue inside the chart: every average and target on it would be wrong
+    from .phonetic import EGX_ALL, has_ticker
+    if hist is None or leap and sym in EGX_ALL:
         if sym in EGX_ALL:
             from .phonetic import short
             from . import tvonly
             code = sym if has_ticker(sym) else (short(sym) if short(sym) != sym else f"كوده الدولي {sym}")
             from .phonetic import AR_NAME
-            text = await asyncio.to_thread(tvonly.card, sym, short(sym), AR_NAME.get(sym, EGX_ALL[sym]))
+            from .symbols import STOCKS, display
+            text = await asyncio.to_thread(tvonly.card, sym, short(sym), AR_NAME.get(sym) or (display(sym) if sym in STOCKS else EGX_ALL[sym]),
+                                           *(["فيه حركة أكبر من حدود الجلسة قريب (غالبًا تجزئة أو أسهم مجانية أو حق اكتتاب)، فالتحليل الفني على الشارت القديم هيطلع غلط", True] if leap else []))
             if text:   # owner's decision: Yahoo doesn't carry it → TradingView only, labelled as one source
                 await send(bot, chat_id, text, reply_to=reply_to, markup=InlineKeyboardMarkup(
                     [[InlineKeyboardButton("🔄 تحديث", callback_data=f"a:{sym}"),

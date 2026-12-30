@@ -22,7 +22,7 @@ def prices(symbols: list[str]) -> dict[str, float]:
     if not y:
         return y
     try:
-        from .market import tv_snapshot, TV_TOL
+        from .market import contradicts, tv_snapshot, TV_TOL
         tv = tv_snapshot()
     except Exception:
         return y
@@ -35,6 +35,9 @@ def prices(symbols: list[str]) -> dict[str, float]:
             if (abs(price - yl) <= TV_TOL * yl or abs(price - chg_abs - yl) <= TV_TOL * yl
                     or (len(back) == 2 and abs(back[1][1] - yl) <= 0.005 * yl)):
                 out[s] = float(price)
+                continue
+            if contradicts(yl, price, price - chg_abs):
+                log.warning("%s: Yahoo %.3f vs TradingView %.3f, no price shown", s, yl, price)
                 continue
         out[s] = yl
     return out
@@ -81,7 +84,7 @@ def add_alert(state: dict, uid: int, sym: str, target: float) -> str:
         return f"⚠️ عندك {cap} تنبيهات بالفعل. امسح واحد من /alerts الأول." + pro.upsell(state, uid, "alerts")
     now = prices([sym]).get(sym)
     if now is None:
-        return f"⚠️ مش لاقي سعر للسهم {escape(sym)}. اتأكد من الكود."
+        return f"⚠️ مش عندي سعر متأكد منه للسهم {escape(sym)} دلوقتي، فمش هعمل تنبيه على رقم غلط. راجع الكود أو جرّب بعدين."
     direction = "up" if target > now else "down"
     state["alerts"].append({"uid": uid, "sym": sym, "price": target, "dir": direction})
     arrow = "⬆️ يطلع لـ" if direction == "up" else "⬇️ ينزل لـ"
