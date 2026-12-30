@@ -42,6 +42,7 @@ from . import crm_insight as IN
 from . import crm_link as CL
 from . import crm_deploy as CD
 from . import bizdesk as BZ
+from . import guard as GD
 from . import tipcheck as TP
 from . import wire as WR
 from . import workshop as WS
@@ -531,6 +532,9 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await BZ.admin(bot, state, user.id, cmd, arg, send)
     elif private and cmd == "/bizstats":
         await BZ.admin(bot, state, user.id, "/biz", "", send)
+    elif cmd in ("/guard", "/7ares") and private:
+        text_u, rows_u = await GD.command(state, arg, datetime.now(ZoneInfo(TIMEZONE)))
+        await send(bot, chat.id, text_u, markup=InlineKeyboardMarkup([[InlineKeyboardButton(a, callback_data=c) for a, c in r] for r in rows_u]) if rows_u else None)
     elif cmd in ("/perms", "/permissions") and private:
         await send(bot, chat.id, await perms_text(bot, state))
     elif cmd == "/unknown" and private:
@@ -1791,6 +1795,11 @@ async def show_stock(bot: Bot, chat_id, sym: str, private: bool = True, reply_to
         await send(bot, chat_id, f"🔎 افتكرتك تقصد <b>{display(sym)} ({sym})</b>", reply_to=reply_to,
                    markup=InlineKeyboardMarkup([[InlineKeyboardButton("📋 مش ده؟ اختار من القايمة", callback_data="m")]])
                    if private else menu_keyboard(False, BOT_USERNAME))
+    from .market import STOPPED
+    if sym in STOPPED:
+        await send(bot, chat_id, f"⏸ سعر <b>{escape(sym)}</b> متوقف عندي للمراجعة، لأن فيه رقم مش راكب. مش هعرض رقم ممكن يكون غلط.\n\nشوف السعر من برنامج السمسار، وهرجّعه هنا أول ما يتأكد.",
+                   reply_to=reply_to)
+        return
     hist = await asyncio.to_thread(get_history, sym)
     leap = hist is not None and hist.attrs.get("jump")        # a split or rights issue inside the chart: every average and target on it would be wrong
     from .phonetic import EGX_ALL, has_ticker
@@ -1984,6 +1993,9 @@ async def on_button(bot: Bot, q) -> None:
                        markup=MG.keyboard(STATE))
     elif data.startswith("mg:") and q.from_user.id in (ADMIN_IDS | set(STATE["admins"])):
         await maingroup_admin(bot, STATE, chat_id, data[3:])
+    elif data.startswith("gu:ok:"):
+        if q.from_user.id in bosses():
+            await send(bot, chat_id, GD.confirm(STATE, data[6:][:20]))
     elif data.startswith("gq:"):
         # admin /groups: one tap makes a group quiet or brings the bot back there (same as /quiet, /unquiet inside it)
         if q.from_user.id not in (ADMIN_IDS | set(STATE["admins"])):
@@ -3922,6 +3934,14 @@ async def scheduled(bot: Bot, state: dict) -> None:
     now = datetime.now(ZoneInfo(TIMEZONE))
     today = now.strftime("%Y-%m-%d")
     try:
+        async def tell(text, rows):
+            kb = InlineKeyboardMarkup([[InlineKeyboardButton(a, callback_data=c) for a, c in r] for r in rows]) if rows else None
+            for a in bosses():
+                await send(bot, a, text, markup=kb)
+        await GD.job(state, now, tell)         # 🛡 every price checked before anything is posted; the admins hear, nobody else
+    except Exception:
+        log.exception("price guard failed")
+    try:
         await gold_code_job(bot, state, now)    # 🔑 friends' daily code for the gold app, to the owner
     except Exception:
         log.exception("gold code job failed")
@@ -4956,6 +4976,7 @@ async def serve(bot: Bot, state: dict) -> None:
     state["channels"] = [c for c in state["channels"] if c not in set(state.get("quiet", []))]
     before = json.dumps(state, sort_keys=True)
     STATE = state
+    GD.sync(state)                             # stocks stopped before the restart stay stopped from the first message
     deadline = time.monotonic() + RUN_MINUTES * 60
     BOT_USERNAME = TP.BOT = (await patiently(bot.get_me, "getMe")).username
     log.info("running as @%s for %.0f min", BOT_USERNAME, RUN_MINUTES)

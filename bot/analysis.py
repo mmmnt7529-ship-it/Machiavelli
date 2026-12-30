@@ -37,6 +37,9 @@ SECTORS = [
 
 def get_history(sym: str):
     """~1 year of daily OHLCV for an EGX symbol, or None."""
+    from .market import STOPPED
+    if sym.upper() in STOPPED:
+        return None
     try:
         h = yf.Ticker(f"{sym.upper()}.CA").history(period="1y", auto_adjust=False)
         if h is None or len(h["Close"].dropna()) < 30:

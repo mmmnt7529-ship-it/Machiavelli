@@ -593,3 +593,9 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
 - 💵 Wrong prices (owner 2026-12-30: ORAS card said 71.05, market 729): Yahoo repeated one old number for a year with no volume, the bot saw it disagree with TradingView and still showed it as «the last close». Now
   `market.dead_feed` (20 sessions, one close, no volume) and `market.contradicts` (over the session limit away from TradingView) → `get_history` returns None → the card comes from TradingView alone, labelled; no portfolio
   price or alert from it. A one-day move over 21% = the share changed (rights, split): price only, no averages, never called a loss. An unconfirmed price may be shown as «last close» only when it is merely late.
+- 🛡 حارس الأرقام (`bot/guard.py`, `state["guard"]`, owner 2026-12-30 after ORAS showed 71 instead of 729; branch only until the owner approves its release):
+  session days 08:20 (full report to the admins, before anything is posted), 10:25 and 15:20 (admins hear only about newly stopped stocks). Every listed stock: two
+  TradingView reads + the close saved at the last check; the 141 main ones also against Yahoo. A price that breaks away without a published rights/split/free-share event
+  goes into `market.STOPPED`, which EVERY price reader must obey (snapshot, bars, quote, analyze, get_history, personal.prices, tvonly, fundcard, wsdata, session): a new price
+  reader has to check it too. It comes back when the price is back, or by an admin (`/guard`, `/guard stop SYM`, `/guard ok SYM`, button `gu:ok:`); a manual stop only by hand.
+  Never messages members. It can't see a mistake both sources share, and the gold app / TikTok live services don't read the list. Tests: `tests/test_guard.py`.
