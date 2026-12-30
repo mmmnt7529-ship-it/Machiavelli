@@ -145,38 +145,55 @@ def _numbers(text: str) -> list[str]:
     return [n.replace(",", "") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", text)]
 
 
+_UP = re.compile(r"صعد|صعود|صاعد|طلع|طالع|زاد|زياد|ارتفع|ارتفاع|مرتفع|كسب|مكسب")
+_DOWN = re.compile(r"هبط|هبوط|هابط|نزل|نازل|انخفض|انخفاض|منخفض|تراجع|خسر|قلّ|نقص")
+_PRICE = r"(?:سعر|وصل|قفل|إغلاق|اغلاق|بيتداول|دعم|مقاوم)[^\d\n]{0,14}(?<![\d.])"      # a number stated as a price
+
+
+def _rates(s: str) -> list[tuple[str, str, int]]:
+    """[(sign, number, position)] of every percentage: «-15%», «١٥٪», «15 في المية»."""
+    return [(m[1], m[2].replace(",", ""), m.start()) for m in re.finditer(r"([+-]?)\s*(\d[\d,]*(?:\.\d+)?)\s*(?:%|في الم|بالم[يئا])", s)]
+
+
 def numbers_ok(reply: str, data: str, question: str = "") -> bool:
-    """Question text is not evidence. Require explicit direction on signed rates."""
-    def normalize(s):
-        return s.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬٪−", "0123456789.,%-"))
-
-    def rates(s):
-        return list(re.finditer(r"([+-]?)\s*(\d+(?:\.\d+)?)\s*%", normalize(s)))
-
-    source = normalize(data)
-    output = normalize(reply)
-    allowed = set(_numbers(source))
-    # A percentage cannot be re-used as a price or a count.
+    """Every number in the reply must be in the confirmed data, or be the member's own number from the question (small counts like «3 حاجات» are fine).
+    2026-12-30: the member's number is not proof of a price («وصل 938؟» → «سعره 938»); a percentage in the data doesn't support a price, nor a price a
+    percentage; and a move can't be told the other way round (data −15%, reply «صعد 15%»)."""
+    tr = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬٪−–", "0123456789.,%--")
+    src, out, ask = data.translate(tr), reply.translate(tr), question.translate(tr)
+    pct = r"[+-]?\s*\d[\d,]*(?:\.\d+)?\s*(?:%|في الم|بالم[يئا])"
     def plain(s):
-        return set(_numbers(re.sub(r"[+-]?\s*\d+(?:\.\d+)?\s*%", " ", s)))
-
-    if not plain(output).issubset(plain(source)):
-        return False
-    # No free-form small-number exception for market answers.
-    if not set(_numbers(output)).issubset(allowed):
-        return False
-    if re.search(r"\d\s*(?:في المي|بالمائ|بالمئ|في المئ)", output):
-        return False
-    supported = {(m[1], m[2]) for m in rates(source)}
-    for m in rates(output):
-        if (m[1], m[2]) not in supported:
+        return set(_numbers(re.sub(pct, " ", s)))
+    known, asked = plain(src), plain(ask)
+    for part in re.split(r"[\n؛!؟]|\.(?!\d)|،(?=\s)", re.sub(pct, " ", out)):
+        for n in _numbers(part):
+            if n in known:
+                continue
+            word = re.escape(n) + r"(?![\d.]*\d)"
+            priced = bool(re.search(_PRICE + word, part))
+            if n in asked and not priced:
+                continue
+            if "." not in n and int(n) <= 12 and not priced and not re.search(r"(?<![\d.])" + word + r"\s*(جنيه|ج\.م|نقط|دولار)", part):
+                continue
             return False
-        if m[1] and any(sign != m[1] and value == m[2] for sign,value in supported):
+    have = {}
+    for sign, n, _ in _rates(src):
+        have.setdefault(n, set()).add(sign)
+    theirs = {n for _, n, _ in _rates(ask)}
+    for sign, n, at in _rates(out):
+        if n not in have:
+            if n in theirs:
+                continue
             return False
-    if rates(output):
-        # Decline paraphrases containing directional words, including contradictory
-        # ones. The deterministic stock card is the source for price movements.
-        if re.search(r"صع[ود]|صعود|طلع|طالع|زاد|ارتفاع|ارتفع|مكسب|هب[وط]|نزل|نازل|انخفاض|انخفض|تراجع|خسر|هابط|صاعد", output):
+        signs = have[n] - {""}
+        if len(signs) != 1:
+            continue                    # the data has no direction for it, or has both
+        real = signs.pop()
+        if sign and sign != real:
+            return False
+        near = out[max(0, at - 45):at + 45]
+        up, down = bool(_UP.search(near)), bool(_DOWN.search(near))
+        if up != down and up != (real == "+"):
             return False
     return True
 

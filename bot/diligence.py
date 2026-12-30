@@ -66,6 +66,9 @@ def compare(data):
     lines.extend(f'<a href="https://finance.yahoo.com/quote/{s}.CA/financials/">{s} • القوائم</a>' for s in data)
     return "\n".join(lines)
 
+class SameSource(ValueError):
+    """The same document given as two proofs."""
+
 def evidence(parts):
     mode,symbol,*a=parts
     count=1 if mode=="adjust" else 2
@@ -73,6 +76,11 @@ def evidence(parts):
     if len(urls)!=count or any(len(x)>380 or not x.startswith("https://") or not urlsplit(x).hostname
             or urlsplit(x).username or "?" in x for x in urls):
         raise ValueError
+    where=[(u.hostname.removeprefix("www."),443 if u.port is None else u.port,u.path.rstrip("/")) for u in map(urlsplit,urls)]
+    pages=[urlsplit(x).fragment for x in urls]
+    one=count==2 and where[0]==where[1]
+    if one and (pages[0]==pages[1] or not all(pages)):
+        raise SameSource
     nums=a[:-count]
     if mode=="owner":
         name,d1,n1,t1,d2,n2,t2=nums
@@ -97,7 +105,9 @@ def evidence(parts):
         if min(g,e)<0:
             raise ValueError
         body=f"{period} • معلن {f(n)} • تقدير بعد طرح المكاسب وإضافة المصروفات {f(n-g+e)}.\nأثر البنود على الربح {f(g-e)}. التصنيف من المستخدم."
-    return symbol+" • مدخلات غير متحقق منها\n"+body+"\n"+" | ".join(
+    if one:
+        body+="\nالرابطين صفحتين في نفس المستند، يعني مصدر واحد."
+    return symbol+" • مدخلات غير متحقق منها، والروابط ما اتفتحتش\n"+body+"\n"+" | ".join(
         f'<a href="{escape(x)}">دليل {i+1}</a>' for i,x in enumerate(urls))
 
 async def inspect(arg):
@@ -119,5 +129,7 @@ async def inspect(arg):
         return panel(mode)
     try:
         return evidence(parts),MENU
+    except SameSource:
+        return "الرابطين لنفس المستند. حط رابط الإفصاح التاني، أو ضيف رقم الصفحة لكل واحد زي #page=4 لو الرقمين في نفس التقرير.",MENU
     except (ValueError,IndexError):
         return "راجع ترتيب القيم والتواريخ وروابط الإفصاحات.\n"+GUIDES[mode],MENU

@@ -62,12 +62,14 @@ def analyze(key, v):
               "وثّق تاريخ وسعر ومصدر كل عرض. التلاتة عينة محدودة، والطلب الجديد مش مضمون."])
     if key=="ads":
         spend,n,ok,p,c,fail=v
-        if not n or ok>n or not p:
+        if ok>n or not p:
             raise ValueError
         m=p-c
         result=ok*m-(n-ok)*fail-spend
+        if not n:
+            return f"صفر طلبات • بعد الإعلان {f(result)} قبل الثوابت. تكلفة اكتساب الطلب غير معرّفة."
         if m<=0:
-            return "هامش الطلب المحتفظ بيه مش موجب. راجع التكلفة قبل التوسع."
+            return f"بعد الإعلان {f(result)} قبل الثوابت. هامش الطلب المحتفظ بيه مش موجب. راجع التكلفة قبل التوسع."
         need=ceil((spend+n*fail)/(m+fail))
         return "\n".join([f"بعد الإعلان والطلبات الفاشلة {f(result)} قبل الثوابت.",
             f"تعادل الحملة {need} طلب ناجح من {n}. كل فشل يتحول لبيع يضيف {f(m+fail)}.",
@@ -82,12 +84,18 @@ def analyze(key, v):
                 f"أفضل مزيج حسابي أ {i}، ب {j} • إجمالي المساهمة {f(D(score)/100)} • متبقي {t-i*x-j*y} دقيقة.\n"
                 "قِس زمن التشغيل الفعلي شامل الهالك. النموذج لمورد واحد من غير حد أدنى للتعاقدات أو زمن تبديل.")
     n,r,new,spend,p,c=v
-    if not n or r>n or (not new and spend):
+    if r>n:
         raise ValueError
-    return "\n".join([f"التجديد {f(100*r/n)}٪ • صافي تغير العدد {f(new+r-n)}.",
+    rate=f(100*r/n)+"٪" if n else "غير معرّف"
+    cost=f(spend/new) if new else "غير معرّفة"
+    return "\n".join([f"تكلفة اكتساب العميل {cost}.",f"التجديد {rate} • صافي تغير العدد {f(new+r-n)}.",
         f"مساهمة أول دورة للجدد بعد الاكتساب {f(new*(p-c)-spend)}.",
         f"مطلوب {max(0,n-r-new)} تجديد إضافي لتثبيت العدد بنفس الاكتساب.",
         "اسأل المنسحبين اختياريًا عن السبب. اختبر تحسين أول أسبوع وقارن تجديد دفعتين متساويتين في مدة الاشتراك."])
+
+# Fixed demo buttons; the version where people change every number is bizcalc.rescue (/biz)
+SCENARIOS={"rescue":0,"plus7":7,"plus8":8,"plus10":10}
+RESCUE=("🧮 أنقذ كام طلب؟","iv:grow:rescue")
 
 def page(arg=""):
     from .investor_desk import parse
@@ -95,9 +103,19 @@ def page(arg=""):
     parts=arg.split()
     if not parts or parts==["home"]:
         items=[(v[0],"iv:grow:"+k) for k,v in TOOLS.items()]+[("🌐 تكلفة المنصة","iv:grow:store")]
-        return HOME,[items[i:i+2] for i in range(0,len(items),2)]+[[("🔍 فحص شركة","iv:audit:home")]]
+        return HOME,[items[i:i+2] for i in range(0,len(items),2)]+[[RESCUE,("🔍 فحص شركة","iv:audit:home")]]
+    if len(parts)==1 and parts[0] in SCENARIOS:
+        spend,n,ok,p,c,fail=parse(TOOLS["ads"][2],6)
+        k=SCENARIOS[parts[0]]
+        base=ok*(p-c)-(n-ok)*fail-spend
+        gain=p-c+fail
+        return (f"<b>مثال افتراضي • حملة واحدة بالجنيه</b>\nإعلان {f(spend)} • نجح {ok} من {n} طلب. "
+                f"سعر {p} وتكلفة {c} وفشل {fail}.\nقبل الثوابت {f(base)}. كل طلب تمنع فشله بيوفّر التكلفة وبيضيف الهامش، بإجمالي {gain} من غير تكلفة تدخل. "
+                f"للتعادل محتاج {ceil(-base/gain)} طلب.\nلو أنقذت {k} النتيجة {f(base+k*gain)} جنيه.",
+                [[(str(v),"iv:grow:"+s) for s,v in SCENARIOS.items()],home])
     if parts==["store"]:
-        return ('<b>تكلفة المنصة • EasyOrders</b>\nلقطة أسعار 30 ديسمبر 2026 • 0.04 دولار للطلب مقابل 100 دولار شهريًا. التعادل 2500 طلب محتسب في الشهر. فوقه الاشتراك أقل في رسم المنصة فقط.\nراجع تعريف الطلب الملغي والرسوم الإضافية قبل المقارنة.\n<a href="https://www.easyorders.eg/">راجع الباقات</a>',[home])
+        return ('<b>تكلفة منصة البيع</b>\nالمقارنة بين اشتراك شهري ثابت ورسم على كل طلب:\nعدد التعادل = الاشتراك الشهري ÷ رسم الطلب. فوق العدد ده الاشتراك أوفر في رسم المنصة بس.\n'
+                'هات السعرين من موقع المنصة نفسها النهارده، وراجع هل الطلب الملغي محسوب. ميكا مش عارضة أسعار منصات لأنها ما اتأكدتش منها.',[home])
     key=parts[0]
     if key not in TOOLS:
         return "اكتب /grow لاختيار أداة.",[home]
@@ -109,4 +127,4 @@ def page(arg=""):
         result=analyze(key,parse(sample if demo else " ".join(parts[1:]),len(sample.split())))
     except ValueError:
         result="راجع العدد والترتيب. الكميات أعداد صحيحة والنسب من صفر لـ100. حد البحث لأ 100 ألف وحدة والتكلفة بمنزلتين في الإنتاج."
-    return f"<b>{label}</b> • "+("مثال افتراضي" if demo else "تقدير على مدخلاتك")+"\n"+result,[[("🔢 غيّر الأرقام","iv:grow:"+key)],home]
+    return f"<b>{label}</b> • "+("مثال افتراضي" if demo else "تقدير على مدخلاتك")+"\n"+result,[[("🔢 غيّر الأرقام","iv:grow:"+key)]+([RESCUE] if demo and key=="ads" else []),home]

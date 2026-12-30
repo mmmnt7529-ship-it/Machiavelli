@@ -7,6 +7,25 @@ import asyncio
 from bot import diligence as d, growth as g
 
 class Decisions(TestCase):
+    def test_no_orders(self):
+        self.assertIn("-12,000",g.page("ads 12000 0 0 400 300 60")[0])
+        self.assertIn("-120",g.page("ads 100 2 2 400 410 60")[0])
+
+    def test_no_new_members(self):
+        out=g.page("subs 0 0 0 6000 500 150")[0]
+        self.assertIn("-6,000",out)
+        self.assertIn("التجديد غير معرّف",out)
+        self.assertIn("تكلفة اكتساب العميل غير معرّفة",out)
+
+    def test_rescue(self):
+        for k,total in [(7,-80),(8,80),(10,400)]:
+            self.assertIn(f"النتيجة {total} جنيه",g.page(f"plus{k}")[0])
+
+    def test_same_source(self):
+        for url in ["https://example.org/a","https://EXAMPLE.org:443/a/#page=4"]:
+            with self.assertRaises(ValueError):
+                d.evidence(("owner ABC H1 2024-01-01 100 1000 2025-01-01 100 1200 https://example.org/a "+url).split())
+
     def test_branch(self):
         for x in ["625","4,800","-4,160","782"]:
             self.assertIn(x,g.page("branch demo")[0])

@@ -5,7 +5,9 @@ import re
 from .deal_review import fmt, preview
 
 HOME = """♟ <b>ميكا  |  مكتب المستثمر</b>
-تجربة خاصة بالإدارة • أوامر grow وinspect لسه غير متصلة. الأمثلة متاحة بالأزرار.
+تجربة خاصة بالإدارة.
+/reverse COMI • السعر بيفترض نمو قد إيه؟
+/inspect annual EFID JUFO • قوائم سنوية من مصدر واحد
 
 افتح نتائج إيديتا المنشورة وشوف ليه الكاش زاد وصافي السيولة قل.
 جرّب اختبار السيولة وغيّر مدة التأخير وتوزيع الشيك.
@@ -150,7 +152,7 @@ def liquidity(mode, n):
 def view(key="desk",arg=""):
     if key=="desk":
         buttons=[(label,"iv:"+k+":base") for k,label in LABELS.items()]
-        return HOME,[[("📈 نمو البيزنس","iv:grow:home"),("🔍 فحص شركة","iv:audit:home")],[("🏭 إيديتا • نتائج سبتمبر ٢٠٢٦","iv:efid:debt")],[("🧪 اختبر تأخّر أكبر عميل","iv:stress:split6")]] + [buttons[i:i+2] for i in range(0,len(buttons),2)]
+        return HOME,[[("🏢 مركز قرارات الشركات","bz:home"),("🔍 فحص شركة","iv:audit:home")],[("🔄 السعر بيفترض إيه؟","iv:rev:help")],[("🏭 إيديتا • نتائج سبتمبر ٢٠٢٦","iv:efid:debt")],[("🧪 اختبر تأخّر أكبر عميل","iv:stress:split6")]] + [buttons[i:i+2] for i in range(0,len(buttons),2)]
     base,alt,change=CASES[key]
     demo=arg in ("demo","alt")
     value=(alt if arg=="alt" else base) if demo else arg
@@ -177,9 +179,11 @@ def callback(data):
     _,key,action=fields
     if key=="desk" and action=="base":
         return view()
+    if key=="rev":
+        return "🔄 <b>السعر بيفترض إيه؟</b>\nاكتب <code>/reverse COMI</code>. بنحسب نمو الربح اللي سعر السوق محتاجه عشان يتبرر.",[[("🏠 مكتب المستثمر","iv:desk:base")]]
     if key=="grow":
-        from .growth import page, TOOLS
-        if action in ("home","store") or action in TOOLS:
+        from .growth import page, TOOLS, SCENARIOS
+        if action in ("home","store") or action in TOOLS or action in SCENARIOS:
             return page(action)
         if action.endswith("Demo") and action[:-4] in TOOLS:
             return page(action[:-4]+" demo")
