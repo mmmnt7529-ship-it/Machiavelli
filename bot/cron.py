@@ -42,6 +42,7 @@ from . import crm_insight as IN
 from . import crm_link as CL
 from . import crm_deploy as CD
 from . import bizdesk as BZ
+from . import wire as WR
 from . import workshop as WS
 from .config import (
     ADMIN_IDS, BOT_NAME, DAILY_TIME, GROUP_CHAT_ID, LOGO_PATH, TELEGRAM_BOT_TOKEN,
@@ -3926,6 +3927,8 @@ async def scheduled(bot: Bot, state: dict) -> None:
         log.exception("crm job failed")
     try:
         WS.ADMIN_IDS = ADMIN_IDS
+        if WS.root(state)["stage"] != "off":
+            await WR.job(state, now)          # 🗞 stakes, coupons, free shares, management: read from the papers every 15 min
         await WS.job(bot, state, now, send)   # ♟️ alerts members asked the workshop for (opt-in only)
     except Exception:
         log.exception("workshop job failed")

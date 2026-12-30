@@ -581,3 +581,8 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   · `ai.numbers_ok`: a member's own number is no proof of a price; a move may not be told the other way round. Ordinary small counts still pass.
   · Not built yet: PDF reading, ownership/promise records, peer comparison on real statements, personalisation settings, weekly report, D1/D7/D30 return rates.
   · Tests: `tests/test_bizcenter.py`, `tests/test_desk_routes.py` (through `cron.handle` / `on_button`).
+- 🗞 Company wire (`bot/wire.py`, owner 2026-12-30: «فين 298 شركة… تحديث تلقائي»): stake moves, coupons, free shares, splits, rights, capital, management and treasury shares for every listed
+  stock, read from two papers that let programs read them (alborsaanews.com, amwalalghad.com; WordPress posts, robots.txt open). Archive `egx_data/wire.json` from 2023-01-01, then every 15 min
+  07:00–23:59 into `state["wire"]` (title facts + link only). A company name that isn't certain is dropped, never guessed (`_NOT`, `_OTHER`, `names_press.json`); title and text must agree. Screens: `wh` (who holds),
+  `sp` (split/coupon/free), `hm` (stake moves, whole market), `cl` (coming coupons/free shares); follow alerts `fa:SYM|facts` use it too. Mubasher and the EGX site block programs: don't scrape them.
+  Egypt has no market maker mechanism yet (FRA: early 2027, `MAKER`); update that sentence when it starts. Buttons: green = sets an alert, red = removes, blue = main next step (`workshop.keyboard`).

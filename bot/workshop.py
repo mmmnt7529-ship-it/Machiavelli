@@ -10,6 +10,7 @@ import copy
 import logging
 import re
 import time
+from html import escape
 from collections import Counter
 from datetime import date, datetime, timedelta
 from decimal import Decimal as D
@@ -18,7 +19,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 from telegram.error import TelegramError
 
-from . import crm as CRM, evidence as E, pro as PRO, wcalc as K, wscreens as S, wsdata as W, wtext as T
+from . import crm as CRM, evidence as E, pro as PRO, wcalc as K, wire as WR, wscreens as S, wsdata as W, wtext as T
 from .symbols import px, suggest
 
 log = logging.getLogger("workshop")
@@ -130,7 +131,17 @@ def clean(arg: str) -> str:
 
 
 def keyboard(rows, name: str, has_back: bool, dirty: bool) -> InlineKeyboardMarkup:
-    out = [[InlineKeyboardButton(a, url=c) if c.startswith("https://") else InlineKeyboardButton(a, callback_data=c) for a, c in r] for r in rows if r]
+    vote = [b for r in rows for b in r if b[1].startswith(("ws:ok:", "ws:no:"))]
+    rows = [[b for b in r if b not in vote] for r in rows]
+    first = next((r[0][1] for r in rows if r), "") if name != "home" else ""
+
+    def style(c: str) -> dict:
+        """Colour says what a press does: green = an alert is set, red = something is removed, blue = the main next step. Old apps show it plain."""
+        s = "success" if c.startswith(("ws:fa:", "ws:fo:")) else "danger" if c.startswith(("ws:fd:", "ws:se:wipe")) else "primary" if c == first or c in ("ws:pick", "ws:prob") and name == "home" else None
+        return {"api_kwargs": {"style": s}} if s else {}
+    out = [[InlineKeyboardButton(a, url=c) if c.startswith("https://") else InlineKeyboardButton(a, callback_data=c, **style(c)) for a, c in r] for r in rows if r]
+    if vote:
+        out.append([InlineKeyboardButton(a, callback_data=c) for a, c in vote])
     if name != "home":
         nav = [("⬅️ ارجع", "ws:_b")] if has_back else []
         if dirty:
@@ -156,7 +167,7 @@ async def show(bot, state: dict, uid: int, token: str, send, q=None, admins=(), 
     x["gen"] += 1
     gen = x["gen"]
     w = Ctx(state, uid, admins)
-    sym = arg.split("|")[0] if name not in FRESH | {"qz", "qa", "am", "pt", "pw", "ch", "pl", "sc", "ty"} else arg.split("|")[-1] if name == "am" else ""
+    sym = arg.split("|")[0] if name not in FRESH | {"qz", "qa", "am", "pt", "pw", "ch", "pl", "sc", "ty", "hm", "cl"} else arg.split("|")[-1] if name == "am" else ""
     if sym and SYM.fullmatch(sym):
         if x["sym"] and x["sym"] != sym:
             w.data = {}                       # another stock: its numbers never mix with the old one's
@@ -311,7 +322,8 @@ def follow(state: dict, uid: int, arg: str) -> str:
         note = f"أول ما نتيجة ربع جديد تظهر عند المصدر هبعتلك{' ' + ITEMS[it] + ' قبل وبعد' if it in ITEMS else ' الفرق عن اللي قبله'}."
     else:
         x["ref"] = len([y for y in state.get("facts", []) if y["sym"] == sym])
-        note = "لو اتسجل إفصاح أو تعديل بمستند هبلغك."
+        x["w"] = [WR.eid(e) for e in WR.of(state, sym) if e["d"] >= x["at"]]
+        note = "لو مساهم كبير زوّد أو قلّل، أو نزل كوبون أو مجاني أو تغيير إدارة، هبلغك بالخبر ومصدره."
     f.append(x)
     count(state, "alert", k)
     return f"🔔 اتسجل {S.to(sym)}.\n{note}\n\nرسالة واحدة لكل ميعاد، وتمسحه من «متابعتي»."
@@ -360,6 +372,11 @@ def due(state: dict, now: datetime) -> list[tuple[int, str, str]]:
                     out.append((uid, f"📊 <b>{S.nm(sym)}</b>: نتيجة جديدة عن ربع منتهي {S.period(q)}.\n{ITEMS[it]}: {show_(was) + ' ← ' if was is not None else ''}<b>{show_(new)}</b>" +
                                 (f"\nنفس الربع من سنة: {S.big(y['n0'])}." if it == "n" and y and not y["clash"] else "") + f"\n\n{S.src_fin(q)}", sym))
             elif f["k"] == "facts":
+                got = [e for e in WR.of(state, sym) if e["d"] >= max(f["at"], (now.date() - timedelta(7)).isoformat()) and WR.eid(e) not in f.setdefault("w", [])]
+                if got:
+                    f["w"] = (f["w"] + [WR.eid(e) for e in got])[-60:]
+                    w = Ctx(state, uid)
+                    out.append((uid, f"📂 <b>{S.nm(sym)}</b>\n" + "\n".join(S.stake(e) if e["k"] == "own" else S.act(w, e) if e["k"] in S.WHAT else f"• {escape(e['t'])}\n   {E.dmy(e['d'])} · {WR.src(e)}" for e in got[:3]), sym))
                 rows = [y for y in state.get("facts", []) if y["sym"] == sym]
                 if len(rows) > f.get("ref", 0):
                     f["ref"] = len(rows)
@@ -607,7 +624,7 @@ async def text(bot, state: dict, uid: int, msg: str, send, admins=()) -> bool:
         sym = got[0] if got else x["sym"] if x["sym"] and time.monotonic() - x["at"] < TTL else ""
         if not sym and tool == "why" and T.HOLD.search(t) is None and not T.SELF.search(t):
             return False                          # «ليه نزل؟» with nothing to attach it to
-        if tool in ("pt", "ch"):
+        if tool in ("pt", "ch", "hm", "cl"):
             return await go(f"{tool}:")
         pre = f"🔎 افتكرتك تقصد <b>{S.nm(got[0])}</b>.\n\n" if got and not got[1] else ""
         if tool == "dp" and (n := T.qty(msg)) and n == int(n) and not re.search("جنيه|ج\\b", t):       # the amount was already said: straight to the order book
@@ -732,6 +749,9 @@ def coverage(state: dict) -> str:
     rows = [f"• {k}: {v} من {n} (الباقي: {why[k]})" for k, v in c["tools"].items()]
     rows += [f"• حق اكتتاب بمستند: {has('rights.')} من {n}", f"• ملكية مفصلة بمستند: {has('owner:')} من {n}", f"• إدارة بمستند: {len({x['sym'] for x in f if x['field'] in ('chair', 'ceo', 'md')})} من {n}",
              f"• صانع سوق بمستند: {has('maker')} من {n}"]
+    ev = WR.everything(state)
+    n_ = lambda *ks: len({e["s"] for e in ev if e["k"] in ks})      # noqa: E731
+    rows += [f"• من الصحف: أي خبر {len({e['s'] for e in ev})}، حركة مساهم {n_('own')}، كوبون أو مجاني أو تجزئة أو حق {n_('cash', 'free', 'split', 'right')}، إدارة {n_('mgmt')} من {n}", "• " + S.read_at(Ctx(state, 0))]
     return f"📡 <b>التغطية</b> (أسهم مقيدة عند TradingView، قياس {c['at']:%d/%m %H:%M}، جلسة {E.dmy(c['day'])})\n\n" + "\n".join(rows) + "\n\nالمستندات بتتضاف بـ /fact بعد ما تفتحها."
 
 

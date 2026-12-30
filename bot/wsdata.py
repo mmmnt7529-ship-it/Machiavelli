@@ -195,6 +195,23 @@ def peers(sym: str) -> dict | None:
     return {"pe": pe, "n": len(same), "med": median(r["price_earnings_ttm"] for r in same), "names": [r["name"] for r in same]} if len(same) >= 4 else None
 
 
+def actions(sym: str) -> list[tuple]:
+    """[(day, "div" | "split", value)] newest first, last 5 years, from Yahoo alone; empty when it has none or doesn't answer."""
+    def make():
+        import requests
+        try:
+            r = requests.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}.CA", params={"range": "5y", "interval": "1mo", "events": "div,splits"}, headers={"User-Agent": "Mozilla/5.0"}, timeout=12)
+            ev = r.json()["chart"]["result"][0].get("events", {})
+            d_ = lambda x: datetime.fromtimestamp(x, TZ).strftime("%Y-%m-%d")      # noqa: E731
+            out = [(d_(x["date"]), "div", float(x["amount"])) for x in ev.get("dividends", {}).values()]
+            out += [(d_(x["date"]), "split", float(x["numerator"]) / float(x["denominator"])) for x in ev.get("splits", {}).values() if x.get("denominator")]
+            return (sorted(out, reverse=True),)
+        except Exception as e:
+            log.info("actions %s: %s", sym, type(e).__name__)
+            return None
+    return (_cached(("act", sym), 21600, make) or ([],))[0]
+
+
 def news(sym: str, days: int = 14) -> list[dict]:
     from . import news as N
 

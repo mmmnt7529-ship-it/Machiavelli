@@ -3,21 +3,23 @@ numbers are from, what is NOT known, and the shortest useful next step. Numbers 
 A screen is f(w, arg) → (text, rows); rows = [[(label, callback or https link)]]. Runs in a thread: it may fetch, it never sends."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import re
+from datetime import date, datetime, timezone
 from decimal import Decimal as D
 from html import escape
 from statistics import median
 
-from . import bizdesk as BZ, evidence as E, wcalc as K, wsdata as W
+from . import bizdesk as BZ, evidence as E, wcalc as K, wire as WR, wsdata as W
 from .symbols import display, px
 from .wtext import NAMES_AR
 
 ASK = "إيه اللي محيّرك في السهم؟ اكتب الاسم أو الكود، أو اختار من هنا."
 FOOT = "<i>معلومات وحسابات، مش توصية شراء أو بيع.</i>"
 SCREENS: dict = {}
+MAKER = "https://amwalalghad.com/?p=1002767"
 TOOL_AR = {"why": "ليه السعر اتغيّر", "rt": "الحقوق", "sp": "التجزئة والمجاني والكوبون", "pg": "الشارت غير التطبيق", "od": "الأمر متنفذش", "dp": "أقدر أصفّي",
            "av": "المتوسط", "wh": "مين ماسك الشركة", "fn": "الأرباح ونصيب السهم", "vo": "الحركة واسعة ولا صفقة", "bk": "الاختراق", "nw": "الخبر اتغيّر",
-           "pt": "محفظتي والسوق", "st": "السهم", "ch": "إيه اتغيّر", "pl": "نبض الجلسة", "qz": "اختبر نفسك", "ls": "السهم اتشال"}
+           "pt": "محفظتي والسوق", "st": "السهم", "ch": "إيه اتغيّر", "pl": "نبض الجلسة", "qz": "اختبر نفسك", "ls": "السهم اتشال", "hm": "مين زوّد ومين قلّل", "cl": "كوبونات ومجاني جاي"}
 
 
 # which question a screen belongs to: «من الأول» and follow-ups stay on it
@@ -98,7 +100,8 @@ def stamp(w, q, two: bool | None = None) -> str:
 
 
 def rate(tool: str, sym: str = "") -> list:
-    return [("✅ المشكلة اتحلت", f"ws:ok:{tool}"), ("❌ لسه", f"ws:no:{tool}")]
+    """Two small thumbs; the keyboard puts them on the «back» row, so every tool's own buttons are what stands out."""
+    return [("👍 فادني", f"ws:ok:{tool}"), ("👎 لسه", f"ws:no:{tool}")]
 
 
 def gone(sym: str):
@@ -125,6 +128,7 @@ def home(w, arg=""):
         t += f"\n\nآخر سهم كنا فيه: <b>{nm(last)}</b>. اكتب «كمّل» ونكمل من مكاننا."
     return t, [[("🔎 حلّل سهم", "ws:pick"), ("🆘 عندي مشكلة", "ws:prob")],
                [("🆕 إيه اتغيّر؟", "ws:ch"), ("💓 نبض الجلسة", "ws:pl")],
+               [("👥 مين زوّد ومين قلّل", "ws:hm"), ("💵 كوبونات ومجاني جاي", "ws:cl")],
                [("⭐ متابعتي", "ws:my"), ("🌍 مصر والعالم", "ws:wo")],
                *([[("🏢 مركز قرارات الشركات", "bz:home")]] if BZ.on(w.state, w.uid, (w.uid,) if w.admin else ()) else []),
                [("🧰 كل الأدوات", "ws:all"), ("👤 حسابي", "ws:me")]]
@@ -416,12 +420,33 @@ def sp(w, sym):
               f". السعر بينقسم، والعدد بيزيد، وقيمة مركزك نفسها.\n{E.weakest([f['split.new'], f['split.old']])}\n{E.sources([f['split.new']])}")
     elif jp:
         t += f"يوم {E.dmy(jp[-1][0])} السعر نط من {price(jp[-1][1])} لـ{price(jp[-1][2])}. ده شكل تعديل، بس مفيش عندي مستند يأكد نوعه.\n{E.LABEL['press']}"
-    else:
-        t += "مفيش عندي مستند تجزئة أو مجاني أو حق للسهم ده، ومفيش قفزة أكبر من حدود الجلسة في آخر 10 جلسات."
+        near = [e for e in WR.of(w.state, sym, "cash", "free", "split", "right") if e.get("end") and abs((date.fromisoformat(e["end"]) - date.fromisoformat(jp[-1][0])).days) <= 5]
+        if near:
+            t = t.rsplit(" ده شكل تعديل", 1)[0] + f" وده جاي مع إجراء منشور في نفس الأيام:\n{act(w, near[0])}"
+    pub = WR.of(w.state, sym, "cash", "free", "split", "right", "cap")
+    dated, rest = [e for e in pub if e.get("end")], [e for e in pub if not e.get("end")]
+    if dated:
+        nxt = [e for e in dated if e["end"] >= w.today]
+        if nxt:
+            t += "\n\n⏰ <b>جاي</b>\n" + "\n".join(act(w, e) for e in nxt[::-1][:3])
+        if len(nxt) < len(dated):
+            t += "\n\n<b>اللي فات</b>\n" + "\n".join(act(w, e) for e in dated if e["end"] < w.today for _ in (0,) if dated.index(e) < len(nxt) + 4)
+    if rest:
+        t += "\n\n<b>أخبار رأس المال والأسهم</b>\n" + "\n".join(f"• {escape(e['t'])}\n   {E.dmy(e['d'])} · {WR.src(e)}" for e in rest[:3])
+    if not pub and not jp and "split.new" not in f:
+        ya = W.actions(sym)
+        t += ("<b>مسجل عند Yahoo</b> (مصدر واحد)\n" + "\n".join(f"• {E.dmy(d_)}: {'كوبون ' + price(v) + ' للسهم' if k == 'div' else 'كل سهم بقى ' + f'{v:g}'}" for d_, k, v in ya[:4]) if ya
+              else f"مفيش كوبون ولا مجاني ولا تجزئة منشورين للسهم ده في «البورصة» و«أموال الغد» من {E.dmy(WR.START)}.")
+    if not jp:
+        t += "\n\nوالسعر نفسه ما نطش أكتر من حدود الجلسة في آخر 10 جلسات."
     if "coupon.amount" in f:
         t += "\n\n" + "\n".join(E.line(f[k]) for k in ("coupon.amount", "coupon.ex_date", "coupon.pay_date") if k in f) + "\n" + E.sources([f["coupon.amount"]])
     w.data["split"] = [str(E.value(f["split.new"])), str(E.value(f["split.old"]))] if "split.new" in f and "split.old" in f else None
-    return t + "\n\nمعاك الأرقام؟ احسبها هنا:", [[("🔀 تجزئة أو مجاني", f"ws:sm:{sym}"), ("💵 كوبون", f"ws:cm:{sym}")], [("🎟 حق اكتتاب", f"ws:rm:{sym}"), ("📰 أخباره", f"n:{sym}")], rate("sp")]
+    ya = [x for x in W.actions(sym) if x[1] == "split" and not any(abs((date.fromisoformat(e.get("end") or e["d"]) - date.fromisoformat(x[0])).days) < 60 for e in pub if e["k"] in ("free", "split"))]
+    if ya and pub:
+        t += "\n\n<b>تعديل سعر مسجل عند Yahoo بس</b>\n" + "\n".join(f"• {E.dmy(d_)}: كل سهم بقى {v:g}" for d_, _, v in ya[:3])
+    t = re.sub(r"\n{3,}", "\n\n", t)
+    return t + f"\n\n{read_at(w)}", [[("🔀 احسب التجزئة", f"ws:sm:{sym}"), ("💵 احسب كوبونك", f"ws:cm:{sym}")], [("🎟 احسب الحق", f"ws:rm:{sym}"), ("📅 السوق كله", "ws:cl")], [("🔔 بلّغني لو نزل جديد", f"ws:fa:{sym}|facts")], rate("sp")]
 
 
 @screen("ls")
@@ -673,30 +698,114 @@ def ar(w, sym):
 
 # ---------- who holds the company ----------
 
+def read_at(w) -> str:
+    """When the papers were last read by the bot itself, and since when."""
+    t = WR.fresh(w.state)
+    return (f"🕒 آخر قراية للصحف: {datetime.fromisoformat(t).astimezone(W.TZ):%d/%m %H:%M}" if t else "🕒 من الأرشيف المحفوظ، لسه ما اتحدّثش من الصحف") + f" · الأرشيف من {E.dmy(WR.START)}"
+
+
+def stake(e: dict, name: bool = False) -> str:
+    who = escape(e["w"]) if e.get("w") else "مساهم (الاسم مش في الملخص المنشور)"
+    a, b = e.get("a"), e.get("b")
+    icon = "🟢" if e["dir"] == "up" else "🔴"
+    p = lambda x: f"\u200e{x:.2f}%"      # noqa: E731
+    what = "خروج كامل" if e["dir"] == "out" else f"{p(a)} ← <b>{p(b)}</b>" if a is not None and b is not None else f"{'زيادة' if e['dir'] == 'up' else 'تخفيض'} لـ<b>{p(b)}</b>" if b is not None else f"{'زيادة' if e['dir'] == 'up' else 'تخفيض'}، النسبة مش مكتوبة"
+    return f"{icon} " + (f"<b>{escape(nm(e['s']))}</b>\n   " if name else "") + f"{who}: {what}\n   {E.dmy(e['d'])} · {WR.src(e)}"
+
+
+def holders(evs: list[dict]) -> list[dict]:
+    """The last published stake of each named holder, biggest first. A name the paper didn't give can't be followed: left to the moves list."""
+    seen: dict[str, dict] = {}
+    for e in evs:
+        if e.get("w") and e.get("b") is not None:
+            n = WR.norm(e["w"]).split()
+            firm = n[0] in ("شركه", "صندوق", "مجموعه", "بنك", "جهاز", "موسسه")
+            n = [x for x in n if x not in ("شركه", "صندوق", "استثمار", "رجل", "الاعمال")] or n
+            seen.setdefault(" ".join(n[:2]) if firm else f"{n[0]} {n[-1]}", e)       # papers shorten a person's name in the middle: first + last
+    return sorted([e for e in seen.values() if e["b"] > 0], key=lambda e: -e["b"])
+
+
 @screen("wh")
 def wh(w, sym):
     if x := need(w, "wh", sym):
         return x
-    f, q = E.facts(w.state, sym), W.quote(sym)
+    f, q, evs = E.facts(w.state, sym), W.quote(sym), WR.of(w.state, sym, "own")
     t = [f"👥 <b>مين ماسك {nm(sym)}؟</b>\n"]
-    roles = [f[k] for k in ("chair", "ceo", "md", "acting") if k in f]
-    t.append("<b>1. الإدارة</b>\n" + ("\n".join(f"{E.line(x)} ({E.dmy(x.get('effective_at') or x.get('published_at'))})" for x in roles) if roles else "مفيش عندي إفصاح مراجَع بأسماء الإدارة."))
     ow = [x for k, x in f.items() if k.startswith("owner:")]
-    tot = E.value(f.get("shares_total"))
+    tot, h = E.value(f.get("shares_total")), holders(evs)
     if ow:
-        t.append("\n<b>2. الملكية المعلنة</b>\n" + "\n".join(f"{escape(x['field'][6:])}: {num(E.value(x), 0)} سهم" + (f" ({num(E.value(x) / tot * 100)}%)" if tot else "") + f" · بيانات {E.dmy(x.get('period_end') or x.get('published_at'))}" for x in ow[:6]))
-    else:
-        t.append("\n<b>2. الملكية المعلنة</b>\nالمستند التفصيلي غير متاح عندي" + (f"، بس فيه نموذج منشور عن {E.dmy(f['form.owners']['value'])}." if "form.owners" in f else "."))
-    if q and q.get("total_shares_outstanding_current"):
-        t.append(f"إجمالي الأسهم حسب TradingView: {big(q['total_shares_outstanding_current'])}")
-    t.append("\n<b>3. مين زوّد ومين قلّل؟</b>\n" + ("افتح المقارنة من تحت." if any(x.get("replaces") for x in ow) else "محتاج إفصاحين يتقارنوا. معاك رقمين؟ احسبهم من تحت."))
+        t.append("<b>الملكية بمستند</b>\n" + "\n".join(f"{escape(x['field'][6:])}: {num(E.value(x), 0)} سهم" + (f" ({num(E.value(x) / tot * 100)}%)" if tot else "") + f" · بيانات {E.dmy(x.get('period_end') or x.get('published_at'))}" for x in ow[:6]))
+    if h:
+        t.append("<b>آخر نسب معلنة</b>\n" + "\n".join(f"• {escape(e['w'])}: <b>\u200e{e['b']:.2f}%</b> ({E.dmy(e['d'])})" for e in h[:6]))
+    if evs:
+        t.append("\n<b>مين زوّد ومين قلّل؟</b>\n" + "\n".join(stake(e) for e in evs[:4]))
+        t.append("\nالنسب دي بتتنشر لما مساهم يتحرك، فممكن يكون فيه ملاك كبار تانيين ما تحركوش.")
+    elif not ow:
+        t.append(f"مفيش في «البورصة» ولا «أموال الغد» خبر إن مساهم كبير زوّد أو قلّل حصته هنا من {E.dmy(WR.START)}. ده مش معناه إن مفيش ملاك كبار، معناه إن مفيش حركة منشورة لقيتها.")
+    form = f.get("form.owners")
+    if form:
+        t.append(f"فيه كمان نموذج هيكل مساهمين منشور عن {E.dmy(form['value'])}، ولسه ما اتفتحش عندي: {E.sources([form])}")
+    roles = [f[k] for k in ("chair", "ceo", "md", "acting") if k in f]
+    mg = WR.of(w.state, sym, "mgmt")[:2]
+    if roles:
+        t.append("\n<b>الإدارة</b>\n" + "\n".join(f"{E.line(x)} ({E.dmy(x.get('effective_at') or x.get('published_at'))})" for x in roles))
+    if mg:
+        t.append("\n<b>آخر أخبار الإدارة</b>\n" + "\n".join(f"• {escape(e['t'])}\n   {E.dmy(e['d'])} · {WR.src(e)}" for e in mg))
+    fl, ts = (q or {}).get("float_shares_outstanding_current"), (q or {}).get("total_shares_outstanding_current")
+    if fl and ts and 0 < fl <= ts:
+        t.append(f"\nالمتاح للتداول: حوالي <b>\u200e{fl / ts * 100:.0f}%</b> من {big(ts)} سهم (TradingView).")
     mk = f.get("maker")
-    t.append("\n<b>4. صانع السوق</b>\n" + (f"{E.line(mk)}\n{E.source(mk)}" if mk else "مفيش عندي إفصاح يحدد صانع سوق للسهم ده. ومش هخمّن اسم."))
-    src = roles + ow + ([f["form.owners"]] if "form.owners" in f else [])
+    t.append("\n<b>صانع السوق</b>\n" + (f"{E.line(mk)}\n{E.source(mk)}" if mk else f'الآلية نفسها لسه ما اشتغلتش في مصر لحد آخر خبر عندي: الرقابة المالية ناوية تطلقها مطلع 2027 (<a href="{MAKER}">أموال الغد، 23/12/2026</a>). يعني مفيش صانع سوق رسمي لأي سهم، واللي يقولك «الميكر عمل كذا» بيخمّن.'))
+    src = roles + ow
     if src:
         t.append("\n<b>المصادر</b>\n" + E.sources(src))
-    link = [[("📄 افتح الإفصاح", src[0]["source_url"])]] if src else []
-    return "\n".join(t), link + [[("🧮 قارن نسبتين", f"ws:sk:{sym}"), ("🌊 مين بيحرّك السعر؟", f"ws:vo:{sym}")], [("🔔 بلّغني لو نزل إفصاح", f"ws:fa:{sym}|facts")], rate("wh")]
+    t.append("\n" + read_at(w))
+    return "\n".join(t), [[("🔔 بلّغني لو مساهم اتحرك", f"ws:fa:{sym}|facts")], [("🌊 مين بيحرّك السعر؟", f"ws:vo:{sym}"), ("👥 السوق كله", "ws:hm")],
+                          *([[("🧮 باع ولا نسبته اتخففت؟", f"ws:sk:{sym}")]] if evs or ow else []), rate("wh")]
+
+
+@screen("hm")
+def hm(w, arg=""):
+    """The whole market: the last published stake moves, 8 a page; up / down only on request."""
+    d, _, p = arg.partition("|")
+    d, p = d if d in ("up", "down") else "", int(p) if p.isdigit() and int(p) < 40 else 0
+    evs = [e for e in WR.everything(w.state) if e["k"] == "own" and (not d or (e["dir"] == "up") == (d == "up"))]
+    if d == "down":
+        evs = [e for e in evs if e["dir"] != "up"]
+    page = evs[p * 8:p * 8 + 8]
+    t = f"👥 <b>{'مين زوّد حصته؟' if d == 'up' else 'مين قلّل حصته؟' if d == 'down' else 'مين زوّد ومين قلّل؟'}</b>\nإفصاحات المساهمين في كل السوق، الأحدث الأول.\n\n" + ("\n".join(stake(e, True) for e in page) or "مفيش تاني.")
+    syms = list(dict.fromkeys(e["s"] for e in page))[:4]
+    nav = ([("➡️ الأحدث", f"ws:hm:{d}|{p - 1}")] if p else []) + ([("الأقدم ⬅️", f"ws:hm:{d}|{p + 1}")] if len(evs) > p * 8 + 8 else [])
+    return t + f"\n\nحركة مساهم مش سبب كفاية للشراء أو البيع.\n{read_at(w)}", [[("🟢 اللي زوّدوا", "ws:hm:up"), ("🔴 اللي قلّلوا", "ws:hm:down")] if not d else [("👥 الكل", "ws:hm")],
+        *[[(nm(s), f"ws:wh:{s}") for s in syms[i:i + 2]] for i in range(0, len(syms), 2)], nav]
+
+
+WHAT = {"cash": "💵 كوبون", "free": "🎁 أسهم مجانية", "split": "🔀 تجزئة", "right": "🎟 حق اكتتاب"}
+
+
+def act(w, e: dict, name: bool = False) -> str:
+    """One corporate action: what, how much, and the last day that still carries the right."""
+    t = f"{WHAT[e['k']]}" + (f" <b>{escape(nm(e['s']))}</b>" if name else "")
+    q = W.quote(e["s"]) if name or e.get("v") else None
+    if e.get("v"):
+        t += f": <b>{price(e['v'])}</b> ج للسهم" if e["s"] != "ORAS" else f": {price(e['v'])} للسهم"
+        if e.get("end", "") >= w.today and q and q.get("fundamental_currency_code") == "EGP" and e["v"] < q["close"] * .5:
+            t += f" (\u200e{e['v'] / q['close'] * 100:.1f}% من السعر)"
+    if e.get("end"):
+        t += f"\n   آخر يوم شراء بالحق: {'<b>النهارده</b>' if e['end'] == w.today else E.dmy(e['end'])}"
+    return t + f"\n   {WR.src(e)}"
+
+
+@screen("cl")
+def cl(w, arg=""):
+    p = int(arg) if arg.isdigit() and int(arg) < 20 else 0
+    evs = WR.coming(w.state, w.today)
+    page = evs[p * 8:p * 8 + 8]
+    t = "💵 <b>كوبونات ومجاني وحقوق جاية</b>\nلو اشتريت لحد اليوم المكتوب وفضل السهم معاك، الحق ليك. تاني جلسة السعر بينزل عادة بقيمة قريبة منه.\n\n"
+    t += "\n".join(act(w, e, True) for e in page) or "مفيش مواعيد جاية منشورة عندي دلوقتي."
+    syms = list(dict.fromkeys(e["s"] for e in page))[:4]
+    nav = ([("➡️ الأقرب", f"ws:cl:{p - 1}")] if p else []) + ([("الأبعد ⬅️", f"ws:cl:{p + 1}")] if len(evs) > p * 8 + 8 else [])
+    return t + f"\n\nأكّد الميعاد مع شركتك قبل ما تتصرف.\n{read_at(w)}", [[(nm(s), f"ws:sp:{s}") for s in syms[i:i + 2]] for i in range(0, len(syms), 2)] + [nav]
 
 
 @screen("sk")
