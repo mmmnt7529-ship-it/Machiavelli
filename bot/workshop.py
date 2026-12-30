@@ -19,7 +19,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 from telegram.error import TelegramError
 
-from . import crm as CRM, evidence as E, pro as PRO, wcalc as K, wire as WR, wscreens as S, wsdata as W, wtext as T
+from . import crm as CRM, evidence as E, pro as PRO, tipcheck as TP, wcalc as K, wire as WR, wscreens as S, wsdata as W, wtext as T
 from .symbols import px, suggest
 
 log = logging.getLogger("workshop")
@@ -119,7 +119,7 @@ class Ctx:
 # ---------- one request ----------
 
 FRESH = {"home", "all", "me", "my", "se", "prob", "pick", "wo"}      # no stock attached
-INPUTS = {"qt", "rq", "rp", "rm", "sm", "cm", "ds", "dl", "df", "dq", "db", "af", "sk", "ep", "vx", "pw"}
+INPUTS = {"tp", "qt", "rq", "rp", "rm", "sm", "cm", "ds", "dl", "df", "dq", "db", "af", "sk", "ep", "vx", "pw"}
 NOFOOT = FRESH | INPUTS | {"qz", "qa", "ty", "od", "dp", "av", "pg", "rw", "fi", "fo", "calc", "ls", "sc"}
 SYM = re.compile(r"[A-Z0-9]{2,12}")
 
@@ -167,7 +167,7 @@ async def show(bot, state: dict, uid: int, token: str, send, q=None, admins=(), 
     x["gen"] += 1
     gen = x["gen"]
     w = Ctx(state, uid, admins)
-    sym = arg.split("|")[0] if name not in FRESH | {"qz", "qa", "am", "pt", "pw", "ch", "pl", "sc", "ty", "hm", "cl"} else arg.split("|")[-1] if name == "am" else ""
+    sym = arg.split("|")[0] if name not in FRESH | {"qz", "qa", "am", "pt", "pw", "ch", "pl", "sc", "ty", "hm", "cl", "tp"} else arg.split("|")[-1] if name == "am" else ""
     if sym and SYM.fullmatch(sym):
         if x["sym"] and x["sym"] != sym:
             w.data = {}                       # another stock: its numbers never mix with the old one's
@@ -266,6 +266,17 @@ async def button(bot, state: dict, q, data: str, send, admins=()) -> None:
 
 AFTER = {"why": ("🔔 تابع التغيير", "fo"), "rt": ("⏰ فكّرني قبل المواعيد", "fa+rights"), "fn": ("🔔 بلّغني بالنتيجة الجديدة", "fa+fin"), "wh": ("🔔 بلّغني لو نزل إفصاح", "fa+facts"),
          "nw": ("🔔 بلّغني لو نزل إفصاح", "fa+facts"), "pt": ("🆕 إيه اتغيّر في أسهمي؟", "ch"), "dp": ("🧾 أمري متنفذش ليه؟", "od"), "av": ("💼 محفظتي والسوق", "pt")}
+
+
+async def photo(bot, state: dict, uid: int, caption: str, send, admins=()) -> bool:
+    """A screenshot while a tip is expected: pictures aren't read, the words under one are."""
+    if not on(state, uid, admins) or (sess(uid)["wait"] or {}).get("kind") != "tip":
+        return False
+    if caption and is_tip(state, uid, caption, admins, True):
+        return await text(bot, state, uid, caption, send, admins)
+    await send(bot, uid, "مبقراش الصور لسه. اكتب التوصية: اسم السهم، سعر الدخول، الهدف، ووقف الخسارة لو موجود.",
+               markup=InlineKeyboardMarkup([[InlineKeyboardButton("💳 دي صورة تحويل", callback_data="cm:home"), InlineKeyboardButton("🏠 الرئيسية", callback_data="ws:home")]]))
+    return True
 
 
 async def rated(bot, state, uid, ans, tool, send) -> None:
@@ -567,6 +578,17 @@ _AGAIN = {"ابدا من جديد", "من الاول", "ابدا من الاول
 _GO = {"كمل", "نكمل", "كمل من مكاننا"}
 
 
+def is_tip(state: dict, uid: int, msg: str, admins=(), forwarded: bool = False) -> bool:
+    """A pasted tip is about a stock, whatever it says about VIP groups and paying: it must not reach the subscription answers. A member's own «stop» always wins."""
+    if not on(state, uid, admins) or msg.startswith("/"):
+        return False
+    waiting = (sess(uid)["wait"] or {}).get("kind") == "tip"
+    if not (TP.looks(msg) or waiting and len(msg.split()) > 2 and (p := TP.parse(msg)) and p["sym"] and (p["target"] or p["entry"] or p["claims"])):
+        return False
+    from . import intent as I
+    return forwarded or not (I.classify(msg).out or I.N.maybe_withdraw(I.normalize(msg)))
+
+
 async def text(bot, state: dict, uid: int, msg: str, send, admins=()) -> bool:
     """Private text. True = handled here."""
     if not on(state, uid, admins):
@@ -592,6 +614,22 @@ async def text(bot, state: dict, uid: int, msg: str, send, admins=()) -> bool:
         return await go("home:")
     if t in ("عندي مشكله في السهم", "مشكله في السهم", "عندي مشكله في سهم"):
         return await go("prob:")
+    waiting = bool(want and want["kind"] == "tip")
+    if t in ("كاشف التوصيه", "كاشف التوصيات", "افحص توصيه", "افحص التوصيه", "جالي توصيه", "جاتلي توصيه", "عندي توصيه", "وصلتني توصيه", "التوصيه دي حقيقيه", "التوصيه دي صح"):
+        return await go("tp:")
+    if not msg.strip().startswith(_CMD) and (TP.looks(msg) or waiting and not T.tool(msg)):
+        p = TP.parse(msg)
+        if p and p["sym"]:
+            if x["sym"] != p["sym"]:
+                x["data"] = {}
+            x["sym"], x["data"]["tip"] = p["sym"], p
+            return await go(f"tk:{p['sym']}", "" if p["sure"] else f"🔎 افتكرتك تقصد <b>{S.nm(p['sym'])}</b>.\n\n")
+        if waiting and (p or len(msg.split()) > 3):
+            await send(bot, uid, "مش لاقي اسم السهم في الكلام ده. ابعت التوصية تاني ومعاها اسم السهم أو كوده، زي <code>COMI</code>.",
+                       markup=InlineKeyboardMarkup([[InlineKeyboardButton("🏠 الرئيسية", callback_data="ws:home")]]))
+            return True
+    if waiting:
+        want = x["wait"] = None                   # they moved on to something else
     tool = T.tool(msg)
     if not want:                               # a ledger or an order book typed again, corrected
         p = T.lots(msg)

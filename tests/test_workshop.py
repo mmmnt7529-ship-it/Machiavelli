@@ -217,7 +217,7 @@ class Words(Shop):
         self.assertIn("مش لاقي", r)
 
 
-NEED_TEXT = {"dc", "rp", "db", "ar", "dl", "df", "rw", "pm", "res", "pr", "rk", "af", "rs", "am", "dq", "dr"}        # only after typing: pressed in test_buttons_after_typing
+NEED_TEXT = {"tk", "dc", "rp", "db", "ar", "dl", "df", "rw", "pm", "res", "pr", "rk", "af", "rs", "am", "dq", "dr"}        # only after typing: pressed in test_buttons_after_typing
 
 
 class Buttons(Shop):
@@ -259,7 +259,8 @@ class Buttons(Shop):
         """Every button under every answer that needs a typed number, pressed from that exact point."""
         await self.say("/fact FWRY promise:مبيعات 2026 = تزيد 20% | 2026-03-01 | https://www.egx.com.eg/a | عنوان | 3 | 2026-12-31", uid=ADMIN)
         flows = [["ws:ds:FWRY|sell", "1000", "500 10\n400 9.9"], ["أنا معايا روبكس ومش فاهم اللي حصل", "طب لو معايا ألف؟"], ["ws:rq:RUBX|r", "1000", "ws:rp:RUBX", "6", "طب لو بعت نصهم؟"],
-                 ["100 ب 10 و 50 ب 13 بعت 50 ب 12"], ["ws:av:FWRY", "100 ب 10"], ["ws:pg:FWRY", "10 11"], ["ws:sk:FWRY", "10 100 10 125"], ["ws:nw:FWRY", "ws:pm:FWRY"], ["ws:rq:RUBX|s", "1000"]]
+                 ["100 ب 10 و 50 ب 13 بعت 50 ب 12"], ["ws:av:FWRY", "100 ب 10"], ["ws:pg:FWRY", "10 11"], ["ws:sk:FWRY", "10 100 10 125"], ["ws:nw:FWRY", "ws:pm:FWRY"], ["ws:rq:RUBX|s", "1000"],
+                 ["ws:tp", "فوري شراء 12 هدف 15 وقف 11 مضمون"]]
         done = set()
         for f in flows:
             WS.SESS.clear()
@@ -289,7 +290,7 @@ class Buttons(Shop):
                 self.assertTrue(q.edits or self.bot.out, d)
                 self.assertNotIn("مش محفوظة", " ".join(q.edits + self.bot.to(U)), d)
                 done.add(d.split(":")[1])
-        self.assertEqual(NEED_TEXT - done - {"res", "dr", "pr", "ar", "rw", "rs", "db"}, set())        # those seven are the answers the flows above end on
+        self.assertEqual(NEED_TEXT - done - {"res", "dr", "pr", "ar", "rw", "rs", "db", "tk"}, set())        # those eight are the answers the flows above end on
 
     async def test_back_and_start_over_are_different(self):
         await self.tap("ws:st:FWRY")

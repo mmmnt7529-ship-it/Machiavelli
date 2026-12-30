@@ -42,6 +42,7 @@ from . import crm_insight as IN
 from . import crm_link as CL
 from . import crm_deploy as CD
 from . import bizdesk as BZ
+from . import tipcheck as TP
 from . import wire as WR
 from . import workshop as WS
 from .config import (
@@ -348,6 +349,10 @@ async def handle(bot: Bot, state: dict, msg) -> None:
             and PRO.wants(state, msg.from_user.id)):
         await pro_payment(bot, state, msg)  # 👑 a Vodafone Cash screenshot for ميكا برو
         return
+    if (msg.chat.type == "private" and msg.from_user and msg.photo and not CRM._pays(state, msg.from_user.id, "waiting")
+            and not (CRM.lead(state, msg.from_user.id, make=False) or {}).get("ticket")            # someone with a payment open is sending a transfer, not a tip
+            and await WS.photo(bot, state, msg.from_user.id, msg.caption or "", send, ADMIN_IDS)):
+        return
     if msg.chat.type == "private" and msg.from_user and (msg.photo or msg.document):
         await CB.guard(CB.photo(bot, state, msg, send), bot, send, bosses())   # used to be ignored: someone who paid without picking a plan got silence
         return
@@ -358,11 +363,13 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         return
     if msg.chat.type == "private" and msg.from_user:
         used(state, msg.from_user.id, IN.feature_of(text=msg.text))
-    if (msg.chat.type == "private" and msg.from_user and msg.chat.id == msg.from_user.id
+    tip = bool(msg.chat.type == "private" and msg.from_user and msg.chat.id == msg.from_user.id
+               and WS.is_tip(state, msg.from_user.id, msg.text, ADMIN_IDS, bool(getattr(msg, "forward_origin", None))))      # 🧪 a pasted tip that says «VIP» or «اشترك» isn't a question about us
+    if (not tip and msg.chat.type == "private" and msg.from_user and msg.chat.id == msg.from_user.id
             and await BZ.text(bot, state, msg.from_user.id, msg.text, send, ADMIN_IDS, BOT_USERNAME)):   # 🏢 a number a company tool is waiting for
         return
     # 💬 subscription questions and payment problems come before the official-group gate: nobody joins a group to ask a price
-    if (msg.chat.type == "private" and msg.from_user and not msg.text.startswith("/")
+    if (not tip and msg.chat.type == "private" and msg.from_user and not msg.text.startswith("/")
             and not (EM.waiting(state, msg.from_user.id) and "@" in msg.text) and await CB.guard(CB.text(bot, state, msg, send), bot, send, bosses())):
         return
     if msg.chat.type == "private" and msg.from_user and MG.active(state):
@@ -4947,7 +4954,7 @@ async def serve(bot: Bot, state: dict) -> None:
     before = json.dumps(state, sort_keys=True)
     STATE = state
     deadline = time.monotonic() + RUN_MINUTES * 60
-    BOT_USERNAME = (await patiently(bot.get_me, "getMe")).username
+    BOT_USERNAME = TP.BOT = (await patiently(bot.get_me, "getMe")).username
     log.info("running as @%s for %.0f min", BOT_USERNAME, RUN_MINUTES)
     await patiently(bot.delete_webhook, "deleteWebhook")
     if note := outage(state):
