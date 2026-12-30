@@ -26,7 +26,7 @@ CASES = {
     "terms":("1000 20 15 2000 6000 12000","1000 25 15 2000 6000 12000","الحصة العادية بقت 25٪"),
     "pitch":("1000 900 1400 840 60","1000 900 1400 1260 60","التحصيل الجديد بقى 1260"),
 }
-COMMANDS=frozenset('/'+k for k in LABELS) | {'/desk'}
+COMMANDS=frozenset('/'+k for k in LABELS) | {'/desk','/grow','/inspect'}
 ERR="راجع الخانات. مبالغ بنفس الوحدة من غير فاصل آلاف، والإنفاق الرأسمالي موجب أو صفر. ابعت الأمر لوحده عشان تشوف الترتيب."
 NOTE="النقد الحر هنا = نقد التشغيل ناقص الإنفاق الرأسمالي المدفوع، قبل مراعاة باقي الالتزامات. المقارنة لشركات تشغيلية غير مالية."
 
@@ -150,7 +150,7 @@ def liquidity(mode, n):
 def view(key="desk",arg=""):
     if key=="desk":
         buttons=[(label,"iv:"+k+":base") for k,label in LABELS.items()]
-        return HOME,[[("🏭 إيديتا • نتائج سبتمبر ٢٠٢٦","iv:efid:debt")],[("🧪 اختبر تأخّر أكبر عميل","iv:stress:split6")]] + [buttons[i:i+2] for i in range(0,len(buttons),2)]
+        return HOME,[[("📈 نمو البيزنس","iv:grow:home"),("🔍 فحص شركة","iv:audit:home")],[("🏭 إيديتا • نتائج سبتمبر ٢٠٢٦","iv:efid:debt")],[("🧪 اختبر تأخّر أكبر عميل","iv:stress:split6")]] + [buttons[i:i+2] for i in range(0,len(buttons),2)]
     base,alt,change=CASES[key]
     demo=arg in ("demo","alt")
     value=(alt if arg=="alt" else base) if demo else arg
@@ -177,6 +177,16 @@ def callback(data):
     _,key,action=fields
     if key=="desk" and action=="base":
         return view()
+    if key=="grow":
+        from .growth import page, TOOLS
+        if action in ("home","store") or action in TOOLS:
+            return page(action)
+        if action.endswith("Demo") and action[:-4] in TOOLS:
+            return page(action[:-4]+" demo")
+        return None
+    if key=="audit":
+        from .diligence import panel, GUIDES
+        return panel(action) if action in GUIDES else None
     if key=="efid":
         from .company_review import page
         return page(action)
