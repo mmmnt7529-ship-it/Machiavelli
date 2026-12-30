@@ -161,7 +161,7 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   scenes to the recording. Numbers from two sources + «مش توصية». Episodes: 1 «بتدفع لهم كل يوم» (done), 2 «السهم وقع ولا اتقسم» (done, his voice: `ep02_final.mp4`), 3 «بعت الصبح؟» (28-12 session, his voice: `ep03_final.mp4`; `ep04.js` = the newest motion/lighting, base for new episodes).
   4 «مين الأرخص؟» (29-12 session, his voice: `ep04_final.mp4`): ray-traced look, `videos/brand_src/ray/` (Blender/Cycles `film.py` → `comp.py` type + 60 fps
   → `audio05.py`, one sound effect per key shot); a full render takes ~3 h, run it in pieces (finished frames are skipped), fast vertical motion needs ≥24 fps frames.
-  5 «مين فيهم بيكدب؟» (30-12 session, ELEC rights detachment −33% vs +17%, his voice: `ep05_final.mp4`): newest look, `videos/brand_src/ep05/`
+  5 «مين فيهم بيكدب؟» (30-12 session, ELEC rights detachment −33% vs +17%, his voice: `ep05_final.mp4`): v2 re-cut after the owner called v1's montage weak: a new angle about every second, meaningful transitions, 3D icons, real SFX; newest look, `videos/brand_src/ep05/`
   (`eng.js` = mirror floor, bloom, beams, grade) = base for new episodes. On rights days check the adjusted close before calling a drop.
   📱 Mika promo (owner's V5 brief + his voice, 2026-12-29: `videos/mika_promo_final.mp4`, source `videos/brand_src/mika/`): one 3D phone with the real
   Telegram bot, hand presses before every result, tools come out of the screen; «مكتب المستثمر» always labelled قيد التطوير. Not auto-published.

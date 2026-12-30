@@ -1,0 +1,7 @@
+// real 3D icons: Phosphor glyphs (MIT) extruded onto a glossy slab
+import {SVGLoader} from 'three/addons/loaders/SVGLoader.js';import {THREE,RoundedBoxGeometry,ar3} from './kit.js';
+const L=new SVGLoader(),G={};export async function loadIcons(a){await Promise.all(a.map(async n=>{const d=L.parse(await(await fetch('ic/'+n+'.svg')).text());const s=d.paths.flatMap(p=>SVGLoader.createShapes(p));const g=new THREE.ExtrudeGeometry(s,{depth:26,bevelEnabled:true,bevelSize:2.2,bevelThickness:3,bevelSegments:3,curveSegments:10});g.translate(-128,-128,0);g.scale(1/200,-1/200,1/200);
+ const ix=g.index;if(!ix){const p=g.attributes.position,q=g.attributes.normal;for(let i=0;i<p.count;i+=3)for(const k of[p,q])for(const c of['X','Y','Z']){const v=k['get'+c](i);k['set'+c](i,k['get'+c](i+2));k['set'+c](i+2,v)}for(let i=0;i<q.count;i++)0}g.computeVertexNormals();G[n]=g}))}
+const M=(c,o={})=>new THREE.MeshPhysicalMaterial({color:c,roughness:.24,clearcoat:.9,clearcoatRoughness:.08,envMapIntensity:.9,...o});
+export const glyph=(n,m)=>{const x=new THREE.Mesh(G[n],m);x.castShadow=true;return x};
+export function icon(n,bg,fg,gl=0){const g=new THREE.Group(),b=new THREE.Mesh(new RoundedBoxGeometry(2,2,.42,5,.2),M(bg,gl?{emissive:bg,emissiveIntensity:gl}:{}));b.castShadow=true;const q=n=='question',mt=M(fg,{emissive:fg,emissiveIntensity:.25}),f=q?ar3('؟',mt,.22):glyph(n,mt);f.position.set(0,q?-.52:0,q?.3:.2);f.scale.setScalar(q?1.95:1.12);g.add(b,f);return g}
