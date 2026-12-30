@@ -314,6 +314,7 @@ def menu_keyboard(private: bool, bot_username: str) -> InlineKeyboardMarkup:
         rows.insert(2, [InlineKeyboardButton("💬 الاشتراك والمساعدة", callback_data="cm:home")])
     rows.append([InlineKeyboardButton("🎲 رادار المضاربة", callback_data="spec"),
                  InlineKeyboardButton("📊 تقرير النهارده", callback_data="report")])
+    rows.insert(0, [InlineKeyboardButton("👀 ميكا بيتابعك: قوله على أسهمك", callback_data="fo:ls")])
     rows.append([InlineKeyboardButton("⭐ متابعاتي", callback_data="wl"),
                  InlineKeyboardButton("💼 محفظتي", callback_data="pf"),
                  InlineKeyboardButton("🔔 تنبيهاتي", callback_data="als")])

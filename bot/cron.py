@@ -43,6 +43,7 @@ from . import crm_link as CL
 from . import crm_deploy as CD
 from . import bizdesk as BZ
 from . import guard as GD
+from . import follow as FO
 from . import tipcheck as TP
 from . import wire as WR
 from . import workshop as WS
@@ -366,11 +367,12 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         used(state, msg.from_user.id, IN.feature_of(text=msg.text))
     tip = bool(msg.chat.type == "private" and msg.from_user and msg.chat.id == msg.from_user.id
                and WS.is_tip(state, msg.from_user.id, msg.text, ADMIN_IDS, bool(getattr(msg, "forward_origin", None))))      # 🧪 a pasted tip that says «VIP» or «اشترك» isn't a question about us
-    if (not tip and msg.chat.type == "private" and msg.from_user and msg.chat.id == msg.from_user.id
+    mine = bool(not tip and msg.chat.type == "private" and msg.from_user and msg.chat.id == msg.from_user.id and FO.is_ask(state, msg.from_user.id, msg.text, ADMIN_IDS))      # 👀 «خليك متابعهم», «فكرني بكرة»
+    if (not tip and not mine and msg.chat.type == "private" and msg.from_user and msg.chat.id == msg.from_user.id
             and await BZ.text(bot, state, msg.from_user.id, msg.text, send, ADMIN_IDS, BOT_USERNAME)):   # 🏢 a number a company tool is waiting for
         return
     # 💬 subscription questions and payment problems come before the official-group gate: nobody joins a group to ask a price
-    if (not tip and msg.chat.type == "private" and msg.from_user and not msg.text.startswith("/")
+    if (not tip and not mine and msg.chat.type == "private" and msg.from_user and not msg.text.startswith("/")
             and not (EM.waiting(state, msg.from_user.id) and "@" in msg.text) and await CB.guard(CB.text(bot, state, msg, send), bot, send, bosses())):
         return
     if msg.chat.type == "private" and msg.from_user and MG.active(state):
@@ -491,6 +493,7 @@ async def handle(bot: Bot, state: dict, msg) -> None:
             await send(bot, a_id, f"👑 «{escape(chat.title or '')}» بقى جروب ميكا الخاص. المشتركين في برو هيوصلهم لينك دخوله.")
     elif cmd == "/forgetme" and private and user:
         CRM.forget(state, user.id)
+        FO.root(state)["u"].pop(str(user.id), None)
         WS.root(state)["u"].pop(str(user.id), None)
         WS.SESS.pop(user.id, None)
         BZ.forget(state, user.id)
@@ -532,6 +535,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         await BZ.admin(bot, state, user.id, cmd, arg, send)
     elif private and cmd == "/bizstats":
         await BZ.admin(bot, state, user.id, "/biz", "", send)
+    elif cmd == "/follow" and private:
+        await send(bot, chat.id, FO.admin(state, arg.strip().lower()))
     elif cmd in ("/guard", "/7ares") and private:
         text_u, rows_u = await GD.command(state, arg, datetime.now(ZoneInfo(TIMEZONE)))
         await send(bot, chat.id, text_u, markup=InlineKeyboardMarkup([[InlineKeyboardButton(a, callback_data=c) for a, c in r] for r in rows_u]) if rows_u else None)
@@ -994,6 +999,9 @@ async def chat_reply(bot: Bot, msg) -> None:
             await send(bot, msg.chat.id, reply, markup=menu_keyboard(True, BOT_USERNAME) if done else None)
             return
         u = F.user(STATE, msg.from_user.id, msg.from_user.first_name)
+        if (msg.chat.id == msg.from_user.id and FO.is_ask(STATE, msg.from_user.id, msg.text, ADMIN_IDS)
+                and await FO.text(bot, STATE, msg.from_user.id, msg.text, send, ADMIN_IDS)):
+            return
         if msg.chat.id == msg.from_user.id and await WS.text(bot, STATE, msg.from_user.id, msg.text, send, ADMIN_IDS):   # ♟️ ورشة السهم: «ليه نزل؟», «أقدر أصفي؟», follow-ups
             return
         if await personal_text(bot, STATE, msg, u):
@@ -1286,6 +1294,9 @@ async def personal_command(bot: Bot, state: dict, msg, cmd: str, arg: str, u: di
     menu = quick_menu()
     if cmd in ("/help", "/commands"):
         await send(bot, cid, F.HELP, markup=menu)
+    elif cmd in ("/mika", "/follow") and not (cmd == "/follow" and msg.from_user.id in bosses()) and FO.on(state, msg.from_user.id, ADMIN_IDS):
+        text, kb = FO.card(state, msg.from_user.id)
+        await send(bot, cid, text, markup=kb)
     elif cmd in ("/pro", "/vipro", "/bro"):
         text, kb = PRO.menu(state, msg.from_user.id)
         await send(bot, cid, text, markup=kb)
@@ -1921,6 +1932,10 @@ async def on_button(bot: Bot, q) -> None:
             and not MG.exempt(STATE, q.from_user.id, ADMIN_IDS | set(STATE["admins"]), PRO.is_pro)
             and not await MG.is_member(bot, STATE, q.from_user.id)):
         await send(bot, chat_id, MG.gate_text(STATE), markup=MG.keyboard(STATE))
+        return
+    if data.startswith("fo:"):
+        if chat_id == q.from_user.id:
+            await FO.button(bot, STATE, q, data, send, ADMIN_IDS)
         return
     if data.startswith("ws:"):
         if chat_id == q.from_user.id:      # private only: nobody's numbers in a group
@@ -3962,6 +3977,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
         await WS.job(bot, state, now, send)   # ♟️ alerts members asked the workshop for (opt-in only)
     except Exception:
         log.exception("workshop job failed")
+    try:
+        await FO.job(bot, state, now, send, bosses())      # 👀 what members asked Mika to follow, and their reminders
+    except Exception:
+        log.exception("follow job failed")
     try:
         await leads_job(bot, state, now)   # 🧲 new public channels/groups for the owner to contact himself
     except Exception:

@@ -59,6 +59,8 @@ def signals(state: dict, uid: int) -> list[str]:
         out.append("portfolio")
     if u.get("watch"):
         out.append("watch")
+    if ((state.get("follow") or {}).get("u", {}).get(k) or {}).get("s"):
+        out.append("follow")
     if any(a.get("uid") == uid for a in state.get("alerts", [])):
         out.append("alerts")
     if PRO.is_pro(state, uid):
