@@ -45,6 +45,7 @@ from . import bizdesk as BZ
 from . import guard as GD
 from . import follow as FO
 from . import qa as QA
+from . import ask as AK
 from . import tipcheck as TP
 from . import wire as WR
 from . import workshop as WS
@@ -1006,7 +1007,7 @@ async def chat_reply(bot: Bot, msg) -> None:
             return
         if msg.chat.id == msg.from_user.id and not (WS.sess(msg.from_user.id)["wait"] or {}):   # 💬 a question with a checked answer (bot/qa.py)
             from . import franco as FR0
-            qa = await asyncio.to_thread(lambda: QA.answer(msg.from_user.id, msg.text) or QA.answer(msg.from_user.id, FR0.to_arabic(msg.text)))
+            qa = await asyncio.to_thread(lambda: AK.answer(msg.text) or QA.answer(msg.from_user.id, msg.text) or QA.answer(msg.from_user.id, FR0.to_arabic(msg.text)))
             if qa:
                 await send(bot, msg.chat.id, qa[0], markup=InlineKeyboardMarkup([[InlineKeyboardButton(t, callback_data=d) for t, d in row] for row in qa[1]]))
                 return
@@ -1030,7 +1031,8 @@ async def chat_reply(bot: Bot, msg) -> None:
             await send(bot, msg.chat.id, calc, reply_to=None if private else msg.message_id)
             return
         if not private:          # someone asked the bot in a group: the same checked answer
-            qa = await asyncio.to_thread(QA.answer, None, " ".join(re.sub(rf"@{re.escape(BOT_USERNAME)}", " ", txt, flags=re.I).split()))
+            asked = " ".join(re.sub(rf"@{re.escape(BOT_USERNAME)}", " ", raw, flags=re.I).split())
+            qa = await asyncio.to_thread(lambda: AK.answer(asked) or QA.answer(None, " ".join(re.sub(rf"@{re.escape(BOT_USERNAME)}", " ", txt, flags=re.I).split())))
             if qa:
                 await send(bot, msg.chat.id, qa[0], reply_to=msg.message_id)
                 return
@@ -1201,6 +1203,8 @@ async def ai_reply(msg) -> str | None:
         await bot_typing(msg)
     except Exception:
         pass
+    if not sym and re.search(r"السوق|البورص|المؤشر|egx", msg.text, re.I):
+        data = await asyncio.to_thread(AK.line)
     known = "" if sym else await asyncio.to_thread(QA.facts, msg.text)      # with a stock named, only its own numbers may be said
     text = await ai.answer(msg.text, data, known, QA.talk(uid))
     if text:
@@ -3815,6 +3819,24 @@ async def gold_code_job(bot: Bot, state: dict, now: datetime) -> None:
         await send(bot, admin, gold_code_text(ga["k"]))
 
 
+async def closes_job(state: dict, now: datetime) -> None:
+    """🔢 Session days from 15:45: the whole market's closes, kept only if two reads a minute apart are the same (state["closes"], last 5 sessions)."""
+    day = now.strftime("%Y-%m-%d")
+    if now.weekday() in (4, 5) or not "15:45" <= now.strftime("%H:%M") < "23:00" or day in (state.get("closes") or {}):
+        return
+    x = await asyncio.to_thread(AK.W.exchange)
+    old = closes_job.__dict__.get("first")
+    if not x or not old or old["at"].date() != x["at"].date():
+        closes_job.first = x
+        return
+    if (x["at"] - old["at"]).total_seconds() < 60:
+        return
+    n = AK.keep_closes(state, old, x)
+    closes_job.first = x
+    if n:
+        log.info("closes kept: %d", n)
+
+
 async def leads_send(bot: Bot, state: dict, chat_id: int, search: bool, quiet: bool = False) -> None:
     """🧲 Owner only: search the public pages, then the next leads as cards. The bot never contacts them."""
     if search and not getattr(leads_send, "busy", False):
@@ -3982,6 +4004,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
         await GD.job(state, now, tell)         # 🛡 every price checked before anything is posted; the admins hear, nobody else
     except Exception:
         log.exception("price guard failed")
+    try:
+        await closes_job(state, now)            # 🔢 the day's closes for the whole market, two reads that agree
+    except Exception:
+        log.exception("closes job failed")
     try:
         await gold_code_job(bot, state, now)    # 🔑 friends' daily code for the gold app, to the owner
     except Exception:
@@ -5021,6 +5047,7 @@ async def serve(bot: Bot, state: dict) -> None:
     state["channels"] = [c for c in state["channels"] if c not in set(state.get("quiet", []))]
     before = json.dumps(state, sort_keys=True)
     STATE = state
+    AK.sync(state)
     GD.sync(state)                             # stocks stopped before the restart stay stopped from the first message
     deadline = time.monotonic() + RUN_MINUTES * 60
     BOT_USERNAME = TP.BOT = (await patiently(bot.get_me, "getMe")).username

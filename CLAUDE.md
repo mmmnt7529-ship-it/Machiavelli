@@ -607,3 +607,8 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   follow-ups («اشرح أكتر», «مثال»; memory only, 30 min). Runs in private before the workshop, never when a stock is named; addressed group messages get the short answer. `CHECKED` = date the rules were verified: tax law 153/2026
   (stamp 0.5‰ each side, 0.25‰ same session), short selling from 17-12-2026 (80 stocks), EGX30 futures from March 2026, deposit rate 20% (17-12-2026). Review those entries when a rule changes. `unsure()` = the ready answer looks
   off the point → the AI first (same daily caps, `ai.answer(known=, talk=)`), ready answer as the fallback. The AI may not name holders or managers or state a current rule from memory. Tests: `tests/test_qa.py`.
+- 🔢 Direct number answers (`bot/ask.py`, owner's «Mika 2.0» spec stage 1, 2026-12-30, branch only until the owner approves): «CIB قفل كام», breadth, turnover, market value, biggest
+  winner/loser/turnover, EGX30/70/100, shares count, «مين أغلى X ولا Y», the dollar → code only, no AI, number first, runs before `QA.answer`. Every reader returns ok + source + day + at,
+  or a named reason (`WHY`: bad_symbol, source_down, no_data, conflict, stopped), never a silent empty. Yahoo with another close for that session = «تعارض», no number. The whole market's volume standing still
+  >30 min in a session = «الأرقام متأخرة» before the number. `state["closes"]` = the market's closes of the last 5 sessions (`cron.closes_job` from 15:45, two equal reads); used only when the source is down,
+  dated and labelled. Names: the bot's own first (TradingView still calls ARAB «بورتو جروب»). Market value is our sum of the companies whose share count is known, said so. Tests: `tests/test_ask.py`.
