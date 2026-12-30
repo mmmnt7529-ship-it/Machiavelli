@@ -58,6 +58,8 @@ if base != "-":
     kept(read(base), now, "since base commit")
 cfg = (now.get("crm") or {}).get("cfg", {})
 say("stage is admin only (no golive)", cfg.get("stage") == "admin")
+say("workshop is not open to members", (now.get("ws") or {}).get("stage", "admin") == "admin")
+say("workshop record exists in the saved data", "ws" in now, must=False)
 say("marketing paused", cfg.get("paused") is True)
 say("every marketing switch off", not any(cfg.get(k) for k in ("promo", "followup", "pro_campaign", "vip_campaign")))
 # rehearsal of the new version's first start on a throw-away copy of the real data
