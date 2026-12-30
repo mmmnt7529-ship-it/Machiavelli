@@ -1,4 +1,4 @@
-"""Can the machine the bot runs on read the two papers? Public posts, nothing is sent, counts only."""
+"""Can the machine the bot runs on read the two papers? Public posts, nothing is sent, counts and two public examples only."""
 import re, sys, time
 sys.path.insert(0, ".")
 from bot import wire as W, wscreens as S, workshop as WS, wsdata as D
