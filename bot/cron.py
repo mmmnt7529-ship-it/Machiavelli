@@ -44,6 +44,7 @@ from . import crm_deploy as CD
 from . import bizdesk as BZ
 from . import guard as GD
 from . import follow as FO
+from . import qa as QA
 from . import tipcheck as TP
 from . import wire as WR
 from . import workshop as WS
@@ -368,6 +369,7 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     tip = bool(msg.chat.type == "private" and msg.from_user and msg.chat.id == msg.from_user.id
                and WS.is_tip(state, msg.from_user.id, msg.text, ADMIN_IDS, bool(getattr(msg, "forward_origin", None))))      # 🧪 a pasted tip that says «VIP» or «اشترك» isn't a question about us
     mine = bool(not tip and msg.chat.type == "private" and msg.from_user and msg.chat.id == msg.from_user.id and FO.is_ask(state, msg.from_user.id, msg.text, ADMIN_IDS))      # 👀 «خليك متابعهم», «فكرني بكرة»
+    mine = mine or bool(not tip and msg.chat.type == "private" and msg.from_user and QA.market_term(msg.text) and not CB.I.classify(msg.text).out)      # «الطرح الخاص» isn't our private group
     if (not tip and not mine and msg.chat.type == "private" and msg.from_user and msg.chat.id == msg.from_user.id
             and await BZ.text(bot, state, msg.from_user.id, msg.text, send, ADMIN_IDS, BOT_USERNAME)):   # 🏢 a number a company tool is waiting for
         return
@@ -1002,6 +1004,12 @@ async def chat_reply(bot: Bot, msg) -> None:
         if (msg.chat.id == msg.from_user.id and FO.is_ask(STATE, msg.from_user.id, msg.text, ADMIN_IDS)
                 and await FO.text(bot, STATE, msg.from_user.id, msg.text, send, ADMIN_IDS)):
             return
+        if msg.chat.id == msg.from_user.id and not (WS.sess(msg.from_user.id)["wait"] or {}):   # 💬 a question with a checked answer (bot/qa.py)
+            from . import franco as FR0
+            qa = await asyncio.to_thread(lambda: QA.answer(msg.from_user.id, msg.text) or QA.answer(msg.from_user.id, FR0.to_arabic(msg.text)))
+            if qa:
+                await send(bot, msg.chat.id, qa[0], markup=InlineKeyboardMarkup([[InlineKeyboardButton(t, callback_data=d) for t, d in row] for row in qa[1]]))
+                return
         if msg.chat.id == msg.from_user.id and await WS.text(bot, STATE, msg.from_user.id, msg.text, send, ADMIN_IDS):   # ♟️ ورشة السهم: «ليه نزل؟», «أقدر أصفي؟», follow-ups
             return
         if await personal_text(bot, STATE, msg, u):
@@ -1021,6 +1029,11 @@ async def chat_reply(bot: Bot, msg) -> None:
         if calc:
             await send(bot, msg.chat.id, calc, reply_to=None if private else msg.message_id)
             return
+        if not private:          # someone asked the bot in a group: the same checked answer
+            qa = await asyncio.to_thread(QA.answer, None, " ".join(re.sub(rf"@{re.escape(BOT_USERNAME)}", " ", txt, flags=re.I).split()))
+            if qa:
+                await send(bot, msg.chat.id, qa[0], reply_to=msg.message_id)
+                return
         is_news, nsym = news_ask(txt.replace(f"@{BOT_USERNAME}", " "))
         if is_news:
             reply_to = None if private else msg.message_id
@@ -1089,6 +1102,11 @@ async def chat_reply(bot: Bot, msg) -> None:
     if (private and msg.from_user and (reply == "H" or (reply or "").startswith("K:") and CB.I.ABOUT_PAYMENT.search(CB.I.normalize(msg.text)))
             and await CB.ticket_text(bot, STATE, msg.from_user.id, msg.text, send)):
         return          # someone with an open problem, adding to it; before the outside AI: a complaint is not sent there
+    if private and msg.from_user and await asyncio.to_thread(QA.unsure, txt, reply):      # 💬 the ready answer looks off the point: the AI first, that answer if it can't
+        text = await ai_reply(msg)
+        if text:
+            await send(bot, msg.chat.id, f"🧠 {escape(text)}", markup=help_keyboard())
+            return
     if reply == "SPEC":
         await send_spec(bot, msg.chat.id, private, reply_to)
     elif reply and reply.startswith(("A:", "A~:")):
@@ -1103,6 +1121,8 @@ async def chat_reply(bot: Bot, msg) -> None:
         from .mika_kb import entry, tg_text
         title, body, _ = entry(int(reply[2:]))
         near_q = WS.guess(STATE, msg.from_user.id, msg.text, ADMIN_IDS) if private else []
+        if private and msg.from_user:
+            QA.remember(msg.from_user.id, None, msg.text, body)
         await send(bot, msg.chat.id, f"💡 <b>{escape(title)}</b>\n\n{escape(tg_text(body))}\n\n"
                    "<i>عندك سؤال تاني؟ اكتبه زي ما بتتكلم، أو اكتب اسم أي سهم.</i>", reply_to=reply_to,
                    markup=(InlineKeyboardMarkup([[InlineKeyboardButton("🤔 ولا تقصد: " + b[0].text, callback_data=b[0].callback_data)] for b in near_q[:2]] + list(help_keyboard().inline_keyboard)) if near_q else help_keyboard()) if private else None)
@@ -1181,9 +1201,11 @@ async def ai_reply(msg) -> str | None:
         await bot_typing(msg)
     except Exception:
         pass
-    text = await ai.answer(msg.text, data)
+    known = "" if sym else await asyncio.to_thread(QA.facts, msg.text)      # with a stock named, only its own numbers may be said
+    text = await ai.answer(msg.text, data, known, QA.talk(uid))
     if text:
         ai.count(STATE, uid)
+        QA.remember(uid, None, msg.text, text)
     return text
 
 
@@ -1932,6 +1954,10 @@ async def on_button(bot: Bot, q) -> None:
             and not MG.exempt(STATE, q.from_user.id, ADMIN_IDS | set(STATE["admins"]), PRO.is_pro)
             and not await MG.is_member(bot, STATE, q.from_user.id)):
         await send(bot, chat_id, MG.gate_text(STATE), markup=MG.keyboard(STATE))
+        return
+    if data.startswith("qa:"):
+        if chat_id == q.from_user.id:
+            await QA.button(bot, chat_id, data, send)
         return
     if data.startswith("fo:"):
         if chat_id == q.from_user.id:
