@@ -9,7 +9,7 @@ from decimal import Decimal as D
 from html import escape
 from statistics import median
 
-from . import bizdesk as BZ, evidence as E, wcalc as K, wire as WR, wsdata as W
+from . import bizdesk as BZ, evidence as E, tipcheck as TP, wcalc as K, wire as WR, wsdata as W
 from .symbols import display, px
 from .wtext import NAMES_AR
 
@@ -19,12 +19,13 @@ SCREENS: dict = {}
 MAKER = "https://amwalalghad.com/?p=1002767"
 TOOL_AR = {"why": "ليه السعر اتغيّر", "rt": "الحقوق", "sp": "التجزئة والمجاني والكوبون", "pg": "الشارت غير التطبيق", "od": "الأمر متنفذش", "dp": "أقدر أصفّي",
            "av": "المتوسط", "wh": "مين ماسك الشركة", "fn": "الأرباح ونصيب السهم", "vo": "الحركة واسعة ولا صفقة", "bk": "الاختراق", "nw": "الخبر اتغيّر",
-           "pt": "محفظتي والسوق", "st": "السهم", "ch": "إيه اتغيّر", "pl": "نبض الجلسة", "qz": "اختبر نفسك", "ls": "السهم اتشال", "hm": "مين زوّد ومين قلّل", "cl": "كوبونات ومجاني جاي"}
+           "pt": "محفظتي والسوق", "st": "السهم", "ch": "إيه اتغيّر", "pl": "نبض الجلسة", "qz": "اختبر نفسك", "ls": "السهم اتشال", "hm": "مين زوّد ومين قلّل", "cl": "كوبونات ومجاني جاي",
+           "tk": "كاشف التوصية"}
 
 
 # which question a screen belongs to: «من الأول» and follow-ups stay on it
 PART = {**dict.fromkeys(("ds", "dl", "df", "dq", "dc", "dr", "db"), "dp"), **dict.fromkeys(("rq", "rr", "rp", "rm", "rw", "rk", "rs"), "rt"), **dict.fromkeys(("sm", "cm"), "sp"), "pr": "pg",
-        **dict.fromkeys(("am", "af", "ar"), "av"), **dict.fromkeys(("fb", "fe", "fc", "fp", "ep", "fi"), "fn"), "sk": "wh", "vx": "vo", "pm": "nw", "pw": "pt", "qt": "why", "anti": "why"}
+        **dict.fromkeys(("am", "af", "ar"), "av"), **dict.fromkeys(("fb", "fe", "fc", "fp", "ep", "fi"), "fn"), "sk": "wh", "vx": "vo", "pm": "nw", "pw": "pt", "qt": "why", "anti": "why", "tp": "tk"}
 
 
 def screen(name: str):
@@ -127,6 +128,7 @@ def home(w, arg=""):
     if last:
         t += f"\n\nآخر سهم كنا فيه: <b>{nm(last)}</b>. اكتب «كمّل» ونكمل من مكاننا."
     return t, [[("🔎 حلّل سهم", "ws:pick"), ("🆘 عندي مشكلة", "ws:prob")],
+               [("🧪 جالك توصية؟ ابعتها أفحصها", "ws:tp")],
                [("🆕 إيه اتغيّر؟", "ws:ch"), ("💓 نبض الجلسة", "ws:pl")],
                [("👥 مين زوّد ومين قلّل", "ws:hm"), ("💵 كوبونات ومجاني جاي", "ws:cl")],
                [("⭐ متابعتي", "ws:my"), ("🌍 مصر والعالم", "ws:wo")],
@@ -140,6 +142,59 @@ def pick(w, arg=""):
     r = w.recent(8)
     rows = [[(nm(s), f"ws:st:{s}") for s in r[i:i + 2]] for i in range(0, len(r), 2)]
     return "🔎 اكتب اسم السهم زي ما بتنطقه، أو كوده." + ("\n\nأو كمّل من أسهمك:" if rows else ""), rows + [[("📋 كل الأسهم بالقطاع", "m")]]
+
+
+# ---------- a tip somebody sent ----------
+
+@screen("tp")
+def tp(w, arg=""):
+    w.data.pop("tip", None)
+    w.wait("tip", tool="tk")
+    return ("🧪 <b>كاشف التوصية</b>\n\nانسخ التوصية زي ما وصلتلك وابعتها هنا. هقارن أرقامها بسعر السهم وحركته والسيولة والأخبار، وأقولك إيه الناقص فيها.\n\n"
+            "مثال: <code>فوري شراء 20 هدف 23 وقف خسارة 19</code>\n\nبقرا الكلام المكتوب بس، مش الصور. ومش بحفظ نص الرسالة، ولا بسأل مين بعتها."), []
+
+
+@screen("tk")
+def tk(w, sym):
+    p = w.data.get("tip")
+    if not p or p["sym"] != sym:
+        return tp(w)
+    r = TP.check(w, p)
+    q, name = r["q"], nm(sym)
+    said = [f"دخول {' - '.join(price(x) for x in p['entry'])}" if p["entry"] else "", f"هدف {'، '.join(price(x) for x in r['tg'])}" if r["tg"] else "", f"وقف {price(p['stop'])}" if p["stop"] else ""]
+    said = " · ".join(x for x in said if x)
+    flags = r["flags"]
+    head = flags[0] if flags else "الأرقام راكبة على بعضها" if q else "مش عارف أراجع السعر دلوقتي"
+    t = [f"🧪 <b>توصية {name}: {head}</b>\n"]
+    if said:
+        t.append(f"<b>بتقول:</b> {said}")
+    t.append(f"<b>السعر:</b> {price(q['close'])} ({moved(q.get('change'))})" if q else "سعر السهم مش متاح عندي دلوقتي، فراجعت الكلام بس. جرّب كمان شوية.")
+    if not flags and q:
+        t.append("ده مش معناه إنها هتنجح.")
+    if flags[1:]:
+        t.append("\n<b>وكمان:</b>\n" + "\n".join(f"• {x}" for x in flags[1:5]))
+    if r["facts"]:
+        t.append("\n<b>بالأرقام:</b>\n" + "\n".join(f"• {x}" for x in r["facts"]))
+    ev = [f"• ⚠️ {escape(e['t'])}\n   {E.dmy(e['d'])} · {WR.src(e)}" for e in list(reversed(r["out"]))[:2]] + [stake(e) for e in r["sold"]]
+    ev += [f"• {escape(e['t'])}\n   {E.dmy(e['d'])} · {WR.src(e)}" for e in r["ev"]]
+    if r["news"]:
+        ev += [f"• {escape(x['title'][:110])} ({datetime.fromtimestamp(x['published'], W.TZ):%-d/%-m})" for x in r["news"]]
+    elif r["news"] is not None and not ev:
+        ev.append("• ملقيتش خبر عن السهم في مصادري آخر 14 يوم.")
+    if ev:
+        t.append("\n<b>منشور عن السهم:</b>\n" + "\n".join(ev))
+    if p["claims"]:
+        t.append("\n<b>كلام يستاهل تقف عنده:</b>\n" + "\n".join(f"• {TP.CLAIMS[k][1]}" for k in p["claims"][:3]))
+    t.append("\n<b>اسأل اللي بعتها:</b>\n" + "\n".join(f"• {x}" for x in r["miss"][:4]))
+    others = [s for s in p["many"] if s != sym]
+    if others:
+        t.append("\nالرسالة فيها أكتر من سهم، ودي مراجعة " + name + " بس. ابعت الباقي واحدة واحدة.")
+    if q:
+        t.append("\n" + stamp(w, q, r["two"] or None))
+    rows = [[("🔔 بلّغني لو ظهر جديد", f"ws:fa:{sym}|facts")], [("👥 مين ماسكه؟", f"ws:wh:{sym}"), ("📊 الأرباح", f"ws:fn:{sym}")], [("🧪 توصية تانية", "ws:tp")]]
+    if TP.BOT:
+        rows[-1].append(("📤 ابعتها لصاحبك", TP.share(name, head)))
+    return "\n".join(t), rows + [rate("tk")]
 
 
 PROBLEMS = [("السهم نزل النص / نزل لي سهم تاني", "sp"), ("السهم اتشال من عندي", "ls"), ("الشارت غير التطبيق", "pg"), ("السهم لمس سعري ومتنفذش", "od"), ("كسبان على الشاشة، أقدر أصفّي؟", "dp"),
@@ -1313,6 +1368,7 @@ def all_(w, arg=""):
     return "🧰 <b>كل الأدوات</b>", [
         [("❓ ليه اتغيّر؟", "ws:why:"), ("🔀 تجزئة وحقوق", "ws:sp:")], [("📱 الشارت غير التطبيق", "ws:pg:"), ("🧾 الأمر متنفذش", "ws:od:")],
         [("💧 أقدر أصفّي؟", "ws:dp:"), ("📒 المتوسط", "ws:av:")], [("👥 مين ماسك الشركة", "ws:wh:"), ("📊 الأرباح ونصيبك", "ws:fn:")],
+        [("🧪 كاشف التوصية", "ws:tp")],
         [("🌊 الحركة واسعة؟", "ws:vo:"), ("🧱 الاختراق", "ws:bk:")], [("🗞 الخبر اتغيّر؟", "ws:nw:"), ("💼 محفظتي والسوق", "ws:pt")],
         [("🧮 احسب بأرقامي", "ws:calc:"), ("🎓 اختبر نفسك", "ws:qz:0")], [("⚖️ قارن سهمين", "cmp"), ("📋 السعر العادل", "fl:disc")],
         [("📊 تقرير السوق", "report"), ("🎲 رادار المضاربة", "spec")], [("📰 الأخبار", "news"), ("🔥 الأكثر سؤالًا", "tr")],

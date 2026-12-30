@@ -586,3 +586,7 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   07:00–23:59 into `state["wire"]` (title facts + link only). A company name that isn't certain is dropped, never guessed (`_NOT`, `_OTHER`, `names_press.json`); title and text must agree. Screens: `wh` (who holds),
   `sp` (split/coupon/free), `hm` (stake moves, whole market), `cl` (coming coupons/free shares); follow alerts `fa:SYM|facts` use it too. Mubasher and the EGX site block programs: don't scrape them.
   Egypt has no market maker mechanism yet (FRA: early 2027, `MAKER`); update that sentence when it starts. Buttons: green = sets an alert, red = removes, blue = main next step (`workshop.keyboard`).
+- 🧪 Tip checker (`bot/tipcheck.py`, screens `tp`/`tk`, owner 2026-12-30): a member pastes a tip in private → entry/targets/stop read by rules, set beside the live price, a year of the stock's own history
+  (`reach`: target or stop first within 20 sessions, a tie counts against the tip), liquidity, published events and words like «مضمون». Never «safe», never buy/sell, never who sent it; the pasted text isn't kept.
+  `workshop.is_tip` runs before the subscription answers (a tip that says «VIP» isn't a question about us); a member's own opt-out still wins. Pictures aren't read. Same stage as the workshop (/ws).
+  Wire kind `out` = delisting / suspended trading, always first in the checker for 60 days.

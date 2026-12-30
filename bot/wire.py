@@ -18,7 +18,7 @@ from .symbols import ALIASES, EXTRA_AR, NAMES, norm
 
 DATA = Path(__file__).parent / "egx_data"
 PAPERS = {"b": ("جريدة البورصة", "https://alborsaanews.com", "10"), "g": ("أموال الغد", "https://amwalalghad.com", "82015,4")}
-KIND = {"own": "ملكية", "cash": "كوبون", "free": "أسهم مجانية", "split": "تجزئة", "right": "حق اكتتاب", "cap": "رأس المال", "mgmt": "إدارة", "tre": "أسهم خزينة", "deal": "صفقة كبيرة"}
+KIND = {"own": "ملكية", "cash": "كوبون", "free": "أسهم مجانية", "split": "تجزئة", "right": "حق اكتتاب", "cap": "رأس المال", "mgmt": "إدارة", "tre": "أسهم خزينة", "deal": "صفقة كبيرة", "out": "شطب أو وقف تداول"}
 EVERY, KEEP = 900, 1500
 START = "2023-01-01"
 _MON = {m: i + 1 for i, m in enumerate(("يناير", "فبراير", "مارس", "ابريل", "مايو", "يونيو", "يوليو", "اغسطس", "سبتمبر", "اكتوبر", "نوفمبر", "ديسمبر"))}
@@ -253,6 +253,9 @@ def event(pid: int, day: str, title: str, body: str, paper: str) -> dict | None:
                 x["v"] = v
             elif not dd:
                 return None
+    elif (re.search(r"شطب|(?:إيقاف|ايقاف|وقف|توقف) (?:التداول|التعامل)", t) and re.search(r"سهم|أسهم|البورصة|الشطب|التداول", t)
+          and not re.search(r"سندات|صكوك|قواعد|ضوابط|آليات|تفادي|لتجنب|مراقب|تراخيص|رأس|نصف ساعة|\d+ شركة|أنباء|تنفي|ينفي|مديوني|دعو|ترجئ", t)):
+        k = "out"
     elif re.search(r"أسهم الخزينة|أسهم خزينة", t):
         k = "tre"
     elif re.search(r"مجاني", t) and re.search(r"رأس|أسهم|سهم", t):
