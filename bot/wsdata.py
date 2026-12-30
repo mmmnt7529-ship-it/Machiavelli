@@ -16,7 +16,7 @@ COLS = ["name", "description", "isin", "close", "change", "change_abs", "open", 
         "total_revenue_fq_h", "net_income_fq_h", "net_income_fq", "net_income_yoy_growth_fq", "earnings_per_share_basic_fq", "fiscal_period_end_fq",
         "total_revenue_fy_h", "net_income_fy_h", "earnings_per_share_basic_fy_h", "net_income_ttm", "cash_f_operating_activities_ttm", "free_cash_flow_ttm",
         "total_debt_fq", "cash_n_short_term_invest_fq", "oper_income_fq", "Perf.1M", "Perf.W", "RSI", "SMA50", "SMA200", "fundamental_currency_code",
-        "dividend_amount_recent", "dividend_payment_date_recent"]
+        "dividend_amount_recent", "dividend_payment_date_recent", "currency", "close[1]", "time[1]", "close[2]"]
 _C: dict = {}
 _L: dict = {}                               # one lock per key: fifty presses at once = one request
 _F: dict = {}                               # when a kept key last failed
