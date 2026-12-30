@@ -31,4 +31,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          ADMIN_IDS: ${{ vars.ADMIN_IDS }}
+          ADMIN_IDS: ${{ secrets.ADMIN_IDS || vars.ADMIN_IDS }}

@@ -35,7 +35,7 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           WEBSITE_URL: ${{ vars.WEBSITE_URL }}
-          ADMIN_IDS: ${{ vars.ADMIN_IDS }}
+          ADMIN_IDS: ${{ secrets.ADMIN_IDS || vars.ADMIN_IDS }}
           GROUP_CHAT_ID: ${{ vars.GROUP_CHAT_ID }}
           DAILY_TIME: ${{ vars.DAILY_TIME || '15:30' }}
           RUN_MINUTES: "45"

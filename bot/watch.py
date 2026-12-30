@@ -56,6 +56,8 @@ def _call(url: str, token: str = "", data: dict | None = None):
 
 def tell(text: str) -> None:
     bot, ids = os.environ.get("TELEGRAM_BOT_TOKEN", ""), [x for x in os.environ.get("ADMIN_IDS", "").replace(",", " ").split() if x.isdigit()]
+    if not (bot and ids):
+        print("no one to tell: ADMIN_IDS is not set")
     for i in ids if bot else []:
         try:
             _call(f"https://api.telegram.org/bot{bot}/sendMessage", data={"chat_id": int(i), "text": "🩺 " + text})
