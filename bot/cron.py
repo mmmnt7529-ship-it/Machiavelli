@@ -41,11 +41,8 @@ from . import crm_bot as CB
 from . import crm_insight as IN
 from . import crm_link as CL
 from . import crm_deploy as CD
-<<<<<<< HEAD
 from . import bizdesk as BZ
 from . import wire as WR
-=======
->>>>>>> origin/claude/mika-egx
 from . import workshop as WS
 from .config import (
     ADMIN_IDS, BOT_NAME, DAILY_TIME, GROUP_CHAT_ID, LOGO_PATH, TELEGRAM_BOT_TOKEN,
@@ -452,11 +449,8 @@ async def handle(bot: Bot, state: dict, msg) -> None:
             elif arg == "pro":
                 text, kb = PRO.menu(state, user.id)
                 await send(bot, chat.id, text, markup=kb)
-<<<<<<< HEAD
             elif arg.startswith("bz") and BZ.on(state, user.id, ADMIN_IDS):   # 🏢 a shared tool link
                 await BZ.show(bot, state, user.id, arg[3:], send, BOT_USERNAME)
-=======
->>>>>>> origin/claude/mika-egx
             elif WS.on(state, user.id, ADMIN_IDS) and F.user(state, user.id, user.first_name)["type"]:
                 await WS.show(bot, state, user.id, "home:", send, None, ADMIN_IDS)
             else:
@@ -491,10 +485,7 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         CRM.forget(state, user.id)
         WS.root(state)["u"].pop(str(user.id), None)
         WS.SESS.pop(user.id, None)
-<<<<<<< HEAD
         BZ.forget(state, user.id)
-=======
->>>>>>> origin/claude/mika-egx
         await send(bot, chat.id, "🧹 مسحت محادثات الاشتراك ومصدر دخولك وملاحظات الإدارة عنك. سجل التحويلات بيفضل علشان الحسابات.")
     elif cmd in ("/stop", "/unsubscribe") and private:
         CB.stop(state, chat.id, cmd)
@@ -529,13 +520,10 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         return
     elif private and cmd in ("/ws", "/fact", "/facts", "/wspreview") and await WS.admin(bot, state, user.id, cmd, arg, send, ADMIN_IDS):
         return
-<<<<<<< HEAD
     elif private and cmd in ("/biz", "/lab") and (arg or cmd == "/lab" or BZ.root(state)["stage"] == "off"):
         await BZ.admin(bot, state, user.id, cmd, arg, send)
     elif private and cmd == "/bizstats":
         await BZ.admin(bot, state, user.id, "/biz", "", send)
-=======
->>>>>>> origin/claude/mika-egx
     elif cmd in ("/perms", "/permissions") and private:
         await send(bot, chat.id, await perms_text(bot, state))
     elif cmd == "/unknown" and private:
@@ -1919,7 +1907,6 @@ async def on_button(bot: Bot, q) -> None:
         if chat_id == q.from_user.id:      # private only: nobody's numbers in a group
             await WS.button(bot, STATE, q, data, send, ADMIN_IDS)
         return
-<<<<<<< HEAD
     if data == "bz:main" and chat_id == q.from_user.id:      # home = the workshop when it is open to them, else the usual menu
         BZ.WAIT.pop(chat_id, None)
         data = "ws:home" if WS.on(STATE, chat_id, ADMIN_IDS) else "m"
@@ -1930,8 +1917,6 @@ async def on_button(bot: Bot, q) -> None:
         if chat_id == q.from_user.id:
             await BZ.button(bot, STATE, q, data, send, ADMIN_IDS, BOT_USERNAME)
         return
-=======
->>>>>>> origin/claude/mika-egx
     if data == "m":
         try:
             await q.edit_message_text(MENU_TEXT, parse_mode=ParseMode.HTML, reply_markup=menu_keyboard(True, BOT_USERNAME))
@@ -3942,11 +3927,8 @@ async def scheduled(bot: Bot, state: dict) -> None:
         log.exception("crm job failed")
     try:
         WS.ADMIN_IDS = ADMIN_IDS
-<<<<<<< HEAD
         if WS.root(state)["stage"] != "off":
             await WR.job(state, now)          # 🗞 stakes, coupons, free shares, management: read from the papers every 15 min
-=======
->>>>>>> origin/claude/mika-egx
         await WS.job(bot, state, now, send)   # ♟️ alerts members asked the workshop for (opt-in only)
     except Exception:
         log.exception("workshop job failed")

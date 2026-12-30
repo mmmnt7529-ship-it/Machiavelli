@@ -3,37 +3,23 @@ numbers are from, what is NOT known, and the shortest useful next step. Numbers 
 A screen is f(w, arg) → (text, rows); rows = [[(label, callback or https link)]]. Runs in a thread: it may fetch, it never sends."""
 from __future__ import annotations
 
-<<<<<<< HEAD
 import re
 from datetime import date, datetime, timezone
-=======
-from datetime import datetime, timezone
->>>>>>> origin/claude/mika-egx
 from decimal import Decimal as D
 from html import escape
 from statistics import median
 
-<<<<<<< HEAD
 from . import bizdesk as BZ, evidence as E, wcalc as K, wire as WR, wsdata as W
-=======
-from . import evidence as E, wcalc as K, wsdata as W
->>>>>>> origin/claude/mika-egx
 from .symbols import display, px
 from .wtext import NAMES_AR
 
 ASK = "إيه اللي محيّرك في السهم؟ اكتب الاسم أو الكود، أو اختار من هنا."
 FOOT = "<i>معلومات وحسابات، مش توصية شراء أو بيع.</i>"
 SCREENS: dict = {}
-<<<<<<< HEAD
 MAKER = "https://amwalalghad.com/?p=1002767"
 TOOL_AR = {"why": "ليه السعر اتغيّر", "rt": "الحقوق", "sp": "التجزئة والمجاني والكوبون", "pg": "الشارت غير التطبيق", "od": "الأمر متنفذش", "dp": "أقدر أصفّي",
            "av": "المتوسط", "wh": "مين ماسك الشركة", "fn": "الأرباح ونصيب السهم", "vo": "الحركة واسعة ولا صفقة", "bk": "الاختراق", "nw": "الخبر اتغيّر",
            "pt": "محفظتي والسوق", "st": "السهم", "ch": "إيه اتغيّر", "pl": "نبض الجلسة", "qz": "اختبر نفسك", "ls": "السهم اتشال", "hm": "مين زوّد ومين قلّل", "cl": "كوبونات ومجاني جاي"}
-=======
-TOOL_AR = {"why": "ليه السعر اتغيّر", "rt": "الحقوق", "sp": "التجزئة والمجاني والكوبون", "pg": "الشارت غير التطبيق", "od": "الأمر متنفذش", "dp": "أقدر أصفّي",
-           "av": "المتوسط", "wh": "مين ماسك الشركة", "fn": "الأرباح ونصيب السهم", "vo": "الحركة واسعة ولا صفقة", "bk": "الاختراق", "nw": "الخبر اتغيّر",
-           "pt": "محفظتي والسوق", "st": "السهم", "ch": "إيه اتغيّر", "pl": "نبض الجلسة", "qz": "اختبر نفسك", "ls": "السهم اتشال"}
->>>>>>> origin/claude/mika-egx
 
 
 # which question a screen belongs to: «من الأول» and follow-ups stay on it
@@ -114,12 +100,8 @@ def stamp(w, q, two: bool | None = None) -> str:
 
 
 def rate(tool: str, sym: str = "") -> list:
-<<<<<<< HEAD
     """Two small thumbs; the keyboard puts them on the «back» row, so every tool's own buttons are what stands out."""
     return [("👍 فادني", f"ws:ok:{tool}"), ("👎 لسه", f"ws:no:{tool}")]
-=======
-    return [("✅ المشكلة اتحلت", f"ws:ok:{tool}"), ("❌ لسه", f"ws:no:{tool}")]
->>>>>>> origin/claude/mika-egx
 
 
 def gone(sym: str):
@@ -146,13 +128,9 @@ def home(w, arg=""):
         t += f"\n\nآخر سهم كنا فيه: <b>{nm(last)}</b>. اكتب «كمّل» ونكمل من مكاننا."
     return t, [[("🔎 حلّل سهم", "ws:pick"), ("🆘 عندي مشكلة", "ws:prob")],
                [("🆕 إيه اتغيّر؟", "ws:ch"), ("💓 نبض الجلسة", "ws:pl")],
-<<<<<<< HEAD
                [("👥 مين زوّد ومين قلّل", "ws:hm"), ("💵 كوبونات ومجاني جاي", "ws:cl")],
                [("⭐ متابعتي", "ws:my"), ("🌍 مصر والعالم", "ws:wo")],
                *([[("🏢 مركز قرارات الشركات", "bz:home")]] if BZ.on(w.state, w.uid, (w.uid,) if w.admin else ()) else []),
-=======
-               [("⭐ متابعتي", "ws:my"), ("🌍 مصر والعالم", "ws:wo")],
->>>>>>> origin/claude/mika-egx
                [("🧰 كل الأدوات", "ws:all"), ("👤 حسابي", "ws:me")]]
 
 
@@ -442,7 +420,6 @@ def sp(w, sym):
               f". السعر بينقسم، والعدد بيزيد، وقيمة مركزك نفسها.\n{E.weakest([f['split.new'], f['split.old']])}\n{E.sources([f['split.new']])}")
     elif jp:
         t += f"يوم {E.dmy(jp[-1][0])} السعر نط من {price(jp[-1][1])} لـ{price(jp[-1][2])}. ده شكل تعديل، بس مفيش عندي مستند يأكد نوعه.\n{E.LABEL['press']}"
-<<<<<<< HEAD
         near = [e for e in WR.of(w.state, sym, "cash", "free", "split", "right") if e.get("end") and abs((date.fromisoformat(e["end"]) - date.fromisoformat(jp[-1][0])).days) <= 5]
         if near:
             t = t.rsplit(" ده شكل تعديل", 1)[0] + f" وده جاي مع إجراء منشور في نفس الأيام:\n{act(w, near[0])}"
@@ -470,14 +447,6 @@ def sp(w, sym):
         t += "\n\n<b>تعديل سعر مسجل عند Yahoo بس</b>\n" + "\n".join(f"• {E.dmy(d_)}: كل سهم بقى {v:g}" for d_, _, v in ya[:3])
     t = re.sub(r"\n{3,}", "\n\n", t)
     return t + f"\n\n{read_at(w)}", [[("🔀 احسب التجزئة", f"ws:sm:{sym}"), ("💵 احسب كوبونك", f"ws:cm:{sym}")], [("🎟 احسب الحق", f"ws:rm:{sym}"), ("📅 السوق كله", "ws:cl")], [("🔔 بلّغني لو نزل جديد", f"ws:fa:{sym}|facts")], rate("sp")]
-=======
-    else:
-        t += "مفيش عندي مستند تجزئة أو مجاني أو حق للسهم ده، ومفيش قفزة أكبر من حدود الجلسة في آخر 10 جلسات."
-    if "coupon.amount" in f:
-        t += "\n\n" + "\n".join(E.line(f[k]) for k in ("coupon.amount", "coupon.ex_date", "coupon.pay_date") if k in f) + "\n" + E.sources([f["coupon.amount"]])
-    w.data["split"] = [str(E.value(f["split.new"])), str(E.value(f["split.old"]))] if "split.new" in f and "split.old" in f else None
-    return t + "\n\nمعاك الأرقام؟ احسبها هنا:", [[("🔀 تجزئة أو مجاني", f"ws:sm:{sym}"), ("💵 كوبون", f"ws:cm:{sym}")], [("🎟 حق اكتتاب", f"ws:rm:{sym}"), ("📰 أخباره", f"n:{sym}")], rate("sp")]
->>>>>>> origin/claude/mika-egx
 
 
 @screen("ls")
@@ -729,7 +698,6 @@ def ar(w, sym):
 
 # ---------- who holds the company ----------
 
-<<<<<<< HEAD
 def read_at(w) -> str:
     """When the papers were last read by the bot itself, and since when."""
     t = WR.fresh(w.state)
@@ -757,13 +725,10 @@ def holders(evs: list[dict]) -> list[dict]:
     return sorted([e for e in seen.values() if e["b"] > 0], key=lambda e: -e["b"])
 
 
-=======
->>>>>>> origin/claude/mika-egx
 @screen("wh")
 def wh(w, sym):
     if x := need(w, "wh", sym):
         return x
-<<<<<<< HEAD
     f, q, evs = E.facts(w.state, sym), W.quote(sym), WR.of(w.state, sym, "own")
     t = [f"👥 <b>مين ماسك {nm(sym)}؟</b>\n"]
     ow = [x for k, x in f.items() if k.startswith("owner:")]
@@ -841,28 +806,6 @@ def cl(w, arg=""):
     syms = list(dict.fromkeys(e["s"] for e in page))[:4]
     nav = ([("➡️ الأقرب", f"ws:cl:{p - 1}")] if p else []) + ([("الأبعد ⬅️", f"ws:cl:{p + 1}")] if len(evs) > p * 8 + 8 else [])
     return t + f"\n\nأكّد الميعاد مع شركتك قبل ما تتصرف.\n{read_at(w)}", [[(nm(s), f"ws:sp:{s}") for s in syms[i:i + 2]] for i in range(0, len(syms), 2)] + [nav]
-=======
-    f, q = E.facts(w.state, sym), W.quote(sym)
-    t = [f"👥 <b>مين ماسك {nm(sym)}؟</b>\n"]
-    roles = [f[k] for k in ("chair", "ceo", "md", "acting") if k in f]
-    t.append("<b>1. الإدارة</b>\n" + ("\n".join(f"{E.line(x)} ({E.dmy(x.get('effective_at') or x.get('published_at'))})" for x in roles) if roles else "مفيش عندي إفصاح مراجَع بأسماء الإدارة."))
-    ow = [x for k, x in f.items() if k.startswith("owner:")]
-    tot = E.value(f.get("shares_total"))
-    if ow:
-        t.append("\n<b>2. الملكية المعلنة</b>\n" + "\n".join(f"{escape(x['field'][6:])}: {num(E.value(x), 0)} سهم" + (f" ({num(E.value(x) / tot * 100)}%)" if tot else "") + f" · بيانات {E.dmy(x.get('period_end') or x.get('published_at'))}" for x in ow[:6]))
-    else:
-        t.append("\n<b>2. الملكية المعلنة</b>\nالمستند التفصيلي غير متاح عندي" + (f"، بس فيه نموذج منشور عن {E.dmy(f['form.owners']['value'])}." if "form.owners" in f else "."))
-    if q and q.get("total_shares_outstanding_current"):
-        t.append(f"إجمالي الأسهم حسب TradingView: {big(q['total_shares_outstanding_current'])}")
-    t.append("\n<b>3. مين زوّد ومين قلّل؟</b>\n" + ("افتح المقارنة من تحت." if any(x.get("replaces") for x in ow) else "محتاج إفصاحين يتقارنوا. معاك رقمين؟ احسبهم من تحت."))
-    mk = f.get("maker")
-    t.append("\n<b>4. صانع السوق</b>\n" + (f"{E.line(mk)}\n{E.source(mk)}" if mk else "مفيش عندي إفصاح يحدد صانع سوق للسهم ده. ومش هخمّن اسم."))
-    src = roles + ow + ([f["form.owners"]] if "form.owners" in f else [])
-    if src:
-        t.append("\n<b>المصادر</b>\n" + E.sources(src))
-    link = [[("📄 افتح الإفصاح", src[0]["source_url"])]] if src else []
-    return "\n".join(t), link + [[("🧮 قارن نسبتين", f"ws:sk:{sym}"), ("🌊 مين بيحرّك السعر؟", f"ws:vo:{sym}")], [("🔔 بلّغني لو نزل إفصاح", f"ws:fa:{sym}|facts")], rate("wh")]
->>>>>>> origin/claude/mika-egx
 
 
 @screen("sk")
