@@ -2362,6 +2362,26 @@ def close_on(sym: str, day: str) -> float | None:
     return None
 
 
+def tv_adjusted(sym: str, day: str) -> float | None:
+    """TradingView's close for `day` as it shows it now (adjusted after bonus shares / splits), two fetches agree."""
+    from .market import tv_quote
+
+    def bars(q):
+        if not q:
+            return {}
+        d = {q["day"]: q["close"]}
+        if "bar1" in q:
+            d[q["bar1"]["day"]] = q["bar1"]["Close"]
+            d[q["day2"]] = q["close2"]
+        return d
+    a = bars(tv_quote(sym))
+    time.sleep(0.3)
+    b = bars(tv_quote(sym))
+    if day in a and day in b and a[day] and abs(a[day] - b[day]) <= 0.001 * a[day]:
+        return a[day]
+    return None
+
+
 def CH_players(state: dict) -> dict:
     return (state.get("challenge") or {}).get("players") or {}
 
@@ -4521,6 +4541,18 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
                     time.sleep(0.3)
                 return out, back
             closes, back = await asyncio.to_thread(fetch)
+            n_elec = CH.fix_elec_20261230(state)
+            if n_elec:
+                log.info("challenge: ELEC corporate action of 30-12 fixed for %d portfolios", n_elec)
+                for a in ADMIN_IDS | set(state["admins"]):
+                    await send(bot, a, f"🛠 تحدي ميكا: الكابلات (ELEC) كان عليها إجراء شركة يوم 30-12 وطلعتها الحقيقية "
+                                       f"(~+17٪ بأسعار TradingView المعدّلة) كانت متصفّرة. اتصلحت لـ {n_elec} محفظة.")
+            jumps = {s_: c["prices"][s_][0] for s_, px in closes.items() if c["prices"].get(s_) and c["prices"][s_][1]
+                     and abs(px / c["prices"][s_][1] - 1) > CH.JUMP}
+            adj = {}
+            if jumps:
+                adj = await asyncio.to_thread(lambda: {s_: tv_adjusted(s_, d_) for s_, d_ in jumps.items()})
+                log.info("challenge: corporate action on %s, TradingView adjusted closes %s", today, adj)
             fixed = CH.backfill(state, back)
             if fixed:
                 log.info("challenge: %d players got their real entry closes (%s)", len(fixed), ", ".join(sorted(back)))
@@ -4539,7 +4571,7 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
             if not closes:
                 log.warning("challenge: no confirmed closes for %s yet (%d stocks) — will retry", today, len(syms))
                 return
-            CH.apply_closes(state, today, closes)
+            CH.apply_closes(state, today, closes, adj)
             log.info("challenge scored for %s: %d/%d closes, %d players", today, len(closes), len(syms), len(c["players"]))
             for a in ADMIN_IDS | set(state["admins"]):
                 await send(bot, a, CH.admin_text(state, len(syms), len(closes)))

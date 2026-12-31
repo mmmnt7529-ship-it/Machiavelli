@@ -174,16 +174,23 @@ def needed_syms(state: dict) -> list[str]:
     return sorted({s for p in S(state)["players"].values() for s in p["picks"]})
 
 
-def apply_closes(state: dict, day: str, closes: dict[str, float]) -> None:
-    """Today's confirmed closes → players' entry prices (first close after joining) and latest values."""
+def apply_closes(state: dict, day: str, closes: dict[str, float], adj: dict[str, float] | None = None) -> None:
+    """Today's confirmed closes → players' entry prices (first close after joining) and latest values.
+    A jump >21% vs the stored close = a corporate action (bonus shares, split, rights). `adj[sym]` = TradingView's
+    ADJUSTED close of the stored day (two fetches agree): entry prices are scaled by adjusted/old, so the day's real
+    move counts (owner 2026-12-31: ELEC +17% on 30-12 showed 0%). Without it the move is neutralised as before."""
     c = S(state)
     for sym, px in closes.items():
         old = c["prices"].get(sym)
         ratio = px / old[1] if old and old[1] else 1.0
-        if old and abs(ratio - 1) > JUMP:            # bonus shares / split: keep everyone's result unchanged
+        if old and abs(ratio - 1) > JUMP:
+            a = (adj or {}).get(sym)
+            f = a / old[1] if a and abs(a / old[1] - 1) > 0.05 else ratio
             for p in c["players"].values():
                 if sym in p.get("base", {}):
-                    p["base"][sym] *= ratio
+                    p["base"][sym] *= f
+            c.setdefault("actions", []).append({"sym": sym, "day": day, "old": old, "new": px, "factor": round(f, 6),
+                                                "src": "tv_adjusted" if f != ratio else "neutralised"})
         c["prices"][sym] = [day, px]
     for p in c["players"].values():
         if not p["base"] and day >= p["base_day"]:
@@ -195,6 +202,25 @@ def apply_closes(state: dict, day: str, closes: dict[str, float]) -> None:
                 p["last"][s] = closes[s]
     c["scored"] = day
     c["entry_fix"] = day
+
+
+def fix_elec_20261230(state: dict) -> int:
+    """One-off (owner 2026-12-31): ELEC's corporate action on 30-12 was neutralised (base × 1.04/1.56), so its +17%
+    that day was lost. TradingView's adjusted close of 29-12 = 0.886869 (two fetches; 28-12 scaled by the same 0.5685),
+    so entries taken before 30-12 get × 0.886869/1.04 more. Returns the number of portfolios fixed (once)."""
+    c = S(state)
+    if c.get("fix_elec") or not (c["prices"].get("ELEC") and c["prices"]["ELEC"][0] >= "2026-12-30") or \
+            any(a.get("sym") == "ELEC" and a.get("src") == "tv_adjusted" for a in c.get("actions", [])):
+        return 0
+    n = 0
+    for p in c["players"].values():
+        # only entries that were neutralised (old ~1.56-1.62 scaled by 1.04/1.56 → ~1.04-1.08); never twice
+        if "ELEC" in p.get("base", {}) and p.get("base_day", "") < "2026-12-30" and 1.0 <= p["base"]["ELEC"] < 1.3:
+            p.setdefault("base_was", {})["ELEC"] = p["base"]["ELEC"]
+            p["base"]["ELEC"] *= 0.886869 / 1.04
+            n += 1
+    c["fix_elec"] = {"day": "2026-12-30", "factor": round(0.886869 / 1.04, 6), "players": n}
+    return n
 
 
 def late_entries(state: dict, today: str) -> dict[str, set[str]]:
