@@ -1706,8 +1706,17 @@ async def personal_button(bot: Bot, state: dict, q, data: str, cid: int) -> None
         except TelegramError:
             await send(bot, cid, msg)
     elif data.startswith("al:"):
-        _, sym, price = data.split(":")
-        text = await asyncio.to_thread(P.add_alert, state, cid, sym, float(price))
+        from math import isfinite
+        parts = data.split(":")
+        try:
+            price = float(parts[2]) if len(parts) == 3 else None
+        except ValueError:
+            price = None
+        if price is None or not isfinite(price) or price <= 0:
+            await q.answer("سعر التنبيه مش صالح. افتح تحليل السهم من جديد.", show_alert=True)
+            return
+        sym = parts[1]
+        text = await asyncio.to_thread(P.add_alert, state, cid, sym, price)
         try:
             await q.answer("🔔 اتعمل التنبيه")
         except TelegramError:
@@ -1966,7 +1975,7 @@ async def on_button(bot: Bot, q) -> None:
         await challenge_cmd(bot, STATE, q.from_user, chat_id, "")
     elif data == "ch:board":
         from . import challenge as CH
-        await send(bot, chat_id, CH.board_text(STATE, 20) or "الترتيب بيبدأ بعد أول إغلاق رسمي بعد ما الناس تشترك.")
+        await send(bot, chat_id, CH.board_text(STATE, 20) or "الترتيب لسه مش متاح. لازم أسعار نفس الجلسة تتأكد لكل الأسهم، وبعدها تظهر النتيجة.")
     elif data == "mg:chk":
         MG.CACHE.pop(q.from_user.id, None)
         if not MG.active(STATE) or await MG.is_member(bot, STATE, q.from_user.id):
@@ -4605,8 +4614,9 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
                      and abs(px / c["prices"][s_][1] - 1) > CH.JUMP}
             adj = {}
             if jumps:
-                adj = await asyncio.to_thread(lambda: {s_: tv_adjusted(s_, d_) for s_, d_ in jumps.items()})
-                log.info("challenge: corporate action on %s, TradingView adjusted closes %s", today, adj)
+                # A second fetch of one provider is not an independent confirmation.
+                adj = await asyncio.to_thread(lambda: {s_: close_on(s_, d_) for s_, d_ in jumps.items()})
+                log.info("challenge: possible corporate action on %s; same-date corroboration %s", today, adj)
             fixed = CH.backfill(state, back)
             if fixed:
                 log.info("challenge: %d players got their real entry closes (%s)", len(fixed), ", ".join(sorted(back)))

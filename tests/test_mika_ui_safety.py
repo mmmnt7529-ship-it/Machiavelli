@@ -93,6 +93,35 @@ class CallbackTests(TestCase):
         self.assertEqual(alerts, [])
 
 
+class CloseSourceTests(TestCase):
+    def test_same_day_only_and_nan_rejected(self):
+        class Series:
+            empty = False
+            def __init__(self, values):
+                self.values = values
+            def dropna(self):
+                return self
+            def items(self):
+                return self.values
+        def check(quotes, dates):
+            tv = mock.Mock(side_effect=quotes)
+            def ticker(_):
+                return NS(history=lambda **kw: {"Close": Series(dates)})
+            with mock.patch.dict(sys.modules, {"bot.market": NS(tv_quote=tv), "yfinance": NS(Ticker=ticker)}):
+                e = actual("bot/cron.py", {"close_on"}, {
+                    "__package__": "bot", "datetime": datetime, "time": NS(sleep=lambda _: None)})
+                return e["close_on"]("AAA", "2026-12-30")
+        quote = {"day": "2026-12-30", "close": 10., "volume": 99,
+                 "bar1": {"day": "2026-12-29", "Close": 9., "Volume": 50}}
+        same = (datetime(2026, 12, 30), 10.)
+        stale = (datetime(2026, 12, 29), 9.)
+        self.assertIsNone(check([quote, quote], [stale]))
+        self.assertIsNone(check([quote, quote], [(datetime(2026, 12, 29), 10.)]))
+        self.assertEqual(check([quote, quote], [same]), 10.)
+        bad = dict(quote, close=float("nan"))
+        self.assertIsNone(check([bad, bad], [same]))
+
+
 PICKS = list("ABCDE")
 DAY = "2026-12-30"
 PREV = "2026-12-29"

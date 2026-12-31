@@ -210,7 +210,7 @@ def stage_closes(state: dict, day: str, closes: dict[str, float]) -> dict[str, f
 def apply_closes(state: dict, day: str, closes: dict[str, float], adj: dict[str, float] | None = None) -> None:
     """Today's confirmed closes → players' entry prices (first close after joining) and latest values.
     A jump >21% vs the stored close = a corporate action (bonus shares, split, rights). `adj[sym]` = TradingView's
-    ADJUSTED close of the stored day (two fetches agree): entry prices are scaled by adjusted/old, so the day's real
+    restated close of the stored day (caller must corroborate across sources): entry prices are scaled by adjusted/old, so the day's real
     move counts. Without a corroborated adjustment the score is withheld, not neutralized."""
     c = S(state)
     if not all(valid_price(closes.get(s)) for s in needed_syms(state, day)) or not all(valid_price(v) for v in closes.values()):

@@ -210,6 +210,16 @@ def status_lines(state: dict, uid: str) -> list[str]:
         else:
             his = (x["sb"] if me_a else x["sa"]) if started(x["day"], t) else "🙈 مستخبي"
             L.append(f"⚔️ مبارزة #{k} يوم {x['day']}: إنت {my} ضد {_name(state, other, x)} {his}")
+    q = queued(state, uid)
+    if q:
+        L.append(f"🎲 في انتظار منافس · سهمك {q}")
+    recent = sorted(((k, x) for k, x in D(state)["list"].items()
+                     if uid in (x["a"], x.get("b")) and x["st"] in ("done", "void")),
+                    key=lambda row: (row[1].get("day", ""), int(row[0])), reverse=True)[:3]
+    for k, x in recent:
+        r = "ملغاة" if x["st"] == "void" else ("تعادل" if x["res"] == "draw" else
+             ("فوز" if x["res"] == ("a" if uid == x["a"] else "b") else "خسارة"))
+        L.append(f"📅 #{k} · {x['day']} · {r}")
     w, l, dr = record(state, uid)
     if w or l or dr:
         L.append(f"🏅 سجلك في المبارزات: {w} فوز · {l} خسارة · {dr} تعادل")
