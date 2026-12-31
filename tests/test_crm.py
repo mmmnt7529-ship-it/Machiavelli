@@ -6,6 +6,7 @@ import os
 import re
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -536,7 +537,8 @@ class Corrections(Base):
     """The production-audit findings of 2026-12-29."""
     async def test_trial_request_has_points(self):
         await self.say("عايز اجرب البرو اسبوع")
-        self.assertEqual(CRM.intent_score(CRM.lead(self.st, U))[0], 18)
+        self.assertEqual(CRM.intent_score(CRM.lead(self.st, U), NOW)[0], 18)
+        self.assertEqual(CRM.intent_score(CRM.lead(self.st, U), NOW + timedelta(hours=72))[0], 9)
 
     def test_engagement_differs_between_people(self):
         self.st["users"]["556"] = {"name": "x", "seen": "2026-12-20", "watch": ["COMI"]}
@@ -573,6 +575,12 @@ class Corrections(Base):
         pay["2"] = {**base, "price": 99, "at": "2026-12-17 21:00", "uid": 600}           # the offer
         pay["3"] = {**base, "price": 149, "list": 149, "at": "2026-12-28 10:00"}         # same person again = renewal
         PRO.S(self.st)["paid"].update({str(U): ["1", "3"], "600": ["2"]})
+        # Sale and refund timestamps use the real server clock; pin that clock
+        # to the synthetic ledger date so future days test the same period.
+        original_utc = CRM.utc
+        clock = mock.patch.object(CRM, "utc", side_effect=lambda t=None: original_utc(t or NOW))
+        clock.start()
+        self.addCleanup(clock.stop)
         await self.say("/sale 535", ADMIN)
         await self.say("/sale 535 تجديد", ADMIN)
         x = CRM.products(self.st, 30, 0, NOW)
@@ -583,7 +591,7 @@ class Corrections(Base):
         x = CRM.products(self.st, 30, 0, NOW)
         self.assertEqual((x["private"]["net"], x["bot"]["net"]), (535, 347))
         self.assertEqual(CRM.reconcile(self.st), [])
-        self.assertEqual(CRM.members(self.st)["private"], 1)
+        self.assertEqual(CRM.members(self.st, NOW)["private"], 1)
 
     def test_free_access_is_not_a_paid_subscription(self):
         self.st.setdefault("ref", {})["vip"] = {"901": "2099-01-01", "902": "2099-01-01"}
