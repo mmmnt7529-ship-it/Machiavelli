@@ -49,7 +49,7 @@ from .config import (
 )
 from .market import build_pulse, build_report_full, build_spec_report, build_watch
 from .analysis import (
-    MENU_TEXT, SECTORS, analyze_stock, menu_keyboard, sector_keyboard, stock_keyboard, symbols_keyboard,
+    MENU_TEXT, STOCKS_TEXT, SECTORS, analyze_stock, menu_keyboard, menu_page, stocks_keyboard, sector_keyboard, stock_keyboard, symbols_keyboard,
 )
 from . import features as F
 from . import calls as CALLS
@@ -136,6 +136,8 @@ def migrate(obj):
 def load_state() -> dict:
     empty = {"offset": 0, "subscribers": [], "last_report": "", "admins": [], "channels": [], "last_engage": "", "users": {}, "alerts": [], "pf": {}, "moved": {}, "hits": {}, "stopped": []}
     if not STATE_PATH.exists():
+        if os.environ.get("GITHUB_ACTIONS"):
+            raise Unreadable("saved production state is missing")
         return empty
     def read(raw: bytes) -> dict:
         return migrate({**empty, **json.loads(_fernet().decrypt(raw))})
@@ -177,7 +179,7 @@ def money_key(state: dict) -> str:
     """Changes when something must not be lost with the machine: a payment sent, decided or refunded, days added or taken, a WhatsApp
     member record, or somebody withdrawing (or giving) their consent."""
     c, p = state.get("crm") or {}, state.get("pro") or {}
-    return json.dumps([[[x.get("status"), x.get("partial")] for x in p.get("pay", {}).values()], p.get("want"), p.get("numbers"), (state.get("wa") or {}).get("mem"), (state.get("wa") or {}).get("number"),
+    return json.dumps([[[x.get("status"), x.get("partial"), x.get("refund_events")] for x in p.get("pay", {}).values()], p.get("want"), p.get("numbers"), (state.get("wa") or {}).get("mem"), (state.get("wa") or {}).get("number"),
                        c.get("sales"), c.get("refq"), (state.get("ref") or {}).get("vip"), sorted(state.get("stopped", [])), {k: x.get("consent") for k, x in c.get("leads", {}).items() if x.get("consent")}], sort_keys=True)
 
 
@@ -216,9 +218,8 @@ async def send(bot: Bot, chat_id, text: str, photo: bool = False, markup=None, r
 async def broadcast(bot: Bot, state: dict, text: str, markup=None, promo: bool = False) -> tuple[int, int]:
     """`promo` = this sells something: checked again right before each send, so a «no offers» written a minute ago counts."""
     sent = failed = 0
-    sleep = CARE.asleep(state)   # 😴 asked to stop / never answered the care question: kept, but not messaged
     for chat_id in list(state["subscribers"]):
-        if chat_id in sleep or (promo and CRM.no_promos(state, chat_id)):
+        if chat_id in CARE.asleep(state) or chat_id in state.get("stopped", []) or (promo and (not CRM.promos_on(state) or CRM.no_promos(state, chat_id) or not CRM.agreed(state, chat_id, "pro"))):
             continue
         if await send(bot, chat_id, text, markup=markup):
             sent += 1
@@ -346,12 +347,10 @@ async def handle(bot: Bot, state: dict, msg) -> None:
     join = InlineKeyboardMarkup(rows)
 
     if cmd == "/admin" and private and user:
-        # First person to send /admin becomes the admin (only while no admin exists)
+        # Only a pre-authorized operator may administer the bot. Empty admin
+        # configuration is a deployment error, not an open owner registration.
         if not admins:
-            state["admins"].append(user.id)
-            await send(bot, chat.id, "👑 بقيت أدمن البوت.\n\n"
-                       "/stats لوحة الإحصائيات\n/broadcast نص — رسالة لكل المشتركين\n"
-                       "/sendnow ابعت التقرير دلوقتي\n/pre معاينة تقرير ما قبل الجلسة (ليك بس)\n/emails ملف إيميلات اللي وافقوا (ليك بس)\n/announce نص — إعلان مثبت بإشعار في الجروبات + في الخاص للمشتركين\n/announce (من غير نص) انشر تعريف البوت في الجروبات\n/invite (جوه الجروب) رسالة اشتراك مثبتة")
+            await send(bot, chat.id, "إدارة البوت مش متظبطة. صاحب البوت لازم يحدد ADMIN_IDS في إعدادات التشغيل.")
         elif admin:
             await send(bot, chat.id, "👑 إنت أدمن بالفعل.")
         else:
@@ -377,8 +376,11 @@ async def handle(bot: Bot, state: dict, msg) -> None:
                 await send(bot, chat.id, text, markup=kb)
             elif arg == "tahadi":
                 await challenge_cmd(bot, state, user, chat.id, "")
+            elif arg == "duel":
+                await duel_text(bot, state, user, chat.id, None, "")
             elif arg.startswith("dl") and arg[2:].isdigit():   # ⚔️ a one-day duel invite
                 from . import duel as DU
+                DU.expire(state)
                 x = DU.D(state)["list"].get(arg[2:])
                 if x and x["st"] == "open" and x["a"] != str(user.id):
                     await send(bot, chat.id, DU.invite_text(state, arg[2:]), markup=duel_kb())
@@ -1133,6 +1135,7 @@ def help_keyboard() -> InlineKeyboardMarkup:
         [InlineKeyboardButton("🔑 ادخل الجروب الخاص مجانًا", callback_data="key")],
         [InlineKeyboardButton("📚 شرح المؤشرات", callback_data="g"),
          InlineKeyboardButton("❓ كل الأوامر", callback_data="h")],
+        [InlineKeyboardButton("⬅️ الرئيسية", callback_data="menu:home")],
     ])
 
 
@@ -1676,9 +1679,14 @@ async def send_portfolio(bot: Bot, state: dict, cid: int) -> None:
     await send(bot, cid, text, markup=symbols_keyboard(syms, True, BOT_USERNAME))
 
 
+def alert_key(alert: dict) -> str:
+    """Fingerprint the alert, not its mutable position in the list."""
+    return hashlib.sha256(json.dumps(alert, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()[:20]
+
+
 async def send_alerts(bot: Bot, state: dict, cid: int) -> None:
     text, btns = P.list_alerts(state, cid)
-    rows = [[InlineKeyboardButton(label, callback_data=f"da:{i}")] for i, label in btns]
+    rows = [[InlineKeyboardButton(label, callback_data=f"da:{i}:{alert_key(state['alerts'][i])}")] for i, label in btns]
     rows.append([InlineKeyboardButton("📋 كل الأسهم", callback_data="m")])
     await send(bot, cid, text, markup=InlineKeyboardMarkup(rows))
 
@@ -1697,16 +1705,27 @@ async def personal_button(bot: Bot, state: dict, q, data: str, cid: int) -> None
         except TelegramError:
             await send(bot, cid, msg)
     elif data.startswith("al:"):
-        _, sym, price = data.split(":")
-        text = await asyncio.to_thread(P.add_alert, state, cid, sym, float(price))
+        from math import isfinite
+        parts = data.split(":")
+        try:
+            price = float(parts[2]) if len(parts) == 3 else None
+        except ValueError:
+            price = None
+        if price is None or not isfinite(price) or price <= 0:
+            await q.answer("سعر التنبيه مش صالح. افتح تحليل السهم من جديد.", show_alert=True)
+            return
+        sym = parts[1]
+        text = await asyncio.to_thread(P.add_alert, state, cid, sym, price)
         try:
             await q.answer("🔔 اتعمل التنبيه")
         except TelegramError:
             pass
         await send(bot, cid, text, markup=quick_menu())
     elif data.startswith("da:"):
-        i = int(data[3:])
-        if 0 <= i < len(state["alerts"]) and state["alerts"][i]["uid"] == cid:
+        match = re.fullmatch(r"da:([0-9]{1,8}):([0-9a-f]{20})", data)
+        i = int(match[1]) if match else -1
+        if (match and 0 <= i < len(state["alerts"]) and state["alerts"][i]["uid"] == cid
+                and alert_key(state["alerts"][i]) == match[2]):
             a = state["alerts"].pop(i)
             try:
                 await q.answer(f"🗑 اتمسح تنبيه {a['sym']}")
@@ -1804,8 +1823,17 @@ async def send_spec(bot: Bot, chat_id, private: bool, reply_to=None) -> None:
 
 
 async def on_button(bot: Bot, q) -> None:
-    """Inline button presses (private chats)."""
+    """Personal actions cannot run on group/channel/inline messages, even for admins."""
     data = q.data or ""
+    chat = getattr(q.message, "chat", None)
+    private = getattr(chat, "type", "") == "private" and chat.id == q.from_user.id
+    public = data in ("rp", "news", "report", "spec", "ch:board", "tr") or data.startswith(("a:", "n:"))
+    if not chat or (not private and not public):
+        try:
+            await q.answer("الزرار ده في الخاص فقط. افتح @" + BOT_USERNAME + " واختار الأداة من الرئيسية.", show_alert=True)
+        except TelegramError:
+            pass
+        return
     try:
         if not data.startswith(("w:", "al:", "da:", "im:", "pro:ok:", "pro:no:", "rp")):  # these answer with their own toast
             await q.answer("⏳ ثانية واحدة..." if data.startswith(("a:", "spec", "report")) else None)
@@ -1865,11 +1893,12 @@ async def on_button(bot: Bot, q) -> None:
         if chat_id == q.from_user.id:      # private only: nobody's numbers in a group
             await WS.button(bot, STATE, q, data, send, ADMIN_IDS)
         return
-    if data == "m":
+    if data == "m" or data.startswith("menu:"):
+        text, kb = (STOCKS_TEXT, stocks_keyboard()) if data == "m" else menu_page(data[5:], BOT_USERNAME)
         try:
-            await q.edit_message_text(MENU_TEXT, parse_mode=ParseMode.HTML, reply_markup=menu_keyboard(True, BOT_USERNAME))
+            await q.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=kb)
         except TelegramError:
-            await send(bot, chat_id, MENU_TEXT, markup=menu_keyboard(True, BOT_USERNAME))
+            await send(bot, chat_id, text, markup=kb)
     elif data == "news":
         from . import news as N
         items = await asyncio.to_thread(N.latest, 72)
@@ -1883,15 +1912,18 @@ async def on_button(bot: Bot, q) -> None:
     elif data == "pro":
         text, kb = PRO.menu(STATE, q.from_user.id)
         await send(bot, chat_id, text, markup=kb)
-    elif data == "ch:img":
+    elif data in ("ch:img", "ch:img:photo"):
         from . import challenge as CH, sharecard as SC
         cd = CH.card_data(STATE, q.from_user.id)
         if not cd:
-            await send(bot, chat_id, "الصورة للاعبين في التحدي. ادخل الأول: ابعت <code>تحدي</code> وبعدها 5 أسهم 🙏")
+            text = ("مستنيين أسعار إغلاق كاملة قبل ما نطلع بطاقة ترتيبك."
+                    if str(q.from_user.id) in CH_players(STATE)
+                    else "الصورة للاعبين في التحدي. ادخل الأول: ابعت <code>تحدي</code> وبعدها 5 أسهم 🙏")
+            await send(bot, chat_id, text, markup=challenge_kb(q.from_user.id))
         else:
             u = q.from_user
-            name = cd["name"] if cd["custom"] else (CH.clean_name(u.full_name) or cd["name"])
-            photo = await tg_photo(bot, u.id)
+            name = cd["name"] if cd["custom"] else f"لاعب {cd['no']:03d}"
+            photo = await tg_photo(bot, u.id) if data == "ch:img:photo" else None
             await send(bot, chat_id, "⏳ بجهّز صورتك بجودة عالية…")
             img = await asyncio.to_thread(SC.rank_card, name, cd["rank"], cd["total"], cd["pct"], cd["picks"],
                                           cd["after"], BOT_USERNAME, photo, cd["value"], cd["pick_pcts"], cd["no"], cd["duels"])
@@ -1900,8 +1932,7 @@ async def on_button(bot: Bot, q) -> None:
                 tips.append("🆕 لسه مفيش ترتيب: سعر دخولك إغلاق " + cd["after"] + "، وبعد الإغلاق اللي بعده دوس الزرار تاني "
                             "تطلعلك الصورة بمركزك ونسبتك.")
             if not photo:
-                tips.append("📸 صورتك مش ظاهرة للبوت، فحطّينا أول حروف اسمك. عشان تطلع صورتك: حط صورة بروفايل على تليجرام "
-                            "وخلّيها ظاهرة (الإعدادات ← الخصوصية ← صورة البروفايل ← الكل)، وبعدين دوس الزرار تاني.")
+                tips.append("📸 النسخة دي من غير صورة بروفايل. لو حابب تستخدم صورتك باختيارك، دوس زرار الصورة الشخصية. مش محتاج تغيّر إعدادات الخصوصية.")
             if not cd["custom"]:
                 tips.append("✍️ عاوز اسمك الثنائي بدل اسم تليجرام؟ ابعت: <code>اسمي أحمد محمود</code>")
             cap = ("🖼 صورتك بترتيبك الحقيقي في تحدي ميكا. ابعتها واتساب أو حطها ستوري، واللينك اللي عليها بيودّي على البوت."
@@ -1923,6 +1954,14 @@ async def on_button(bot: Bot, q) -> None:
         await send(bot, chat_id, "🔕 تمام، «أول بأول» وقف. ترجّعه من هنا وقت ما تحب." if data == "pm:off"
                    else "🔔 «أول بأول» رجع شغال.", markup=InlineKeyboardMarkup([[InlineKeyboardButton(
                        "🔔 رجّع «أول بأول»" if data == "pm:off" else "🔕 وقّفه", callback_data="pm:on" if data == "pm:off" else "pm:off")]]))
+    elif data == "ch:join":
+        from . import challenge as CH
+        if str(q.from_user.id) in CH_players(STATE):
+            await challenge_cmd(bot, STATE, q.from_user, chat_id, "")
+        elif not CH.open_for_join():
+            await send(bot, chat_id, "التسجيل في الموسم ده قفل.", markup=challenge_kb(q.from_user.id))
+        else:
+            await send(bot, chat_id, "اختار 5 أسهم مختلفة واكتب أكوادهم في رسالة واحدة تبدأ بكلمة تحدي. مثال للتنسيق فقط، مش ترشيحات: <code>تحدي COMI ETEL SWDY TMGH FWRY</code>")
     elif data == "ch:rules":
         from . import challenge as CH
         await send(bot, chat_id, CH.rules_text(), markup=challenge_kb(q.from_user.id if str(q.from_user.id) in CH_players(STATE) else None))
@@ -1935,7 +1974,7 @@ async def on_button(bot: Bot, q) -> None:
         await challenge_cmd(bot, STATE, q.from_user, chat_id, "")
     elif data == "ch:board":
         from . import challenge as CH
-        await send(bot, chat_id, CH.board_text(STATE, 20) or "الترتيب بيبدأ بعد أول إغلاق رسمي بعد ما الناس تشترك.")
+        await send(bot, chat_id, CH.board_text(STATE, 20) or "الترتيب لسه مش متاح. لازم أسعار نفس الجلسة تتأكد لكل الأسهم، وبعدها تظهر النتيجة.")
     elif data == "mg:chk":
         MG.CACHE.pop(q.from_user.id, None)
         if not MG.active(STATE) or await MG.is_member(bot, STATE, q.from_user.id):
@@ -2008,7 +2047,10 @@ async def on_button(bot: Bot, q) -> None:
     elif data == "em:del":
         await send(bot, chat_id, EM.remove(STATE, q.from_user.id), markup=menu_keyboard(True, BOT_USERNAME))
     elif data.startswith("s:"):
-        i = int(data[2:])
+        i = int(data[2:]) if data[2:].isascii() and data[2:].isdigit() and len(data[2:]) <= 4 else -1
+        if not 0 <= i < len(SECTORS):
+            await send(bot, chat_id, "القطاع ده اتغير. اختار من القايمة الجديدة.", markup=stocks_keyboard())
+            return
         title = SECTORS[i][0]
         text = f"{title}\n👇 دوس على السهم علشان تشوف تحليله"
         try:
@@ -2034,7 +2076,7 @@ async def on_button(bot: Bot, q) -> None:
     elif data == "tr":
         await send_trending(bot, STATE, chat_id)
     elif data.startswith("a:"):
-        await show_stock(bot, chat_id, data[2:])
+        await show_stock(bot, chat_id, data[2:], private=private)
     elif data.startswith("im:"):
         INT.mute(STATE, q.from_user.id, data[3:])
         try:
@@ -2043,9 +2085,9 @@ async def on_button(bot: Bot, q) -> None:
         except TelegramError:
             pass
     elif data == "spec":
-        await send_spec(bot, chat_id, True)
+        await send_spec(bot, chat_id, private)
     elif data == "report":
-        await send_report(bot, chat_id, True)
+        await send_report(bot, chat_id, private)
     else:
         await personal_button(bot, STATE, q, data, chat_id)
 
@@ -2326,9 +2368,8 @@ def pick_close(sym: str, day: str) -> tuple[float, float] | None:
 
 
 def close_on(sym: str, day: str) -> float | None:
-    """Official close of `sym` on session `day` (one of TradingView's last 3 sessions), even when Yahoo lags:
-    two separate TradingView fetches must give the same close for that dated bar, and Yahoo's own series must hold
-    the same close within a day of it, or (Yahoo behind) its last close must equal an earlier TradingView close."""
+    """Dated close corroborated by TradingView and Yahoo for the SAME session, not an official exchange feed."""
+    from math import isfinite
     from .market import tv_quote
     import yfinance as yf
 
@@ -2338,12 +2379,14 @@ def close_on(sym: str, day: str) -> float | None:
         d = {q["day"]: (q["close"], q["volume"])}
         if "bar1" in q:
             d[q["bar1"]["day"]] = (q["bar1"]["Close"], q["bar1"]["Volume"])
-            d[q["day2"]] = (q["close2"], 1)
+            if q.get("day2") and q.get("close2"):
+                d[q["day2"]] = (q["close2"], 1)  # historical volume unavailable; corroboration required below
         return d
     a = bars(tv_quote(sym))
     time.sleep(0.3)
     b = bars(tv_quote(sym))
-    if day not in a or day not in b or abs(a[day][0] - b[day][0]) > 0.001 * a[day][0] or a[day][1] <= 0:
+    if (day not in a or day not in b or not all(isfinite(v) and v > 0 for v in (a[day][0], b[day][0]))
+            or abs(a[day][0] - b[day][0]) > 0.001 * a[day][0] or a[day][1] <= 0 or b[day][1] <= 0):
         return None
     px = a[day][0]
     try:
@@ -2354,11 +2397,8 @@ def close_on(sym: str, day: str) -> float | None:
         return None
     d0 = datetime.strptime(day, "%Y-%m-%d").date()
     for ts, v in y.items():
-        if abs((ts.date() - d0).days) <= 1 and abs(float(v) - px) <= 0.005 * px:
+        if ts.date() == d0 and isfinite(float(v)) and abs(float(v) - px) <= 0.005 * px:
             return px
-    last = float(y.iloc[-1])
-    if y.index[-1].date() < d0 and any(dd < day and abs(last - c) <= 0.005 * c for dd, (c, _) in a.items()):
-        return px          # Yahoo behind: its last close is one of TradingView's earlier closes (same stock)
     return None
 
 
@@ -4251,8 +4291,10 @@ def duel_kb(k: str | None = None, uid: int | None = None) -> InlineKeyboardMarku
     if k:
         rows.append([InlineKeyboardButton("🖼 صورة المبارزة (VS) للستوري", callback_data=f"dl:img:{k}")])
     rows += [[InlineKeyboardButton("⚔️ مبارزة جديدة · اختار سهمك", callback_data="dl:new")],
-             [InlineKeyboardButton("📜 قواعد المبارزة وإزاي بتتحسب", callback_data="dl:rules")],
-             [InlineKeyboardButton("🏆 تحدي ميكا · محفظتي وترتيبي", callback_data="ch:me")]]
+             [InlineKeyboardButton("📋 مبارزاتي", callback_data="dl:my"),
+              InlineKeyboardButton("📜 القواعد", callback_data="dl:rules")],
+             [InlineKeyboardButton("🏆 تحدي ميكا · محفظتي وترتيبي", callback_data="ch:me")],
+             [InlineKeyboardButton("⬅️ الرئيسية", callback_data="menu:home")]]
     return InlineKeyboardMarkup(rows)
 
 
@@ -4290,7 +4332,9 @@ async def duel_text(bot: Bot, state: dict, user, cid: int, k: str | None, arg: s
         if x["a"] == uid:
             await send(bot, cid, "مينفعش تبارز نفسك 😄 ابعت اللينك لصاحبك.")
             return
-        DU.accept(state, k, uid, sym, duel_name(state, user))
+        if DU.accept(state, k, uid, sym, duel_name(state, user)) is None:
+            await send(bot, cid, "المبارزة مبقتش متاحة أو وصل لاعب للحد اليومي. جرّب واحدة جديدة.", markup=duel_kb())
+            return
         await duel_set_notice(bot, state, k)
         return
     DU.D(state).setdefault("draft", {})[uid] = sym
@@ -4305,7 +4349,10 @@ async def duel_button(bot: Bot, state: dict, user, cid: int, what: str) -> None:
     from . import duel as DU, sharecard as SC
     uid = str(user.id)
     d = DU.D(state)
-    if what == "rules":
+    DU.expire(state)
+    if what == "my":
+        await duel_text(bot, state, user, cid, None, "")
+    elif what == "rules":
         await send(bot, cid, DU.rules(), markup=duel_kb())
     elif what == "new":
         await send(bot, cid, "⚔️ ابعت السهم اللي هتنافس بيه، كده:\n<code>مبارزة COMI</code>\n\n(سهم واحد من أكبر 180 سهم)")
@@ -4342,14 +4389,15 @@ async def duel_button(bot: Bot, state: dict, user, cid: int, what: str) -> None:
             await send(bot, cid, "صورة المبارزة بتطلع بعد ما الجلسة بتاعتها تفتح 🙏")
             return
         await send(bot, cid, "⏳ بجهّز صورة المبارزة…")
-        pa, pb = await tg_photo(bot, int(x["a"])), await tg_photo(bot, int(x["b"]))
+        # Do not turn somebody else's profile photo/name into a shareable image.
+        pa = pb = None
         done = x["st"] == "done"
         img = await asyncio.to_thread(SC.duel_card,
-                                      {"name": DU.plain_name(state, x["a"], x), "photo": pa, "sym": x["sa"], "pct": x.get("ra") if done else None},
-                                      {"name": DU.plain_name(state, x["b"], x), "photo": pb, "sym": x["sb"], "pct": x.get("rb") if done else None},
+                                      {"name": "لاعب A", "photo": pa, "sym": x["sa"], "pct": x.get("ra") if done else None},
+                                      {"name": "لاعب B", "photo": pb, "sym": x["sb"], "pct": x.get("rb") if done else None},
                                       x["day"], x.get("res") if done else None, BOT_USERNAME)
         try:
-            await bot.send_photo(cid, img, caption="⚔️ صورة المبارزة بالأرقام الرسمية. لعبة بفلوس افتراضية، مش توصية.",
+            await bot.send_photo(cid, img, caption="⚔️ صورة المبارزة حسب الإغلاقات المتحقق منها. لعبة بفلوس افتراضية، مش توصية.",
                                  reply_markup=duel_kb())
             await bot.send_document(cid, InputFile(io.BytesIO(img), filename=f"mika_duel_{k}.jpg"), caption="📥 بالجودة الكاملة")
         except TelegramError as e:
@@ -4423,10 +4471,16 @@ async def duel_job(bot: Bot, state: dict, today: str) -> None:
     background(run())
 
 
-def challenge_kb(uid: int | None = None) -> InlineKeyboardMarkup:
+def challenge_kb(uid: int | None = None, private: bool = True) -> InlineKeyboardMarkup:
     """Wide buttons, one per row, each saying what it opens (owner 2026-12-31: «خليها واسعة وفيها تفاصيل»)."""
     from urllib.parse import quote
     from . import challenge as CH, duel as DU
+    if not private:
+        return InlineKeyboardMarkup([
+            [InlineKeyboardButton("🏆 ادخل التحدي في الخاص", url=f"https://t.me/{BOT_USERNAME}?start=tahadi")],
+            [InlineKeyboardButton("⚔️ ابدأ مبارزة في الخاص", url=f"https://t.me/{BOT_USERNAME}?start=duel")],
+            [InlineKeyboardButton("📊 الترتيب", callback_data="ch:board")],
+        ])
     p = CH_players(STATE).get(str(uid)) if uid else None
     rows = []
     if p:
@@ -4436,12 +4490,12 @@ def challenge_kb(uid: int | None = None) -> InlineKeyboardMarkup:
         if r and v:
             me = f"🏆 محفظتي · المركز {r} من {len(b)} · {CH._pct(v)}"
         elif p.get("base"):
-            me = "🏆 محفظتي · أول يوم ليك (الترتيب من بكرة)"
+            me = "🏆 محفظتي · راجع حالة الإغلاق والترتيب"
         else:
             me = f"🏆 محفظتي · مستني إغلاق {p['base_day']}"
         rows.append([InlineKeyboardButton(me, callback_data="ch:me")])
     else:
-        rows.append([InlineKeyboardButton("🏆 ادخل التحدي · 100 ألف افتراضي و5 أسهم", callback_data="ch:rules")])
+        rows.append([InlineKeyboardButton("🏆 ادخل التحدي · 100 ألف افتراضي و5 أسهم", callback_data="ch:join")])
     rows.append([InlineKeyboardButton(f"📊 الترتيب الكامل · {len(CH_players(STATE))} لاعب", callback_data="ch:board")])
     w, l, dr = DU.record(STATE, str(uid)) if uid else (0, 0, 0)
     rows.append([InlineKeyboardButton("⚔️ مبارزة يوم ضد يوم · سهم قصاد سهم" + (f" · {w}-{l}" if w or l else ""),
@@ -4451,9 +4505,11 @@ def challenge_kb(uid: int | None = None) -> InlineKeyboardMarkup:
         url = f"https://t.me/share/url?url={quote(link)}&text={quote(CH.share_text(STATE, uid))}"
         rows.append([InlineKeyboardButton("🥊 ابعت التحدي لصاحبك · لينك باسمك", url=url)])
         if CH.card_data(STATE, uid):
-            rows.append([InlineKeyboardButton("🖼 صورتي بترتيبي · جودة عالية للستوري", callback_data="ch:img")])
+            rows.append([InlineKeyboardButton("🖼 بطاقة ترتيبي (بدون صورة شخصية)", callback_data="ch:img")])
+            rows.append([InlineKeyboardButton("📸 بطاقة بصورتي الشخصية (اختياري)", callback_data="ch:img:photo")])
         rows.append([InlineKeyboardButton("✍️ اكتب اسمك اللي يطلع على الصورة", callback_data="ch:name")])
     rows.append([InlineKeyboardButton("📜 القواعد والجوايز (أول 3 = 30 يوم برو)", callback_data="ch:rules")])
+    rows.append([InlineKeyboardButton("⬅️ الرئيسية", callback_data="menu:home")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -4510,9 +4566,14 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
     from . import challenge as CH
     c = CH.S(state)
     if (CH_BUSY or not c["players"] or state.get("last_wrap") != today or today > CH.END_DAY
-            or (c.get("scored") == today and not CH.late_entries(state, today))):
+            or (c.get("scored") == today and CH.score_ready(state, today) and not CH.late_entries(state, today))):
         return
-    if c.get("scored") == today:   # scored, but some entries still miss their real close: retry (it used to give up after one try)
+    if c.get("scored") != today or not CH.score_ready(state, today):
+        tries = c.get("score_try") or ["", 0]
+        if tries[0] == today and time.time() - tries[1] < 300:
+            return
+        c["score_try"] = [today, int(time.time())]
+    if c.get("scored") == today and CH.score_ready(state, today):   # only a COMPLETE score can enter backfill-only mode
         tries = c.get("fix_try") if (c.get("fix_try") or [""])[0] == today else [today, 0, 0]
         if tries[1] >= 8 or time.time() - tries[2] < 900:
             return
@@ -4522,11 +4583,11 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
     async def run():
         global CH_BUSY
         try:
-            syms = CH.needed_syms(state)
-            late = CH.late_entries(state, today)     # players whose entry close was never recorded (Yahoo lagged)
-            if c.get("scored") == today:
+            syms = CH.needed_syms(state, today)
+            late = CH.late_entries(state, today)
+            fix_only = c.get("scored") == today and CH.score_ready(state, today)
+            if fix_only:
                 syms = sorted(set().union(*late.values())) if late else []
-            fix_only = c.get("scored") == today
 
             def fetch():
                 out, back = {}, {}
@@ -4541,21 +4602,26 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
                     time.sleep(0.3)
                 return out, back
             closes, back = await asyncio.to_thread(fetch)
-            n_elec = CH.fix_elec_20261230(state)
-            if n_elec:
-                log.info("challenge: ELEC corporate action of 30-12 fixed for %d portfolios", n_elec)
-                for a in ADMIN_IDS | set(state["admins"]):
-                    await send(bot, a, f"🛠 تحدي ميكا: الكابلات (ELEC) كان عليها إجراء شركة يوم 30-12 وطلعتها الحقيقية "
-                                       f"(~+17٪ بأسعار TradingView المعدّلة) كانت متصفّرة. اتصلحت لـ {n_elec} محفظة.")
+            # Do not auto-rewrite historical portfolios from a hard-coded corporate-action guess.
+            if not fix_only:
+                complete = CH.stage_closes(state, today, closes)
+                if complete is None:
+                    log.warning("challenge: waiting for complete dated closes (%s)", today)
+                    return
+                closes = complete
             jumps = {s_: c["prices"][s_][0] for s_, px in closes.items() if c["prices"].get(s_) and c["prices"][s_][1]
                      and abs(px / c["prices"][s_][1] - 1) > CH.JUMP}
             adj = {}
             if jumps:
-                adj = await asyncio.to_thread(lambda: {s_: tv_adjusted(s_, d_) for s_, d_ in jumps.items()})
-                log.info("challenge: corporate action on %s, TradingView adjusted closes %s", today, adj)
+                # A second fetch of one provider is not an independent confirmation.
+                adj = await asyncio.to_thread(lambda: {s_: close_on(s_, d_) for s_, d_ in jumps.items()})
+                log.info("challenge: possible corporate action on %s; same-date corroboration %s", today, adj)
             fixed = CH.backfill(state, back)
             if fixed:
                 log.info("challenge: %d players got their real entry closes (%s)", len(fixed), ", ".join(sorted(back)))
+            if today == CH.END_DAY and CH.late_entries(state, today):
+                log.warning("challenge final withheld: incomplete entry prices")
+                return
             if fix_only:      # already scored and posted today: just the entry fix, no second board
                 left = CH.late_entries(state, today)
                 log.info("challenge entry fix: %d fixed, still missing %s", len(fixed),
@@ -4571,7 +4637,11 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
             if not closes:
                 log.warning("challenge: no confirmed closes for %s yet (%d stocks) — will retry", today, len(syms))
                 return
-            CH.apply_closes(state, today, closes, adj)
+            try:
+                CH.apply_closes(state, today, closes, adj)
+            except ValueError as e:
+                log.warning("challenge score withheld: %s", e)
+                return
             log.info("challenge scored for %s: %d/%d closes, %d players", today, len(closes), len(syms), len(c["players"]))
             for a in ADMIN_IDS | set(state["admins"]):
                 await send(bot, a, CH.admin_text(state, len(syms), len(closes)))
@@ -4584,7 +4654,7 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
             if final:
                 text = CH.board_text(state, 10, "🏁 النتيجة النهائية لتحدي ميكا · الموسم الأول")
             if gid:
-                await send(bot, gid, text, markup=challenge_kb())
+                await send(bot, gid, text, markup=challenge_kb(private=False))
             if weekday == 3 or final:   # Thursday (and the last day): every group
                 for cid in await groups_only(bot, state):
                     await send(bot, cid, text, markup=MG.announce_keyboard(state) if gid and MG.S(state).get("link") else None)

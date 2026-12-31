@@ -420,7 +420,7 @@ async def panel(bot, state: dict, uid: int, data: str, send, bot_username: str, 
         done = [V.add(state, x, uid, imported=True) for x in rows]
         ok = sum(bool(ref) for ref, _ in done)
         await send(bot, uid, f"✅ اتسجل {ok} عضو." + (f" و{len(done) - ok} ما اتسجلوش (مكررين)." if ok < len(done) else "") + "\n\nاللوحة: /vip")
-    elif a[1] == "rf" and len(a) == 3:             # «the money went back»: checked again and applied once
+    elif a[1] == "rf" and len(a) in (3, 4):             # checked again and applied once
         if a[2].startswith("P"):
             sale = next((x for x in CRM.S(state)["sales"] if x.get("id") == a[2]), None)
             if not sale or sale.get("back"):
@@ -430,8 +430,16 @@ async def panel(bot, state: dict, uid: int, data: str, send, bot_username: str, 
             CRM.audit(state, uid, "refund", pid=a[2], price=sale["price"])
             await show(bot, uid, f"↩️ اتسجل إن {a[2]} في جروب واتساب رجع ({sale['price']} ج).", KB([]), send, q)
         else:
+            pay = PRO.S(state)["pay"].get(a[2]) or {}
+            if pay.get("status") == "approved" and RF.RL.events(pay) and (len(a) != 4 or a[3] != str(RF.RL.remaining(pay))):
+                await show(bot, uid, "الزرار قديم، افتح /refund والتحويل من جديد.", KB([]), send, q)
+                return
             await show(bot, uid, RF.full_bot(state, a[2], uid)[1], KB([]), send, q)
-    elif a[1] == "rk" and len(a) == 3:
+    elif a[1] == "rk" and len(a) in (3, 4):
+        pending = RF.queue(state).get(a[2]) or {}
+        if pending.get("nonce") and (len(a) != 4 or a[3] != pending["nonce"]):
+            await show(bot, uid, "الزرار قديم، افتح مراجعة التحويل من جديد.", KB([]), send, q)
+            return
         await show(bot, uid, RF.settle(state, a[2], uid)[1], KB([]), send, q)
     elif a[1] == "rv" and len(a) == 4 and a[3].isdigit():
         await show(bot, uid, RF.full_wa(state, a[2], int(a[3]), uid)[1], KB([]), send, q)
@@ -657,10 +665,11 @@ async def admin(bot, state: dict, uid: int, cid: int, cmd: str, arg: str, send, 
                 out = RF.hold(state, pid, amount, why, uid) or (
                     f"🔎 <b>محتاج قرارك</b> · #{pid}\nالمبلغ اللي رجع: {amount} ج من {plan['price']} ج" + ("" if why == "partial" else f"\nالسبب: {why}")
                     + f"\nمدته دلوقتي لحد: {plan['before'] or '—'}\n\nما غيرتش أي حاجة. اختار:\n• تسيب المدة زي ما هي (الزرار)\n• تشيل عدد أيام: <code>/refund {pid} days 10</code>")
-                kb = KB([[B("سيب المدة زي ما هي", callback_data=f"cp:rk:{pid}")]])
+                nonce = (RF.queue(state).get(pid) or {}).get("nonce")
+                kb = KB([[B("سيب المدة زي ما هي", callback_data=f"cp:rk:{pid}" + (f":{nonce}" if nonce else ""))]])
             else:
                 out = (f"↩️ <b>رجوع كامل</b> · #{pid} · {plan['price']} ج\n\nاللي هيحصل: " + RF._effect(plan).replace("اتشال", "هيتشال") + "\n\nدوس بس لو الفلوس رجعت فعلًا.")
-                kb = KB([[B("✅ رجعت كلها، نفّذ", callback_data=f"cp:rf:{pid}")]])
+                kb = KB([[B("✅ رجعت المبلغ الباقي، نفّذ", callback_data=f"cp:rf:{pid}" + (f":{plan['price']}" if plan["price"] != plan["original_price"] else ""))]])
         else:
             q = RF.queue(state)
             out = ("رجوع كامل: <code>/refund 12</code> · جزء من المبلغ: <code>/refund 12 100</code>\nجروب واتساب: <code>/viprefund V1</code> أو <code>/refund P3</code>"

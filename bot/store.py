@@ -35,14 +35,10 @@ def git(root: Path, *args, env: dict | None = None, ok: bool = True) -> str:
 def _once(root: Path, rel: str, offset_of) -> None:
     git(root, "fetch", "-q", "origin", "main")
     theirs, mine = git(root, "rev-parse", "-q", "--verify", f"origin/main:{rel}", ok=False), git(root, "hash-object", "-w", rel)
-    if theirs and theirs != mine and BASE["blob"] and theirs != BASE["blob"]:
-        raw = subprocess.run(["git", "cat-file", "blob", theirs], cwd=root, capture_output=True, timeout=60).stdout
-        try:
-            ahead = offset_of(raw) > offset_of((root / rel).read_bytes())
-        except Exception:
-            ahead = False                                   # unreadable there, readable here: ours is the good one
-        if ahead:
-            raise Newer
+    # The remote must be the exact version we loaded or last wrote. Offset alone
+    # cannot distinguish timers, two writes with the same update ID, or ID resets.
+    if theirs != mine and theirs != BASE["blob"]:
+        raise Newer
     with tempfile.TemporaryDirectory() as d:
         env = {"GIT_INDEX_FILE": str(Path(d) / "index")}
         git(root, "read-tree", "origin/main", env=env)
@@ -54,7 +50,23 @@ def _once(root: Path, rel: str, offset_of) -> None:
     if tree != git(root, "rev-parse", "origin/main^{tree}"):
         c = git(root, "commit-tree", tree, "-p", "origin/main", "-m", "Update bot state [skip ci]")
         git(root, "push", "-q", "origin", f"{c}:refs/heads/main")
-    BASE["blob"] = mine
+    remember_base(mine)
+
+
+def remember_base(blob: str) -> None:
+    BASE["blob"] = blob
+    # The workflow's emergency checkpoint may only push against this exact blob.
+    # No decrypted data or keys are written to the marker.
+    tmp = os.environ.get("RUNNER_TEMP") if os.environ.get("GITHUB_ACTIONS") else None
+    if tmp:
+        try:
+            marker = Path(tmp) / "mika-state-base"
+            # Atomic; an incomplete marker always fails closed in the workflow.
+            draft = marker.with_suffix(".tmp")
+            draft.write_text(blob)
+            os.replace(draft, marker)
+        except OSError:
+            log.warning("could not update state checkpoint marker")
 
 
 def push(root: Path, rel: str, offset_of, waits=WAITS) -> bool:
@@ -79,9 +91,9 @@ def push(root: Path, rel: str, offset_of, waits=WAITS) -> bool:
 
 def start_from(root: Path, rel: str) -> None:
     try:
-        BASE["blob"] = git(root, "hash-object", rel, ok=False)
+        remember_base(git(root, "hash-object", rel, ok=False))
     except Exception:
-        BASE["blob"] = ""
+        remember_base("")
 
 
 def recover(root: Path, rel: str, read) -> tuple[dict, str] | None:

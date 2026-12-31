@@ -297,26 +297,49 @@ SUBS_BUTTON = False      # the subscription menu button; set from state["crm"]["
 def menu_keyboard(private: bool, bot_username: str) -> InlineKeyboardMarkup:
     if not private:
         return InlineKeyboardMarkup([[InlineKeyboardButton("📋 حلل أي سهم", url=f"https://t.me/{bot_username}?start=menu")]])
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("📈 السوق والرادار", callback_data="menu:market")],
+        [InlineKeyboardButton("🔎 تحليل سهم أو قطاع", callback_data="m")],
+        [InlineKeyboardButton("💼 محفظتي وتنبيهاتي", callback_data="menu:personal")],
+        [InlineKeyboardButton("🏆 تحدي ميكا والمبارزات", callback_data="ch:me")],
+        [InlineKeyboardButton("🔑 الاشتراكات والجروبات", callback_data="menu:services")],
+        [InlineKeyboardButton("📚 التعليم والمساعدة", callback_data="menu:learn")],
+    ])
+
+
+def stocks_keyboard() -> InlineKeyboardMarkup:
     rows = [[InlineKeyboardButton(title, callback_data=f"s:{i}")] for i, (title, _) in enumerate(SECTORS)]
-    rows.insert(0, [InlineKeyboardButton("🔑 مفتاح ميكا — ادخل الجروب الخاص مجانًا", callback_data="key")])
-    rows.insert(1, [InlineKeyboardButton("👑 ميكا برو — أدوات أكتر", callback_data="pro")])
-    if SUBS_BUTTON:
-        rows.insert(2, [InlineKeyboardButton("💬 الاشتراك والمساعدة", callback_data="cm:home")])
-    rows.append([InlineKeyboardButton("🎲 رادار المضاربة", callback_data="spec"),
-                 InlineKeyboardButton("📊 تقرير النهارده", callback_data="report")])
-    rows.append([InlineKeyboardButton("⭐ متابعاتي", callback_data="wl"),
-                 InlineKeyboardButton("💼 محفظتي", callback_data="pf"),
-                 InlineKeyboardButton("🔔 تنبيهاتي", callback_data="als")])
-    rows.append([InlineKeyboardButton("📊 تحليل الأسهم بالسعر العادل", callback_data="fl:disc")])
-    rows.append([InlineKeyboardButton("⚖️ قارن سهمين", callback_data="cmp"),
-                 InlineKeyboardButton("🔥 الأكثر سؤالًا", callback_data="tr")])
-    rows.append([InlineKeyboardButton("📰 آخر الأخبار", callback_data="news")])
-    rows.append([InlineKeyboardButton("➕ ضيف البوت لجروبك (وخد شهر برو هدية)",
-                                      url=f"https://t.me/{bot_username}?startgroup=host&admin=delete_messages+invite_users+pin_messages+restrict_members")])
-    rows.append([InlineKeyboardButton("📧 استلم التقرير على الإيميل", callback_data="em")])
-    rows.append([InlineKeyboardButton("📚 شرح المؤشرات", callback_data="g"),
-                 InlineKeyboardButton("❓ كل الأوامر", callback_data="h")])
+    rows.append([InlineKeyboardButton("⬅️ الرئيسية", callback_data="menu:home")])
     return InlineKeyboardMarkup(rows)
+
+
+def menu_page(section: str, bot_username: str):
+    pages = {
+        "market": ("📈 السوق والرادار", [
+            [("📊 تقرير الجلسة", "report"), ("🎲 رادار المضاربة", "spec")],
+            [("📰 الأخبار", "news"), ("🔥 الأكثر سؤالًا", "tr")],
+            [("⚖️ قارن سهمين", "cmp"), ("📊 السعر العادل", "fl:disc")],
+        ]),
+        "personal": ("💼 أدواتك الشخصية", [
+            [("💼 محفظتي", "pf"), ("⭐ متابعاتي", "wl")],
+            [("🔔 تنبيهاتي", "als"), ("📧 التقرير بالإيميل", "em")],
+        ]),
+        "services": ("🔑 الاشتراكات والجروبات", [
+            [("👑 ميكا برو", "pro")], [("🔑 مفتاح ميكا", "key")],
+        ] + ([[("💬 الاشتراك والمساعدة", "cm:home")]] if SUBS_BUTTON else [])),
+        "learn": ("📚 التعليم والمساعدة", [
+            [("📚 شرح المؤشرات", "g"), ("❓ كل الأوامر", "h")],
+        ]),
+    }
+    if section not in pages:
+        return MENU_TEXT, menu_keyboard(True, bot_username)
+    title, items = pages[section]
+    rows = [[InlineKeyboardButton(label, callback_data=data) for label, data in row] for row in items]
+    if section == "services":
+        rows.append([InlineKeyboardButton("➕ ضيف البوت لجروبك (وخد شهر برو هدية)",
+            url=f"https://t.me/{bot_username}?startgroup=host&admin=delete_messages+invite_users+pin_messages+restrict_members")])
+    rows.append([InlineKeyboardButton("⬅️ الرئيسية", callback_data="menu:home")])
+    return title, InlineKeyboardMarkup(rows)
 
 
 def sector_keyboard(i: int) -> InlineKeyboardMarkup:
@@ -345,4 +368,5 @@ def symbols_keyboard(syms: list[str], private: bool, bot_username: str) -> Inlin
     return InlineKeyboardMarkup(rows)
 
 
-MENU_TEXT = "📋 <b>اختار القطاع، وبعدين دوس على السهم علشان تشوف تحليله:</b>"
+MENU_TEXT = "♟️ <b>ميكا | اختار الأداة اللي محتاجها</b>\nأو اكتب اسم أي سهم مباشرة."
+STOCKS_TEXT = "📋 <b>اختار القطاع، وبعدها السهم:</b>"
