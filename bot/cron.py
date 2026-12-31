@@ -3022,7 +3022,11 @@ async def gold_owner_job(bot: Bot, state: dict, now: datetime) -> None:
                                f"دخول {q(t['entry'])} · وقف {q(t['stop'])}\nهدف 1 {q(t['t1'])} (اقفل النص والوقف على الدخول)"
                                f" · هدف 2 {q(t['t2'])}\nأقصى مدة 48 ساعة."
                                + ("\nميزتها أصغر من الاختراق: خلّي الحجم أصغر." if t.get('kind') == 'with' else
-                                  "\nفي الاختبار: أضعف من الدهب." if asset == "btc" else "\nدي أقوى إشارة في الاختبار على سنتين ونص."))
+                                  "\nفي الاختبار: أضعف من الدهب." if asset == "btc" else
+                                  "\n🎯 صفقة مركّزة A+: شمعة اختراق بجسم حقيقي + اتجاه قوي (ADX 20+). في الاختبار 58.8% كسبانة."
+                                  if t.get("grade") == "A+" else
+                                  "\nدرجة B (ناقصها شرط من A+): أضعف في الاختبار، خلّي الحجم نص." if t.get("grade") == "B" else
+                                  "\nدي أقوى إشارة في الاختبار على سنتين ونص."))
             last = ((s.get("trend") or {}).get("stats") or {}).get("last") or []
             top = last[0].get("closed") if last else ""
             if pre + "trend_done" not in seen:

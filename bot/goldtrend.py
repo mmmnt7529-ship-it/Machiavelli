@@ -30,6 +30,21 @@ def _n(v) -> bool:
     return isinstance(v, (int, float)) and v == v
 
 
+# 🎯 «صفقة مركّزة» (owner 2026-12-31: «ارتكاز في صفقات معينه»): the 5-day breakout bar must be a REAL candle (body
+# ≥ 50% of its range, in the breakout's direction: not a wick poking through) AND the hourly ADX(14) ≥ 20 (a real
+# trend). Tested GC=F 1h 2024-07→2026-12: A+ 204 trades 58.8% wins +0.24R (both halves: +0.23 / +0.26), the other
+# breakouts 147 trades +0.14R (last quarter negative). On BTC the same filter did NOT help → gold only.
+BODY, ADX_MIN = 0.5, 20.0
+
+
+def grade_bar(o: float, h: float, l: float, c: float, adx: float | None, d: int) -> tuple[str, list[str]]:
+    body = (c - o) * d / (h - l) if h > l else 0
+    ok_b, ok_a = body >= BODY, adx is not None and adx >= ADX_MIN
+    why = [("✅" if ok_b else "❌") + f" شمعة الاختراق جسمها {max(0, body) * 100:.0f}% من طولها (لازم 50%+: مش ديل خادع)",
+           ("✅" if ok_a else "❌") + f" قوة الاتجاه ADX = {adx:.0f} (لازم 20+)" if adx is not None else "❌ ADX مش متاح"]
+    return ("A+" if ok_b and ok_a else "B"), why
+
+
 def regime(bars: list[dict], now: float | None = None, n: int = N) -> dict | None:
     """Latest n-hour breakout (default 120 h) on the 200 h EMA side among CLOSED hourly bars + the levels that
     would trigger the next one. None if the data is stale (no closed bar in the last 2 h: market shut or feed down)."""
@@ -53,11 +68,15 @@ def regime(bars: list[dict], now: float | None = None, n: int = N) -> dict | Non
             st = -1
     out["state"] = st
     out["with"] = st if st and (c[-1] - e[-1]) * st > 0 else 0
+    adx = I.adx(h, l, c)[0]
     for i in range(len(b) - 1, max(len(b) - 1 - 72, N), -1):
         d = 1 if c[i] > max(h[i - N:i]) else -1 if c[i] < min(l[i - N:i]) else 0
         if d and (c[i] - e[i]) * d > 0:
-            out.update(dir=d, sig_t=b[i]["t"] + 3600, sig_close=c[i], age_h=round((now - b[i]["t"] - 3600) / 3600, 2))
+            gr, why = grade_bar(b[i]["o"], h[i], l[i], c[i], adx[i], d)
+            out.update(dir=d, sig_t=b[i]["t"] + 3600, sig_close=c[i], age_h=round((now - b[i]["t"] - 3600) / 3600, 2),
+                       grade=gr, grade_why=why)
             break
+    out["adx"] = round(adx[-1], 1) if adx[-1] is not None else None
     return out
 
 
@@ -84,10 +103,11 @@ def confirm(x: dict, y: dict | None, d: int, edge: bool = True) -> tuple[bool, s
 
 class Trend:
     def __init__(self, path: Path, cost: float = COST, weekend: bool = True, n: int = N, hours: int = HOURS,
-                 fast: bool = False):
+                 fast: bool = False, graded: bool = False):
         self.path = path
         self.n, self.hours = n, hours
         self.fast = fast              # ₿ «صفقة اليوم»: 24 h breakout WITH the big trend only, no «with» trades
+        self.graded = graded          # 🎯 gold: A+ / B / C grade on every trade (see grade_bar)
         self.cost = cost              # spread + slippage per unit, charged in R
         self.weekend = weekend        # True = closed on Saturday (gold); crypto trades every day
         try:
@@ -165,6 +185,9 @@ class Trend:
                                  f"مع الاتجاه الكبير ({'صاعد' if d > 0 else 'نازل'}: آخر اختراق {'لفوق' if d > 0 else 'لتحت'} والسعر {'فوق' if d > 0 else 'تحت'} متوسط 200 ساعة)"}
                 if kind in ("breakout", "fast"):
                     self.d["last_sig"] = reg["sig_t"]
+                if self.graded:
+                    g = reg.get("grade", "B") if kind == "breakout" else "C"
+                    self.d["cur"].update(grade=g, grade_why=reg.get("grade_why", []) if kind == "breakout" else [])
                 ch = True
         if ch:
             self.save()
@@ -176,7 +199,8 @@ class Trend:
         if t and x:
             c, d = x["close"], t["dir"]
             pl = (c - t["entry"]) * d
-            out["cur"] = {**{k: t.get(k) for k in ("side", "dir", "entry", "stop", "t1", "t2", "risk", "at", "sig", "kind")},
+            out["cur"] = {**{k: t.get(k) for k in ("side", "dir", "entry", "stop", "t1", "t2", "risk", "at", "sig", "kind",
+                                                    "grade", "grade_why")},
                           "half": bool(t.get("half")), "pl": round(pl, 2), "r": round(pl / t["risk"], 2),
                           "age_h": round((time.time() - t["ts"]) / 3600, 1),
                           "left_h": round(self.hours - (time.time() - t["ts"]) / 3600, 1), "hours": self.hours,
@@ -190,16 +214,26 @@ class Trend:
             out["next"] = {"buy": round(reg["hi"] + basis, 2) if up_ok else None,
                            "sell": round(reg["lo"] + basis, 2) if not up_ok else None,
                            "side_txt": "فوق متوسط 200 ساعة: الشراء بس" if up_ok else "تحت متوسط 200 ساعة: البيع بس",
-                           "mins_to_close": 60 - datetime.now(TZ).minute}
+                           "mins_to_close": 60 - datetime.now(TZ).minute, "adx": reg.get("adx")}
         done = self.d["done"]
         w = [r for r in done if r.get("r", 0) > 0]
         out["stats"] = {"n": len(done), "wins": len(w), "rate": round(len(w) / len(done) * 100) if done else None,
                         "net_r": round(sum(r.get("r", 0) for r in done), 2),
-                        "last": [{k: r.get(k) for k in ("side", "entry", "exit", "status", "r", "closed")} for r in done[-8:][::-1]]}
+                        "last": [{k: r.get(k) for k in ("side", "entry", "exit", "status", "r", "closed", "grade")} for r in done[-8:][::-1]]}
+        if self.graded:
+            by = {}
+            for r in done:
+                g = r.get("grade") or ("C" if r.get("kind") == "with" else "?")
+                x = by.setdefault(g, {"n": 0, "wins": 0, "net_r": 0.0})
+                x["n"] += 1
+                x["wins"] += r.get("r", 0) > 0
+                x["net_r"] = round(x["net_r"] + r.get("r", 0), 2)
+            out["stats"]["by_grade"] = by
         return out
 
 
-def backtest(bars: list[dict], mode: str = "breakout", cost: float = COST, n_: int = N, hours: int = HOURS) -> dict:
+def backtest(bars: list[dict], mode: str = "breakout", cost: float = COST, n_: int = N, hours: int = HOURS,
+             grade: str | None = None) -> dict:
     """The rule above on hourly history, non-overlapping trades, stop first when a bar touches both.
     mode "fast" = n_-hour breakout only in the direction of the big (120 h) trend."""
     N, HOURS = n_, hours  # noqa: N806
@@ -209,6 +243,7 @@ def backtest(bars: list[dict], mode: str = "breakout", cost: float = COST, n_: i
     h = [b["h"] for b in bars]
     l = [b["l"] for b in bars]
     a, e = I.atr(h, l, c), I.ema(c, 200)
+    adx = I.adx(h, l, c)[0] if grade else None
     stt, s_ = [0] * n, 0
     for k in range(BIG, n):
         if c[k] > max(h[k - BIG:k]):
@@ -221,7 +256,8 @@ def backtest(bars: list[dict], mode: str = "breakout", cost: float = COST, n_: i
         d = 1 if c[i] > max(h[i - N:i]) else -1 if c[i] < min(l[i - N:i]) else 0
         if mode == "with" and not d:
             d = stt[i]
-        if not d or (c[i] - e[i]) * d <= 0 or (mode == "fast" and stt[i] != d):
+        if not d or (c[i] - e[i]) * d <= 0 or (mode == "fast" and stt[i] != d) or \
+                (grade and (grade_bar(bars[i]["o"], h[i], l[i], c[i], adx[i], d)[0] == "A+") != (grade == "A+")):
             i += 1
             continue
         en, R = c[i], STOP * a[i]

@@ -250,6 +250,15 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   the page within an hour of an event and a Telegram heads-up to the owner 30 min before (`goldalert["cal"]`).
   🔔 /galert btc 50600 · /galert gold 3650 (owner, private; `state["palert"]`, max 15): one DM when the confirmed price
   reaches the level (`price_alert_job` every loop pass, using the lowest/highest confirmed price since the last pass).
+  🎯 2026-12-31 (owner: «خوارزميات… ادوات تحليل قويه وارتكاز في صفقات معينه»): gold trend trades get a grade
+  (`goldtrend.grade_bar`, `Trend(graded=True)`): A+ = the 5-day breakout bar has a real body (≥50% of its range, in its
+  direction) AND hourly ADX ≥20; B = the other breakouts (half size); C = «مع الاتجاه». Tested GC=F 1h 2024-08→2026-12:
+  A+ 204 trades 58.8% wins +0.24R (both halves positive), B 147 trades +0.14R (last quarter negative). On BTC the same
+  filter did not help → gold only. Asian-range breakouts and 24/48 h breakouts with the big trend were tested on gold and
+  were ≈ 0 or negative → not added. 🔍 `bot/goldana.py` (gold analysis card, description only): 4 timeframes (btcana
+  scoring), 📍 pivot points (daily + weekly classic, yesterday/last week high-low, $50 round numbers → nearest 4 above and
+  below), DXY, US 10-year yield, silver (OANDA = TVC), gold/silver ratio. OANDA must agree with TVC within 0.3%.
+  Backtest card shows the A+ / B split; Telegram trade DMs say the grade; the record is split by grade (`stats.by_grade`).
 - 🎯 target-hit posts for stocks the bot rated 🟢 إيجابي.
 - Replies to members who talk about a stock (short confirmed card, 15-min cooldown per stock).
 - 🔎 Private understanding (`bot/phonetic.py`, `bot/egx_data/egx_all.json` = all 298 EGX stocks from TradingView):

@@ -174,8 +174,8 @@ body.btc .goldonly{display:none}
     <div id="sbody">بيحمّل…</div>
   </section>
 
-  <section class="card btconly" id="ana">
-    <div class="top"><span>🔍 تحليل البيتكوين: 4 فريمات + السوق كله</span></div>
+  <section class="card" id="ana">
+    <div class="top"><span id="atitle">🔍 تحليل: 4 فريمات + نقاط الارتكاز + السوق كله</span></div>
     <div id="abody">بيحلل…</div>
   </section>
 
@@ -477,8 +477,18 @@ function drawAna(){
     <div class="row" style="font-size:13px;color:var(--dim)"><span>أقل ${f(r.lo)}</span><span>أعلى ${f(r.hi)}</span></div></div>`).join("");
   if (a.moves) h += `<div class="qg">${Object.entries(a.moves).map(([k, v]) => `<div>الحركة المعتادة في ${esc(k)}<b>${f(v)}$</b></div>`).join("")}</div>`;
   if (a.perf) h += `<div class="qg">${a.perf.map(p => `<div>${esc(p.name)}<b class="${c(p.v)}">${p.v > 0 ? "+" : ""}${p.v}%</b></div>`).join("")}</div>`;
+  const L = a.levels;
+  if (L) {
+    const lv = (z, up) => `<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><span>${up ? "🔺" : "🔻"} ${esc(z.name)}${z.w >= 3 ? " <b>(قوي)</b>" : ""}</span><span><b dir="ltr">${f(z.v)}</b> <small dir="ltr" style="color:var(--dim)">(${z.dist > 0 ? "+" : ""}${f(z.dist)})</small></span></div>`;
+    h += `<div style="margin-top:12px"><b>📍 نقاط الارتكاز (أقرب مستويات حوالين السعر)</b>
+      <p class="note" style="margin-top:2px">السعر ${esc(L.bias)} · ${esc(L.zone)} من النقاط اليومية</p>
+      ${L.above.slice().reverse().map(z => lv(z, true)).join("")}
+      <div class="row" style="padding:6px 0;font-weight:700"><span>⬅️ السعر دلوقتي</span><b dir="ltr">${f(a.price)}</b></div>
+      ${L.below.map(z => lv(z, false)).join("")}
+      <p class="note">نقطة الارتكاز P = (أعلى + أقل + قفلة امبارح) ÷ 3، ومنها R1/R2/R3 مقاومات وS1/S2/S3 دعوم، ونفس الحساب على الأسبوع اللي فات (أقوى). السعر غالبًا بيهدى أو يرتد عند المستويات دي، وكسرها بقفلة ساعة بيفتح الطريق للمستوى اللي بعده. لما أكتر من مستوى يتجمعوا قريب من بعض المنطقة دي بتبقى أقوى.</p></div>`;
+  }
   if (a.context.length) h += `<div style="margin-top:10px">${a.context.map(x => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span><b>${esc(x.name)}</b> <span dir="ltr">${esc(x.v)}</span><br><small style="color:var(--dim)">${esc(x.txt)}</small></span></div>`).join("")}</div>`;
-  $("abody").innerHTML = h + `<p class="note">ده وصف للسوق يسهّل عليك القراءة، مش إشارة دخول: المؤشرات لوحدها كانت زي رمي العملة في كل اختبار. الدخول من كارت «صفقة اليوم» أو «الاتجاه الكبير» بس.</p>`;
+  $("abody").innerHTML = h + `<p class="note">ده وصف للسوق يسهّل عليك القراءة، مش إشارة دخول: المؤشرات لوحدها كانت زي رمي العملة في كل اختبار. الدخول من كارت ${SC.asset === "btc" ? "«صفقة اليوم» أو " : ""}«الاتجاه الكبير» بس. مش توصية.</p>`;
 }
 const MYK = () => "gmy_" + ASSET;
 function myGet(){ try { return JSON.parse(store.get(MYK()) || "null"); } catch (e) { return null; } }
@@ -553,25 +563,42 @@ function drawTrend(){
   const T = SC.trend; if (!T) { $("tbody").textContent = "بيجهّز شموع الساعة…"; return; }
   if (T.cur) {
     const t = T.cur; alertNew(t.at, RT);
-    $("tbody").innerHTML = `<div class="tag" style="margin:0">${t.kind === "with" ? "📈 صفقة مع الاتجاه (ميزتها أصغر من الاختراق: حجم أصغر)" : "🚀 صفقة اختراق (الأقوى في الاختبار)"}</div>` +
+    $("tbody").innerHTML = gradeHTML(t) +
       tradeHTML(t, SC.price, `${esc(t.sig)} · من ${t.age_h} ساعة · فاضل ${t.left_h} ساعة`) + planHTML(t, t.hours || 48) +
-      `<p class="note">صفقة أطول (ساعات، مش دقايق): الوقف أوسع والحجم لازم يبقى أصغر.</p>` + recHTML(T.stats, "الاتجاه الكبير");
+      `<p class="note">صفقة أطول (ساعات، مش دقايق): الوقف أوسع والحجم لازم يبقى أصغر.</p>` + recHTML(T.stats, "الاتجاه الكبير") + gradeRec(T.stats);
     return;
   }
   const n = T.next, rg = T.reg;
   let h = rg && rg.with ? `<div class="verdict">⏳ الصفقة الجاية مع الاتجاه (${rg.with > 0 ? "شراء ↑" : "بيع ↓"}) ${rg.wait ? "بعد " + rg.wait + " دقيقة (بعد قفلة الساعة)" : "خلال ثواني"}</div>`
     : `<div class="verdict">⏳ مفيش اتجاه كبير واضح دلوقتي</div><p class="note">آخر اختراق عكس جنب متوسط 200 ساعة، فمفيش صفقة. ده بيحميك من السوق المتلخبط.</p>`;
   if (n) h += `<div class="trig">${n.buy ? `🟢 لو شمعة ساعة قفلت <u>فوق</u> <b>${f(n.buy)}</b> ← <b class="up" style="font-size:18px">شراء فوري</b>` : `🔴 لو شمعة ساعة قفلت <u>تحت</u> <b>${f(n.sell)}</b> ← <b class="dn" style="font-size:18px">بيع فوري</b>`}
-      <div class="tag" style="margin:4px 0 0">صفقة اختراق (الأقوى) · ${esc(n.side_txt)} (${f(rg.ema200)}) · الساعة دي بتقفل بعد ${n.mins_to_close} دقيقة · البرنامج هيرن أول ما تحصل</div></div>`;
+      <div class="tag" style="margin:4px 0 0">صفقة اختراق (الأقوى) · ${esc(n.side_txt)} (${f(rg.ema200)}) · الساعة دي بتقفل بعد ${n.mins_to_close} دقيقة · البرنامج هيرن أول ما تحصل</div>
+      ${SC.asset !== "btc" ? `<p class="note" style="margin:6px 0 0">🎯 علشان تبقى «صفقة مركّزة A+»: شمعة الاختراق لازم تقفل بجسم حقيقي (50%+ من طولها، مش ديل) وقوة الاتجاه ADX فوق 20${n.adx != null ? ` (دلوقتي <b dir="ltr">${n.adx}</b> ${n.adx >= 20 ? "✅" : "❌"})` : ""}.</p>` : ""}</div>`;
   if (rg && rg.dir) h += `<p class="note">آخر اختراق: ${rg.dir > 0 ? "صعود" : "هبوط"} من ${rg.age_h} ساعة${rg.active ? " (لسه شغال: صفقات الـ 5 دقايق مسموحة في اتجاهه)" : " (قديم)"}.</p>`;
   if (T.note) h += `<p class="note">${esc(T.note)}</p>`;
-  $("tbody").innerHTML = h + recHTML(T.stats, "الاتجاه الكبير");
+  $("tbody").innerHTML = h + recHTML(T.stats, "الاتجاه الكبير") + gradeRec(T.stats);
+}
+function gradeHTML(t){
+  if (t.kind === "with") return `<div class="tag" style="margin:0">📈 صفقة مع الاتجاه (درجة C: ميزتها أصغر من الاختراق، حجم أصغر)</div>`;
+  if (t.grade === "A+") return `<div class="verdict up" style="font-size:20px">🎯 صفقة مركّزة A+ (الأقوى في الاختبار)</div>
+    <ul class="ck">${(t.grade_why || []).map(w => `<li class="ok">${esc(w)}</li>`).join("")}</ul>
+    <p class="note">في سنتين ونص على الدهب: 204 صفقة زي دي، 58.8% كسبانة، متوسط +0.24R. الماضي مش ضمان.</p>`;
+  if (t.grade === "B") return `<div class="tag" style="margin:0">🚀 صفقة اختراق درجة B (نص الحجم)</div>
+    <ul class="ck">${(t.grade_why || []).map(w => `<li class="${w.startsWith("✅") ? "ok" : ""}">${esc(w)}</li>`).join("")}</ul>
+    <p class="note">ناقصها شرط من شروط A+. في الاختبار كسبت 56.5% بمتوسط +0.14R (أضعف، وآخر فترة كانت خسرانة): حجم أصغر.</p>`;
+  return `<div class="tag" style="margin:0">🚀 صفقة اختراق (الأقوى في الاختبار)</div>`;
+}
+function gradeRec(st){
+  const g = st && st.by_grade; if (!g) return "";
+  const nm = {"A+": "🎯 A+", "B": "B", "C": "C مع الاتجاه"};
+  const rows = ["A+", "B", "C"].filter(k => g[k]).map(k => `${nm[k]}: ${g[k].n} صفقة، ${g[k].wins} كسبانة، <b dir="ltr" class="${cls(g[k].net_r)}">${g[k].net_r}R</b>`);
+  return rows.length ? `<p class="note">السجل الحقيقي حسب الدرجة: ${rows.join(" · ")}</p>` : "";
 }
 function drawScalp(){
   const s = SC; if (!s) return;
   balNote();
   if (s.price != null) { $("price").textContent = f(s.price); if (s.change != null) { $("chg").textContent = sg(s.change); $("chg").className = "chg " + cls(s.change); } }
-  drawTrend(); drawBT(); drawQuant(); drawClock(); drawMy(); if (s.asset === "btc") { drawFast(); drawAna(); }
+  drawTrend(); drawBT(); drawQuant(); drawClock(); drawMy(); drawAna(); if (s.asset === "btc") drawFast();
   if (s.noscalp) {
     const a = s.bt && s.bt.scalp_any;
     $("sbody").innerHTML = `<div class="verdict">⛔ مفيش سكالب للبيتكوين</div><p class="note">جربت نفس صفقات الـ 5 دقايق على البيتكوين${a && a.n ? ` (${a.n} صفقة من ${esc(a.frm)})` : ""}: ${a && a.n ? `كسبت <b dir="ltr">${a.win}%</b> وصافيها <b dir="ltr" class="${cls(a.net_r)}">${a.net_r}R</b>` : "خسرت"} بعد السبريد. السبريد في البيتكوين بياكل الصفقات الصغيرة، فمش هعرضلك صفقات خسرانة في الاختبار. استخدم كارت الاتجاه الكبير فوق.</p>`;
@@ -601,6 +628,8 @@ function drawBT(){
   let h = "";
   if (b.trend) h += row(`🏆 الاتجاه الكبير (${b.trend.from} ← ${b.trend.to})`, b.trend) +
     `<p class="note">مقسوم 4 فترات، صافي كل فترة: ${b.trend.quarters.map(L).join(" ← ")} · حوالي ${b.trend.per_week} صفقة في الأسبوع · أسوأ تراجع ${b.trend.max_dd_r}R</p>`;
+  if (b.aplus) h += row(`🎯 منه: الصفقات المركّزة A+ (شمعة بجسم حقيقي + ADX 20+)`, b.aplus) + `<p class="note">صافي كل فترة: ${b.aplus.quarters.map(L).join(" ← ")} · حوالي ${b.aplus.per_week} في الأسبوع · أسوأ تراجع ${b.aplus.max_dd_r}R</p>`;
+  if (b.bgrade) h += row(`منه: الباقي (درجة B)`, b.bgrade) + `<p class="note">صافي كل فترة: ${b.bgrade.quarters.map(L).join(" ← ")} · أضعف، عشان كده حجمها نص.</p>`;
   if (b.fast) h += row(`⚡ صفقة اليوم: اختراق 24 ساعة مع الاتجاه`, b.fast) + `<p class="note">صافي كل فترة: ${b.fast.quarters.map(L).join(" ← ")} · حوالي ${b.fast.per_week} صفقة في الأسبوع · أسوأ تراجع ${b.fast.max_dd_r}R · أقصى مدة 24 ساعة</p>`;
   if (b.with) h += row(`📈 مع الاتجاه في أي ساعة`, b.with) + `<p class="note">صافي كل فترة: ${b.with.quarters.map(L).join(" ← ")} · حوالي ${b.with.per_week} صفقة في الأسبوع · أسوأ تراجع ${b.with.max_dd_r}R (كبير: عشان كده حجمها أصغر)</p>`;
   if (b.scalp_any) h += row(`⚡ سكالب 5 دقايق (من ${esc(b.scalp_any.frm)})`, b.scalp_any) + `<p class="note">خسران بعد السبريد، عشان كده مفيش سكالب للبيتكوين.</p>`;
