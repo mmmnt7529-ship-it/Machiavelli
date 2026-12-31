@@ -127,3 +127,62 @@ class VerifiedHistory(TestCase):
         asyncio.run(run())
         self.assertAlmostEqual(CH.card_data(s,1)["pick_pcts"]["ELEC"],17.3043087,places=5)
         self.assertFalse(e["CH_BUSY"])
+
+class CompleteRoster(TestCase):
+    def test_seven_of_ten_all_visible_with_reason_and_rank(self):
+        # Seven confirmed portfolios, plus three distinct unranked situations.
+        ranked = [dict(player(), name=f"ranked-{i}") for i in range(7)]
+        waiting = dict(player("2026-12-31"), name="waiting-player", base={}, last={})
+        day1 = dict(player(DAY), name="day-one-player")
+        day1["base"] = dict(day1["last"])
+        review = dict(player(PREV), name="review-player", base={}, last={})
+        s = state(*ranked, waiting, day1, review)
+        CH.repair_verified_history(s)
+        text, page, pages = CH.board_page(s)
+        self.assertEqual((page, pages), (0, 1))
+        self.assertIn("7 محفظة في الترتيب من 10 لاعب", text)
+        self.assertIn("مستنيين الدخول: 1 · أول إغلاق: 1 · محتاجين تحقق: 1", text)
+        self.assertIn("الترتيب مؤقت", text)
+        for i in range(7):
+            self.assertEqual(text.count(f"ranked-{i}:"), 1)
+        self.assertIn("waiting-player: مستني إغلاق الدخول", text)
+        self.assertIn("day-one-player: أول إغلاق", text)
+        self.assertIn("review-player: سعر دخول", text)
+        self.assertIsNone(CH.card_data(s, 10))  # historical missing entry cannot be displayed as a new player
+        self.assertEqual(CH.card_data(s, 1)["rank"], 1)
+        self.assertEqual(CH.card_data(s, 1)["total"], 7)
+        self.assertAlmostEqual(CH.card_data(s, 1)["pick_pcts"]["ELEC"],17.3043087,places=5)
+
+    def test_full_roster_paginates_without_duplicate_or_omission(self):
+        s = state(*(dict(player(), name=f"player-{i:02}") for i in range(32)))
+        CH.repair_verified_history(s)
+        first, page, pages = CH.board_page(s, 0)
+        self.assertEqual((page, pages), (0, 3))
+        second, _, _ = CH.board_page(s, 1)
+        third, page, _ = CH.board_page(s, 999)
+        self.assertEqual(page, 2)
+        text = first + second + third
+        for i in range(32):
+            self.assertEqual(text.count(f"player-{i:02}:"), 1)
+        self.assertIn("باقي 22 لاعب", CH.board_text(s))
+
+    def test_no_confirmed_close_still_shows_registered_players(self):
+        s = state(dict(player(), name="<new>", base={}, last={}))
+        s["challenge"].pop("scored")
+        text, _, _ = CH.board_page(s)
+        self.assertIn("0 محفظة في الترتيب من 1 لاعب", text)
+        self.assertIn("&lt;new&gt;: مستني إغلاق الدخول", text)
+        self.assertNotIn("🥇", text)
+
+    def test_equal_portfolios_same_rank_and_entry_date_explains_difference(self):
+        p1 = dict(player(), name="first")
+        p2 = dict(player(), name="second")
+        p3 = dict(player(EARLY, 1.053, 8.79), name="earlier")
+        s = state(p1, p2, p3)
+        CH.repair_verified_history(s)
+        text, _, _ = CH.board_page(s)
+        self.assertIn("🥇 earlier:", text)
+        self.assertIn("🥈 first:", text)
+        self.assertIn("🥈 second:", text)
+        self.assertIn("دخول 2026-12-28", text)
+        self.assertIn("دخول 2026-12-29", text)

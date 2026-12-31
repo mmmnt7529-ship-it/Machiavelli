@@ -1827,7 +1827,7 @@ async def on_button(bot: Bot, q) -> None:
     data = q.data or ""
     chat = getattr(q.message, "chat", None)
     private = getattr(chat, "type", "") == "private" and chat.id == q.from_user.id
-    public = data in ("rp", "news", "report", "spec", "ch:board", "tr") or data.startswith(("a:", "n:"))
+    public = data in ("rp", "news", "report", "spec", "ch:board", "tr") or data.startswith(("a:", "n:", "ch:board:"))
     if not chat or (not private and not public):
         try:
             await q.answer("الزرار ده في الخاص فقط. افتح @" + BOT_USERNAME + " واختار الأداة من الرئيسية.", show_alert=True)
@@ -1972,9 +1972,30 @@ async def on_button(bot: Bot, q) -> None:
         await duel_button(bot, STATE, q.from_user, chat_id, data[3:])
     elif data == "ch:me":
         await challenge_cmd(bot, STATE, q.from_user, chat_id, "")
-    elif data == "ch:board":
+    elif data == "ch:board" or data.startswith("ch:board:"):
         from . import challenge as CH
-        await send(bot, chat_id, CH.board_text(STATE, 20) or "الترتيب لسه مش متاح. لازم أسعار نفس الجلسة تتأكد لكل الأسهم، وبعدها تظهر النتيجة.")
+        raw = data.removeprefix("ch:board:")
+        page = int(raw) if raw.isascii() and raw.isdigit() and len(raw) <= 8 else 0
+        text, page, pages = CH.board_page(STATE, page)
+        rows = []
+        nav = []
+        if page > 0:
+            nav.append(InlineKeyboardButton("⬅️ السابق", callback_data=f"ch:board:{page - 1}"))
+        if page + 1 < pages:
+            nav.append(InlineKeyboardButton("التالي ➡️", callback_data=f"ch:board:{page + 1}"))
+        if nav:
+            rows.append(nav)
+        rows.append([InlineKeyboardButton("🔄 حدّث الترتيب", callback_data=f"ch:board:{page}")])
+        if private:
+            rows.append([InlineKeyboardButton("🏆 التحدي", callback_data="ch:me")])
+        kb = InlineKeyboardMarkup(rows)
+        if private and data.startswith("ch:board:"):
+            try:
+                await q.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=kb)
+                return
+            except TelegramError:
+                pass
+        await send(bot, chat_id, text, markup=kb)
     elif data == "mg:chk":
         MG.CACHE.pop(q.from_user.id, None)
         if not MG.active(STATE) or await MG.is_member(bot, STATE, q.from_user.id):
