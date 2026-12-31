@@ -13,7 +13,8 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, features
 
 ROOT = Path(__file__).resolve().parent.parent
 FONTS = ROOT / "bot" / "fbassets"
-S = 2160
+S = 2160          # the old square card size (kept for helpers)
+W, H = 1728, 2160  # 4:5 portrait: the size Instagram / Facebook / WhatsApp show best
 RAQM = features.check("raqm")
 
 NAVY, DEEP = (14, 26, 58), (3, 5, 12)
@@ -101,95 +102,13 @@ def _extruded(im: Image.Image, m: Image.Image, cx: float, y: float, colors, dept
     im.paste(Image.new("RGB", m.size, hi), (x0, y0), edge.point(lambda v: int(v * 0.6)))
 
 
-def _background() -> Image.Image:
-    im = Image.new("RGB", (S, S), DEEP)
-    # radial navy glow
-    r = Image.radial_gradient("L").resize((S * 2, S * 2))
-    r = r.crop((S // 2, S // 3, S // 2 + S, S // 3 + S))
-    im = Image.composite(Image.new("RGB", (S, S), DEEP), Image.new("RGB", (S, S), NAVY), r)
-    d = ImageDraw.Draw(im, "RGBA")
-    # perspective floor grid (the 3D stage)
-    hz, vx = int(S * 0.70), S // 2
-    for i in range(-14, 15):
-        d.line([(vx + i * 40, hz), (vx + i * 330, S)], fill=(232, 186, 72, 34), width=3)
-    yy = hz
-    for k in range(14):
-        yy = hz + int((S - hz) * (k / 13) ** 1.8)
-        d.line([(0, yy), (S, yy)], fill=(232, 186, 72, 26), width=2)
-    # light rays from the top
-    rays = Image.new("L", (S, S), 0)
-    rd = ImageDraw.Draw(rays)
-    for a in range(-60, 61, 12):
-        t = math.radians(a)
-        rd.polygon([(S // 2, -200), (S // 2 + int(2600 * math.sin(t - 0.03)), 2400),
-                    (S // 2 + int(2600 * math.sin(t + 0.03)), 2400)], fill=26)
-    rays = rays.filter(ImageFilter.GaussianBlur(40))
-    im.paste(Image.new("RGB", (S, S), GOLD), (0, 0), rays)
-    # gold bokeh
-    rnd = random.Random(7)
-    bok = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    bd = ImageDraw.Draw(bok)
-    for _ in range(46):
-        x, y, rr = rnd.randint(0, S), rnd.randint(0, S), rnd.randint(6, 34)
-        bd.ellipse([x - rr, y - rr, x + rr, y + rr], fill=(255, 214, 120, rnd.randint(30, 90)))
-    im.paste(bok.filter(ImageFilter.GaussianBlur(6)), (0, 0), bok.filter(ImageFilter.GaussianBlur(6)))
-    # vignette
-    v = Image.radial_gradient("L").resize((S, S)).point(lambda p: int(min(255, max(0, (p - 120) * 1.4))))
-    im.paste(Image.new("RGB", (S, S), (0, 0, 0)), (0, 0), v)
-    return im
-
-
-def _panel(im: Image.Image, box, radius: int = 60) -> None:
-    """Frosted-glass card with a gold hairline and a shadow."""
-    x0, y0, x1, y1 = box
-    sh = Image.new("L", (S, S), 0)
-    ImageDraw.Draw(sh).rounded_rectangle([x0 + 20, y0 + 40, x1 + 20, y1 + 40], radius, fill=170)
-    im.paste(Image.new("RGB", (S, S), (0, 0, 0)), (0, 0), sh.filter(ImageFilter.GaussianBlur(40)))
-    region = im.crop(box).filter(ImageFilter.GaussianBlur(30))
-    m = Image.new("L", region.size, 0)
-    ImageDraw.Draw(m).rounded_rectangle([0, 0, region.width - 1, region.height - 1], radius, fill=255)
-    im.paste(region, (x0, y0), m)
-    d = ImageDraw.Draw(im, "RGBA")
-    d.rounded_rectangle(box, radius, fill=(255, 255, 255, 16), outline=(232, 186, 72, 150), width=4)
 
 
 def _initials(name: str) -> str:
+    """Latin names: two letters («AS»). Arabic letters join when written together, so they stay apart («أ ص»)."""
     w = [x for x in name.split() if x]
-    return "".join(x[0] for x in w[:2]) or "م"
-
-
-def _avatar(im: Image.Image, photo: bytes | None, name: str, cx: int, cy: int, r: int, colors) -> None:
-    hi, mid, lo = colors
-    glow = Image.new("L", (S, S), 0)
-    ImageDraw.Draw(glow).ellipse([cx - r - 60, cy - r - 60, cx + r + 60, cy + r + 60], fill=150)
-    im.paste(Image.new("RGB", (S, S), mid), (0, 0), glow.filter(ImageFilter.GaussianBlur(60)))
-    ring = r + 30
-    ring_img = _vgrad(2 * ring, 2 * ring, hi, mid, lo)
-    rm = Image.new("L", (2 * ring, 2 * ring), 0)
-    ImageDraw.Draw(rm).ellipse([0, 0, 2 * ring - 1, 2 * ring - 1], fill=255)
-    im.paste(ring_img, (cx - ring, cy - ring), rm)
-    face = None
-    if photo:
-        try:
-            p = Image.open(io.BytesIO(photo)).convert("RGB")
-            side = min(p.size)
-            p = p.crop(((p.width - side) // 2, (p.height - side) // 2, (p.width + side) // 2, (p.height + side) // 2))
-            face = p.resize((2 * r, 2 * r), Image.LANCZOS)
-        except Exception:
-            face = None
-    if face is None:   # no photo (or hidden by privacy): the initials on a dark gradient
-        face = _vgrad(2 * r, 2 * r, (40, 58, 110), (20, 30, 64), (8, 12, 28))
-        m = _fit(_initials(name), int(r * 0.9), int(r * 1.5))
-        face_rgba = face.copy()
-        _put(face_rgba, m, r, r - m.height / 2 - 10, (hi, mid, lo), shadow=8)
-        face = face_rgba
-    fm = Image.new("L", (2 * r, 2 * r), 0)
-    ImageDraw.Draw(fm).ellipse([0, 0, 2 * r - 1, 2 * r - 1], fill=255)
-    im.paste(face, (cx - r, cy - r), fm)
-    shine = Image.new("L", (2 * r, 2 * r), 0)   # glass highlight on the top of the photo
-    ImageDraw.Draw(shine).ellipse([int(r * 0.25), int(r * 0.05), int(r * 1.75), int(r * 0.9)], fill=40)
-    shine = ImageChops.multiply(shine.filter(ImageFilter.GaussianBlur(20)), fm)
-    im.paste(Image.new("RGB", (2 * r, 2 * r), WHITE), (cx - r, cy - r), shine)
+    ini = [x[0] for x in w[:2]] or ["م"]
+    return ("".join(ini) if all(c.isascii() for c in ini) else " ".join(ini)).upper()
 
 
 def _pct_txt(v: float) -> str:
@@ -200,77 +119,256 @@ def _pct1(v: float) -> str:
     return f"{'+' if v >= 0 else '−'}{abs(v):.1f}%"
 
 
-def rank_card(name: str, rank: int, total: int, pct: float, picks: list[str], after: str, bot_username: str,
-              photo: bytes | None = None, value: float | None = None, pick_pcts: dict | None = None) -> bytes:
-    from .fbimage import MONTHS
-    im = _background()
-    colors = MEDAL.get(rank, MEDAL[1])
-    _, m_, dd = after.split("-")
-    when = f"{int(dd)} {MONTHS[int(m_) - 1]}"
+# ───────────── blue «glass + sparkles» style (owner 2026-12-31, two reference posters) ─────────────
+INK, BLUE, ELECTRIC, CYAN, ICE = (2, 4, 16), (10, 38, 140), (38, 92, 255), (96, 206, 255), (214, 236, 255)
+CHROME = ((255, 255, 255), (200, 220, 255), (90, 120, 200))
 
-    # header
+
+def _diag(w: int, h: int, c0, c1, c2) -> Image.Image:
+    """Diagonal gradient: c0 top-right → c1 middle → c2 bottom-left."""
+    small = Image.new("RGB", (64, 80))
+    for y in range(80):
+        for x in range(64):
+            t = min(1.0, max(0.0, (y / 79) * 0.75 + (1 - x / 63) * 0.45 - 0.1))
+            a, b, u = (c0, c1, t * 2) if t < 0.5 else (c1, c2, (t - 0.5) * 2)
+            small.putpixel((x, y), tuple(int(a[i] + (b[i] - a[i]) * u) for i in range(3)))
+    return small.resize((w, h), Image.BICUBIC)
+
+
+def _sparkle(im: Image.Image, cx: int, cy: int, r: int, color=(150, 170, 255)) -> None:
+    """A soft 4-point star (the posters' ✦), with a glow."""
+    w = int(r * 0.22)
+    pts = [(cx, cy - r), (cx + w, cy - w), (cx + r, cy), (cx + w, cy + w), (cx, cy + r), (cx - w, cy + w), (cx - r, cy), (cx - w, cy - w)]
+    m = Image.new("L", im.size, 0)
+    ImageDraw.Draw(m).polygon(pts, fill=255)
+    im.paste(Image.new("RGB", im.size, color), (0, 0), m.filter(ImageFilter.GaussianBlur(r // 3)).point(lambda v: int(v * 0.7)))
+    face = _vgrad(2 * r, 2 * r, (240, 244, 255), color, tuple(int(c * 0.55) for c in color))
+    im.paste(face, (cx - r, cy - r), m.crop((cx - r, cy - r, cx + r, cy + r)))
+
+
+def _blue_bg(w: int = W, h: int = H) -> Image.Image:
+    im = _diag(w, h, INK, BLUE, ELECTRIC)
+    d = ImageDraw.Draw(im, "RGBA")
+    # big soft waves (top-left and bottom-right), like the first poster
+    waves = Image.new("L", (w, h), 0)
+    wd = ImageDraw.Draw(waves)
+    for k, (x0, y0, x1, y1, wd_) in enumerate([(-900, -1300, 700, 500, 70), (-1000, -1200, 560, 380, 18),
+                                              (w - 520, h - 700, w + 1100, h + 900, 80), (w - 380, h - 520, w + 900, h + 700, 14)]):
+        wd.arc([x0, y0, x1, y1], 0, 360, fill=90 if k % 2 == 0 else 160, width=wd_)
+    im.paste(Image.new("RGB", (w, h), ICE), (0, 0), waves.filter(ImageFilter.GaussianBlur(10)).point(lambda v: int(v * 0.35)))
+    # circuit lines (second poster): thin cyan paths with right angles and end dots
+    for (pts) in [[(0, 1150), (150, 1150), (230, 1230), (230, 1600)], [(w, 1000), (w - 170, 1000), (w - 250, 1080), (w - 250, 1450)],
+                  [(0, 1780), (260, 1780), (330, 1850), (560, 1850)], [(w, 1840), (w - 300, 1840), (w - 360, 1900), (w - 620, 1900)],
+                  [(120, 0), (120, 230), (200, 310), (420, 310)], [(w - 110, 0), (w - 110, 180), (w - 190, 260), (w - 380, 260)]]:
+        d.line(pts, fill=CYAN + (90,), width=4, joint="curve")
+        x, y = pts[-1]
+        d.ellipse([x - 9, y - 9, x + 9, y + 9], fill=CYAN + (160,))
+    # faint grid
+    for x in range(0, w, 96):
+        d.line([(x, 0), (x, h)], fill=(255, 255, 255, 7), width=1)
+    for y in range(0, h, 96):
+        d.line([(0, y), (w, y)], fill=(255, 255, 255, 7), width=1)
+    # vignette
+    v = Image.radial_gradient("L").resize((w, h)).point(lambda p: int(min(255, max(0, (p - 140) * 1.3))))
+    im.paste(Image.new("RGB", (w, h), INK), (0, 0), v)
+    return im
+
+
+def _photo_or_initials(photo: bytes | None, name: str, w: int, h: int) -> Image.Image:
+    if photo:
+        try:
+            p = Image.open(io.BytesIO(photo)).convert("RGB")
+            ratio = w / h
+            if p.width / p.height > ratio:
+                nw = int(p.height * ratio)
+                p = p.crop(((p.width - nw) // 2, 0, (p.width + nw) // 2, p.height))
+            else:
+                nh = int(p.width / ratio)
+                p = p.crop((0, max(0, (p.height - nh) // 4), p.width, max(0, (p.height - nh) // 4) + nh))
+            return p.resize((w, h), Image.LANCZOS)
+        except Exception:
+            pass
+    face = _vgrad(w, h, (70, 120, 255), (24, 52, 170), (6, 14, 60))
+    m = _fit(_initials(name), int(min(w, h) * 0.42), int(w * 0.8))
+    _put(face, m, w / 2, h / 2 - m.height / 2 - 10, CHROME, shadow=10)
+    return face
+
+
+def _glass_card(content: Image.Image, glow=CYAN, radius: int = 70, border: int = 6) -> Image.Image:
+    """The content inside a rounded glass card with a bright rim and outer bloom; RGBA with transparent margins."""
+    P = 120
+    w, h = content.width + 2 * P, content.height + 2 * P
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    bloom = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(bloom).rounded_rectangle([P - 10, P - 10, w - P + 10, h - P + 10], radius + 10, fill=200)
+    out.paste(Image.new("RGBA", (w, h), glow + (255,)), (0, 0), bloom.filter(ImageFilter.GaussianBlur(48)).point(lambda v: int(v * 0.75)))
+    m = Image.new("L", content.size, 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, content.width - 1, content.height - 1], radius, fill=255)
+    tint = Image.blend(content, Image.new("RGB", content.size, (40, 110, 255)), 0.12)
+    out.paste(tint, (P, P), m)
+    d = ImageDraw.Draw(out)
+    d.rounded_rectangle([P, P, w - P - 1, h - P - 1], radius, outline=(200, 235, 255, 255), width=border)
+    # glass highlight across the top third
+    hl = Image.new("L", content.size, 0)
+    ImageDraw.Draw(hl).polygon([(0, 0), (content.width, 0), (content.width, int(content.height * 0.18)), (0, int(content.height * 0.34))], fill=34)
+    hl = ImageChops.multiply(hl, m)
+    out.paste(Image.new("RGBA", content.size, (255, 255, 255, 255)), (P, P), hl)
+    return out
+
+
+def _frames(im: Image.Image, box, radius: int = 90) -> None:
+    """The first poster's double thin outlines, offset behind the photo card."""
+    d = ImageDraw.Draw(im, "RGBA")
+    x0, y0, x1, y1 = box
+    d.rounded_rectangle([x0 - 70, y0 + 60, x1 - 150, y1 - 40], radius, fill=(120, 170, 255, 70))
+    for k, a in ((0, 150), (22, 90)):
+        d.rounded_rectangle([x0 - 90 - k, y0 + 40 - k, x1 - 130 + k, y1 - 20 + k], radius + k, outline=(220, 235, 255, a), width=3)
+        d.rounded_rectangle([x0 + 150 - k, y0 + 220 - k, x1 + 90 + k, y1 + 70 + k], radius + k, outline=(220, 235, 255, a), width=3)
+
+
+def _paste_rgba(im: Image.Image, layer: Image.Image, cx: float, cy: float, angle: float = 0) -> None:
+    if angle:
+        layer = layer.rotate(angle, resample=Image.BICUBIC, expand=True)
+    im.paste(layer, (int(cx - layer.width / 2), int(cy - layer.height / 2)), layer)
+
+
+def _row(im: Image.Image, parts: list[tuple[Image.Image, object]], cy: float, gap: int = 30) -> None:
+    """Masks laid out right→left (Arabic order) around the centre line, vertically centred on cy."""
+    tw = sum(m.width for m, _ in parts) + gap * (len(parts) - 1)
+    x = W / 2 + tw / 2
+    for m, fill in parts:
+        x -= m.width
+        _put(im, m, x + m.width / 2, cy - m.height / 2, fill)
+        x -= gap
+
+
+def _header(im: Image.Image, title: str, sub: str) -> None:
     try:
-        logo = Image.open(ROOT / "assets" / "group_logo.png").convert("RGBA").resize((170, 170), Image.LANCZOS)
-        lm = Image.new("L", (170, 170), 0)
-        ImageDraw.Draw(lm).ellipse([0, 0, 169, 169], fill=255)
-        im.paste(logo, ((S - 170) // 2, 70), lm)
+        logo = Image.open(ROOT / "assets" / "group_logo.png").convert("RGBA").resize((150, 150), Image.LANCZOS)
+        lm = Image.new("L", (150, 150), 0)
+        ImageDraw.Draw(lm).ellipse([0, 0, 149, 149], fill=255)
+        im.paste(logo, (W - 230, 70), lm)
     except Exception:
         pass
-    _put(im, _fit("تحدي ميكا", 150, 1800), S / 2, 230, (GOLD_HI, GOLD, GOLD_LO), shadow=14, glow=GOLD)
-    _put(im, _mask("الموسم الأول · البورصة المصرية", 56, "Bold"), S / 2, 405, GREY)
+    _put(im, _mask("MIKA · EGX", 40, "Bold", arabic=False), 230, 120, ICE)
+    _put(im, _mask(sub, 46, "Bold"), W / 2, 250, ICE)
+    _put(im, _fit(title, 150, 1400), W / 2, 300, CHROME, shadow=12, glow=ELECTRIC)
 
-    # avatar + name
-    _avatar(im, photo, name, S // 2, 790, 240, colors)
-    _put(im, _fit(name, 112, 1800), S / 2, 1065, WHITE, shadow=12)
 
-    # 3D rank + «من N لاعب»
-    rm = _mask(f"#{rank}", 300, "Black", arabic=False)
-    of = _mask(f"من {total} لاعب", 74, "Bold")
-    gap = 50
-    wtot = rm.width + gap + of.width
-    left = (S - wtot) / 2
-    _extruded(im, rm, left + of.width + gap + rm.width / 2, 1190, colors)   # Arabic reads right→left: number on the right
-    _put(im, of, left + of.width / 2, 1190 + rm.height / 2 - of.height / 2 + 10, GREY)
+def _footer(im: Image.Image, bot_username: str, cta: str) -> None:
+    link = _mask(f"t.me/{bot_username or 'Machiavelli_Borsa_bot'}", 50, "Bold", arabic=False)
+    _row(im, [(_mask(cta, 58), CHROME), (link, (255, 255, 255))], 1990, 40)
+    _put(im, _mask("لعبة بفلوس افتراضية على أسعار حقيقية · مش توصية", 34, "Bold"), W / 2, 2050, ICE)
+    _put(im, _mask("© MIKA 2027", 30, "Bold", arabic=False), 200, 2100, ICE)
+    _put(im, _mask("الموسم الأول", 30, "Bold"), W - 200, 2092, ICE)
 
-    # glass panel: portfolio result + the 5 stocks with their own real %
-    _panel(im, (170, 1560, S - 170, 1880))
-    col = GREEN if pct >= 0 else RED
-    word = _mask("محفظتي", 84)
-    num = _mask(_pct_txt(pct), 96, arabic=False)
-    val = _mask(f"{value:,.0f} ج" if value else "", 58, "Bold") if value else None
-    w2 = word.width + 40 + num.width
-    xs = (S - w2) / 2
-    _put(im, num, xs + num.width / 2, 1580, col, glow=col)
-    _put(im, word, xs + num.width + 40 + word.width / 2, 1575, WHITE)
-    if val:
-        _put(im, val, S / 2, 1705, GREY)
-    chips = [f"{s} {_pct1(pick_pcts[s])}" if pick_pcts and s in pick_pcts else s for s in picks]
-    cm = [_mask(c, 44, "Bold", arabic=False) for c in chips]
-    tw = sum(c.width for c in cm) + 24 * (len(cm) - 1)
-    scale = min(1.0, (S - 420) / tw) if tw else 1
-    if scale < 1:
-        cm = [c.resize((int(c.width * scale), int(c.height * scale)), Image.LANCZOS) for c in cm]
-        tw = sum(c.width for c in cm) + 24 * (len(cm) - 1)
-    x = (S - tw) / 2
-    y = 1785 if val else 1740
+
+def _chips(im: Image.Image, picks: list[str], pcts: dict | None, y: int, size: int = 42) -> None:
+    cm = []
+    for s_ in picks:
+        p = (pcts or {}).get(s_)
+        txt = f"{s_} {_pct1(p)}" if p is not None else s_
+        cm.append((_mask(txt, size, "Bold", arabic=False), GREEN if p is not None and p >= 0 else RED if p is not None else WHITE))
+    tw = sum(m.width for m, _ in cm) + 18 * (len(cm) - 1)
+    if tw > W - 200:
+        k = (W - 200) / tw
+        cm = [(m.resize((int(m.width * k), int(m.height * k)), Image.LANCZOS), c) for m, c in cm]
+        tw = sum(m.width for m, _ in cm) + 18 * (len(cm) - 1)
+    x = (W - tw) / 2
     d = ImageDraw.Draw(im, "RGBA")
-    for c, s in zip(cm, picks):
-        p = (pick_pcts or {}).get(s)
-        tint = GREEN if p is not None and p >= 0 else RED if p is not None else WHITE
-        d.rounded_rectangle([x - 6, y + 6, x + c.width + 6, y + c.height - 6], 30, fill=tint + (40,))
-        _put(im, c, x + c.width / 2, y, tint)
-        x += c.width + 24
+    for m, col in cm:
+        d.rounded_rectangle([x - 4, y + 8, x + m.width + 4, y + m.height - 8], 26, fill=col + (46,), outline=col + (120,), width=2)
+        _put(im, m, x + m.width / 2, y, col)
+        x += m.width + 18
 
-    # footer
-    _put(im, _mask(f"بعد إغلاق {when} · 100 ألف افتراضي و5 أسهم", 46, "Bold"), S / 2, 1905, GREY)
-    cta = _mask("تقدر تغلبني؟", 64)
-    link = _mask(f"t.me/{bot_username or 'Machiavelli_Borsa_bot'}", 56, "Bold", arabic=False)
-    w3 = cta.width + 40 + link.width
-    xs = (S - w3) / 2
-    _put(im, link, xs + link.width / 2, 1990, WHITE)
-    _put(im, cta, xs + link.width + 40 + cta.width / 2, 1980, (GOLD_HI, GOLD, GOLD_LO))
-    _put(im, _mask("لعبة بفلوس افتراضية على أسعار حقيقية · مش توصية", 38, "Bold"), S / 2, 2080, GREY)
 
+def rank_card(name: str, rank: int, total: int, pct: float, picks: list[str], after: str, bot_username: str,
+              photo: bytes | None = None, value: float | None = None, pick_pcts: dict | None = None,
+              player_no: int | None = None, duels: tuple[int, int, int] | None = None) -> bytes:
+    from .fbimage import MONTHS
+    im = _blue_bg()
+    _, m_, dd = after.split("-")
+    when = f"{int(dd)} {MONTHS[int(m_) - 1]}"
+    _header(im, "تحدي ميكا", "مسابقة البورصة المصرية")
+
+    # photo card with the double frames + sparkles
+    pw, ph = 660, 780
+    cx, cy = W / 2, 930
+    _frames(im, (cx - pw / 2, cy - ph / 2, cx + pw / 2, cy + ph / 2))
+    card = _glass_card(_photo_or_initials(photo, name, pw, ph))
+    _paste_rgba(im, card, cx, cy, angle=-3)
+    _sparkle(im, int(cx + pw / 2 + 60), int(cy - ph / 2 + 120), 90)
+    _sparkle(im, int(cx + pw / 2 + 10), int(cy - ph / 2 + 300), 60, (120, 150, 255))
+    _sparkle(im, int(cx - pw / 2 - 90), int(cy + ph / 2 - 40), 55, (170, 120, 255))
+
+    # rank badge on the photo's lower-left corner (3D, gold/silver/bronze for the top 3, chrome otherwise)
+    colors = MEDAL.get(rank, CHROME)
+    rm = _mask(f"#{rank}", 250, "Black", arabic=False)
+    _extruded(im, rm, cx - pw / 2 + 60, cy + ph / 2 - 230, colors, depth=20)
+
+    # name + player number (big, white, slightly tilted like the poster's «NAME»)
+    nm = _fit(name, 120, 1450)
+    layer = Image.new("RGBA", (nm.width + 200, nm.height + 200), (0, 0, 0, 0))
+    _put_rgba(layer, nm, layer.width / 2, 100, (255, 255, 255))
+    _paste_rgba(im, layer, W / 2, 1460, angle=3)
+    sub = f"لاعب رقم {player_no:03d} · المركز {rank} من {total}" if player_no else f"المركز {rank} من {total}"
+    _put(im, _mask(sub, 52, "Bold"), W / 2, 1570, ICE)
+
+    # stats line: portfolio % + value + duel record
+    col = GREEN if pct >= 0 else RED
+    parts = [(_mask("محفظتي", 64), (255, 255, 255)), (_mask(_pct_txt(pct), 70, arabic=False), col)]
+    if value:
+        parts.append((_mask(f"{value:,.0f} ج", 50, "Bold"), ICE))
+    _row(im, parts, 1700, 34)
+    _chips(im, picks, pick_pcts, 1755)
+    extra = f"بعد إغلاق {when}"
+    if duels and sum(duels):
+        extra += f" · مبارزات: {duels[0]} فوز {duels[1]} خسارة"
+    _put(im, _mask(extra, 38, "Bold"), W / 2, 1850, ICE)
+    _footer(im, bot_username, "تقدر تغلبني؟")
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=93, optimize=True, subsampling=0)
+    return buf.getvalue()
+
+
+def _put_rgba(layer: Image.Image, m: Image.Image, cx: float, y: float, color) -> None:
+    sh = m.filter(ImageFilter.GaussianBlur(10))
+    x = int(cx - m.width / 2)
+    layer.paste(Image.new("RGBA", m.size, (0, 0, 30, 255)), (x + 6, int(y) + 12), sh)
+    layer.paste(Image.new("RGBA", m.size, color + (255,)), (x, int(y)), m)
+
+
+def duel_card(a: dict, b: dict, day: str, result: str | None, bot_username: str) -> bytes:
+    """⚔️ VS picture. a/b = {name, photo, sym, pct (None before the result), no}; result = 'a' / 'b' / 'draw' / None."""
+    from .fbimage import MONTHS
+    im = _blue_bg()
+    _, m_, dd = day.split("-")
+    _header(im, "مبارزة يوم ضد يوم", f"تحدي ميكا · جلسة {int(dd)} {MONTHS[int(m_) - 1]}")
+    pw, ph = 600, 720
+    for side, p, cx, ang in (("b", b, W * 0.27, 5), ("a", a, W * 0.73, -5)):   # «a» on the right (read first in Arabic)
+        win = result == side
+        card = _glass_card(_photo_or_initials(p.get("photo"), p["name"], pw, ph),
+                           glow=(255, 200, 80) if win else CYAN, border=10 if win else 6)
+        _paste_rgba(im, card, cx, 900, angle=ang)
+        _put(im, _fit(p["name"], 76, 700), cx, 1330, (255, 255, 255), shadow=8)
+        _put(im, _mask(p["sym"], 90, "Black", arabic=False), cx, 1430, CHROME, shadow=8)
+        if p.get("pct") is not None:
+            col = GREEN if p["pct"] >= 0 else RED
+            _put(im, _mask(_pct_txt(p["pct"]), 96, arabic=False), cx, 1560, col, glow=col)
+        else:
+            _put(im, _mask("؟", 110), cx, 1550, ICE)
+        if win:
+            _put(im, _mask("الفائز", 64), cx, 1700, (MEDAL[1][0], MEDAL[1][1], MEDAL[1][2]), glow=(255, 200, 80))
+    vs = _mask("VS", 260, "Black", arabic=False)
+    _extruded(im, vs, W / 2, 780, ((255, 255, 255), CYAN, ELECTRIC), depth=18)
+    _sparkle(im, int(W / 2 + 170), 760, 60)
+    _sparkle(im, int(W / 2 - 180), 1060, 44, (170, 120, 255))
+    if result == "draw":
+        _put(im, _mask("تعادل", 90), W / 2, 1720, CHROME, glow=CYAN)
+    elif result is None:
+        _put(im, _mask(f"النتيجة بعد إغلاق {int(dd)} {MONTHS[int(m_) - 1]} الرسمي", 50, "Bold"), W / 2, 1730, ICE)
+    _put(im, _mask("النسبة = إغلاق يوم المبارزة مقارنة بالإغلاق اللي قبله", 38, "Bold"), W / 2, 1860, ICE)
+    _footer(im, bot_username, "تبارزني؟")
     buf = io.BytesIO()
     im.save(buf, "JPEG", quality=93, optimize=True, subsampling=0)
     return buf.getvalue()

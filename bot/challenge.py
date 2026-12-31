@@ -91,7 +91,7 @@ def parse_picks(text: str, resolve) -> tuple[list[str] | None, str]:
 def join(state: dict, uid: int, name: str, picks: list[str]) -> str:
     c, t = S(state), now()
     c["players"][str(uid)] = {"name": (name or "لاعب")[:20], "picks": picks, "joined": t.strftime("%Y-%m-%d %H:%M"),
-                              "base_day": base_day_for(t), "base": {}, "last": {}}
+                              "base_day": base_day_for(t), "base": {}, "last": {}, "no": player_no(state, None) }
     vs = c.setdefault("vs_from", {}).pop(str(uid), None)   # 🥊 came from a friend's duel link
     if vs and vs in c["players"] and vs != str(uid):
         c["players"][str(uid)]["rival"] = vs
@@ -99,6 +99,26 @@ def join(state: dict, uid: int, name: str, picks: list[str]) -> str:
         if str(uid) not in r:
             r.append(str(uid))
     return c["players"][str(uid)]["base_day"]
+
+
+def player_no(state: dict, uid) -> int:
+    """The player's number in the season: order of joining (1, 2, 3…). For a new player (uid None): the next one."""
+    ps = S(state)["players"]
+    if uid is not None and ps.get(str(uid), {}).get("no"):
+        return ps[str(uid)]["no"]
+    order = sorted(ps, key=lambda k: (ps[k].get("joined", ""), int(k) if k.isdigit() else 0))
+    if uid is None:
+        return max([ps[k].get("no") or 0 for k in ps] + [len(order)]) + 1
+    used = {ps[k]["no"] for k in ps if ps[k].get("no")}
+    n = 0
+    for k in order:
+        if not ps[k].get("no"):
+            n += 1
+            while n in used:
+                n += 1
+            if k == str(uid):
+                return n
+    return len(order)
 
 
 def duel_lines(state: dict, uid: int) -> list[str]:
@@ -221,7 +241,10 @@ def board_text(state: dict, top: int = 10, title: str = "🏆 ترتيب تحد�
     for uid, p, v in b[:top]:
         i = rank_of(b, uid)
         L.append(f"{medals.get(i, f'{i}.')} {escape(p['name'])}: {v:,.0f} ج ({_pct(v)}) · {' '.join(p['picks'])}")
-    L += ["", "عاوز تدخل؟ ابعت للبوت في الخاص: <code>تحدي</code> وبعدها 5 أسهم.", "", FOOT]
+    from . import duel as DU
+    L += DU.board_lines(state)
+    L += ["", "عاوز تدخل؟ ابعت للبوت في الخاص: <code>تحدي</code> وبعدها 5 أسهم.",
+          "⚔️ وعاوز تنافس حد وش لوش ليوم واحد؟ ابعت <code>مبارزة</code>.", "", FOOT]
     return "\n".join(L)
 
 
@@ -240,7 +263,7 @@ def me_text(state: dict, uid: int) -> str:
     rank = rank_of(b, uid)
     L = ["🏆 <b>محفظتك في تحدي ميكا</b>",
          (f"ترتيبك: <b>{rank}</b> من {len(b)} · " if rank else "") + f"قيمتها {v:,.0f} ج" + (f" ({_pct(v)})" if rank else ""),
-         f"دخلت التحدي: {p['joined']} · سعر دخولك: إغلاق {p['base_day']}", ""]
+         f"لاعب رقم {player_no(state, uid):03d} · دخلت التحدي: {p['joined']} · سعر دخولك: إغلاق {p['base_day']}", ""]
     for s in p["picks"]:
         b0, l0 = p["base"][s], p["last"].get(s, p["base"][s])
         L.append(f"{s}: دخول {px(b0)} ← آخر إغلاق {px(l0)} ({(l0 / b0 - 1) * 100:+.1f}٪)")
@@ -248,6 +271,10 @@ def me_text(state: dict, uid: int) -> str:
         L += ["", "ℹ️ ده أول يوم ليك: سعر الدخول هو نفسه آخر إغلاق، فلسه مفيش مكسب ولا خسارة ولا ترتيب. "
                   "أول نتيجة حقيقية بعد إغلاق الجلسة الجاية."]
     L += duel_lines(state, uid)
+    from . import duel as DU
+    dl = DU.status_lines(state, str(uid))
+    if dl:
+        L += ["", "⚔️ <b>مبارزاتك</b>"] + dl
     L += ["", f"<i>محسوبة بإغلاق {S(state).get('scored')}. بتتحدث مرة كل يوم تداول بعد القفل، مش لحظيًا.</i>", FOOT]
     return "\n".join(L)
 
@@ -324,8 +351,10 @@ def card_data(state: dict, uid: int) -> dict | None:
         return None
     v = value(p)
     pp = {s: (p["last"].get(s, b0) / b0 - 1) * 100 for s, b0 in p["base"].items() if b0}
+    from . import duel as DU
     return {"name": p.get("card_name") or p["name"], "custom": bool(p.get("card_name")), "rank": rank, "total": len(b),
-            "pct": (v / CAPITAL - 1) * 100, "picks": p["picks"], "after": S(state)["scored"], "value": v, "pick_pcts": pp}
+            "pct": (v / CAPITAL - 1) * 100, "picks": p["picks"], "after": S(state)["scored"], "value": v, "pick_pcts": pp,
+            "no": player_no(state, uid), "duels": DU.record(state, str(uid))}
 
 
 def clean_name(text: str) -> str:
