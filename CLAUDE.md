@@ -258,6 +258,12 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   scaled by TradingView's ADJUSTED close of the stored day (`cron.tv_adjusted`, two fetches) ÷ the stored close, logged in
   `challenge["actions"]`; no adjusted close → neutralised as before. One-off `CH.fix_elec_20261230` (`challenge["fix_elec"]`,
   old entry in `base_was`) repairs the 30-12 portfolios once, admins told.
+  Every scoring compares each stored close with TradingView's adjusted close of that day: >2% apart = a corporate action
+  (a 10% bonus issue used to count as a −9% loss), admins told. Review 2026-12-31 («راجع… ثغرات»): contest/duel buttons
+  pressed in a group answer in private (`ch:`/`dl:` → the user's chat; the group board has URL buttons only,
+  `challenge_group_kb`, `?start=duel`); pictures 1 per 20 s / 15 a day (`img_ok`); names posing as the bot/owner/admins
+  refused (`CH.clean_name` strict, `BAD_BRAND`/`BAD_WORD`; admins exempt); duels: same two people once per duel day
+  (`DU.same_pair`), the waiting queue counts in the 3-a-day limit, other people see first names only.
 - 💬 Community posts (`bot/community.py`, `cron.community_job`, `state["community"]` done/ix; owner 2026-12-26: «ارجع اكتب في
   الجروب العام… حاجات مختلفة… قاعدة جماهيرية»): not market data. Session days 16:45 discussion question + 20:30 quiz
   (Mon poll, Wed bot tool, Thu humor); Friday 11:30 story, 13:30 quiz, 17:00 question, 19:00 humor, 21:00 bot tool;

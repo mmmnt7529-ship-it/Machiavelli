@@ -377,6 +377,9 @@ async def handle(bot: Bot, state: dict, msg) -> None:
                 await send(bot, chat.id, text, markup=kb)
             elif arg == "tahadi":
                 await challenge_cmd(bot, state, user, chat.id, "")
+            elif arg == "duel":
+                from . import duel as DU
+                await send(bot, chat.id, DU.rules(), markup=duel_kb())
             elif arg.startswith("dl") and arg[2:].isdigit():   # ⚔️ a one-day duel invite
                 from . import duel as DU
                 x = DU.D(state)["list"].get(arg[2:])
@@ -1322,9 +1325,11 @@ async def personal_text(bot: Bot, state: dict, msg, u: dict) -> bool:
     if m_n and len(t.split()) <= 7:   # 🖼 the name written on the challenge picture
         from . import challenge as CH
         raw = re.match(r"^\s*\S+\s+(?:في الصورة|ف الصورة|في التحدي|في الصوره|ف الصوره)?\s*(.+)$", msg.text or "")
-        nm = CH.clean_name(raw.group(1) if raw else m_n.group(1))   # the member's own spelling (ة, أ…), not the folded text
+        adm = msg.from_user.id in ADMIN_IDS or msg.from_user.id in state["admins"]
+        nm = CH.clean_name(raw.group(1) if raw else m_n.group(1), not adm)   # the member's own spelling (ة, أ…)
         if len(nm) < 2:
-            await send(bot, cid, "اكتب اسمك بالحروف، مثلًا: <code>اسمي أحمد محمود</code>")
+            await send(bot, cid, "اكتب اسمك الحقيقي بالحروف، مثلًا: <code>اسمي أحمد محمود</code>\n"
+                       "(أسماء البوت أو الإدارة مينفعش تتكتب على الصورة)")
         elif str(msg.from_user.id) not in CH_players(state):
             CH.S(state).setdefault("names", {})[str(msg.from_user.id)] = nm
             await send(bot, cid, f"✅ حفظت اسمك: <b>{escape(nm)}</b>\nهيطلع على صورتك أول ما تدخل تحدي ميكا.\n\n"
@@ -1814,6 +1819,8 @@ async def on_button(bot: Bot, q) -> None:
     if getattr(getattr(q.message, "chat", None), "type", "") == "private":
         used(STATE, q.from_user.id, IN.feature_of(data=data))
     chat_id = q.message.chat.id if q.message else q.from_user.id
+    if chat_id < 0 and data.startswith(("ch:", "dl:")):   # contest buttons never answer inside a group
+        chat_id = q.from_user.id
     if chat_id > 0 and CARE.touch(STATE, q.from_user.id) and not data.startswith("cr:"):
         await send(bot, chat_id, CARE.BACK_TEXT)
     if data == "rp":   # ⚠️ a member says a number in this post is wrong → the post goes to the admins at once
@@ -1886,11 +1893,14 @@ async def on_button(bot: Bot, q) -> None:
     elif data == "ch:img":
         from . import challenge as CH, sharecard as SC
         cd = CH.card_data(STATE, q.from_user.id)
-        if not cd:
+        if cd and not img_ok(q.from_user.id):
+            await send(bot, chat_id, "⏳ استنى شوية قبل صورة جديدة (صورة كل 20 ثانية، و15 في اليوم) 🙏")
+        elif not cd:
             await send(bot, chat_id, "الصورة للاعبين في التحدي. ادخل الأول: ابعت <code>تحدي</code> وبعدها 5 أسهم 🙏")
         else:
             u = q.from_user
-            name = cd["name"] if cd["custom"] else (CH.clean_name(u.full_name) or cd["name"])
+            adm = u.id in ADMIN_IDS or u.id in STATE["admins"]
+            name = cd["name"] if cd["custom"] else (CH.clean_name(u.full_name, not adm) or CH.clean_name(cd["name"], not adm) or "لاعب")
             photo = await tg_photo(bot, u.id)
             await send(bot, chat_id, "⏳ بجهّز صورتك بجودة عالية…")
             img = await asyncio.to_thread(SC.rank_card, name, cd["rank"], cd["total"], cd["pct"], cd["picks"],
@@ -4228,6 +4238,21 @@ async def maingroup_admin(bot: Bot, state: dict, cid_admin: int, act: str) -> No
     await send(bot, cid_admin, head, markup=InlineKeyboardMarkup(rows) if rows else None)
 
 
+IMG_USE: dict[int, list] = {}
+
+
+def img_ok(uid: int) -> bool:
+    """1 picture per 20 s and 15 a day per person (memory only; a restart forgets, which is fine)."""
+    t, day = time.time(), datetime.now(ZoneInfo(TIMEZONE)).strftime("%Y-%m-%d")
+    last, d, n = IMG_USE.get(uid, [0, day, 0])
+    if d != day:
+        n = 0
+    if t - last < 20 or n >= 15:
+        return False
+    IMG_USE[uid] = [t, day, n + 1]
+    return True
+
+
 async def tg_photo(bot: Bot, uid: int) -> bytes | None:
     """The person's own Telegram profile photo, if it's visible to bots."""
     try:
@@ -4243,7 +4268,9 @@ async def tg_photo(bot: Bot, uid: int) -> bytes | None:
 def duel_name(state: dict, user) -> str:
     from . import challenge as CH
     p = CH_players(state).get(str(user.id)) or {}
-    return p.get("card_name") or CH.clean_name(getattr(user, "full_name", "") or "") or (user.first_name or "لاعب")
+    strict = not (user.id in ADMIN_IDS or user.id in state["admins"])
+    return (p.get("card_name") or CH.clean_name(getattr(user, "full_name", "") or "", strict)
+            or CH.clean_name(user.first_name or "", strict) or "لاعب")
 
 
 def duel_kb(k: str | None = None, uid: int | None = None) -> InlineKeyboardMarkup:
@@ -4289,6 +4316,9 @@ async def duel_text(bot: Bot, state: dict, user, cid: int, k: str | None, arg: s
             return
         if x["a"] == uid:
             await send(bot, cid, "مينفعش تبارز نفسك 😄 ابعت اللينك لصاحبك.")
+            return
+        if DU.same_pair(state, x["a"], uid, DU.duel_day(DU.now())):
+            await send(bot, cid, "إنتوا الاتنين عندكم مبارزة على نفس اليوم بالفعل. مبارزة واحدة بس بين نفس الاتنين في اليوم 🙏")
             return
         DU.accept(state, k, uid, sym, duel_name(state, user))
         await duel_set_notice(bot, state, k)
@@ -4340,6 +4370,9 @@ async def duel_button(bot: Bot, state: dict, user, cid: int, what: str) -> None:
         x = d["list"].get(k)
         if not x or uid not in (x["a"], x.get("b")) or x["st"] not in ("set", "done") or not DU.started(x["day"]):
             await send(bot, cid, "صورة المبارزة بتطلع بعد ما الجلسة بتاعتها تفتح 🙏")
+            return
+        if not img_ok(user.id):
+            await send(bot, cid, "⏳ استنى شوية قبل صورة جديدة (صورة كل 20 ثانية، و15 في اليوم) 🙏")
             return
         await send(bot, cid, "⏳ بجهّز صورة المبارزة…")
         pa, pb = await tg_photo(bot, int(x["a"])), await tg_photo(bot, int(x["b"]))
@@ -4421,6 +4454,14 @@ async def duel_job(bot: Bot, state: dict, today: str) -> None:
         finally:
             DUEL_BUSY = False
     background(run())
+
+
+def challenge_group_kb() -> InlineKeyboardMarkup:
+    """Under a board posted in a group: links that open the bot in private (a callback would answer in the group)."""
+    b = f"https://t.me/{BOT_USERNAME}?start="
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🏆 ادخل التحدي أو شوف محفظتك وترتيبك", url=b + "tahadi")],
+        [InlineKeyboardButton("⚔️ مبارزة يوم ضد يوم · سهم قصاد سهم", url=b + "duel")]])
 
 
 def challenge_kb(uid: int | None = None) -> InlineKeyboardMarkup:
@@ -4547,12 +4588,15 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
                 for a in ADMIN_IDS | set(state["admins"]):
                     await send(bot, a, f"🛠 تحدي ميكا: الكابلات (ELEC) كان عليها إجراء شركة يوم 30-12 وطلعتها الحقيقية "
                                        f"(~+17٪ بأسعار TradingView المعدّلة) كانت متصفّرة. اتصلحت لـ {n_elec} محفظة.")
-            jumps = {s_: c["prices"][s_][0] for s_, px in closes.items() if c["prices"].get(s_) and c["prices"][s_][1]
-                     and abs(px / c["prices"][s_][1] - 1) > CH.JUMP}
-            adj = {}
-            if jumps:
-                adj = await asyncio.to_thread(lambda: {s_: tv_adjusted(s_, d_) for s_, d_ in jumps.items()})
-                log.info("challenge: corporate action on %s, TradingView adjusted closes %s", today, adj)
+            prev = {s_: c["prices"][s_][0] for s_ in closes if c["prices"].get(s_) and c["prices"][s_][1]
+                    and c["prices"][s_][0] < today}
+            adj = await asyncio.to_thread(lambda: {s_: tv_adjusted(s_, d_) for s_, d_ in prev.items()}) if prev else {}
+            moved = {s_: (c["prices"][s_][1], a_) for s_, a_ in adj.items() if a_ and abs(a_ / c["prices"][s_][1] - 1) > 0.02}
+            if moved:
+                log.info("challenge: corporate action on %s (stored close → TradingView adjusted): %s", today, moved)
+                for a in ADMIN_IDS | set(state["admins"]):
+                    await send(bot, a, "🛠 تحدي ميكا: إجراء شركة (أسهم مجانية/تجزئة/اكتتاب) اتعدّل بأسعار TradingView المعدّلة: "
+                                       + ", ".join(f"{s_} {o:g}→{n:g}" for s_, (o, n) in moved.items()))
             fixed = CH.backfill(state, back)
             if fixed:
                 log.info("challenge: %d players got their real entry closes (%s)", len(fixed), ", ".join(sorted(back)))
@@ -4584,7 +4628,7 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
             if final:
                 text = CH.board_text(state, 10, "🏁 النتيجة النهائية لتحدي ميكا · الموسم الأول")
             if gid:
-                await send(bot, gid, text, markup=challenge_kb())
+                await send(bot, gid, text, markup=challenge_group_kb())
             if weekday == 3 or final:   # Thursday (and the last day): every group
                 for cid in await groups_only(bot, state):
                     await send(bot, cid, text, markup=MG.announce_keyboard(state) if gid and MG.S(state).get("link") else None)

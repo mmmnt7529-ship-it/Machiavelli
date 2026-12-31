@@ -176,16 +176,18 @@ def needed_syms(state: dict) -> list[str]:
 
 def apply_closes(state: dict, day: str, closes: dict[str, float], adj: dict[str, float] | None = None) -> None:
     """Today's confirmed closes → players' entry prices (first close after joining) and latest values.
-    A jump >21% vs the stored close = a corporate action (bonus shares, split, rights). `adj[sym]` = TradingView's
-    ADJUSTED close of the stored day (two fetches agree): entry prices are scaled by adjusted/old, so the day's real
-    move counts (owner 2026-12-31: ELEC +17% on 30-12 showed 0%). Without it the move is neutralised as before."""
+    Corporate action (bonus shares, split, rights): `adj[sym]` = TradingView's ADJUSTED close of the stored day (two
+    fetches agree). If it differs from the stored close by >2%, TradingView re-based its history: entry prices are
+    scaled by adjusted/old, so the day's real move counts (owner 2026-12-31: ELEC +17% on 30-12 showed 0%; a 10% bonus
+    issue, −9%, used to count as a real loss). No adjusted close and a jump >21% → the move is neutralised as before."""
     c = S(state)
     for sym, px in closes.items():
         old = c["prices"].get(sym)
         ratio = px / old[1] if old and old[1] else 1.0
-        if old and abs(ratio - 1) > JUMP:
-            a = (adj or {}).get(sym)
-            f = a / old[1] if a and abs(a / old[1] - 1) > 0.05 else ratio
+        a = (adj or {}).get(sym) if old else None
+        rebased = bool(a and old[1] and abs(a / old[1] - 1) > 0.02)   # TradingView re-based the stored day = an action
+        if old and (rebased or abs(ratio - 1) > JUMP):
+            f = a / old[1] if rebased else ratio
             for p in c["players"].values():
                 if sym in p.get("base", {}):
                     p["base"][sym] *= f
@@ -392,12 +394,23 @@ def card_data(state: dict, uid: int) -> dict | None:
                 "status": "ranked"}
 
 
-def clean_name(text: str) -> str:
-    """A name for the picture: letters (Arabic/Latin), spaces, dots, dashes; 2-4 words, ≤28 characters."""
+def clean_name(text: str, strict: bool = True) -> str:
+    """A name for the picture: letters (Arabic/Latin), spaces, dots, dashes; 2-4 words, ≤28 characters.
+    strict (everyone but admins): no posing as the bot, its owner or the admins → ""."""
     import re
     t = re.sub(r"[^\w\s.\-]|[\d_]", "", text or "")
     t = " ".join(t.split()[:4])[:28].strip()
+    if strict:
+        fold = t.lower().replace("أ", "ا").replace("إ", "ا").replace("ى", "ي").replace("ة", "ه")
+        flat = re.sub(r"[\s.\-]", "", fold)
+        if any(w in flat for w in BAD_BRAND) or set(re.split(r"[\s.\-]+", fold)) & BAD_WORD:
+            return ""
     return t
+
+
+BAD_BRAND = ("ميكافيلي", "مكافيلي", "ميكافلي", "ماكيافيلي", "machiavelli", "machaivelli", "machiaveli")
+BAD_WORD = {"ميكا", "mika", "بوت", "bot", "ادمن", "الادمن", "admin", "اداره", "الاداره", "مشرف", "moderator",
+            "رسمي", "official", "support", "الدعم", "دعم"}
 
 
 DUEL_DM = ("🥊 <b>جديد في تحدي ميكا: تحدّى صحابك واحد لواحد</b>\n\n"
