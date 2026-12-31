@@ -240,6 +240,15 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   → initials + a caption telling them how to show it), name = «اسمي …» (`card_name`, `CH.clean_name`) or the Telegram
   full name, value + each stock's real %. Sent as a photo + the same file as a document (no Telegram compression).
   First names shown (said in the rules). «لعبة بفلوس افتراضية… مش توصية» on every post.
+  🎨 Blue poster style (owner 2026-12-31, two reference posters): 1728×2160 portrait, diagonal blue gradient + circuit lines,
+  tilted glass photo card with double outlines + 4-point sparkles, chrome «تحدي ميكا», extruded rank, tilted name,
+  «لاعب رقم 027» = order of joining (`CH.player_no`, stored as `p["no"]` for new players), stock chips, duel record.
+  ⚔️ Duel «يوم ضد يوم» (`bot/duel.py`, `challenge["duels"]`): «مبارزة SYM» in private → 🔗 friend link `?start=dl<id>`
+  (friend types «مبارزة <id> SYM») or 🎲 random queue (only people who asked, 2 days). Duel day = first session opening
+  after both picked (no hindsight), opponent's stock hidden until 10:00, max 3 a day. `cron.duel_job` after the wrap:
+  % = `close_on(day)` vs `close_on(previous TV session)`, >21% = no result, no closes for 4 days → void. Both get the
+  result + «🖼 صورة المبارزة (VS)» (`SC.duel_card`). Board shows «أبطال المبارزات». Challenge buttons: one wide row each
+  with the real rank/% (`challenge_kb`).
 - 💬 Community posts (`bot/community.py`, `cron.community_job`, `state["community"]` done/ix; owner 2026-12-26: «ارجع اكتب في
   الجروب العام… حاجات مختلفة… قاعدة جماهيرية»): not market data. Session days 16:45 discussion question + 20:30 quiz
   (Mon poll, Wed bot tool, Thu humor); Friday 11:30 story, 13:30 quiz, 17:00 question, 19:00 humor, 21:00 bot tool;

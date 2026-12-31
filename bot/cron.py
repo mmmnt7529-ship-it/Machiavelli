@@ -377,6 +377,15 @@ async def handle(bot: Bot, state: dict, msg) -> None:
                 await send(bot, chat.id, text, markup=kb)
             elif arg == "tahadi":
                 await challenge_cmd(bot, state, user, chat.id, "")
+            elif arg.startswith("dl") and arg[2:].isdigit():   # ⚔️ a one-day duel invite
+                from . import duel as DU
+                x = DU.D(state)["list"].get(arg[2:])
+                if x and x["st"] == "open" and x["a"] != str(user.id):
+                    await send(bot, chat.id, DU.invite_text(state, arg[2:]), markup=duel_kb())
+                elif x and x["a"] == str(user.id):
+                    await send(bot, chat.id, "ده لينك المبارزة بتاعك إنت 😄 ابعته لصاحبك.")
+                else:
+                    await send(bot, chat.id, "المبارزة دي اتقبلت أو خلصت. تقدر تبدأ مبارزة جديدة 👇\n\n" + DU.rules(), markup=duel_kb())
             elif arg.startswith("vs") and arg[2:].isdigit():   # 🥊 a friend's duel link
                 from . import challenge as CH
                 inv = arg[2:]
@@ -1305,6 +1314,10 @@ async def personal_text(bot: Bot, state: dict, msg, u: dict) -> bool:
     if t.strip(" ؟?") in ("الأكثر سؤالا", "الاكثر سؤالا", "الأكثر سؤالًا", "التريند", "ترند", "الناس بتسأل على ايه"):
         await send_trending(bot, state, cid)
         return True
+    m_d = re.match(r"^/?(?:مبارزه|مبارزة|مبارزات|duel|نافس)(?:\s+(\d+))?(?:\s+(.+))?$", t, re.I)
+    if m_d and len(t.split()) <= 6:
+        await duel_text(bot, state, msg.from_user, cid, m_d.group(1), (m_d.group(2) or "").strip())
+        return True
     m_n = re.match(r"^(?:اسمي|إسمي|اسمى)\s+(?:في الصورة|ف الصورة|في التحدي)?\s*(.+)$", t)
     if m_n and str(msg.from_user.id) in CH_players(state):   # 🖼 the name written on the challenge picture
         from . import challenge as CH
@@ -1872,17 +1885,10 @@ async def on_button(bot: Bot, q) -> None:
         else:
             u = q.from_user
             name = cd["name"] if cd["custom"] else (CH.clean_name(u.full_name) or cd["name"])
-            photo = None
-            try:   # the player's own Telegram photo (if it's visible to bots)
-                pics = await bot.get_user_profile_photos(u.id, limit=1)
-                if pics.total_count and pics.photos:
-                    f = await bot.get_file(pics.photos[0][-1].file_id)
-                    photo = bytes(await f.download_as_bytearray())
-            except TelegramError as e:
-                log.info("no profile photo for %s: %s", u.id, e)
+            photo = await tg_photo(bot, u.id)
             await send(bot, chat_id, "⏳ بجهّز صورتك بجودة عالية…")
             img = await asyncio.to_thread(SC.rank_card, name, cd["rank"], cd["total"], cd["pct"], cd["picks"],
-                                          cd["after"], BOT_USERNAME, photo, cd["value"], cd["pick_pcts"])
+                                          cd["after"], BOT_USERNAME, photo, cd["value"], cd["pick_pcts"], cd["no"], cd["duels"])
             tips = []
             if not photo:
                 tips.append("📸 صورتك مش ظاهرة للبوت، فحطّينا أول حروف اسمك. عشان تطلع صورتك: حط صورة بروفايل على تليجرام "
@@ -1895,7 +1901,7 @@ async def on_button(bot: Bot, q) -> None:
                 await bot.send_photo(chat_id, img, caption=cap, parse_mode=ParseMode.HTML,
                                      reply_markup=challenge_kb(q.from_user.id))
                 await bot.send_document(chat_id, InputFile(io.BytesIO(img), filename="mika_challenge_4k.jpg"),
-                                        caption="📥 نفس الصورة بالجودة الكاملة 2160×2160 (من غير ضغط تليجرام)")
+                                        caption="📥 نفس الصورة بالجودة الكاملة 1728×2160 (من غير ضغط تليجرام)")
             except TelegramError as e:
                 log.warning("rank card failed: %s", e)
     elif data in ("pm:off", "pm:on"):
@@ -1908,6 +1914,14 @@ async def on_button(bot: Bot, q) -> None:
         await send(bot, chat_id, "🔕 تمام، «أول بأول» وقف. ترجّعه من هنا وقت ما تحب." if data == "pm:off"
                    else "🔔 «أول بأول» رجع شغال.", markup=InlineKeyboardMarkup([[InlineKeyboardButton(
                        "🔔 رجّع «أول بأول»" if data == "pm:off" else "🔕 وقّفه", callback_data="pm:on" if data == "pm:off" else "pm:off")]]))
+    elif data == "ch:rules":
+        from . import challenge as CH
+        await send(bot, chat_id, CH.rules_text(), markup=challenge_kb(q.from_user.id if str(q.from_user.id) in CH_players(STATE) else None))
+    elif data == "ch:name":
+        await send(bot, chat_id, "✍️ ابعت اسمك زي ما تحب يطلع على الصورة، كده:\n<code>اسمي أحمد محمود</code>\n\n"
+                   "حروف بس (عربي أو إنجليزي)، من كلمتين لـ 4.")
+    elif data.startswith("dl:"):
+        await duel_button(bot, STATE, q.from_user, chat_id, data[3:])
     elif data == "ch:me":
         await challenge_cmd(bot, STATE, q.from_user, chat_id, "")
     elif data == "ch:board":
@@ -4019,6 +4033,10 @@ async def scheduled(bot: Bot, state: dict) -> None:
         await challenge_job(bot, state, today, hm, now.weekday())   # 🏆 score the contest after the official closes
     except Exception:
         log.exception("challenge job failed")
+    try:
+        await duel_job(bot, state, today)      # ⚔️ one-day duels
+    except Exception:
+        log.exception("duel job failed")
     if hm >= WRAP_UNTIL and state["last_report"] != today:
         state["last_report"] = today
         for admin in ADMIN_IDS | set(state["admins"]):
@@ -4181,17 +4199,232 @@ async def maingroup_admin(bot: Bot, state: dict, cid_admin: int, act: str) -> No
     await send(bot, cid_admin, head, markup=InlineKeyboardMarkup(rows) if rows else None)
 
 
-def challenge_kb(uid: int | None = None) -> InlineKeyboardMarkup:
-    from urllib.parse import quote
+async def tg_photo(bot: Bot, uid: int) -> bytes | None:
+    """The person's own Telegram profile photo, if it's visible to bots."""
+    try:
+        pics = await bot.get_user_profile_photos(uid, limit=1)
+        if pics.total_count and pics.photos:
+            f = await bot.get_file(pics.photos[0][-1].file_id)
+            return bytes(await f.download_as_bytearray())
+    except TelegramError as e:
+        log.info("no profile photo for %s: %s", uid, e)
+    return None
+
+
+def duel_name(state: dict, user) -> str:
     from . import challenge as CH
-    rows = [[InlineKeyboardButton("🏆 محفظتي وترتيبي", callback_data="ch:me"),
-             InlineKeyboardButton("📊 الترتيب كله", callback_data="ch:board")]]
-    if uid:
+    p = CH_players(state).get(str(user.id)) or {}
+    return p.get("card_name") or CH.clean_name(getattr(user, "full_name", "") or "") or (user.first_name or "لاعب")
+
+
+def duel_kb(k: str | None = None, uid: int | None = None) -> InlineKeyboardMarkup:
+    rows = []
+    if k:
+        rows.append([InlineKeyboardButton("🖼 صورة المبارزة (VS) للستوري", callback_data=f"dl:img:{k}")])
+    rows += [[InlineKeyboardButton("⚔️ مبارزة جديدة · اختار سهمك", callback_data="dl:new")],
+             [InlineKeyboardButton("📜 قواعد المبارزة وإزاي بتتحسب", callback_data="dl:rules")],
+             [InlineKeyboardButton("🏆 تحدي ميكا · محفظتي وترتيبي", callback_data="ch:me")]]
+    return InlineKeyboardMarkup(rows)
+
+
+async def duel_set_notice(bot: Bot, state: dict, k: str) -> None:
+    from . import duel as DU
+    x = DU.D(state)["list"][k]
+    for me, other in ((x["a"], x["b"]), (x["b"], x["a"])):
+        mine_s = x["sa"] if me == x["a"] else x["sb"]
+        await send(bot, int(me), f"⚔️ <b>المبارزة #{k} اتحددت!</b>\n\n"
+                   f"إنت: <b>{mine_s}</b> ضد <b>{DU._name(state, other, x)}</b> (سهمه مستخبي لحد ما الجلسة تفتح)\n"
+                   f"📅 يوم المبارزة: جلسة <b>{x['day']}</b>\nالنتيجة توصلك هنا بعد الإغلاق الرسمي بتاع اليوم ده.\n\n{DU.FOOT}",
+                   markup=duel_kb())
+
+
+async def duel_text(bot: Bot, state: dict, user, cid: int, k: str | None, arg: str) -> None:
+    from . import duel as DU
+    DU.expire(state)
+    uid = str(user.id)
+    if not arg:
+        L = DU.status_lines(state, uid)
+        await send(bot, cid, DU.rules() + (("\n\n⚔️ <b>مبارزاتك</b>\n" + "\n".join(L)) if L else ""), markup=duel_kb())
+        return
+    sym, why = await asyncio.to_thread(DU.pick, arg, resolve)
+    if not sym:
+        await send(bot, cid, f"⚠️ {escape(why or 'اكتب سهم واحد')}\n\nمثال: <code>مبارزة COMI</code>")
+        return
+    if DU.too_many(state, uid):
+        await send(bot, cid, f"عندك {DU.MAX_PER_DAY} مبارزات على نفس اليوم بالفعل 🙏 استنى نتيجتهم.")
+        return
+    if k:      # accepting a friend's invite
+        x = DU.D(state)["list"].get(k)
+        if not x or x["st"] != "open":
+            await send(bot, cid, "المبارزة دي مش متاحة (اتقبلت أو خلصت). ابدأ واحدة جديدة: <code>مبارزة COMI</code>")
+            return
+        if x["a"] == uid:
+            await send(bot, cid, "مينفعش تبارز نفسك 😄 ابعت اللينك لصاحبك.")
+            return
+        DU.accept(state, k, uid, sym, duel_name(state, user))
+        await duel_set_notice(bot, state, k)
+        return
+    DU.D(state).setdefault("draft", {})[uid] = sym
+    await send(bot, cid, DU.chosen_text(sym), markup=InlineKeyboardMarkup([
+        [InlineKeyboardButton("🔗 ابعت المبارزة لصاحبك (لينك باسمك)", callback_data="dl:link")],
+        [InlineKeyboardButton("🎲 دوّرلي على منافس عشوائي", callback_data="dl:rand")],
+        [InlineKeyboardButton("📜 القواعد", callback_data="dl:rules")]]))
+
+
+async def duel_button(bot: Bot, state: dict, user, cid: int, what: str) -> None:
+    from urllib.parse import quote
+    from . import duel as DU, sharecard as SC
+    uid = str(user.id)
+    d = DU.D(state)
+    if what == "rules":
+        await send(bot, cid, DU.rules(), markup=duel_kb())
+    elif what == "new":
+        await send(bot, cid, "⚔️ ابعت السهم اللي هتنافس بيه، كده:\n<code>مبارزة COMI</code>\n\n(سهم واحد من أكبر 180 سهم)")
+    elif what in ("link", "rand"):
+        sym = d.get("draft", {}).pop(uid, None)
+        if not sym:
+            await send(bot, cid, "اختار سهمك الأول: <code>مبارزة COMI</code>")
+            return
+        if DU.too_many(state, uid):
+            await send(bot, cid, f"عندك {DU.MAX_PER_DAY} مبارزات على نفس اليوم بالفعل 🙏")
+            return
+        if what == "link":
+            k = DU.create(state, uid, sym, duel_name(state, user))
+            link = f"https://t.me/{BOT_USERNAME}?start=dl{k}"
+            txt = f"⚔️ بتحداك مبارزة يوم ضد يوم في البورصة المصرية: سهم قصاد سهم، جلسة واحدة. تقبل؟ 👇"
+            await send(bot, cid, f"🔗 <b>لينك المبارزة #{k}</b>\n{link}\n\nسهمك <b>{sym}</b> مستخبي عن صاحبك لحد ما الجلسة تفتح. "
+                       "اللينك شغال يومين.", markup=InlineKeyboardMarkup([
+                           [InlineKeyboardButton("📤 ابعته على تليجرام", url=f"https://t.me/share/url?url={quote(link)}&text={quote(txt)}")],
+                           [InlineKeyboardButton("💬 ابعته واتساب", url=f"https://wa.me/?text={quote(txt + ' ' + link)}")]]))
+        else:
+            got = DU.match(state, uid, sym, duel_name(state, user))
+            if got:
+                await duel_set_notice(bot, state, got["id"])
+            else:
+                await send(bot, cid, f"🎲 تمام، إنت في قايمة الانتظار بسهم <b>{sym}</b>. أول ما لاعب تاني يطلب منافس هنوصّلكم "
+                           "ونبعتلك هنا (لحد يومين).", markup=InlineKeyboardMarkup([[InlineKeyboardButton("❌ اخرج من الانتظار", callback_data="dl:unq")]]))
+    elif what == "unq":
+        d["queue"] = [x for x in d["queue"] if x[0] != uid]
+        await send(bot, cid, "تمام، خرجت من قايمة الانتظار.")
+    elif what.startswith("img:"):
+        k = what[4:]
+        x = d["list"].get(k)
+        if not x or uid not in (x["a"], x.get("b")) or x["st"] not in ("set", "done") or not DU.started(x["day"]):
+            await send(bot, cid, "صورة المبارزة بتطلع بعد ما الجلسة بتاعتها تفتح 🙏")
+            return
+        await send(bot, cid, "⏳ بجهّز صورة المبارزة…")
+        pa, pb = await tg_photo(bot, int(x["a"])), await tg_photo(bot, int(x["b"]))
+        done = x["st"] == "done"
+        img = await asyncio.to_thread(SC.duel_card,
+                                      {"name": DU.plain_name(state, x["a"], x), "photo": pa, "sym": x["sa"], "pct": x.get("ra") if done else None},
+                                      {"name": DU.plain_name(state, x["b"], x), "photo": pb, "sym": x["sb"], "pct": x.get("rb") if done else None},
+                                      x["day"], x.get("res") if done else None, BOT_USERNAME)
+        try:
+            await bot.send_photo(cid, img, caption="⚔️ صورة المبارزة بالأرقام الرسمية. لعبة بفلوس افتراضية، مش توصية.",
+                                 reply_markup=duel_kb())
+            await bot.send_document(cid, InputFile(io.BytesIO(img), filename=f"mika_duel_{k}.jpg"), caption="📥 بالجودة الكاملة")
+        except TelegramError as e:
+            log.warning("duel card failed: %s", e)
+
+
+def duel_pct(sym: str, day: str) -> float | None:
+    """A stock's % on the duel day: confirmed close of that day vs the confirmed close of the session before."""
+    from .market import tv_quote
+    q = tv_quote(sym)
+    if not q:
+        return None
+    days = sorted({q["day"]} | ({q["bar1"]["day"], q["day2"]} if "bar1" in q else set()))
+    prev = [x for x in days if x < day]
+    if day not in days or not prev:
+        return None
+    c1, c0 = close_on(sym, day), close_on(sym, prev[-1])
+    if not c1 or not c0:
+        return None
+    pct = (c1 / c0 - 1) * 100
+    return pct if abs(pct) <= 21 else None   # bigger = corporate action / bad data: no result
+
+
+DUEL_BUSY = False
+
+
+async def duel_job(bot: Bot, state: dict, today: str) -> None:
+    """After the official closes: settle today's duels, DM both players the result + the VS picture button."""
+    global DUEL_BUSY
+    from . import duel as DU
+    DU.expire(state)
+    due = DU.due(state, today)
+    if DUEL_BUSY or not due or state.get("last_wrap") != today:
+        return
+    d = DU.D(state)
+    tries = d.get("try") if (d.get("try") or [""])[0] == today else [today, 0, 0]
+    if tries[1] >= 8 or time.time() - tries[2] < 900:
+        return
+    d["try"] = [today, tries[1] + 1, int(time.time())]
+    DUEL_BUSY = True
+
+    async def run():
+        global DUEL_BUSY
+        try:
+            need = sorted({(x["sa"], x["day"]) for _, x in due} | {(x["sb"], x["day"]) for _, x in due})
+
+            def fetch():
+                out = {}
+                for sym, day in need:
+                    out[(sym, day)] = duel_pct(sym, day)
+                    time.sleep(0.3)
+                return out
+            res = await asyncio.to_thread(fetch)
+            n = 0
+            for k, x in due:
+                r = DU.settle(state, k, res.get((x["sa"], x["day"])), res.get((x["sb"], x["day"])), today)
+                if r == "void":
+                    for who in (x["a"], x["b"]):
+                        await send(bot, int(who), f"⚔️ المبارزة #{k} اتلغت: مقدرناش نتأكد من أسعار الإغلاق الرسمية من مصدرين. "
+                                   "محدش كسب ولا خسر، وتقدر تبدأ واحدة جديدة.", markup=duel_kb())
+                elif r:
+                    n += 1
+                    for who in (x["a"], x["b"]):
+                        await send(bot, int(who), DU.result_text(state, x, who), markup=duel_kb(k))
+                        await asyncio.sleep(0.06)
+            log.info("duels settled for %s: %d of %d", today, n, len(due))
+        except Exception:
+            log.exception("duel job failed")
+        finally:
+            DUEL_BUSY = False
+    background(run())
+
+
+def challenge_kb(uid: int | None = None) -> InlineKeyboardMarkup:
+    """Wide buttons, one per row, each saying what it opens (owner 2026-12-31: «خليها واسعة وفيها تفاصيل»)."""
+    from urllib.parse import quote
+    from . import challenge as CH, duel as DU
+    p = CH_players(STATE).get(str(uid)) if uid else None
+    rows = []
+    if p:
+        b = CH.board(STATE)
+        r = CH.rank_of(b, uid)
+        v = CH.value(p)
+        if r and v:
+            me = f"🏆 محفظتي · المركز {r} من {len(b)} · {CH._pct(v)}"
+        elif p.get("base"):
+            me = "🏆 محفظتي · أول يوم ليك (الترتيب من بكرة)"
+        else:
+            me = f"🏆 محفظتي · مستني إغلاق {p['base_day']}"
+        rows.append([InlineKeyboardButton(me, callback_data="ch:me")])
+    else:
+        rows.append([InlineKeyboardButton("🏆 ادخل التحدي · 100 ألف افتراضي و5 أسهم", callback_data="ch:rules")])
+    rows.append([InlineKeyboardButton(f"📊 الترتيب الكامل · {len(CH_players(STATE))} لاعب", callback_data="ch:board")])
+    w, l, dr = DU.record(STATE, str(uid)) if uid else (0, 0, 0)
+    rows.append([InlineKeyboardButton("⚔️ مبارزة يوم ضد يوم · سهم قصاد سهم" + (f" · {w}-{l}" if w or l else ""),
+                                      callback_data="dl:rules")])
+    if p:
         link = f"https://t.me/{BOT_USERNAME}?start=vs{uid}"   # 🥊 duel link (counts as a referral too)
         url = f"https://t.me/share/url?url={quote(link)}&text={quote(CH.share_text(STATE, uid))}"
-        rows.append([InlineKeyboardButton("🥊 تحدّى صاحبك", url=url)])
+        rows.append([InlineKeyboardButton("🥊 ابعت التحدي لصاحبك · لينك باسمك", url=url)])
         if CH.card_data(STATE, uid):
-            rows.append([InlineKeyboardButton("🖼 صورة بترتيبي (للواتساب والفيسبوك)", callback_data="ch:img")])
+            rows.append([InlineKeyboardButton("🖼 صورتي بترتيبي · جودة عالية للستوري", callback_data="ch:img")])
+        rows.append([InlineKeyboardButton("✍️ اكتب اسمك اللي يطلع على الصورة", callback_data="ch:name")])
+    rows.append([InlineKeyboardButton("📜 القواعد والجوايز (أول 3 = 30 يوم برو)", callback_data="ch:rules")])
     return InlineKeyboardMarkup(rows)
 
 
