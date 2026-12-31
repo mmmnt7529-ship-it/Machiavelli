@@ -178,25 +178,33 @@ async def set_vip_chat(bot: Bot, state: dict, chat_id: int, send) -> int:
 
 async def expire(bot: Bot, state: dict, send, bot_username: str) -> None:
     """Remove VIPs whose days are over from the private group (ban + unban = removed, can rejoin later)."""
+    from . import crm as CRM, care as CARE
     r = R(state)
     t = today()
     for k, exp in list(r["vip"].items()):
         if exp >= t:
             continue
-        del r["vip"][k]
+        removed = True
         for chat in vip_ids(state):
+            if r["vip"].get(k) != exp:
+                removed = False
+                break
             try:
                 await bot.ban_chat_member(chat, int(k))
                 await bot.unban_chat_member(chat, int(k))
-            except TelegramError as e:
-                log.warning("VIP removal of %s from %s failed: %s", k, chat, e)
-        if r.get("quiet_end", {}).pop(k, None):
-            continue                     # ended by a refund: no advert to come back
-        await send(bot, int(k), f"⏳ مدة الـ VIP / ميكا برو خلصت. عايز ترجع؟ ابعت البوت لـ {GOAL} أصحاب جداد "
-                                f"وتاخد {VIP_DAYS} يوم كمان 🔑، أو اشترك في 👑 ميكا برو (/pro)",
-                   markup=InlineKeyboardMarkup([[InlineKeyboardButton("📤 ابعت لصحابك",
-                                                                      url=share_url(bot_username, int(k)))],
-                                                [InlineKeyboardButton("👑 ميكا برو", callback_data="pro")]]))
+            except TelegramError:
+                removed = False
+                log.warning("VIP removal failed; expiry retained for retry")
+        if not removed or r["vip"].get(k) != exp:
+            continue
+        del r["vip"][k]
+        quiet = r.get("quiet_end", {}).pop(k, None)
+        if quiet or int(k) in state.get("stopped", []) or int(k) in CARE.asleep(state):
+            continue
+        if CRM.promos_on(state) and CRM.agreed(state, k, "pro") and not CRM.no_promos(state, k):
+            await send(bot, int(k), f"⏳ مدة الـ VIP / ميكا برو خلصت. لو حابب ترجع، شوف الخيارات من /pro أو مفتاح ميكا.")
+        else:
+            await send(bot, int(k), "⏳ مدة الـ VIP / ميكا برو خلصت.")
 
 
 def board_text(state: dict, bot_username: str) -> str:

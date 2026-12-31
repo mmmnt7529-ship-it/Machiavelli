@@ -198,6 +198,8 @@ def server() -> dict:
     if len(h1) > 2000:
         out["trend"] = GT.backtest(h1)
         out["with"] = GT.backtest(h1, "with")
+        out["aplus"] = GT.backtest(h1, grade="A+")
+        out["bgrade"] = GT.backtest(h1, grade="B")
     g, rows = load()
     if len(g) > 2000 and h1:
         out["scalp"] = combo(g, rows, h1)

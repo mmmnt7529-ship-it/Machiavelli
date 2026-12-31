@@ -264,6 +264,12 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   `challenge_group_kb`, `?start=duel`); pictures 1 per 20 s / 15 a day (`img_ok`); names posing as the bot/owner/admins
   refused (`CH.clean_name` strict, `BAD_BRAND`/`BAD_WORD`; admins exempt); duels: same two people once per duel day
   (`DU.same_pair`), the waiting queue counts in the 3-a-day limit, other people see first names only.
+  No more global freeze (owner 2026-12-31 «مش شايف تحديث في صور ولا في أداء تحدي»): one stock without a confirmed close
+  used to block the WHOLE contest (no scoring, no board, no pictures). Until 17:30 the bot still waits for the full set;
+  after that it scores what is confirmed (`apply_closes(partial=True)`, `challenge["missing"]`): a player is ranked only
+  if all 5 of their closes are dated that day; the others see their confirmed lines + «مستني إغلاق X» and get a picture
+  without numbers (status "wait"). Missing stocks are retried quietly every 15 min until 20:00 (`topup_try`); an
+  unconfirmed corporate-action jump holds only that stock. Admins get one note with the missing stocks.
 - 💬 Community posts (`bot/community.py`, `cron.community_job`, `state["community"]` done/ix; owner 2026-12-26: «ارجع اكتب في
   الجروب العام… حاجات مختلفة… قاعدة جماهيرية»): not market data. Session days 16:45 discussion question + 20:30 quiz
   (Mon poll, Wed bot tool, Thu humor); Friday 11:30 story, 13:30 quiz, 17:00 question, 19:00 humor, 21:00 bot tool;
@@ -448,6 +454,15 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   the page within an hour of an event and a Telegram heads-up to the owner 30 min before (`goldalert["cal"]`).
   🔔 /galert btc 50600 · /galert gold 3650 (owner, private; `state["palert"]`, max 15): one DM when the confirmed price
   reaches the level (`price_alert_job` every loop pass, using the lowest/highest confirmed price since the last pass).
+  🎯 2026-12-31 (owner: «خوارزميات… ادوات تحليل قويه وارتكاز في صفقات معينه»): gold trend trades get a grade
+  (`goldtrend.grade_bar`, `Trend(graded=True)`): A+ = the 5-day breakout bar has a real body (≥50% of its range, in its
+  direction) AND hourly ADX ≥20; B = the other breakouts (half size); C = «مع الاتجاه». Tested GC=F 1h 2024-08→2026-12:
+  A+ 204 trades 58.8% wins +0.24R (both halves positive), B 147 trades +0.14R (last quarter negative). On BTC the same
+  filter did not help → gold only. Asian-range breakouts and 24/48 h breakouts with the big trend were tested on gold and
+  were ≈ 0 or negative → not added. 🔍 `bot/goldana.py` (gold analysis card, description only): 4 timeframes (btcana
+  scoring), 📍 pivot points (daily + weekly classic, yesterday/last week high-low, $50 round numbers → nearest 4 above and
+  below), DXY, US 10-year yield, silver (OANDA = TVC), gold/silver ratio. OANDA must agree with TVC within 0.3%.
+  Backtest card shows the A+ / B split; Telegram trade DMs say the grade; the record is split by grade (`stats.by_grade`).
 - 🧰 Command review (owner 2026-12-29 «راجع كل الأوامر»), all tested through `handle()` with live data:
   «أساسيات X» / «السعر العادل X» used to CRASH for every stock (a local `from .symbols import resolve` in
   `personal_text` shadowed the global; never import a module-level name again inside a function that uses it earlier).
