@@ -270,6 +270,9 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   if all 5 of their closes are dated that day; the others see their confirmed lines + «مستني إغلاق X» and get a picture
   without numbers (status "wait"). Missing stocks are retried quietly every 15 min until 20:00 (`topup_try`); an
   unconfirmed corporate-action jump holds only that stock. Admins get one note with the missing stocks.
+  Catch-up (owner 2026-12-31 «احسب إغلاق النهارده كمان»): if the last wrapped session (`last_wrap`) was never scored, the
+  next pass (also on Fri/Sat, 10:00–21:00) scores THAT session with its confirmed closes (`catch` in `challenge_job`):
+  board in the official group + each player's DM; groups only on a real Thursday pass.
 - 💬 Community posts (`bot/community.py`, `cron.community_job`, `state["community"]` done/ix; owner 2026-12-26: «ارجع اكتب في
   الجروب العام… حاجات مختلفة… قاعدة جماهيرية»): not market data. Session days 16:45 discussion question + 20:30 quiz
   (Mon poll, Wed bot tool, Thu humor); Friday 11:30 story, 13:30 quiz, 17:00 question, 19:00 humor, 21:00 bot tool;

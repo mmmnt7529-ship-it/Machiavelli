@@ -4041,6 +4041,11 @@ async def scheduled(bot: Bot, state: dict) -> None:
     except Exception:
         log.exception("community job failed")
     if now.weekday() not in TRADING_DAYS:
+        if "10:00" <= now.strftime("%H:%M") <= "21:00":
+            try:   # 🏆 only the catch-up of a session that was never scored (challenge_job does nothing else today)
+                await challenge_job(bot, state, now.strftime("%Y-%m-%d"), now.strftime("%H:%M"), now.weekday())
+            except Exception:
+                log.exception("challenge catch-up failed")
         return
     try:
         await mika_jobs(bot, state, today, now.strftime("%H:%M"))
@@ -4617,8 +4622,12 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
     c = CH.S(state)
     if CH_BUSY or not c["players"] or today > CH.END_DAY or c.get("final"):
         return
-    # Recovery must not depend on the current session's daily report. No
-    # duplicate announcements or DMs when repairing a prior closing snapshot.
+    # Catch-up (owner 2026-12-31 «احسب إغلاق النهارده كمان»): the last wrapped session was never scored (the contest
+    # used to wait for a complete set forever) → score that session now, with whatever closes are confirmed.
+    lw = state.get("last_wrap") or ""
+    catch = lw != today and "" < lw <= CH.END_DAY and (c.get("scored") or "") < lw and today > lw
+    if catch:
+        today = lw
     if state.get("last_wrap") != today:
         target = c.get("scored")
         if target and target < today and CH.score_ready(state, target):
@@ -4714,7 +4723,7 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
                 partial = complete is None
                 if partial:
                     staged = dict(c.get("pending_closes", {}).get("prices", {}))
-                    if hm < "17:30" or not staged:   # keep trying for the full set first (closes until ~17:30)
+                    if (hm < "17:30" and not catch) or not staged:   # keep trying for the full set first (closes until ~17:30)
                         log.warning("challenge: waiting for complete dated closes (%s), %d/%d so far", today, len(staged), len(syms))
                         return
                     closes = staged
