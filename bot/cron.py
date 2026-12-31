@@ -1319,11 +1319,17 @@ async def personal_text(bot: Bot, state: dict, msg, u: dict) -> bool:
         await duel_text(bot, state, msg.from_user, cid, m_d.group(1), (m_d.group(2) or "").strip())
         return True
     m_n = re.match(r"^(?:اسمي|إسمي|اسمى)\s+(?:في الصورة|ف الصورة|في التحدي)?\s*(.+)$", t)
-    if m_n and str(msg.from_user.id) in CH_players(state):   # 🖼 the name written on the challenge picture
+    if m_n and len(t.split()) <= 7:   # 🖼 the name written on the challenge picture
         from . import challenge as CH
-        nm = CH.clean_name(m_n.group(1))
+        raw = re.match(r"^\s*\S+\s+(?:في الصورة|ف الصورة|في التحدي|في الصوره|ف الصوره)?\s*(.+)$", msg.text or "")
+        nm = CH.clean_name(raw.group(1) if raw else m_n.group(1))   # the member's own spelling (ة, أ…), not the folded text
         if len(nm) < 2:
             await send(bot, cid, "اكتب اسمك بالحروف، مثلًا: <code>اسمي أحمد محمود</code>")
+        elif str(msg.from_user.id) not in CH_players(state):
+            CH.S(state).setdefault("names", {})[str(msg.from_user.id)] = nm
+            await send(bot, cid, f"✅ حفظت اسمك: <b>{escape(nm)}</b>\nهيطلع على صورتك أول ما تدخل تحدي ميكا.\n\n"
+                       "ادخل دلوقتي: ابعت <code>تحدي</code> وبعدها 5 أسهم، مثلًا:\n<code>تحدي COMI ETEL SWDY TMGH FWRY</code>",
+                       markup=challenge_kb())
         else:
             CH.S(state)["players"][str(msg.from_user.id)]["card_name"] = nm
             await send(bot, cid, f"✅ تمام، اسمك على صورة التحدي بقى: <b>{escape(nm)}</b>",
@@ -1881,7 +1887,7 @@ async def on_button(bot: Bot, q) -> None:
         from . import challenge as CH, sharecard as SC
         cd = CH.card_data(STATE, q.from_user.id)
         if not cd:
-            await send(bot, chat_id, "الصورة بتطلع بعد أول إغلاق يتحسب فيه ترتيبك 🙏")
+            await send(bot, chat_id, "الصورة للاعبين في التحدي. ادخل الأول: ابعت <code>تحدي</code> وبعدها 5 أسهم 🙏")
         else:
             u = q.from_user
             name = cd["name"] if cd["custom"] else (CH.clean_name(u.full_name) or cd["name"])
@@ -1890,6 +1896,9 @@ async def on_button(bot: Bot, q) -> None:
             img = await asyncio.to_thread(SC.rank_card, name, cd["rank"], cd["total"], cd["pct"], cd["picks"],
                                           cd["after"], BOT_USERNAME, photo, cd["value"], cd["pick_pcts"], cd["no"], cd["duels"])
             tips = []
+            if not cd["rank"]:
+                tips.append("🆕 لسه مفيش ترتيب: سعر دخولك إغلاق " + cd["after"] + "، وبعد الإغلاق اللي بعده دوس الزرار تاني "
+                            "تطلعلك الصورة بمركزك ونسبتك.")
             if not photo:
                 tips.append("📸 صورتك مش ظاهرة للبوت، فحطّينا أول حروف اسمك. عشان تطلع صورتك: حط صورة بروفايل على تليجرام "
                             "وخلّيها ظاهرة (الإعدادات ← الخصوصية ← صورة البروفايل ← الكل)، وبعدين دوس الزرار تاني.")
@@ -2350,6 +2359,26 @@ def close_on(sym: str, day: str) -> float | None:
     last = float(y.iloc[-1])
     if y.index[-1].date() < d0 and any(dd < day and abs(last - c) <= 0.005 * c for dd, (c, _) in a.items()):
         return px          # Yahoo behind: its last close is one of TradingView's earlier closes (same stock)
+    return None
+
+
+def tv_adjusted(sym: str, day: str) -> float | None:
+    """TradingView's close for `day` as it shows it now (adjusted after bonus shares / splits), two fetches agree."""
+    from .market import tv_quote
+
+    def bars(q):
+        if not q:
+            return {}
+        d = {q["day"]: q["close"]}
+        if "bar1" in q:
+            d[q["bar1"]["day"]] = q["bar1"]["Close"]
+            d[q["day2"]] = q["close2"]
+        return d
+    a = bars(tv_quote(sym))
+    time.sleep(0.3)
+    b = bars(tv_quote(sym))
+    if day in a and day in b and a[day] and abs(a[day] - b[day]) <= 0.001 * a[day]:
+        return a[day]
     return None
 
 
@@ -4206,7 +4235,7 @@ async def tg_photo(bot: Bot, uid: int) -> bytes | None:
         if pics.total_count and pics.photos:
             f = await bot.get_file(pics.photos[0][-1].file_id)
             return bytes(await f.download_as_bytearray())
-    except TelegramError as e:
+    except Exception as e:      # no photo / hidden / Telegram hiccup → initials, never a failed picture
         log.info("no profile photo for %s: %s", uid, e)
     return None
 
@@ -4512,6 +4541,18 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
                     time.sleep(0.3)
                 return out, back
             closes, back = await asyncio.to_thread(fetch)
+            n_elec = CH.fix_elec_20261230(state)
+            if n_elec:
+                log.info("challenge: ELEC corporate action of 30-12 fixed for %d portfolios", n_elec)
+                for a in ADMIN_IDS | set(state["admins"]):
+                    await send(bot, a, f"🛠 تحدي ميكا: الكابلات (ELEC) كان عليها إجراء شركة يوم 30-12 وطلعتها الحقيقية "
+                                       f"(~+17٪ بأسعار TradingView المعدّلة) كانت متصفّرة. اتصلحت لـ {n_elec} محفظة.")
+            jumps = {s_: c["prices"][s_][0] for s_, px in closes.items() if c["prices"].get(s_) and c["prices"][s_][1]
+                     and abs(px / c["prices"][s_][1] - 1) > CH.JUMP}
+            adj = {}
+            if jumps:
+                adj = await asyncio.to_thread(lambda: {s_: tv_adjusted(s_, d_) for s_, d_ in jumps.items()})
+                log.info("challenge: corporate action on %s, TradingView adjusted closes %s", today, adj)
             fixed = CH.backfill(state, back)
             if fixed:
                 log.info("challenge: %d players got their real entry closes (%s)", len(fixed), ", ".join(sorted(back)))
@@ -4530,7 +4571,7 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
             if not closes:
                 log.warning("challenge: no confirmed closes for %s yet (%d stocks) — will retry", today, len(syms))
                 return
-            CH.apply_closes(state, today, closes)
+            CH.apply_closes(state, today, closes, adj)
             log.info("challenge scored for %s: %d/%d closes, %d players", today, len(closes), len(syms), len(c["players"]))
             for a in ADMIN_IDS | set(state["admins"]):
                 await send(bot, a, CH.admin_text(state, len(syms), len(closes)))
