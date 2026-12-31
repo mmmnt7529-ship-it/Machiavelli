@@ -16,13 +16,14 @@ import logging
 import os
 import re
 import time
+import io
 from datetime import datetime, timedelta as PRO_TD, timezone
 from pathlib import Path
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from cryptography.fernet import Fernet, InvalidToken
-from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, InputFile
 from telegram.constants import ParseMode
 from telegram.error import Forbidden, InvalidToken as InvalidTokenError, RetryAfter, TelegramError
 
@@ -518,7 +519,6 @@ async def handle(bot: Bot, state: dict, msg) -> None:
         if not n:
             await send(bot, chat.id, "📧 لسه محدش سجل إيميله. الزرار في قايمة البوت: «📧 استلم التقرير على الإيميل».")
             return
-        from telegram import InputFile
         name = f"machiavelli_emails_{datetime.now(ZoneInfo(TIMEZONE)).strftime('%Y-%m-%d')}.csv"
         await bot.send_document(chat.id, InputFile(EM.export_csv(state), filename=name),
                                 caption=f"📧 {n} مشترك وافقوا يستلموا على الإيميل.\n"
@@ -1305,6 +1305,17 @@ async def personal_text(bot: Bot, state: dict, msg, u: dict) -> bool:
     if t.strip(" ؟?") in ("الأكثر سؤالا", "الاكثر سؤالا", "الأكثر سؤالًا", "التريند", "ترند", "الناس بتسأل على ايه"):
         await send_trending(bot, state, cid)
         return True
+    m_n = re.match(r"^(?:اسمي|إسمي|اسمى)\s+(?:في الصورة|ف الصورة|في التحدي)?\s*(.+)$", t)
+    if m_n and str(msg.from_user.id) in CH_players(state):   # 🖼 the name written on the challenge picture
+        from . import challenge as CH
+        nm = CH.clean_name(m_n.group(1))
+        if len(nm) < 2:
+            await send(bot, cid, "اكتب اسمك بالحروف، مثلًا: <code>اسمي أحمد محمود</code>")
+        else:
+            CH.S(state)["players"][str(msg.from_user.id)]["card_name"] = nm
+            await send(bot, cid, f"✅ تمام، اسمك على صورة التحدي بقى: <b>{escape(nm)}</b>",
+                       markup=InlineKeyboardMarkup([[InlineKeyboardButton("🖼 اعمل الصورة دلوقتي", callback_data="ch:img")]]))
+        return True
     if t.startswith(("تحدي", "التحدي")) and len(t.split()) <= 12:
         await challenge_cmd(bot, state, msg.from_user, cid, t.split(None, 1)[1] if len(t.split()) > 1 else "")
         return True
@@ -1859,12 +1870,32 @@ async def on_button(bot: Bot, q) -> None:
         if not cd:
             await send(bot, chat_id, "الصورة بتطلع بعد أول إغلاق يتحسب فيه ترتيبك 🙏")
         else:
-            png = await asyncio.to_thread(SC.rank_card, cd["name"], cd["rank"], cd["total"], cd["pct"], cd["picks"],
-                                          cd["after"], BOT_USERNAME)
+            u = q.from_user
+            name = cd["name"] if cd["custom"] else (CH.clean_name(u.full_name) or cd["name"])
+            photo = None
+            try:   # the player's own Telegram photo (if it's visible to bots)
+                pics = await bot.get_user_profile_photos(u.id, limit=1)
+                if pics.total_count and pics.photos:
+                    f = await bot.get_file(pics.photos[0][-1].file_id)
+                    photo = bytes(await f.download_as_bytearray())
+            except TelegramError as e:
+                log.info("no profile photo for %s: %s", u.id, e)
+            await send(bot, chat_id, "⏳ بجهّز صورتك بجودة عالية…")
+            img = await asyncio.to_thread(SC.rank_card, name, cd["rank"], cd["total"], cd["pct"], cd["picks"],
+                                          cd["after"], BOT_USERNAME, photo, cd["value"], cd["pick_pcts"])
+            tips = []
+            if not photo:
+                tips.append("📸 صورتك مش ظاهرة للبوت، فحطّينا أول حروف اسمك. عشان تطلع صورتك: حط صورة بروفايل على تليجرام "
+                            "وخلّيها ظاهرة (الإعدادات ← الخصوصية ← صورة البروفايل ← الكل)، وبعدين دوس الزرار تاني.")
+            if not cd["custom"]:
+                tips.append("✍️ عاوز اسمك الثنائي بدل اسم تليجرام؟ ابعت: <code>اسمي أحمد محمود</code>")
+            cap = ("🖼 صورتك بترتيبك الحقيقي في تحدي ميكا. ابعتها واتساب أو حطها ستوري، واللينك اللي عليها بيودّي على البوت."
+                   + ("\n\n" + "\n".join(tips) if tips else "") + "\n\nلعبة بفلوس افتراضية، مش توصية.")
             try:
-                await bot.send_photo(chat_id, png, caption="🖼 صورتك بترتيبك الحقيقي. ابعتها واتساب أو حطها ستوري، "
-                                     "واللينك اللي عليها بيودّي على البوت.\n\nلعبة بفلوس افتراضية، مش توصية.",
+                await bot.send_photo(chat_id, img, caption=cap, parse_mode=ParseMode.HTML,
                                      reply_markup=challenge_kb(q.from_user.id))
+                await bot.send_document(chat_id, InputFile(io.BytesIO(img), filename="mika_challenge_4k.jpg"),
+                                        caption="📥 نفس الصورة بالجودة الكاملة 2160×2160 (من غير ضغط تليجرام)")
             except TelegramError as e:
                 log.warning("rank card failed: %s", e)
     elif data in ("pm:off", "pm:on"):
@@ -2306,6 +2337,10 @@ def close_on(sym: str, day: str) -> float | None:
     if y.index[-1].date() < d0 and any(dd < day and abs(last - c) <= 0.005 * c for dd, (c, _) in a.items()):
         return px          # Yahoo behind: its last close is one of TradingView's earlier closes (same stock)
     return None
+
+
+def CH_players(state: dict) -> dict:
+    return (state.get("challenge") or {}).get("players") or {}
 
 
 def picks_sections(state: dict, today: str) -> list[tuple[str, list[str]]]:
