@@ -2370,6 +2370,10 @@ def pick_close(sym: str, day: str) -> tuple[float, float] | None:
 def close_on(sym: str, day: str) -> float | None:
     """Dated close corroborated by TradingView and Yahoo for the SAME session, not an official exchange feed."""
     from math import isfinite
+    from .challenge_prices import known_close
+    # Dated independently verified corrections, never substituted for another day.
+    if (known := known_close(sym, day)) is not None:
+        return known
     from .market import tv_quote
     import yfinance as yf
 
@@ -2385,6 +2389,16 @@ def close_on(sym: str, day: str) -> float | None:
     a = bars(tv_quote(sym))
     time.sleep(0.3)
     b = bars(tv_quote(sym))
+    if day not in a or day not in b:
+        # A three-bar quote cannot recover older missed sessions; request
+        # dated history and require two matching observations plus Yahoo.
+        try:
+            from .market import tv_historical_closes
+            a = tv_historical_closes(sym)
+            time.sleep(0.3)
+            b = tv_historical_closes(sym)
+        except ImportError:
+            return None
     if (day not in a or day not in b or not all(isfinite(v) and v > 0 for v in (a[day][0], b[day][0]))
             or abs(a[day][0] - b[day][0]) > 0.001 * a[day][0] or a[day][1] <= 0 or b[day][1] <= 0):
         return None
@@ -4434,7 +4448,7 @@ async def duel_job(bot: Bot, state: dict, today: str) -> None:
         return
     d = DU.D(state)
     tries = d.get("try") if (d.get("try") or [""])[0] == today else [today, 0, 0]
-    if tries[1] >= 8 or time.time() - tries[2] < 900:
+    if time.time() - tries[2] < 900:
         return
     d["try"] = [today, tries[1] + 1, int(time.time())]
     DUEL_BUSY = True
@@ -4565,8 +4579,40 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
     global CH_BUSY
     from . import challenge as CH
     c = CH.S(state)
-    if (CH_BUSY or not c["players"] or state.get("last_wrap") != today or today > CH.END_DAY
-            or (c.get("scored") == today and CH.score_ready(state, today) and not CH.late_entries(state, today))):
+    if CH_BUSY or not c["players"] or today > CH.END_DAY or c.get("final"):
+        return
+    # Recovery must not depend on the current session's daily report. No
+    # duplicate announcements or DMs when repairing a prior closing snapshot.
+    if state.get("last_wrap") != today:
+        target = c.get("scored")
+        if target and target < today and CH.score_ready(state, target):
+            late = CH.late_entries(state, target, inclusive=True)
+            if late and time.time() - c.get("history_try", 0) >= 900:
+                c["history_try"] = int(time.time())
+                CH_BUSY = True
+                async def repair_history():
+                    global CH_BUSY
+                    try:
+                        def retrieve():
+                            back = {}
+                            for day, picks in sorted(late.items()):
+                                for sym in sorted(picks):
+                                    px = close_on(sym, day)
+                                    if px:
+                                        back.setdefault(day, {})[sym] = px
+                            return back
+                        back = await asyncio.to_thread(retrieve)
+                        if c.get("scored") == target:
+                            fixed = CH.backfill(state, back)
+                            CH.repair_verified_history(state)
+                            log.info("challenge historical entry recovery: %d portfolios", len(fixed))
+                    except Exception:
+                        log.exception("challenge historical entry recovery failed")
+                    finally:
+                        CH_BUSY = False
+                background(repair_history())
+        return
+    if c.get("scored") == today and CH.score_ready(state, today) and not CH.late_entries(state, today, inclusive=True):
         return
     if c.get("scored") != today or not CH.score_ready(state, today):
         tries = c.get("score_try") or ["", 0]
@@ -4575,7 +4621,7 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
         c["score_try"] = [today, int(time.time())]
     if c.get("scored") == today and CH.score_ready(state, today):   # only a COMPLETE score can enter backfill-only mode
         tries = c.get("fix_try") if (c.get("fix_try") or [""])[0] == today else [today, 0, 0]
-        if tries[1] >= 8 or time.time() - tries[2] < 900:
+        if time.time() - tries[2] < 900:
             return
         c["fix_try"] = [today, tries[1] + 1, int(time.time())]
     CH_BUSY = True
@@ -4584,7 +4630,7 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
         global CH_BUSY
         try:
             syms = CH.needed_syms(state, today)
-            late = CH.late_entries(state, today)
+            late = CH.late_entries(state, today, inclusive=True)
             fix_only = c.get("scored") == today and CH.score_ready(state, today)
             if fix_only:
                 syms = sorted(set().union(*late.values())) if late else []
@@ -4602,7 +4648,7 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
                     time.sleep(0.3)
                 return out, back
             closes, back = await asyncio.to_thread(fetch)
-            # Do not auto-rewrite historical portfolios from a hard-coded corporate-action guess.
+            # Only a complete same-session set may advance the contest.
             if not fix_only:
                 complete = CH.stage_closes(state, today, closes)
                 if complete is None:
@@ -4616,23 +4662,15 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
                 # A second fetch of one provider is not an independent confirmation.
                 adj = await asyncio.to_thread(lambda: {s_: close_on(s_, d_) for s_, d_ in jumps.items()})
                 log.info("challenge: possible corporate action on %s; same-date corroboration %s", today, adj)
-            fixed = CH.backfill(state, back)
-            if fixed:
-                log.info("challenge: %d players got their real entry closes (%s)", len(fixed), ", ".join(sorted(back)))
-            if today == CH.END_DAY and CH.late_entries(state, today):
-                log.warning("challenge final withheld: incomplete entry prices")
+            if fix_only:  # already scored: only recover entries, no duplicate messages
+                fixed = CH.backfill(state, back)
+                CH.repair_verified_history(state)
+                log.info("challenge entry recovery: %d portfolios", len(fixed))
                 return
-            if fix_only:      # already scored and posted today: just the entry fix, no second board
-                left = CH.late_entries(state, today)
-                log.info("challenge entry fix: %d fixed, still missing %s", len(fixed),
-                         {d: sorted(x for x in ps if x not in back.get(d, {})) for d, ps in left.items()})
-                if not fixed:
-                    return
-                await challenge_dm(bot, state, fixed, "🛠 <b>صلّحنا سعر دخولك في التحدي</b>\nكان متسجل على يوم متأخر، "
-                                   "ودلوقتي بقى إغلاق أول جلسة بعد ما دخلت.\n\n")
-                for a in ADMIN_IDS | set(state["admins"]):
-                    await send(bot, a, f"🏆 تصحيح التحدي: {len(fixed)} لاعب سعر دخولهم اتظبط على إغلاق أول جلسة بعد ما دخلوا "
-                                       f"({', '.join(sorted(back)) or '—'}).\n\n" + CH.admin_text(state))
+            if today == CH.END_DAY and any(
+                    day < today and not all(CH.valid_price(back.get(day, {}).get(sym)) for sym in picks)
+                    for day, picks in late.items()):
+                log.warning("challenge final withheld: incomplete entry prices")
                 return
             if not closes:
                 log.warning("challenge: no confirmed closes for %s yet (%d stocks) — will retry", today, len(syms))
@@ -4642,7 +4680,13 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
             except ValueError as e:
                 log.warning("challenge score withheld: %s", e)
                 return
-            log.info("challenge scored for %s: %d/%d closes, %d players", today, len(closes), len(syms), len(c["players"]))
+            # Apply corporate actions before backfilling already-adjusted entries.
+            if today in late:
+                back[today] = closes
+            fixed = CH.backfill(state, back)
+            CH.repair_verified_history(state)
+            CH.sync_last(state)
+            log.info("challenge scored for %s: %d/%d closes, %d players, %d recovered entries", today, len(closes), len(syms), len(c["players"]), len(fixed))
             for a in ADMIN_IDS | set(state["admins"]):
                 await send(bot, a, CH.admin_text(state, len(syms), len(closes)))
             await challenge_dm(bot, state, list(c["players"]), "")   # every player's own daily result, once a day
@@ -5240,6 +5284,14 @@ async def serve(bot: Bot, state: dict) -> None:
     state["channels"] = [c for c in state["channels"] if c < 0]  # groups/channels only
     state["channels"] = [c for c in state["channels"] if c not in set(state.get("quiet", []))]
     before = json.dumps(state, sort_keys=True)
+    # Backup already checked by CD.prepare. Repair only contest state using
+    # historical public evidence; never contact users or log identifiers.
+    from . import challenge as CH
+    repaired = CH.repair_verified_history(state)
+    if state.get("challenge"):
+        CH.sync_last(state)
+    if repaired:
+        log.info("challenge verified historical correction: %d portfolios", repaired)
     STATE = state
     deadline = time.monotonic() + RUN_MINUTES * 60
     BOT_USERNAME = (await patiently(bot.get_me, "getMe")).username

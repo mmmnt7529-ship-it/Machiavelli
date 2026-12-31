@@ -14,7 +14,9 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
-from math import isfinite
+from math import isfinite, isclose
+
+from . import challenge_prices as CP
 
 TZ = ZoneInfo("Africa/Cairo")
 SEASON = 1
@@ -135,7 +137,7 @@ def duel_lines(state: dict, uid: int) -> list[str]:
     for k in [str(uid)] + ids:
         q = c["players"].get(k)
         if q:
-            rows.append((k, q, value(q)))
+            rows.append((k, q, value(q) if current_player(state, q) else None))
     if len(rows) < 2:
         return []
     rows.sort(key=lambda x: -(x[2] or CAPITAL))
@@ -156,9 +158,53 @@ def value(p: dict) -> float | None:
     return sum(per * p["last"][s] / b for s, b in p["base"].items())
 
 
+def entry_day(p: dict) -> str | None:
+    try:
+        return base_day_for(datetime.strptime(p["joined"], "%Y-%m-%d %H:%M").replace(tzinfo=TZ))
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def complete_base(p: dict) -> bool:
+    base = p.get("base") or {}
+    picks = p.get("picks") or []
+    return (len(picks) == N_PICKS and len(set(picks)) == N_PICKS and set(base) == set(picks)
+            and all(valid_price(v) for v in base.values()))
+
+
+def correct_entry(p: dict) -> bool:
+    return complete_base(p) and entry_day(p) == p.get("base_day")
+
+
+def current_player(state: dict, p: dict) -> bool:
+    c = S(state)
+    scored = c.get("scored")
+    return bool(scored and correct_entry(p) and p["base_day"] <= scored
+                and all(c["prices"].get(s, [None, None])[0] == scored
+                        and valid_price(c["prices"][s][1])
+                        and p.get("last", {}).get(s) == c["prices"][s][1] for s in p["picks"]))
+
+
+def sync_last(state: dict) -> int:
+    """Repair stale per-player copies only from a complete, dated closing snapshot."""
+    c = S(state)
+    scored = c.get("scored")
+    if not scored or not score_ready(state, scored):
+        return 0
+    n = 0
+    for p in c["players"].values():
+        if correct_entry(p) and p["base_day"] <= scored:
+            last = {s: c["prices"][s][1] for s in p["picks"]}
+            if p.get("last") != last:
+                p["last"] = last
+                n += 1
+    return n
+
+
 def day_one(state: dict, p: dict) -> bool:
     """Entry = the last scored close itself: 0% by definition, so there is nothing to rank yet."""
-    return bool(p.get("base")) and p["base_day"] == S(state).get("scored")
+    return (current_player(state, p) and p["base_day"] == S(state).get("scored")
+            and all(p["base"][s] == p["last"][s] for s in p["picks"]))
 
 
 def board(state: dict) -> list[tuple[str, dict, float]]:
@@ -167,7 +213,7 @@ def board(state: dict) -> list[tuple[str, dict, float]]:
     if not scored or not score_ready(state, scored):
         return []
     def current(p):
-        return p["base_day"] < scored and all(c["prices"].get(s, [None])[0] == scored for s in p["picks"])
+        return current_player(state, p) and p["base_day"] < scored
     out = [(uid, p, value(p)) for uid, p in c["players"].items() if current(p)]
     out = [x for x in out if x[2] is not None]
     out.sort(key=lambda x: -x[2])
@@ -228,7 +274,7 @@ def apply_closes(state: dict, day: str, closes: dict[str, float], adj: dict[str,
             a = (adj or {}).get(sym)
             f = a / old[1]
             for p in c["players"].values():
-                if sym in p.get("base", {}):
+                if sym in p.get("base", {}) and p.get("base_day", day) < day:
                     p["base"][sym] *= f
             c.setdefault("actions", []).append({"sym": sym, "day": day, "old": old, "new": px, "factor": round(f, 6),
                                                 "src": "tv_adjusted"})
@@ -246,53 +292,70 @@ def apply_closes(state: dict, day: str, closes: dict[str, float], adj: dict[str,
     c.pop("pending_closes", None)
 
 
-def fix_elec_20261230(state: dict) -> int:
-    """One-off (owner 2026-12-31): ELEC's corporate action on 30-12 was neutralised (base × 1.04/1.56), so its +17%
-    that day was lost. TradingView's adjusted close of 29-12 = 0.886869 (two fetches; 28-12 scaled by the same 0.5685),
-    so entries taken before 30-12 get × 0.886869/1.04 more. Returns the number of portfolios fixed (once)."""
-    c = S(state)
-    if c.get("fix_elec") or not (c["prices"].get("ELEC") and c["prices"]["ELEC"][0] >= "2026-12-30") or \
-            any(a.get("sym") == "ELEC" and a.get("src") == "tv_adjusted" for a in c.get("actions", [])):
+def repair_verified_history(state: dict) -> int:
+    """Reconcile exact dated public prices, not percentages or individual scores.
+    Only amend verified dates; never move a player's entry date or apply a
+    historical factor twice. Defer symbols with a subsequent recorded action.
+    """
+    if not isinstance(state.get("challenge"), dict):
         return 0
-    n = 0
-    for p in c["players"].values():
-        # only entries that were neutralised (old ~1.56-1.62 scaled by 1.04/1.56 → ~1.04-1.08); never twice
-        if "ELEC" in p.get("base", {}) and p.get("base_day", "") < "2026-12-30" and 1.0 <= p["base"]["ELEC"] < 1.3:
-            p.setdefault("base_was", {})["ELEC"] = p["base"]["ELEC"]
-            p["base"]["ELEC"] *= 0.886869 / 1.04
-            n += 1
-    c["fix_elec"] = {"day": "2026-12-30", "factor": round(0.886869 / 1.04, 6), "players": n}
-    return n
+    c = S(state)
+    scored = c.get("scored")
+    if not scored or scored < CP.EX_DAY or c.get("final"):
+        return 0
+    changed = set()
+    for sym, dates in CP.VERIFIED.items():
+        if any(a.get("sym") == sym and a.get("day", "") > CP.EX_DAY for a in c.get("actions", [])):
+            continue
+        row = c["prices"].get(sym)
+        if scored == CP.EX_DAY and row and row[0] == scored:
+            c["prices"][sym] = [scored, dates[scored]]
+        for uid, p in c["players"].items():
+            if not correct_entry(p) or sym not in p["base"] or p["base_day"] not in dates:
+                continue
+            target = dates[p["base_day"]]
+            previous = p["base"][sym]
+            if not isclose(previous, target, rel_tol=1e-10):
+                p.setdefault("verified_entry_repair", {}).setdefault(sym, {
+                    "day": p["base_day"], "from": previous, "to": target,
+                    "basis": CP.EX_DAY, "source": "EGX299846+dated_closes" if sym == "ELEC" else "dated_closes",
+                })
+                p["base"][sym] = target
+                changed.add(uid)
+    sync_last(state)
+    return len(changed)
 
 
-def late_entries(state: dict, today: str) -> dict[str, set[str]]:
-    """{entry day: picks} for players whose first close after joining passed without being recorded: no entry yet,
-    or an entry taken on a later day because a close wasn't confirmed in time (2026-12-29: Yahoo was 2-3 sessions
-    behind on the 27th and 28th). The day is computed again from the join time, so it is never chosen with hindsight."""
+def late_entries(state: dict, today: str, *, inclusive: bool = False) -> dict[str, set[str]]:
+    """Never treat a historical marker as proof that a complete entry exists."""
     out: dict[str, set[str]] = {}
     for p in S(state)["players"].values():
-        want = base_day_for(datetime.strptime(p["joined"], "%Y-%m-%d %H:%M").replace(tzinfo=TZ))
-        if want < today and (not p["base"] or p["base_day"] > want) and not p.get("entry_checked") == want:
+        want = entry_day(p)
+        if want and (want < today or (inclusive and want == today)) and not correct_entry(p):
             out.setdefault(want, set()).update(p["picks"])
     return out
 
 
 def backfill(state: dict, back: dict[str, dict[str, float]]) -> list[str]:
-    """Set each late player's entry to the confirmed closes of their real entry day (all 5 needed)."""
+    """Reconstruct a missing/misdated entry from all five confirmed prices."""
     c, done = S(state), []
     for uid, p in c["players"].items():
-        want = base_day_for(datetime.strptime(p["joined"], "%Y-%m-%d %H:%M").replace(tzinfo=TZ))
+        want = entry_day(p)
+        if not want or not c.get("scored") or want > c["scored"] or correct_entry(p):
+            continue
         closes = back.get(want, {})
-        if (not p["base"] or p["base_day"] > want) and all(s in closes for s in p["picks"]):
-            old = dict(p["base"])
-            p["base"] = {s: closes[s] for s in p["picks"]}
-            p["base_day"] = want
-            p["entry_checked"] = want
-            if old:
-                p["entry_was"] = old       # kept for the record
-            for s in p["picks"]:        # never entered before: the value starts from the real entry too
-                p["last"].setdefault(s, c["prices"][s][1] if s in c["prices"] and c["prices"][s][0] >= want else closes[s])
-            done.append(uid)
+        if len(set(p["picks"])) != N_PICKS or not all(valid_price(closes.get(s)) for s in p["picks"]):
+            continue
+        old = dict(p.get("base") or {})
+        if old:
+            p["entry_was"] = old
+            p["entry_day_was"] = p.get("base_day")
+        p["base"] = {s: closes[s] for s in p["picks"]}
+        p["base_day"] = want
+        p["entry_checked"] = want
+        p["last"] = {}
+        done.append(uid)
+    sync_last(state)
     return done
 
 
@@ -348,7 +411,7 @@ def me_text(state: dict, uid: int) -> str:
     dl = DU.status_lines(state, str(uid))
     if dl:
         L += ["", "⚔️ <b>مبارزاتك</b>"] + dl
-    L += ["", f"<i>محسوبة بإغلاق {S(state).get('scored')}. بتتحدث مرة كل يوم تداول بعد القفل، مش لحظيًا.</i>", FOOT]
+    L += ["", f"<i>محسوبة بإغلاق {S(state).get('scored')}. بتتحدث بعد القفل لما أسعار كل الأسهم تتأكد، مش لحظيًا.</i>", FOOT]
     return "\n".join(L)
 
 
@@ -357,7 +420,7 @@ def rules_text() -> str:
             "معاك 100,000 جنيه افتراضي، تختار بيهم 5 أسهم من أكبر 180 سهم في البورصة المصرية، والفلوس بتتقسم عليهم بالتساوي.\n\n"
             "ابعت هنا كده:\n<code>تحدي COMI TMGH ETEL SWDY JUFO</code>\n(أو بالأسامي: «تحدي التجاري الدولي طلعت مصطفى…»)\n\n"
             "سعر دخولك = أول إغلاق رسمي بعد ما تشترك، علشان محدش يختار وهو عارف السعر عمل إيه. "
-            "وكل يوم بعد القفل البوت بيحسب المحافظ بالأسعار الرسمية المتأكدة، والترتيب بينزل في جروب ميكافيلي الرسمي.\n\n"
+            "وكل يوم بعد القفل البوت بيحسب المحافظ بأسعار الإغلاق المتحققة، والترتيب بينزل في جروب ميكافيلي الرسمي.\n\n"
             f"الاشتراك مفتوح لحد الخميس 14 يناير، والتحدي بيخلص مع إغلاق الخميس 28 يناير 2027. "
             f"أول {PRIZE_TOP} يكسبوا {PRIZE_DAYS} يوم ميكا برو.\n"
             "اختيارك نهائي للموسم، واسمك الأول بيظهر في الترتيب.\n\n" + FOOT)
@@ -396,7 +459,7 @@ def admin_text(state: dict, n_syms: int | None = None, n_ok: int | None = None) 
          f"آخر حساب: {c.get('scored') or 'لسه'}"]
     if n_syms is not None:
         L.append(f"أسعار الإغلاق المتأكدة النهارده: {n_ok} من {n_syms} سهم"
-                 + (" ✅" if n_ok == n_syms else " (الباقي اتحسب بآخر إغلاق متأكد)"))
+                 + (" ✅" if n_ok == n_syms else " (الحساب غير مكتمل)"))
     b = board(state)
     if b:
         L += ["", "أول 5:"] + [f"{i}. {escape(p['name'])} ({uid}): {v:,.0f} ج" for i, (uid, p, v) in enumerate(b[:5], 1)]
@@ -409,7 +472,7 @@ def duel_invite_text(state: dict, inviter: str) -> str:
     from html import escape
     p = S(state)["players"].get(inviter)
     name = escape(p["name"]) if p else "صاحبك"
-    v = value(p) if p else None
+    v = value(p) if p and current_player(state, p) else None
     extra = f" ومحفظته دلوقتي {v:,.0f} ج ({_pct(v)})" if v else ""
     return (f"🥊 <b>{name} بيتحداك في تحدي ميكا</b>\n\n"
             f"{name} اختار 5 أسهم بـ 100 ألف افتراضي{extra}. لو دخلت، هتشوفوا كل يوم بعد القفل مين فيكم سابق التاني، "

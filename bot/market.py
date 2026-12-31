@@ -283,6 +283,34 @@ def tv_quote(sym: str) -> dict | None:
         return None
 
 
+def tv_historical_closes(sym: str, depth: int = 12) -> dict[str, tuple[float, float]]:
+    """Best-effort dated older daily bars for contest recovery, never a stale quote.
+    Scanner may not support every offset. Missing data remains missing.
+    """
+    import requests
+    from math import isfinite
+    depth = min(max(3, depth), 24)
+    cols = [f"{key}[{offset}]" for offset in range(3, depth + 1)
+            for key in ("time", "close", "volume")]
+    try:
+        r = requests.post(TV_INDEX_URL, timeout=15, json={
+            "symbols": {"tickers": [f"EGX:{sym.upper()}"]}, "columns": cols})
+        r.raise_for_status()
+        data = r.json().get("data", [])
+        if not data:
+            return {}
+        values = data[0]["d"]
+        out = {}
+        for ts, px, vol in zip(values[::3], values[1::3], values[2::3]):
+            if ts and px and vol and isfinite(float(px)) and float(px) > 0 and float(vol) > 0:
+                day = _bar_day(ts)
+                if day:
+                    out[day] = (float(px), float(vol))
+        return out
+    except Exception:
+        return {}
+
+
 def tv_live_ok(sym: str, last: float, pct: float) -> bool:
     """TradingView's bar for `sym` is from today's Cairo session, has traded, and shows the same price (1%) and change
     (0.5 point). Used as the separate second look for live alerts: an old close can never pass (its bar date is old)."""
