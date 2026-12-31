@@ -1319,11 +1319,17 @@ async def personal_text(bot: Bot, state: dict, msg, u: dict) -> bool:
         await duel_text(bot, state, msg.from_user, cid, m_d.group(1), (m_d.group(2) or "").strip())
         return True
     m_n = re.match(r"^(?:اسمي|إسمي|اسمى)\s+(?:في الصورة|ف الصورة|في التحدي)?\s*(.+)$", t)
-    if m_n and str(msg.from_user.id) in CH_players(state):   # 🖼 the name written on the challenge picture
+    if m_n and len(t.split()) <= 7:   # 🖼 the name written on the challenge picture
         from . import challenge as CH
-        nm = CH.clean_name(m_n.group(1))
+        raw = re.match(r"^\s*\S+\s+(?:في الصورة|ف الصورة|في التحدي|في الصوره|ف الصوره)?\s*(.+)$", msg.text or "")
+        nm = CH.clean_name(raw.group(1) if raw else m_n.group(1))   # the member's own spelling (ة, أ…), not the folded text
         if len(nm) < 2:
             await send(bot, cid, "اكتب اسمك بالحروف، مثلًا: <code>اسمي أحمد محمود</code>")
+        elif str(msg.from_user.id) not in CH_players(state):
+            CH.S(state).setdefault("names", {})[str(msg.from_user.id)] = nm
+            await send(bot, cid, f"✅ حفظت اسمك: <b>{escape(nm)}</b>\nهيطلع على صورتك أول ما تدخل تحدي ميكا.\n\n"
+                       "ادخل دلوقتي: ابعت <code>تحدي</code> وبعدها 5 أسهم، مثلًا:\n<code>تحدي COMI ETEL SWDY TMGH FWRY</code>",
+                       markup=challenge_kb())
         else:
             CH.S(state)["players"][str(msg.from_user.id)]["card_name"] = nm
             await send(bot, cid, f"✅ تمام، اسمك على صورة التحدي بقى: <b>{escape(nm)}</b>",
@@ -1881,7 +1887,7 @@ async def on_button(bot: Bot, q) -> None:
         from . import challenge as CH, sharecard as SC
         cd = CH.card_data(STATE, q.from_user.id)
         if not cd:
-            await send(bot, chat_id, "الصورة بتطلع بعد أول إغلاق يتحسب فيه ترتيبك 🙏")
+            await send(bot, chat_id, "الصورة للاعبين في التحدي. ادخل الأول: ابعت <code>تحدي</code> وبعدها 5 أسهم 🙏")
         else:
             u = q.from_user
             name = cd["name"] if cd["custom"] else (CH.clean_name(u.full_name) or cd["name"])
@@ -1890,6 +1896,9 @@ async def on_button(bot: Bot, q) -> None:
             img = await asyncio.to_thread(SC.rank_card, name, cd["rank"], cd["total"], cd["pct"], cd["picks"],
                                           cd["after"], BOT_USERNAME, photo, cd["value"], cd["pick_pcts"], cd["no"], cd["duels"])
             tips = []
+            if not cd["rank"]:
+                tips.append("🆕 لسه مفيش ترتيب: سعر دخولك إغلاق " + cd["after"] + "، وبعد الإغلاق اللي بعده دوس الزرار تاني "
+                            "تطلعلك الصورة بمركزك ونسبتك.")
             if not photo:
                 tips.append("📸 صورتك مش ظاهرة للبوت، فحطّينا أول حروف اسمك. عشان تطلع صورتك: حط صورة بروفايل على تليجرام "
                             "وخلّيها ظاهرة (الإعدادات ← الخصوصية ← صورة البروفايل ← الكل)، وبعدين دوس الزرار تاني.")
@@ -4206,7 +4215,7 @@ async def tg_photo(bot: Bot, uid: int) -> bytes | None:
         if pics.total_count and pics.photos:
             f = await bot.get_file(pics.photos[0][-1].file_id)
             return bytes(await f.download_as_bytearray())
-    except TelegramError as e:
+    except Exception as e:      # no photo / hidden / Telegram hiccup → initials, never a failed picture
         log.info("no profile photo for %s: %s", uid, e)
     return None
 

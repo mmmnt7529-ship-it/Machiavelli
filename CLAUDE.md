@@ -249,6 +249,10 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   % = `close_on(day)` vs `close_on(previous TV session)`, >21% = no result, no closes for 4 days → void. Both get the
   result + «🖼 صورة المبارزة (VS)» (`SC.duel_card`). Board shows «أبطال المبارزات». Challenge buttons: one wide row each
   with the real rank/% (`challenge_kb`).
+  Fix (owner 2026-12-31 «مش عاوز يقبل الاسم ولا يعمل صور»): «اسمي …» from someone not in the contest yet is kept
+  (`challenge["names"]`) and used when they join; the name keeps the member's own spelling (raw text, not the folded one);
+  every player gets a picture at once (not ranked yet = «جديد» badge, 100,000, entry close date, no %s); any profile-photo
+  error → initials (Arabic: first letter only).
 - 💬 Community posts (`bot/community.py`, `cron.community_job`, `state["community"]` done/ix; owner 2026-12-26: «ارجع اكتب في
   الجروب العام… حاجات مختلفة… قاعدة جماهيرية»): not market data. Session days 16:45 discussion question + 20:30 quiz
   (Mon poll, Wed bot tool, Thu humor); Friday 11:30 story, 13:30 quiz, 17:00 question, 19:00 humor, 21:00 bot tool;

@@ -105,10 +105,10 @@ def _extruded(im: Image.Image, m: Image.Image, cx: float, y: float, colors, dept
 
 
 def _initials(name: str) -> str:
-    """Latin names: two letters («AS»). Arabic letters join when written together, so they stay apart («أ ص»)."""
+    """Latin names: two letters («AS»). Arabic: the first letter only (two letters join or drift apart)."""
     w = [x for x in name.split() if x]
     ini = [x[0] for x in w[:2]] or ["م"]
-    return ("".join(ini) if all(c.isascii() for c in ini) else " ".join(ini)).upper()
+    return "".join(ini).upper() if all(c.isascii() for c in ini) else ini[0]   # one Arabic letter: two never sit right
 
 
 def _pct_txt(v: float) -> str:
@@ -302,26 +302,31 @@ def rank_card(name: str, rank: int, total: int, pct: float, picks: list[str], af
     _sparkle(im, int(cx - pw / 2 - 90), int(cy + ph / 2 - 40), 55, (170, 120, 255))
 
     # rank badge on the photo's lower-left corner (3D, gold/silver/bronze for the top 3, chrome otherwise)
-    colors = MEDAL.get(rank, CHROME)
-    rm = _mask(f"#{rank}", 250, "Black", arabic=False)
-    _extruded(im, rm, cx - pw / 2 + 60, cy + ph / 2 - 230, colors, depth=20)
+    if rank:
+        rm = _mask(f"#{rank}", 250, "Black", arabic=False)
+        _extruded(im, rm, cx - pw / 2 + 60, cy + ph / 2 - 230, MEDAL.get(rank, CHROME), depth=20)
+    else:      # not ranked yet: «جديد»
+        rm = _mask("جديد", 190, "Black")
+        _extruded(im, rm, cx - pw / 2 + 70, cy + ph / 2 - 200, CHROME, depth=16)
 
     # name + player number (big, white, slightly tilted like the poster's «NAME»)
     nm = _fit(name, 120, 1450)
     layer = Image.new("RGBA", (nm.width + 200, nm.height + 200), (0, 0, 0, 0))
     _put_rgba(layer, nm, layer.width / 2, 100, (255, 255, 255))
     _paste_rgba(im, layer, W / 2, 1460, angle=3)
-    sub = f"لاعب رقم {player_no:03d} · المركز {rank} من {total}" if player_no else f"المركز {rank} من {total}"
+    where = f"المركز {rank} من {total}" if rank else "دخل التحدي"
+    sub = f"لاعب رقم {player_no:03d} · {where}" if player_no else where
     _put(im, _mask(sub, 52, "Bold"), W / 2, 1570, ICE)
 
     # stats line: portfolio % + value + duel record
-    col = GREEN if pct >= 0 else RED
-    parts = [(_mask("محفظتي", 64), (255, 255, 255)), (_mask(_pct_txt(pct), 70, arabic=False), col)]
+    parts = [(_mask("محفظتي", 64), (255, 255, 255))]
+    if pct is not None:
+        parts.append((_mask(_pct_txt(pct), 70, arabic=False), GREEN if pct >= 0 else RED))
     if value:
         parts.append((_mask(f"{value:,.0f} ج", 50, "Bold"), ICE))
     _row(im, parts, 1700, 34)
     _chips(im, picks, pick_pcts, 1755)
-    extra = f"بعد إغلاق {when}"
+    extra = f"بعد إغلاق {when}" if rank else f"سعر الدخول: إغلاق {when} · الترتيب بيبدأ بعده"
     if duels and sum(duels):
         extra += f" · مبارزات: {duels[0]} فوز {duels[1]} خسارة"
     _put(im, _mask(extra, 38, "Bold"), W / 2, 1850, ICE)

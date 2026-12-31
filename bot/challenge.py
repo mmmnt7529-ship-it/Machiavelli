@@ -90,8 +90,11 @@ def parse_picks(text: str, resolve) -> tuple[list[str] | None, str]:
 
 def join(state: dict, uid: int, name: str, picks: list[str]) -> str:
     c, t = S(state), now()
+    early = c.get("names", {}).pop(str(uid), None)   # «اسمي …» typed before joining
     c["players"][str(uid)] = {"name": (name or "لاعب")[:20], "picks": picks, "joined": t.strftime("%Y-%m-%d %H:%M"),
-                              "base_day": base_day_for(t), "base": {}, "last": {}, "no": player_no(state, None) }
+                              "base_day": base_day_for(t), "base": {}, "last": {}, "no": player_no(state, None)}
+    if early:
+        c["players"][str(uid)]["card_name"] = early
     vs = c.setdefault("vs_from", {}).pop(str(uid), None)   # 🥊 came from a friend's duel link
     if vs and vs in c["players"] and vs != str(uid):
         c["players"][str(uid)]["rival"] = vs
@@ -344,17 +347,23 @@ def duel_invite_text(state: dict, inviter: str) -> str:
 
 
 def card_data(state: dict, uid: int) -> dict | None:
+    """Data for the player's picture. Every player gets one (owner 2026-12-31: new players were refused until their
+    first ranked close). Not ranked yet → rank None, «جديد», 100,000 and no %s."""
     p = S(state)["players"].get(str(uid))
-    b = board(state)
-    rank = rank_of(b, uid)
-    if not p or not rank or not S(state).get("scored"):
+    if not p:
         return None
+    from . import duel as DU
+    b = board(state)
+    rank = rank_of(b, uid) if S(state).get("scored") else None
+    d = {"name": p.get("card_name") or p["name"], "custom": bool(p.get("card_name")), "picks": p["picks"],
+         "no": player_no(state, uid), "duels": DU.record(state, str(uid)), "total": len(b)}
+    if not rank:
+        return d | {"rank": None, "pct": None, "after": p["base_day"], "value": CAPITAL, "pick_pcts": {},
+                    "status": "day1" if p.get("base") else "wait"}
     v = value(p)
     pp = {s: (p["last"].get(s, b0) / b0 - 1) * 100 for s, b0 in p["base"].items() if b0}
-    from . import duel as DU
-    return {"name": p.get("card_name") or p["name"], "custom": bool(p.get("card_name")), "rank": rank, "total": len(b),
-            "pct": (v / CAPITAL - 1) * 100, "picks": p["picks"], "after": S(state)["scored"], "value": v, "pick_pcts": pp,
-            "no": player_no(state, uid), "duels": DU.record(state, str(uid))}
+    return d | {"rank": rank, "pct": (v / CAPITAL - 1) * 100, "after": S(state)["scored"], "value": v, "pick_pcts": pp,
+                "status": "ranked"}
 
 
 def clean_name(text: str) -> str:
