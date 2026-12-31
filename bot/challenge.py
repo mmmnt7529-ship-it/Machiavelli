@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
+from math import isfinite
 
 TZ = ZoneInfo("Africa/Cairo")
 SEASON = 1
@@ -149,7 +150,10 @@ def value(p: dict) -> float | None:
     if not p.get("base"):
         return None
     per = CAPITAL / N_PICKS
-    return sum(per * p["last"].get(s, b) / b for s, b in p["base"].items())
+    if (set(p["base"]) != set(p["picks"]) or len(p["picks"]) != N_PICKS
+            or any(not valid_price(b) or not valid_price(p["last"].get(s)) for s, b in p["base"].items())):
+        return None
+    return sum(per * p["last"][s] / b for s, b in p["base"].items())
 
 
 def day_one(state: dict, p: dict) -> bool:
@@ -158,7 +162,13 @@ def day_one(state: dict, p: dict) -> bool:
 
 
 def board(state: dict) -> list[tuple[str, dict, float]]:
-    out = [(uid, p, value(p)) for uid, p in S(state)["players"].items() if not day_one(state, p)]
+    c = S(state)
+    scored = c.get("scored")
+    if not scored or not score_ready(state, scored):
+        return []
+    def current(p):
+        return p["base_day"] < scored and all(c["prices"].get(s, [None])[0] == scored for s in p["picks"])
+    out = [(uid, p, value(p)) for uid, p in c["players"].items() if current(p)]
     out = [x for x in out if x[2] is not None]
     out.sort(key=lambda x: -x[2])
     return out
@@ -170,30 +180,61 @@ def rank_of(b: list, uid: int | str) -> int | None:
     return None if mine is None else 1 + sum(1 for x in b if x[2] > mine + 0.005)
 
 
-def needed_syms(state: dict) -> list[str]:
-    return sorted({s for p in S(state)["players"].values() for s in p["picks"]})
+def valid_price(px) -> bool:
+    return isinstance(px, (int, float)) and not isinstance(px, bool) and isfinite(px) and px > 0
+
+
+def needed_syms(state: dict, day: str | None = None) -> list[str]:
+    return sorted({s for p in S(state)["players"].values() if day is None or p["base_day"] <= day for s in p["picks"]})
+
+
+def score_ready(state: dict, day: str) -> bool:
+    c = S(state)
+    return all(c["prices"].get(s, [None, None])[0] == day and valid_price(c["prices"][s][1])
+               for s in needed_syms(state, day))
+
+
+def stage_closes(state: dict, day: str, closes: dict[str, float]) -> dict[str, float] | None:
+    c = S(state)
+    pending = c.setdefault("pending_closes", {})
+    if pending.get("day") != day:
+        pending.clear()
+        pending.update(day=day, prices={})
+    pending["prices"].update({s: px for s, px in closes.items() if valid_price(px)})
+    required = needed_syms(state, day)
+    if not required or not all(s in pending["prices"] for s in required):
+        return None
+    return {s: pending["prices"][s] for s in required}
 
 
 def apply_closes(state: dict, day: str, closes: dict[str, float], adj: dict[str, float] | None = None) -> None:
     """Today's confirmed closes → players' entry prices (first close after joining) and latest values.
     A jump >21% vs the stored close = a corporate action (bonus shares, split, rights). `adj[sym]` = TradingView's
     ADJUSTED close of the stored day (two fetches agree): entry prices are scaled by adjusted/old, so the day's real
-    move counts (owner 2026-12-31: ELEC +17% on 30-12 showed 0%). Without it the move is neutralised as before."""
+    move counts. Without a corroborated adjustment the score is withheld, not neutralized."""
     c = S(state)
+    if not all(valid_price(closes.get(s)) for s in needed_syms(state, day)) or not all(valid_price(v) for v in closes.values()):
+        raise ValueError("incomplete same-session close set")
+    for sym, px in closes.items():
+        old = c["prices"].get(sym)
+        if old and old[0] != day and valid_price(old[1]) and abs(px / old[1] - 1) > JUMP:
+            a = (adj or {}).get(sym)
+            if not valid_price(a) or abs(a / old[1] - 1) <= 0.05:
+                raise ValueError("unverified corporate action")
     for sym, px in closes.items():
         old = c["prices"].get(sym)
         ratio = px / old[1] if old and old[1] else 1.0
-        if old and abs(ratio - 1) > JUMP:
+        if old and old[0] != day and abs(ratio - 1) > JUMP:
             a = (adj or {}).get(sym)
-            f = a / old[1] if a and abs(a / old[1] - 1) > 0.05 else ratio
+            f = a / old[1]
             for p in c["players"].values():
                 if sym in p.get("base", {}):
                     p["base"][sym] *= f
             c.setdefault("actions", []).append({"sym": sym, "day": day, "old": old, "new": px, "factor": round(f, 6),
-                                                "src": "tv_adjusted" if f != ratio else "neutralised"})
+                                                "src": "tv_adjusted"})
         c["prices"][sym] = [day, px]
     for p in c["players"].values():
-        if not p["base"] and day >= p["base_day"]:
+        if not p["base"] and day == p["base_day"]:
             if all(s in closes for s in p["picks"]):
                 p["base"] = {s: closes[s] for s in p["picks"]}
                 p["base_day"] = day
@@ -202,6 +243,7 @@ def apply_closes(state: dict, day: str, closes: dict[str, float], adj: dict[str,
                 p["last"][s] = closes[s]
     c["scored"] = day
     c["entry_fix"] = day
+    c.pop("pending_closes", None)
 
 
 def fix_elec_20261230(state: dict) -> int:
@@ -290,6 +332,8 @@ def me_text(state: dict, uid: int) -> str:
     v = value(p)
     b = board(state)
     rank = rank_of(b, uid)
+    if v is None or (not rank and not day_one(state, p)):
+        return "⏳ محفظتك موجودة، بس لسه مفيش أسعار إغلاق كاملة لنفس الجلسة. مش هنعرض ترتيب أو قيمة غير مؤكدة.\n\n" + FOOT
     L = ["🏆 <b>محفظتك في تحدي ميكا</b>",
          (f"ترتيبك: <b>{rank}</b> من {len(b)} · " if rank else "") + f"قيمتها {v:,.0f} ج" + (f" ({_pct(v)})" if rank else ""),
          f"لاعب رقم {player_no(state, uid):03d} · دخلت التحدي: {p['joined']} · سعر دخولك: إغلاق {p['base_day']}", ""]
@@ -384,6 +428,8 @@ def card_data(state: dict, uid: int) -> dict | None:
     d = {"name": p.get("card_name") or p["name"], "custom": bool(p.get("card_name")), "picks": p["picks"],
          "no": player_no(state, uid), "duels": DU.record(state, str(uid)), "total": len(b)}
     if not rank:
+        if p.get("base") and (not day_one(state, p) or not score_ready(state, p["base_day"])):
+            return None
         return d | {"rank": None, "pct": None, "after": p["base_day"], "value": CAPITAL, "pick_pcts": {},
                     "status": "day1" if p.get("base") else "wait"}
     v = value(p)

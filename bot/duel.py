@@ -12,6 +12,7 @@ state["challenge"]["duels"] = {seq, list: {id: {a, sa, ta, b, sb, tb, day, st, r
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from math import isfinite
 
 from .challenge import S, TZ, SESSION_DAYS, FOOT, now, universe
 
@@ -84,25 +85,35 @@ def expire(state: dict) -> None:
             x["st"] = "expired"
 
 
-def accept(state: dict, k: str, uid: str, sym: str, name: str = "") -> dict:
-    x, t = D(state)["list"][k], now()
+def accept(state: dict, k: str, uid: str, sym: str, name: str = "") -> dict | None:
+    expire(state)
+    x, t = D(state)["list"].get(k), now()
+    if (not x or x["st"] != "open" or x["a"] == uid or too_many(state, uid)
+            or len(mine(state, x["a"], duel_day(t))) > MAX_PER_DAY):
+        return None
     x.update(b=uid, sb=sym, tb=t.strftime("%Y-%m-%d %H:%M"), st="set", day=duel_day(t), nb=name[:28])
     return x
 
 
 def match(state: dict, uid: str, sym: str, name: str = "") -> dict | None:
     """«دوّرلي على منافس»: pair with the oldest waiting player (not yourself, not someone you already face that day)."""
+    expire(state)
     d, t = D(state), now()
+    if too_many(state, uid):
+        return None
     d["queue"] = [q for q in d["queue"] if q[0] != uid and (t.timestamp() - q[2]) < 2 * 86400]
     for i, q in enumerate(d["queue"]):
         other, osym, ts = q[0], q[1], q[2]
-        faced = {x.get("b") if x["a"] == other else x["a"] for _, x in mine(state, other)}
-        if uid in faced:
+        faced = {x.get("b") if x["a"] == other else x["a"] for _, x in mine(state, other, duel_day(t))}
+        if uid in faced or too_many(state, other):
             continue
         d["queue"].pop(i)
         k = create(state, other, osym, q[3] if len(q) > 3 else "")
         d["list"][k]["ta"] = datetime.fromtimestamp(ts, TZ).strftime("%Y-%m-%d %H:%M")
         x = accept(state, k, uid, sym, name)
+        if not x:
+            d["list"].pop(k, None)
+            continue
         x["random"] = True
         return {"id": k, **x}
     d["queue"].append([uid, sym, int(t.timestamp()), name[:28]])
@@ -116,8 +127,10 @@ def due(state: dict, today: str) -> list[tuple[str, dict]]:
 def settle(state: dict, k: str, ra: float | None, rb: float | None, today: str) -> str | None:
     """Results (% on the duel day) → «a» / «b» / «draw» / «void» / None (not yet)."""
     d = D(state)
-    x = d["list"][k]
-    if ra is None or rb is None:
+    x = d["list"].get(k)
+    if not x or x["st"] != "set" or today < x["day"]:
+        return None
+    if ra is None or rb is None or not isfinite(ra) or not isfinite(rb):
         late = (datetime.strptime(today, "%Y-%m-%d") - datetime.strptime(x["day"], "%Y-%m-%d")).days
         if late >= VOID_AFTER:
             x["st"] = "void"
