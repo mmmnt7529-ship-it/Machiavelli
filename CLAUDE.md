@@ -234,6 +234,11 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   retries every 15 min (max 8/day, `fix_try`) while `late_entries` isn't empty and logs what's missing. Day-one portfolios
   (`CH.day_one`) aren't ranked, equal values share a place (`rank_of`), the card shows join time + entry day, and every
   player gets their own portfolio in private once a day after scoring (`challenge_dm`).
+  🖼 New picture (owner 2026-12-31 «نطوّر شكلها… 4K 3D… اسمه ثنائي أو اسمه على تليجرام مع صورته»): 2160×2160 JPEG,
+  Cairo via libraqm (Amiri fallback), navy/gold stage with perspective floor + light rays + bokeh, 3D extruded rank
+  (gold/silver/bronze for 1/2/3), the player's Telegram profile photo in a gold ring (`get_user_profile_photos`; hidden/none
+  → initials + a caption telling them how to show it), name = «اسمي …» (`card_name`, `CH.clean_name`) or the Telegram
+  full name, value + each stock's real %. Sent as a photo + the same file as a document (no Telegram compression).
   First names shown (said in the rules). «لعبة بفلوس افتراضية… مش توصية» on every post.
 - 💬 Community posts (`bot/community.py`, `cron.community_job`, `state["community"]` done/ix; owner 2026-12-26: «ارجع اكتب في
   الجروب العام… حاجات مختلفة… قاعدة جماهيرية»): not market data. Session days 16:45 discussion question + 20:30 quiz

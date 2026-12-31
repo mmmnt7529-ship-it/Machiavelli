@@ -323,8 +323,17 @@ def card_data(state: dict, uid: int) -> dict | None:
     if not p or not rank or not S(state).get("scored"):
         return None
     v = value(p)
-    return {"name": p["name"], "rank": rank, "total": len(b), "pct": (v / CAPITAL - 1) * 100, "picks": p["picks"],
-            "after": S(state)["scored"]}
+    pp = {s: (p["last"].get(s, b0) / b0 - 1) * 100 for s, b0 in p["base"].items() if b0}
+    return {"name": p.get("card_name") or p["name"], "custom": bool(p.get("card_name")), "rank": rank, "total": len(b),
+            "pct": (v / CAPITAL - 1) * 100, "picks": p["picks"], "after": S(state)["scored"], "value": v, "pick_pcts": pp}
+
+
+def clean_name(text: str) -> str:
+    """A name for the picture: letters (Arabic/Latin), spaces, dots, dashes; 2-4 words, ≤28 characters."""
+    import re
+    t = re.sub(r"[^\w\s.\-]|[\d_]", "", text or "")
+    t = " ".join(t.split()[:4])[:28].strip()
+    return t
 
 
 DUEL_DM = ("🥊 <b>جديد في تحدي ميكا: تحدّى صحابك واحد لواحد</b>\n\n"
