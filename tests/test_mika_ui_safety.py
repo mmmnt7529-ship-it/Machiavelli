@@ -151,7 +151,7 @@ class ChallengeTests(TestCase):
         CH.S(s)["scored"] = DAY
         CH.S(s)["prices"]["A"] = [DAY, 11]
         self.assertFalse(CH.board(s))
-        self.assertIsNone(CH.card_data(s, 1))
+        cd_ = CH.card_data(s, 1); self.assertTrue(cd_ is None or (cd_["rank"] is None and cd_["value"] is None and cd_["pct"] is None and not cd_["pick_pcts"]))
     def test_missing_entry_not_shifted_a_day(self):
         s = sample()
         p = CH.S(s)["players"]["1"]

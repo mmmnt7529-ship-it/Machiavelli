@@ -1325,9 +1325,11 @@ async def personal_text(bot: Bot, state: dict, msg, u: dict) -> bool:
     if m_n and len(t.split()) <= 7:   # 🖼 the name written on the challenge picture
         from . import challenge as CH
         raw = re.match(r"^\s*\S+\s+(?:في الصورة|ف الصورة|في التحدي|في الصوره|ف الصوره)?\s*(.+)$", msg.text or "")
-        nm = CH.clean_name(raw.group(1) if raw else m_n.group(1))   # the member's own spelling (ة, أ…), not the folded text
+        adm = msg.from_user.id in ADMIN_IDS or msg.from_user.id in state["admins"]
+        nm = CH.clean_name(raw.group(1) if raw else m_n.group(1), not adm)   # the member's own spelling (ة, أ…)
         if len(nm) < 2:
-            await send(bot, cid, "اكتب اسمك بالحروف، مثلًا: <code>اسمي أحمد محمود</code>")
+            await send(bot, cid, "اكتب اسمك الحقيقي بالحروف، مثلًا: <code>اسمي أحمد محمود</code>\n"
+                       "(أسماء البوت أو الإدارة مينفعش تتكتب على الصورة)")
         elif str(msg.from_user.id) not in CH_players(state):
             CH.S(state).setdefault("names", {})[str(msg.from_user.id)] = nm
             await send(bot, cid, f"✅ حفظت اسمك: <b>{escape(nm)}</b>\nهيطلع على صورتك أول ما تدخل تحدي ميكا.\n\n"
@@ -1842,6 +1844,8 @@ async def on_button(bot: Bot, q) -> None:
     if getattr(getattr(q.message, "chat", None), "type", "") == "private":
         used(STATE, q.from_user.id, IN.feature_of(data=data))
     chat_id = q.message.chat.id if q.message else q.from_user.id
+    if chat_id < 0 and data.startswith(("ch:", "dl:")):   # contest buttons never answer inside a group
+        chat_id = q.from_user.id
     if chat_id > 0 and CARE.touch(STATE, q.from_user.id) and not data.startswith("cr:"):
         await send(bot, chat_id, CARE.BACK_TEXT)
     if data == "rp":   # ⚠️ a member says a number in this post is wrong → the post goes to the admins at once
@@ -1915,7 +1919,9 @@ async def on_button(bot: Bot, q) -> None:
     elif data in ("ch:img", "ch:img:photo"):
         from . import challenge as CH, sharecard as SC
         cd = CH.card_data(STATE, q.from_user.id)
-        if not cd:
+        if cd and not img_ok(q.from_user.id):
+            await send(bot, chat_id, "⏳ استنى شوية قبل صورة جديدة (صورة كل 20 ثانية، و15 في اليوم) 🙏")
+        elif not cd:
             text = ("مستنيين أسعار إغلاق كاملة قبل ما نطلع بطاقة ترتيبك."
                     if str(q.from_user.id) in CH_players(STATE)
                     else "الصورة للاعبين في التحدي. ادخل الأول: ابعت <code>تحدي</code> وبعدها 5 أسهم 🙏")
@@ -1928,7 +1934,10 @@ async def on_button(bot: Bot, q) -> None:
             img = await asyncio.to_thread(SC.rank_card, name, cd["rank"], cd["total"], cd["pct"], cd["picks"],
                                           cd["after"], BOT_USERNAME, photo, cd["value"], cd["pick_pcts"], cd["no"], cd["duels"])
             tips = []
-            if not cd["rank"]:
+            if cd.get("status") == "wait":
+                tips.append("⏳ ترتيبك مستني إغلاق " + " و".join(cd.get("waiting") or []) + " يتأكد من مصدرين، "
+                            "وبعدها دوس الزرار تاني تطلعلك الصورة بمركزك ونسبتك.")
+            elif not cd["rank"]:
                 tips.append("🆕 لسه مفيش ترتيب: سعر دخولك إغلاق " + cd["after"] + "، وبعد الإغلاق اللي بعده دوس الزرار تاني "
                             "تطلعلك الصورة بمركزك ونسبتك.")
             if not photo:
@@ -4032,6 +4041,11 @@ async def scheduled(bot: Bot, state: dict) -> None:
     except Exception:
         log.exception("community job failed")
     if now.weekday() not in TRADING_DAYS:
+        if "10:00" <= now.strftime("%H:%M") <= "21:00":
+            try:   # 🏆 only the catch-up of a session that was never scored (challenge_job does nothing else today)
+                await challenge_job(bot, state, now.strftime("%Y-%m-%d"), now.strftime("%H:%M"), now.weekday())
+            except Exception:
+                log.exception("challenge catch-up failed")
         return
     try:
         await mika_jobs(bot, state, today, now.strftime("%H:%M"))
@@ -4286,6 +4300,21 @@ async def maingroup_admin(bot: Bot, state: dict, cid_admin: int, act: str) -> No
     await send(bot, cid_admin, head, markup=InlineKeyboardMarkup(rows) if rows else None)
 
 
+IMG_USE: dict[int, list] = {}
+
+
+def img_ok(uid: int) -> bool:
+    """1 picture per 20 s and 15 a day per person (memory only; a restart forgets, which is fine)."""
+    t, day = time.time(), datetime.now(ZoneInfo(TIMEZONE)).strftime("%Y-%m-%d")
+    last, d, n = IMG_USE.get(uid, [0, day, 0])
+    if d != day:
+        n = 0
+    if t - last < 20 or n >= 15:
+        return False
+    IMG_USE[uid] = [t, day, n + 1]
+    return True
+
+
 async def tg_photo(bot: Bot, uid: int) -> bytes | None:
     """The person's own Telegram profile photo, if it's visible to bots."""
     try:
@@ -4301,7 +4330,9 @@ async def tg_photo(bot: Bot, uid: int) -> bytes | None:
 def duel_name(state: dict, user) -> str:
     from . import challenge as CH
     p = CH_players(state).get(str(user.id)) or {}
-    return p.get("card_name") or CH.clean_name(getattr(user, "full_name", "") or "") or (user.first_name or "لاعب")
+    strict = not (user.id in ADMIN_IDS or user.id in state["admins"])
+    return (p.get("card_name") or CH.clean_name(getattr(user, "full_name", "") or "", strict)
+            or CH.clean_name(user.first_name or "", strict) or "لاعب")
 
 
 def duel_kb(k: str | None = None, uid: int | None = None) -> InlineKeyboardMarkup:
@@ -4349,6 +4380,9 @@ async def duel_text(bot: Bot, state: dict, user, cid: int, k: str | None, arg: s
             return
         if x["a"] == uid:
             await send(bot, cid, "مينفعش تبارز نفسك 😄 ابعت اللينك لصاحبك.")
+            return
+        if DU.same_pair(state, x["a"], uid, DU.duel_day(DU.now())):
+            await send(bot, cid, "إنتوا الاتنين عندكم مبارزة على نفس اليوم بالفعل. مبارزة واحدة بس بين نفس الاتنين في اليوم 🙏")
             return
         if DU.accept(state, k, uid, sym, duel_name(state, user)) is None:
             await send(bot, cid, "المبارزة مبقتش متاحة أو وصل لاعب للحد اليومي. جرّب واحدة جديدة.", markup=duel_kb())
@@ -4405,6 +4439,9 @@ async def duel_button(bot: Bot, state: dict, user, cid: int, what: str) -> None:
         x = d["list"].get(k)
         if not x or uid not in (x["a"], x.get("b")) or x["st"] not in ("set", "done") or not DU.started(x["day"]):
             await send(bot, cid, "صورة المبارزة بتطلع بعد ما الجلسة بتاعتها تفتح 🙏")
+            return
+        if not img_ok(user.id):
+            await send(bot, cid, "⏳ استنى شوية قبل صورة جديدة (صورة كل 20 ثانية، و15 في اليوم) 🙏")
             return
         await send(bot, cid, "⏳ بجهّز صورة المبارزة…")
         # Do not turn somebody else's profile photo/name into a shareable image.
@@ -4585,8 +4622,12 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
     c = CH.S(state)
     if CH_BUSY or not c["players"] or today > CH.END_DAY or c.get("final"):
         return
-    # Recovery must not depend on the current session's daily report. No
-    # duplicate announcements or DMs when repairing a prior closing snapshot.
+    # Catch-up (owner 2026-12-31 «احسب إغلاق النهارده كمان»): the last wrapped session was never scored (the contest
+    # used to wait for a complete set forever) → score that session now, with whatever closes are confirmed.
+    lw = state.get("last_wrap") or ""
+    catch = lw != today and "" < lw <= CH.END_DAY and (c.get("scored") or "") < lw and today > lw
+    if catch:
+        today = lw
     if state.get("last_wrap") != today:
         target = c.get("scored")
         if target and target < today and CH.score_ready(state, target):
@@ -4617,6 +4658,30 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
                 background(repair_history())
         return
     if c.get("scored") == today and CH.score_ready(state, today) and not CH.late_entries(state, today, inclusive=True):
+        return
+    topup = c.get("scored") == today and (c.get("missing") or {}).get("day") == today and bool(c["missing"].get("syms"))
+    if topup:   # partial score already posted: quietly retry only the missing stocks, every 15 min until 20:00
+        tries = c.get("topup_try") or ["", 0]
+        if hm > "20:00" or (tries[0] == today and time.time() - tries[1] < 900):
+            return
+        c["topup_try"] = [today, int(time.time())]
+        CH_BUSY = True
+
+        async def top():
+            global CH_BUSY
+            try:
+                miss = list(c["missing"]["syms"])
+                got = await asyncio.to_thread(lambda: {s_: v for s_ in miss if (v := close_on(s_, today))})
+                if got and c.get("scored") == today:
+                    held = CH.apply_closes(state, today, got, {}, partial=True)
+                    CH.sync_last(state)
+                    log.info("challenge top-up %s: +%s, still waiting %s (held %s)", today, sorted(got),
+                             c.get("missing", {}).get("syms"), held)
+            except Exception:
+                log.exception("challenge top-up failed")
+            finally:
+                CH_BUSY = False
+        background(top())
         return
     if c.get("scored") != today or not CH.score_ready(state, today):
         tries = c.get("score_try") or ["", 0]
@@ -4655,10 +4720,15 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
             # Only a complete same-session set may advance the contest.
             if not fix_only:
                 complete = CH.stage_closes(state, today, closes)
-                if complete is None:
-                    log.warning("challenge: waiting for complete dated closes (%s)", today)
-                    return
-                closes = complete
+                partial = complete is None
+                if partial:
+                    staged = dict(c.get("pending_closes", {}).get("prices", {}))
+                    if (hm < "17:30" and not catch) or not staged:   # keep trying for the full set first (closes until ~17:30)
+                        log.warning("challenge: waiting for complete dated closes (%s), %d/%d so far", today, len(staged), len(syms))
+                        return
+                    closes = staged
+                else:
+                    closes = complete
             jumps = {s_: c["prices"][s_][0] for s_, px in closes.items() if c["prices"].get(s_) and c["prices"][s_][1]
                      and abs(px / c["prices"][s_][1] - 1) > CH.JUMP}
             adj = {}
@@ -4680,10 +4750,16 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
                 log.warning("challenge: no confirmed closes for %s yet (%d stocks) — will retry", today, len(syms))
                 return
             try:
-                CH.apply_closes(state, today, closes, adj)
+                held = CH.apply_closes(state, today, closes, adj, partial=partial)
             except ValueError as e:
                 log.warning("challenge score withheld: %s", e)
                 return
+            if partial:
+                miss = CH.S(state).get("missing", {}).get("syms", [])
+                log.warning("challenge partial score %s: waiting on %s (held corporate actions %s)", today, miss, held)
+                for a in ADMIN_IDS | set(state["admins"]):
+                    await send(bot, a, f"⚠️ تحدي ميكا {today}: إغلاق {', '.join(miss) or '—'} متأكدش من مصدرين. "
+                                       "اللاعبين اللي أسهمهم كلها متأكدة اتحسبوا، والباقي مستني ومحدش اتحسب برقم مش متأكد.")
             # Apply corporate actions before backfilling already-adjusted entries.
             if today in late:
                 back[today] = closes

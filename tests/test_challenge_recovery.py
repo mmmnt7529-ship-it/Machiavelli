@@ -62,7 +62,7 @@ class VerifiedHistory(TestCase):
         p = player()
         s = state(p)
         p["last"]["CLHO"] = 10.0
-        self.assertIsNone(CH.card_data(s, 1))
+        cd_ = CH.card_data(s, 1); self.assertTrue(cd_ is None or (cd_["rank"] is None and cd_["value"] is None and cd_["pct"] is None and not cd_["pick_pcts"]))
         CH.repair_verified_history(s)
         self.assertAlmostEqual(CH.card_data(s, 1)["pick_pcts"]["CLHO"], .7)
         self.assertEqual(p["last"]["CLHO"], 10.07)
@@ -88,7 +88,7 @@ class VerifiedHistory(TestCase):
         p["base"] = dict(p["last"])
         p["base"]["ELEC"] = float("nan")
         s = state(p)
-        self.assertIsNone(CH.card_data(s,1))
+        cd_ = CH.card_data(s, 1); self.assertTrue(cd_ is None or (cd_["rank"] is None and cd_["value"] is None and cd_["pct"] is None and not cd_["pick_pcts"]))
         self.assertIn(DAY, CH.late_entries(s,DAY,inclusive=True))
 
     def test_session_boundary_preserved(self):

@@ -51,7 +51,13 @@ def mine(state: dict, uid: str, day: str | None = None) -> list[tuple[str, dict]
 
 def too_many(state: dict, uid: str) -> bool:
     day = duel_day(now())
-    return len(mine(state, uid, day)) >= MAX_PER_DAY
+    return len(mine(state, uid, day)) + (1 if queued(state, uid) else 0) >= MAX_PER_DAY
+
+
+def same_pair(state: dict, a: str, b: str, day: str) -> bool:
+    """The same two people only once per duel day (stops two accounts farming wins for the board)."""
+    return any({x["a"], x.get("b")} == {a, b} and x.get("day") == day and x["st"] in ("set", "done")
+               for x in D(state)["list"].values())
 
 
 def pick(text: str, resolve) -> tuple[str | None, str]:
@@ -153,8 +159,9 @@ def record(state: dict, uid: str) -> tuple[int, int, int]:
 def _name(state: dict, uid: str, x: dict | None = None) -> str:
     from html import escape
     p = S(state)["players"].get(uid) or {}
-    own = (x or {}).get("na" if x and x.get("a") == uid else "nb")
-    return escape(p.get("card_name") or own or p.get("name") or "لاعب")
+    own = (x or {}).get("na" if x and x.get("a") == uid else "nb") or ""
+    # shown to other people: the name they chose («اسمي …»), else the FIRST name only (rules: first names)
+    return escape(p.get("card_name") or (own.split() or [""])[0] or (p.get("name", "").split() or ["لاعب"])[0])
 
 
 def plain_name(state: dict, uid: str, x: dict | None = None) -> str:
