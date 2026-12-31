@@ -364,17 +364,89 @@ def _pct(v: float) -> str:
     return f"{'+' if g >= 0 else '−'}{abs(g):.2f}٪"
 
 
-def board_text(state: dict, top: int = 10, title: str = "🏆 ترتيب تحدي ميكا") -> str:
-    b = board(state)
-    n_all = len(S(state)["players"])
-    if not b:
-        return ""
-    medals = {1: "🥇", 2: "🥈", 3: "🥉"}
-    L = [f"<b>{title}</b>", f"<i>بعد إغلاق {S(state).get('scored')} · {len(b)} محفظة في الترتيب من {n_all} لاعب</i>", ""]
+def pending_reason(state: dict, p: dict) -> tuple[str, str]:
+    """Explain why a registered player has no rank; do not invent a score."""
+    c = S(state)
+    scored = c.get("scored")
+    want = entry_day(p)
+    if not want:
+        return "review", "تاريخ التسجيل محتاج مراجعة"
+    if not scored or want > scored:
+        return "wait", f"مستني إغلاق الدخول {want}"
+    if not correct_entry(p):
+        return "review", f"سعر دخول {want} محتاج تحقق"
+    if day_one(state, p):
+        return "day1", f"أول إغلاق {want} · 100,000 ج · 0% · بدون مركز لحد الجلسة التالية"
+    if not current_player(state, p) or not score_ready(state, scored):
+        return "review", f"إغلاق {scored} أو بيانات المحفظة مش مكتملة"
+    return "review", "النتيجة محتاجة مراجعة"
+
+
+def board_rows(state: dict) -> tuple[list[str], int, dict[str, int]]:
+    """Every registered player appears exactly once; confirmed ranks first."""
     from html import escape
-    for uid, p, v in b[:top]:
+    c = S(state)
+    b = board(state)
+    ranked = {uid for uid, _, _ in b}
+    medals = {1: "🥇", 2: "🥈", 3: "🥉"}
+    rows = []
+    counts = {"wait": 0, "day1": 0, "review": 0}
+    for uid, p, v in b:
         i = rank_of(b, uid)
-        L.append(f"{medals.get(i, f'{i}.')} {escape(p['name'])}: {v:,.0f} ج ({_pct(v)}) · {' '.join(p['picks'])}")
+        rows.append(f"{medals.get(i, f'{i}.')} {escape(p['name'])}: {v:,.0f} ج ({_pct(v)}) · "
+                    f"{' '.join(escape(s) for s in p['picks'])} · دخول {p['base_day']}")
+    for uid, p in sorted(c["players"].items(), key=lambda row: (row[1].get("joined", ""), row[0])):
+        if uid in ranked:
+            continue
+        kind, reason = pending_reason(state, p)
+        counts[kind] += 1
+        rows.append(f"⏳ {escape(p.get('name') or 'لاعب')}: {reason} · "
+                    f"{' '.join(escape(s) for s in p.get('picks', []))}")
+    return rows, len(b), counts
+
+
+def board_heading(state: dict, title: str, ranked: int, counts: dict[str, int]) -> list[str]:
+    n = len(S(state)["players"])
+    scored = S(state).get("scored")
+    when = f"بعد إغلاق {scored}" if scored else "لا يوجد إغلاق محسوب بعد"
+    head = [f"<b>{title}</b>", f"<i>{when} · {ranked} محفظة في الترتيب من {n} لاعب</i>",
+            f"مستنيين الدخول: {counts['wait']} · أول إغلاق: {counts['day1']} · محتاجين تحقق: {counts['review']}"]
+    if counts["review"]:
+        head.append("⚠️ الترتيب مؤقت لحد ما بيانات المحافظ الناقصة تتأكد.")
+    head.append("التساوي في القيمة = نفس المركز. اختلاف إغلاق الدخول ممكن يغيّر النتيجة حتى لنفس الأسهم.")
+    return head + [""]
+
+
+def board_page(state: dict, page: int = 0, per_page: int = 15) -> tuple[str, int, int]:
+    """Paginated full roster, including all pending/unranked players."""
+    rows, ranked, counts = board_rows(state)
+    per_page = max(1, min(20, per_page))
+    pages = max(1, (len(rows) + per_page - 1) // per_page)
+    page = min(max(0, page), pages - 1)
+    start = page * per_page
+    lines = board_heading(state, "🏆 ترتيب تحدي ميكا الكامل", ranked, counts)
+    lines += [f"صفحة {page + 1} من {pages}"]
+    for index, row in enumerate(rows[start:start + per_page], start):
+        if index == ranked:
+            lines += ["", "<b>اللاعبين اللي لسه بدون مركز</b>"]
+        lines.append(row)
+    if not rows:
+        lines += ["مفيش لاعبين مسجلين لسه."]
+    return "\n".join(lines + ["", FOOT]), page, pages
+
+
+def board_text(state: dict, top: int = 10, title: str = "🏆 ترتيب تحدي ميكا") -> str:
+    rows, ranked, counts = board_rows(state)
+    if not ranked:
+        return ""
+    L = board_heading(state, title, ranked, counts)
+    # Scheduled announcements remain bounded. The full-roster button shows everyone.
+    for index, row in enumerate(rows[:top]):
+        if index == ranked:
+            L += ["", "<b>اللاعبين اللي لسه بدون مركز</b>"]
+        L.append(row)
+    if len(rows) > top:
+        L += [f"… باقي {len(rows) - top} لاعب في زر الترتيب الكامل."]
     from . import duel as DU
     L += DU.board_lines(state)
     L += ["", "عاوز تدخل؟ ابعت للبوت في الخاص: <code>تحدي</code> وبعدها 5 أسهم.",
@@ -389,14 +461,15 @@ def me_text(state: dict, uid: int) -> str:
     if not p:
         return rules_text()
     if not p["base"]:
+        _, reason = pending_reason(state, p)
         return (f"✅ إنت في التحدي بـ: <b>{' '.join(p['picks'])}</b>\n"
-                f"سعر دخولك هيبقى إغلاق جلسة {p['base_day']} الرسمي، وبعدها هتلاقي نفسك في الترتيب.\n"
+                f"حالتك: {reason}.\n"
                 + "\n".join(duel_lines(state, uid)) + f"\n\n{FOOT}")
     v = value(p)
     b = board(state)
     rank = rank_of(b, uid)
     if v is None or (not rank and not day_one(state, p)):
-        return "⏳ محفظتك موجودة، بس لسه مفيش أسعار إغلاق كاملة لنفس الجلسة. مش هنعرض ترتيب أو قيمة غير مؤكدة.\n\n" + FOOT
+        return f"⏳ محفظتك موجودة. {pending_reason(state, p)[1]}. مش هنعرض ترتيب أو قيمة غير مؤكدة.\n\n" + FOOT
     L = ["🏆 <b>محفظتك في تحدي ميكا</b>",
          (f"ترتيبك: <b>{rank}</b> من {len(b)} · " if rank else "") + f"قيمتها {v:,.0f} ج" + (f" ({_pct(v)})" if rank else ""),
          f"لاعب رقم {player_no(state, uid):03d} · دخلت التحدي: {p['joined']} · سعر دخولك: إغلاق {p['base_day']}", ""]
@@ -491,7 +564,8 @@ def card_data(state: dict, uid: int) -> dict | None:
     d = {"name": p.get("card_name") or p["name"], "custom": bool(p.get("card_name")), "picks": p["picks"],
          "no": player_no(state, uid), "duels": DU.record(state, str(uid)), "total": len(b)}
     if not rank:
-        if p.get("base") and (not day_one(state, p) or not score_ready(state, p["base_day"])):
+        kind, _ = pending_reason(state, p)
+        if kind == "review":
             return None
         return d | {"rank": None, "pct": None, "after": p["base_day"], "value": CAPITAL, "pick_pcts": {},
                     "status": "day1" if p.get("base") else "wait"}
