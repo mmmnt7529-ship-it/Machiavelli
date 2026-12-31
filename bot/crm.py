@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from html import escape
 from zoneinfo import ZoneInfo
 
-from . import intent as I
+from . import intent as I, refund_ledger as RL
 
 TZ = ZoneInfo("Africa/Cairo")
 VERSION = 1
@@ -88,7 +88,8 @@ def utc(t: datetime | None = None) -> str:
 
 
 def when(s: str) -> datetime:
-    return datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    t = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    return t if t.tzinfo else t.replace(tzinfo=TZ)
 
 
 def cairo(s: str | None) -> str:
@@ -730,7 +731,7 @@ def in_period(at: str | None, days: int, now: datetime, off: int = 0) -> bool:
     """`days` whole Cairo days ending `off` days ago (days=1, off=0 → today)."""
     if not at:
         return False
-    d = (when(at) if at.endswith("Z") else datetime.strptime(at[:16], "%Y-%m-%d %H:%M").replace(tzinfo=TZ)).astimezone(TZ).date()
+    d = when(at).astimezone(TZ).date()
     last = now.astimezone(TZ).date() - timedelta(days=off)
     return last - timedelta(days=days - 1) <= d <= last
 
@@ -741,7 +742,7 @@ def numbers(state: dict, days: int = 1, off: int = 0, now: datetime | None = Non
     ev = {uid: {e[1] for e in p["ev"] if in_period(e[0], days, now, off)} for uid, p in c["leads"].items()}
     q = {u for u, s in ev.items() if s & QUALIFIED}
     ok = [p for _, p in _pays(state) if p["status"] in ("approved", "refunded") and in_period(p.get("done") or p["at"], days, now, off)]
-    refunds = [p for _, p in _pays(state, status="refunded") if in_period(p.get("back"), days, now, off)]
+    refunds = [e for _, p in _pays(state) if p["status"] in ("approved", "refunded") for e in RL.events(p) if in_period(e["at"], days, now, off)]
     from . import vip as V
     outside = [s for s in c["sales"]] + V.sales(state)
     hand = [s for s in outside if in_period(s["at"], days, now, off)]
@@ -760,7 +761,7 @@ def numbers(state: dict, days: int = 1, off: int = 0, now: datetime | None = Non
     return {"talked": sum(1 for s in ev.values() if s), "qualified": len(q), "price": sum(1 for s in ev.values() if I.PRICE in s),
             "trial": sum(1 for s in ev.values() if I.TRIAL in s), "pay_how": sum(1 for s in ev.values() if I.PAY_HOW in s),
             "paid": len(ok), "new_paid": len(new_paid), "q_paid": len(q & new_paid), "hand": len(hand),
-            "revenue": sum(p["price"] for p in ok) + sum(s["price"] for s in hand), "refunds": sum(p["price"] for p in refunds) + sum(p["partial"]["amount"] for _, p in _pays(state, status="approved") if p.get("partial") and in_period(p["partial"]["at"], days, now, off)) + sum(s["price"] for s in outside if in_period(s.get("back"), days, now, off)),
+            "revenue": sum(p["price"] for p in ok) + sum(s["price"] for s in hand), "refunds": sum(e["amount"] for e in refunds) + sum(s["price"] for s in outside if in_period(s.get("back"), days, now, off)),
             "objections": dict(sorted(objs.items(), key=lambda x: -x[1])), "solved": len(done),
             "hours": sum(done) / len(done) if done else None}
 
@@ -866,7 +867,7 @@ def ledger(state: dict) -> list[dict]:
         promo = p["price"] < p["list"] if p.get("list") else p["price"] == 299 or (p["price"] == 99 and p["at"] >= first_offer)
         out.append({"id": pid, "at": p.get("done") or p["at"], "product": "bot", "renewal": p["uid"] in seen, "promo": promo, "price": p["price"],
                     "back": p.get("back") or (p["at"] if p["status"] == "refunded" else (p.get("partial") or {}).get("at")),
-                    "back_price": p["price"] if p["status"] == "refunded" else (p.get("partial") or {}).get("amount", p["price"]), "uid": str(p["uid"]), "src": p.get("src", "")})
+                    "back_price": sum(e["amount"] for e in RL.events(p)), "back_events": RL.events(p), "uid": str(p["uid"]), "src": p.get("src", "")})
         seen.add(p["uid"])
     for x in S(state)["sales"]:
         out.append({"id": x.get("id", "P?"), "at": x["at"], "product": "private", "renewal": bool(x.get("renewal")), "promo": False, "price": x["price"],
@@ -881,10 +882,11 @@ def products(state: dict, days: int = 30, off: int = 0, now: datetime | None = N
     for k in PRODUCTS:
         mine = [x for x in led if x["product"] == k]
         r = [x for x in mine if in_period(x["at"], days, now, off)]
-        back = [x for x in mine if in_period(x["back"], days, now, off)]
+        back = [e for x in mine for e in x.get("back_events", ([{"at": x["back"], "amount": x.get("back_price", x["price"])}] if x.get("back") else []))
+                if in_period(e["at"], days, now, off)]
         out[k] = {"n": len(r), "gross": sum(x["price"] for x in r), "new": sum(not x["renewal"] for x in r), "renewal": sum(x["renewal"] for x in r),
                   "promo": sum(x["promo"] for x in r), "promo_gross": sum(x["price"] for x in r if x["promo"]), "refunds": len(back),
-                  "refunded": sum(x.get("back_price", x["price"]) for x in back)}
+                  "refunded": sum(e["amount"] for e in back)}
         out[k]["net"] = out[k]["gross"] - out[k]["refunded"]
     return out
 

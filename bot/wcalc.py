@@ -9,7 +9,13 @@ ZERO = D(0)
 
 
 def d(x) -> D:
-    return x if isinstance(x, D) else D(str(x))
+    try:
+        value = x if isinstance(x, D) else D(str(x))
+    except (ValueError, ArithmeticError, TypeError):
+        raise ValueError("رقم مش صالح") from None
+    if not value.is_finite():
+        raise ValueError("رقم مش منتهي")
+    return value
 
 
 # ---------- order book ----------
@@ -17,6 +23,8 @@ def d(x) -> D:
 def fill(levels: list[tuple], qty, side: str = "sell", limit=None, cumulative: bool = False) -> dict:
     """Walks the visible book. side "sell" takes the bids from the highest, "buy" the asks from the lowest. levels = [(qty, price)].
     cumulative: each quantity already includes the better levels. Nothing is assumed beyond what is visible."""
+    if side not in ("buy", "sell"):
+        raise ValueError("العملية لازم تكون شراء أو بيع")
     qty = d(qty)
     book: dict[D, D] = {}
     for q, p in levels:
@@ -68,7 +76,10 @@ def split(qty, avg, new, old) -> dict:
 
 
 def rights_for(shares, issue, old_total) -> D:
-    return d(shares) * d(issue) / d(old_total)
+    shares, issue, old_total = map(d, (shares, issue, old_total))
+    if old_total <= 0 or issue <= 0 or not 0 <= shares <= old_total:
+        raise ValueError("بيانات الحقوق وإجمالي الأسهم مش صالحة")
+    return shares * issue / old_total
 
 
 def rights(count, use, price, fee_in_price=True, fee=0, right_price=None, shares=0, old_total=None, issue=None) -> dict:
@@ -76,7 +87,14 @@ def rights(count, use, price, fee_in_price=True, fee=0, right_price=None, shares
     count, use, shares = d(count), d(use), d(shares)
     if not 0 <= use <= count:
         raise ValueError("اللي هتستعمله لازم يكون بين صفر وعدد الحقوق")
-    each = d(price) + (ZERO if fee_in_price else d(fee))
+    price, fee = d(price), d(fee)
+    if shares < 0 or price <= 0 or fee < 0 or (right_price is not None and d(right_price) < 0):
+        raise ValueError("قيمة الاكتتاب والرسوم والأسهم مش صالحة")
+    if (old_total is None) != (issue is None):
+        raise ValueError("محتاج إجمالي الأسهم وعدد الإصدار مع بعض")
+    if old_total is not None and (d(old_total) <= 0 or d(issue) <= 0 or shares > d(old_total)):
+        raise ValueError("بيانات رأس المال مش صالحة")
+    each = price + (ZERO if fee_in_price else fee)
     sold = count - use
     out = {"use": use, "sold": sold, "pay": use * each, "each": each, "get": None if right_price is None else sold * d(right_price), "shares": shares + use}
     if old_total and issue:
@@ -88,6 +106,8 @@ def rights(count, use, price, fee_in_price=True, fee=0, right_price=None, shares
 def terp(cum_price, old_total, issue, price) -> dict:
     """Theoretical price after the rights and value of one right, from the last price WITH the right."""
     p, o, n, s = d(cum_price), d(old_total), d(issue), d(price)
+    if min(p, o, n, s) <= 0:
+        raise ValueError("السعر وإجمالي الأسهم والإصدار لازم يكونوا أكبر من صفر")
     t = (p * o + s * n) / (o + n)
     return {"after": t, "right": max(ZERO, t - s)}
 
@@ -96,8 +116,8 @@ def terp(cum_price, old_total, issue, price) -> dict:
 
 def stake(sh0, tot0, sh1, tot1) -> dict:
     sh0, tot0, sh1, tot1 = map(d, (sh0, tot0, sh1, tot1))
-    if min(tot0, tot1) <= 0:
-        raise ValueError("إجمالي الأسهم لازم يكون أكبر من صفر")
+    if min(tot0, tot1) <= 0 or not 0 <= sh0 <= tot0 or not 0 <= sh1 <= tot1:
+        raise ValueError("نسبة الملكية أو إجمالي الأسهم مش صالح")
     a, b = sh0 / tot0 * 100, sh1 / tot1 * 100
     # what the share would be had only the total changed: the rest is his own buying or selling
     mid = sh0 / tot1 * 100
@@ -136,12 +156,14 @@ def lots(buys: list[tuple], sell=None, sell_price=None, method: str | None = Non
     if not b or any(q <= 0 or p <= 0 for q, p in b):
         raise ValueError("كل كمية وسعر لازم يكونوا أكبر من صفر")
     fees, qty = d(fees), sum(q for q, _ in b)
+    if fees < 0 or (sell_price is not None and d(sell_price) <= 0) or (now is not None and d(now) <= 0):
+        raise ValueError("الرسوم أو السعر مش صالح")
     raw = sum(q * p for q, p in b)
     cost = raw + fees
     out = {"qty": qty, "raw": raw / qty, "avg": cost / qty, "cost": cost, "fees": fees, "even": cost / qty, "realized": None, "open": None, "need": None}
     s = ZERO if sell is None else d(sell)
-    if s > qty:
-        raise ValueError("بعت أكتر من اللي معاك")
+    if not 0 <= s <= qty:
+        raise ValueError("كمية البيع لازم تكون بين صفر واللي معاك")
     if s > 0:
         same = len({p for _, p in b}) == 1 or s == qty
         if method not in ("avg", "fifo") and not same:

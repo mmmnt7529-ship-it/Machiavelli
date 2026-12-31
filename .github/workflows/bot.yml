@@ -52,11 +52,21 @@ jobs:
           pkill -INT -f "bot.cron" || true
           sleep 3
           [ -f state/state.enc ] || exit 0
+          [ -s "$RUNNER_TEMP/mika-state-base" ] || { echo "No verified checkpoint base; refusing final overwrite"; exit 1; }
+          expected="$(cat "$RUNNER_TEMP/mika-state-base")"
           cp state/state.enc "$RUNNER_TEMP/state.enc"
           git config user.name "machiavelli-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for i in 1 2 3 4 5; do
-            git fetch -q origin main && git reset -q --hard origin/main
+            git fetch -q origin main || exit 1
+            remote="$(git rev-parse -q --verify origin/main:state/state.enc)" || exit 1
+            local="$(git hash-object "$RUNNER_TEMP/state.enc")"
+            if [ "$remote" = "$local" ]; then exit 0; fi
+            if [ "$remote" != "$expected" ]; then
+              echo "State changed elsewhere; refusing final overwrite"
+              exit 1
+            fi
+            git reset -q --hard origin/main || exit 1
             cp "$RUNNER_TEMP/state.enc" state/state.enc
             git add state
             git diff --cached --quiet && exit 0

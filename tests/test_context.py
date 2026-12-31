@@ -97,11 +97,12 @@ class Context(Base):
 
     async def test_promo_broadcast_skips_at_the_moment_of_sending(self):
         from bot import cron as C
-        self.st["subscribers"] = [U, 777]
+        self.st["subscribers"] = [U, 777, 778]
+        CRM.consent(self.st, 777, True, "test", cats=["pro"])
         await self.say("بلاش عروض")
         self.bot.out.clear()
         await C.broadcast(self.bot, self.st, "عرض", promo=True)
-        self.assertEqual((self.bot.to(U), self.bot.to(777)), ([], ["عرض"]))
+        self.assertEqual((self.bot.to(U), self.bot.to(777), self.bot.to(778)), ([], ["عرض"], []))
         await C.broadcast(self.bot, self.st, "تقرير")
         self.assertEqual(self.bot.to(U), ["تقرير"])
 

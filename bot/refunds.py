@@ -13,6 +13,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from . import crm as CRM, mika as M, pro as PRO, vip as V
+from . import refund_ledger as RL
+import secrets
 
 DAY = "%Y-%m-%d"
 
@@ -62,7 +64,10 @@ def plan_bot(state: dict, pid: str) -> dict:
         return {"err": "التحويل ده ما اتأكدش أصلًا، فمفيش حاجة ترجع."}
     uid, t = str(pay["uid"]), M.today()
     exp = M.R(state)["vip"].get(uid)
-    out = {"uid": uid, "price": pay["price"], "before": exp, "after": exp, "take": 0, "review": "", "lines": []}
+    left = RL.remaining(pay)
+    if not left:
+        return {"err": "مفيش مبلغ باقي للرجوع."}
+    out = {"uid": uid, "price": left, "original_price": pay["price"], "before": exp, "after": exp, "take": 0, "review": "", "lines": []}
     if not exp or exp < t:
         return out                                            # nothing left to take back
     lines, why = _lines(state, uid, pid, pay)
@@ -112,12 +117,13 @@ def full_bot(state: dict, pid: str, by, days: int | None = None) -> tuple[bool, 
         return False, plan["err"]
     if plan["review"]:
         return False, plan["review"]
+    if pid in queue(state):
+        return False, "فيه مراجعة مفتوحة للتحويل ده؛ خلصها الأول."
     pay = PRO.S(state)["pay"][pid]
     _write(state, plan["uid"], plan)
-    pay.update(status="refunded", back=datetime.now(CRM.TZ).strftime("%Y-%m-%d %H:%M"), back_by=str(by))
-    queue(state).pop(pid, None)
-    CRM.audit(state, by, "refund", pid=pid, price=pay["price"], took=plan["take"], was=plan["before"] or "", now=plan["after"] or "")
-    return True, (f"↩️ اتسجل إن #{pid} رجع كامل ({pay['price']} ج).\n" + _effect(plan)
+    RL.record(pay, plan["price"], datetime.now(CRM.TZ).strftime("%Y-%m-%d %H:%M"), by)
+    CRM.audit(state, by, "refund", pid=pid, price=plan["price"], took=plan["take"], was=plan["before"] or "", now=plan["after"] or "")
+    return True, (f"↩️ اتسجل رجوع باقي تحويل #{pid} ({plan['price']} ج).\n" + _effect(plan)
                   + "\n\nالتسجيل هنا مش بيبعت فلوس، والعضو ما اتبعتلوش حاجة. لو عاوز تبلّغه: <code>/reply " + plan["uid"] + " ...</code>")
 
 
@@ -133,7 +139,12 @@ def hold(state: dict, pid: str, amount: int, why: str, by) -> str:
     q = queue(state)
     if pid in q:
         return "فيه مراجعة مفتوحة للتحويل ده بالفعل."
+    pay = PRO.S(state)["pay"].get(pid)
+    if not pay or pay["status"] != "approved" or not 0 < amount <= RL.remaining(pay):
+        return "المبلغ أكبر من المتبقي أو التحويل غير مؤكد."
     q[pid] = {"at": CRM.utc(), "by": str(by), "amount": amount, "why": why}
+    if RL.events(pay):
+        q[pid]["nonce"] = secrets.token_hex(4)
     CRM.audit(state, by, "refund_review", pid=pid, price=amount, why=why)
     return ""
 
@@ -143,6 +154,8 @@ def settle(state: dict, pid: str, by, days: int = 0) -> tuple[bool, str]:
     x, pay = queue(state).get(pid), PRO.S(state)["pay"].get(pid)
     if not x or not pay or pay["status"] != "approved":
         return False, "مفيش مراجعة مفتوحة للتحويل ده."
+    if not isinstance(days, int) or isinstance(days, bool) or days < 0 or not 0 < x["amount"] <= RL.remaining(pay):
+        return False, "عدد الأيام أو المبلغ مش صالح."
     uid, exp, t = str(pay["uid"]), M.R(state)["vip"].get(str(pay["uid"])), M.today()
     left = max(0, _gap(t, exp)) if exp else 0
     cap = min(PRO.PLANS[pay["plan"]]["days"], left)
@@ -158,10 +171,7 @@ def settle(state: dict, pid: str, by, days: int = 0) -> tuple[bool, str]:
             plan["lines"] = [{"id": "decided", "from": t, "to": plan["after"]}] if plan["after"] >= t else []
     now = datetime.now(CRM.TZ).strftime("%Y-%m-%d %H:%M")
     _write(state, uid, plan)
-    if x["amount"] >= pay["price"]:
-        pay.update(status="refunded", back=now, back_by=str(by))
-    else:
-        pay["partial"] = {"at": now, "amount": x["amount"], "by": str(by)}
+    RL.record(pay, x["amount"], now, by)
     del queue(state)[pid]
     CRM.audit(state, by, "refund_decided", pid=pid, price=x["amount"], took=plan["take"], was=exp or "", now=plan["after"] or "")
     return True, f"✅ اتسجل رجوع {x['amount']} ج من #{pid}. " + (f"اتشال {plan['take']} يوم، والمدة بقت لحد {plan['after']} (كانت {exp})." if days else "المدة زي ما هي.")

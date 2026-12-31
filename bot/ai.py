@@ -145,14 +145,30 @@ def _numbers(text: str) -> list[str]:
     return [n.replace(",", "") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", text)]
 
 
+def _numeric_text(text: str) -> str:
+    return text.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬٪−", "0123456789.,%-"))
+
+
+def _financial_tokens(text: str) -> set[tuple[str, str]]:
+    pattern = r"([+-]?[0-9][0-9,]*(?:\.[0-9]+)?)\s*(%|في المية|في المائة|جنيه(?:ات)?|ج\.م|ج|دولار(?:ات)?|نقط(?:ة|تين)?)(?!\w)"
+    units = {"في المية": "%", "في المائة": "%", "جنيهات": "جنيه", "ج.م": "جنيه", "ج": "جنيه",
+             "دولارات": "دولار", "نقطة": "نقط", "نقطتين": "نقط"}
+    return {(num.replace(",", "").lstrip("+"), units.get(unit, unit))
+            for num, unit in re.findall(pattern, _numeric_text(text))}
+
+
 def numbers_ok(reply: str, data: str, question: str = "") -> bool:
-    """Every number in the reply must be in the confirmed data or the question itself
-    (small counts like «3 حاجات» are fine)."""
-    allowed = set(_numbers(data)) | set(_numbers(question))
+    """Reject uncorroborated explicit monetary/percentage claims. This is a guard,
+    not semantic fact checking: the model can still misattribute a real number."""
+    if not _financial_tokens(reply) <= _financial_tokens(data):
+        return False
+    normalized = _numeric_text(reply)
+    allowed = set(_numbers(data))
     for n in _numbers(reply):
         if n in allowed:
             continue
-        if "." not in n and int(n) <= 12 and not re.search(re.escape(n) + r"\s*(%|في المي|جنيه|ج\.م|نقط|دولار)", reply):
+        # Only a small count explicitly used as a count, not a price/return.
+        if "." not in n and int(n) <= 12 and re.search(r"(?<![0-9])" + re.escape(n) + r"\s+(?:خطوات|حاجات|نقاط|أسباب|أمثلة|طرق)(?!\w)", normalized):
             continue
         return False
     return True

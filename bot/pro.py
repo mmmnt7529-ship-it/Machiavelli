@@ -323,27 +323,37 @@ async def decide(bot: Bot, state: dict, pid: str, ok: bool, send, by: int = 0) -
 
 async def remind_expiring(bot: Bot, state: dict, send) -> None:
     """Paid members: one heads-up 3 days before the end (the referral VIPs get mika's own message)."""
+    from . import care as CARE, crm as CRM
     p = S(state)
     soon = (datetime.now(M.TZ) + timedelta(days=3)).strftime("%Y-%m-%d")
     paying = payers(state)
     for k, exp in M.R(state)["vip"].items():
+        if int(k) in state.get("stopped", []) or int(k) in CARE.asleep(state):
+            continue
         if k in paying and M.today() <= exp <= soon and p["warned"].get(k) != exp:
             p["warned"][k] = exp
-            await send(bot, int(k), f"⏳ اشتراك <b>ميكا برو</b> بيخلص يوم <b>{exp}</b>.\n"
-                                    "لو حابب تكمل، جدد من الزرار. الأيام الجديدة بتتزاد على اللي فاضل.",
-                       markup=InlineKeyboardMarkup([[InlineKeyboardButton("👑 جدد اشتراكك", callback_data="pro")]]))
+            text = f"⏳ اشتراك <b>ميكا برو</b> بيخلص يوم <b>{exp}</b>."
+            if CRM.promos_on(state) and CRM.agreed(state, k, "pro") and not CRM.no_promos(state, k):
+                await send(bot, int(k), text + "\nلو حابب تكمل، جدد من الزرار.",
+                           markup=InlineKeyboardMarkup([[InlineKeyboardButton("👑 جدد اشتراكك", callback_data="pro")]]))
+            else:
+                await send(bot, int(k), text)
 
 
 def stats_text(state: dict) -> str:
     p = S(state)
     pays = p["pay"].values()
-    ok = [x for x in pays if x["status"] == "approved"]
+    from . import refund_ledger as RL
+    ok = [x for x in pays if x["status"] in ("approved", "refunded")]
     active = [k for k in payers(state) if until(state, int(k))]
     month = datetime.now(M.TZ).strftime("%Y-%m")
+    refunds = [e for x in ok for e in RL.events(x)]
+    total = sum(x["price"] for x in ok) - sum(e["amount"] for e in refunds)
+    monthly = sum(x["price"] for x in ok if (x.get("done") or x["at"]).startswith(month)) - sum(e["amount"] for e in refunds if e["at"].startswith(month))
     return ("👑 <b>ميكا برو — الأرقام</b>\n\n"
             f"✅ مشتركين دافعين شغالين: <b>{len(active)}</b>\n"
-            f"💰 إجمالي المتأكد منه: <b>{sum(x['price'] for x in ok):,} ج</b> "
-            f"(الشهر ده {sum(x['price'] for x in ok if x['at'].startswith(month)):,} ج)\n"
+            f"💰 صافي المقبوض بعد المرتجعات المسجلة: <b>{total:,} ج</b> "
+            f"(الشهر ده {monthly:,} ج)\n"
             f"⏳ تحويلات مستنية مراجعة: <b>{sum(1 for x in pays if x['status'] == 'waiting')}</b>\n"
             f"❌ اترفضت: {sum(1 for x in pays if x['status'] == 'rejected')}\n"
             f"📱 رقم الدفع الظاهر: <code>{escape(numbers(state)) or "مش متسجل"}</code> (غيّره بـ /pronumber)")

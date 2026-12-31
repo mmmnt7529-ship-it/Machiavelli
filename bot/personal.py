@@ -1,6 +1,7 @@
 """Per-user features: price alerts and a personal portfolio (kept in the encrypted state)."""
 import logging
 import re
+from math import isfinite
 from html import escape
 
 import yfinance as yf
@@ -64,15 +65,22 @@ def _yahoo_prices(symbols: list[str]) -> dict[str, float]:
 
 def _num(x: str) -> float | None:
     try:
-        return float(x.replace(",", "").replace("٫", "."))
-    except ValueError:
+        n = float(x.replace(",", "").replace("٫", ".").replace("٬", ""))
+        return n if isfinite(n) else None
+    except (ValueError, OverflowError):
         return None
+
+
+def positive(x) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and isfinite(x) and x > 0
 
 
 # ---------- alerts ----------
 
 def add_alert(state: dict, uid: int, sym: str, target: float) -> str:
     from . import pro
+    if not positive(target):
+        return "⚠️ سعر التنبيه لازم يكون رقم موجب."
     mine = [a for a in state["alerts"] if a["uid"] == uid]
     if any(a["sym"] == sym and abs(a["price"] - target) < 1e-9 for a in mine):
         return f"🔔 التنبيه ده موجود عندك بالفعل: {escape(sym)} عند {px(target)}\n\nشوف تنبيهاتك: /alerts"
@@ -80,7 +88,7 @@ def add_alert(state: dict, uid: int, sym: str, target: float) -> str:
     if len(mine) >= cap:
         return f"⚠️ عندك {cap} تنبيهات بالفعل. امسح واحد من /alerts الأول." + pro.upsell(state, uid, "alerts")
     now = prices([sym]).get(sym)
-    if now is None:
+    if not positive(now):
         return f"⚠️ مش لاقي سعر للسهم {escape(sym)}. اتأكد من الكود."
     direction = "up" if target > now else "down"
     state["alerts"].append({"uid": uid, "sym": sym, "price": target, "dir": direction})
@@ -141,13 +149,18 @@ def due_alerts(state: dict) -> list[tuple[int, str]]:
 
 def buy(state: dict, uid: int, sym: str, qty: float, price: float) -> str:
     from . import pro
+    if not positive(qty) or not positive(price):
+        return "⚠️ الكمية والسعر لازم يكونوا أرقام موجبة ومنتهية."
     pf = state["pf"].setdefault(str(uid), {})
     cap = pro.limit(state, uid, "positions")
     if sym not in pf and len(pf) >= cap:
         return f"⚠️ محفظتك فيها {cap} سهم بالفعل." + pro.upsell(state, uid, "positions")
     q0, p0 = pf.get(sym, [0, 0])
     q = q0 + qty
-    pf[sym] = [q, (q0 * p0 + qty * price) / q]
+    avg = (q0 * p0 + qty * price) / q
+    if not positive(q) or not positive(avg) or not positive(q * avg):
+        return "⚠️ الكمية أو إجمالي التكلفة أكبر من النطاق المدعوم."
+    pf[sym] = [q, avg]
     return (f"✅ اتضاف لمحفظتك: {qty:,.0f} سهم {escape(display(sym))} ({sym}) بسعر {px(price)}\n"
             f"متوسط سعرك دلوقتي: {pf[sym][1]:,.2f} · الكمية: {q:,.0f}\n\nشوف محفظتك: /portfolio")
 
@@ -156,7 +169,9 @@ def sell(state: dict, uid: int, sym: str, qty: float | None) -> str:
     pf = state["pf"].get(str(uid), {})
     if sym not in pf:
         return f"⚠️ {sym} مش في محفظتك."
-    if qty is None or qty >= pf[sym][0]:
+    if qty is not None and (not positive(qty) or qty > pf[sym][0]):
+        return "⚠️ كمية البيع لازم تكون أكبر من صفر ومش أكتر من اللي في محفظتك."
+    if qty is None or qty == pf[sym][0]:
         del pf[sym]
         return f"🗑 اتشال {sym} من محفظتك."
     pf[sym][0] -= qty
@@ -169,15 +184,17 @@ def portfolio_text(state: dict, uid: int) -> str | None:
         return None
     now = prices(list(pf))
     lines = ["💼 <b>محفظتك:</b>", ""]
-    cost_t = value_t = 0.0
+    cost_t = value_t = covered_cost = 0.0
+    missing = []
     for sym, (q, avg) in sorted(pf.items()):
         p = now.get(sym)
         cost = q * avg
         cost_t += cost
-        if p is None:
-            lines.append(f"⚪ {sym}: {q:,.0f} × {avg:,.2f} (مفيش سعر دلوقتي)")
-            value_t += cost
+        if not positive(p):
+            lines.append(f"⚪ {sym}: {q:,.0f} × {avg:,.2f} (السعر مش متاح؛ خارج التقييم)")
+            missing.append(sym)
             continue
+        covered_cost += cost
         val = q * p
         value_t += val
         pl = val - cost
@@ -185,12 +202,19 @@ def portfolio_text(state: dict, uid: int) -> str | None:
         icon = "🟢" if pl > 0 else "🔴" if pl < 0 else "⚪"
         lines.append(f"{icon} <b>{sym}</b> {q:,.0f} سهم · شراء {px(avg)} ← {px(p)}\n"
                      f"      ربح/خسارة: {pl:+,.0f} ج ({pct:+.1f}%)")
-    tot = value_t - cost_t
-    pct = tot / cost_t * 100 if cost_t else 0
+    tot = value_t - covered_cost
+    pct = tot / covered_cost * 100 if covered_cost else 0
     icon = "🟢" if tot > 0 else "🔴" if tot < 0 else "⚪"
-    lines += ["", f"💰 القيمة: <b>{value_t:,.0f}</b> ج · التكلفة: {cost_t:,.0f} ج",
-              f"{icon} <b>الإجمالي: {tot:+,.0f} ج ({pct:+.1f}%)</b>",
-              "", "<i>ضيف: اشتريت 100 COMI ب 85 · شيل: بعت COMI</i>"]
+    if missing:
+        lines += ["", f"⚠️ تقييم جزئي: {len(pf)-len(missing)}/{len(pf)} أسهم. التكلفة الكلية {cost_t:,.0f} ج."]
+        if covered_cost:
+            lines += [f"قيمة الجزء المتاح بس: {value_t:,.0f} ج · تكلفته {covered_cost:,.0f} ج",
+                      f"{icon} نتيجة الجزء المتاح: {tot:+,.0f} ج ({pct:+.1f}%)"]
+        lines.append("مفيش قيمة أو ربح/خسارة إجمالية مؤكدة لحد ما الأسعار الناقصة تتوفر.")
+    else:
+        lines += ["", f"💰 القيمة: <b>{value_t:,.0f}</b> ج · التكلفة: {cost_t:,.0f} ج",
+                  f"{icon} <b>الإجمالي: {tot:+,.0f} ج ({pct:+.1f}%)</b>"]
+    lines += ["", "<i>الأسعار آخر بيانات متاحة، ممكن تكون متأخرة. ضيف: اشتريت 100 COMI ب 85 · شيل: بعت COMI</i>"]
     return "\n".join(lines)
 
 
@@ -204,35 +228,39 @@ def _clean(text: str) -> str:
     return re.sub(r"^/\w+(@\w+)?\s*", "", text.strip())
 
 
-def _nums(text: str) -> list[float]:
-    return [n for n in (_num(x) for x in re.findall(r"\d[\d.,٫]*", text)) if n]
+def _nums(text: str) -> list[float | None]:
+    # Preserve zero/negative entries so a mistyped quantity cannot turn into
+    # the no-quantity command (which deliberately removes the whole position).
+    return [_num(x.replace("−", "-")) for x in re.findall(r"[-−+]?\d[\d.,٫٬]*", text)]
 
 
 def parse_alert(text: str) -> tuple[str, float] | None:
     """'نبهني COMI 90' / 'نبهني لو جلاكسو وصل 90' / '/alert COMI 90'."""
     from .symbols import resolve
     text = _clean(text)
-    sym, _ = resolve(re.sub(r"\d[\d.,٫]*", " ", text))
+    sym, exact = resolve(re.sub(r"[-−+]?\d[\d.,٫٬]*", " ", text))
     nums = _nums(text)
-    return (sym, nums[-1]) if sym and nums else None
+    return (sym, nums[0]) if sym and exact and len(nums) == 1 and positive(nums[0]) else None
 
 
 def parse_buy(text: str) -> tuple[str, float, float] | None:
     """'اشتريت 100 COMI ب 85' / 'اشتريت 100 سهم طلعت مصطفى بسعر 55' / '/buy COMI 100 85'."""
     from .symbols import resolve
     text = _clean(text)
-    sym, _ = resolve(re.sub(r"\d[\d.,٫]*", " ", text))
+    sym, exact = resolve(re.sub(r"[-−+]?\d[\d.,٫٬]*", " ", text))
     nums = _nums(text)
-    return (sym, nums[0], nums[1]) if sym and len(nums) >= 2 else None
+    return (sym, nums[0], nums[1]) if sym and exact and len(nums) == 2 and all(positive(n) for n in nums) else None
 
 
 def parse_sell(text: str) -> tuple[str, float | None] | None:
     """'بعت COMI' / 'بعت 20 سهم جهينة'."""
     from .symbols import resolve
     text = _clean(text)
-    sym, _ = resolve(re.sub(r"\d[\d.,٫]*", " ", text))
+    sym, exact = resolve(re.sub(r"[-−+]?\d[\d.,٫٬]*", " ", text))
     nums = _nums(text)
-    return (sym, nums[0] if nums else None) if sym else None
+    if not sym or not exact or len(nums) > 1 or (nums and not positive(nums[0])):
+        return None
+    return sym, nums[0] if nums else None
 
 
 # ---------- daily changes for many symbols ----------
