@@ -42,7 +42,7 @@ def scalp_tick() -> None:
     with SLOCK:
         if SCALP["s"] is None:
             SCALP["s"] = GS.Scalper(GS.path())
-            SCALP["t"] = GT.Trend(GT.path())
+            SCALP["t"] = GT.Trend(GT.path(), graded=True)
         s = SCALP["s"]
         s.step(SCALP["reg"])
         if s.x and s.x.get("_ts", 0) > time.time() - 2:
@@ -168,7 +168,25 @@ def gold_view() -> dict:
     from . import goldextra as X
     out["clock"] = {**X.session(), "profile": SCALP.get("hours")}
     out["cal"] = cal()
+    out["ana"] = gold_ana()
     return out
+
+
+GANA: dict = {"a": None, "t": 0.0}
+
+
+def gold_ana() -> dict | None:
+    """🔍 4-timeframe read + 📍 pivot levels + what moves gold (bot/goldana.py), refreshed every 60 s."""
+    if time.time() - GANA["t"] > 60:
+        GANA["t"] = time.time()
+        try:
+            from . import goldana
+            a = goldana.read()
+            if a:
+                GANA["a"] = a
+        except Exception:
+            log.exception("gold read failed")
+    return GANA["a"]
 
 
 def btc_view() -> dict:
