@@ -129,7 +129,7 @@ def _run(stop: threading.Event) -> None:
     _load_bt()
     try:
         _b = json.loads((DIR / "bt.json").read_text())
-        bt_at = _b.get("_at", 0) if "fast" in (_b.get("btc") or {}) else 0   # new test added → recompute
+        bt_at = _b.get("_at", 0) if "fast" in (_b.get("btc") or {}) and "aplus" in (_b.get("gold") or {}) else 0   # new test added → recompute
     except Exception:
         bt_at = 0
     last = {"scalp": 0.0, "btc": 0.0, "reg": 0.0, "tick": 0.0, "pub": 0.0}
