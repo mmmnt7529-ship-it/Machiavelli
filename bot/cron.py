@@ -2422,15 +2422,6 @@ def close_on(sym: str, day: str) -> float | None:
     for ts, v in y.items():
         if ts.date() == d0 and isfinite(float(v)) and abs(float(v) - px) <= 0.005 * px:
             return px
-    # Yahoo is often a session or two behind on EGX (31-12 was still missing there on 01-01 → 0/21 closes). Project
-    # rule «Two sources»: Yahoo's LAST bar = TradingView's close of that same earlier date (0.5%, both TV fetches)
-    # ties the two series, and the later session is then taken from TradingView.
-    ts, v = y.index[-1], float(y.iloc[-1])
-    ld = ts.date().isoformat()
-    if (ts.date() < d0 and ld in a and ld in b and isfinite(v) and v > 0
-            and abs(a[ld][0] - v) <= 0.005 * v and abs(b[ld][0] - v) <= 0.005 * v
-            and sorted(k for k in a if ld < k <= day)[:1] == [day]):   # `day` is the very next TV session after Yahoo's last
-        return px
     return None
 
 
