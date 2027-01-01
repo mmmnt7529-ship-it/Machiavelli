@@ -1932,10 +1932,13 @@ async def on_button(bot: Bot, q) -> None:
             photo = await tg_photo(bot, u.id) if data == "ch:img:photo" else None
             await send(bot, chat_id, "⏳ بجهّز صورتك بجودة عالية…")
             img = await asyncio.to_thread(SC.rank_card, name, cd["rank"], cd["total"], cd["pct"], cd["picks"],
-                                          cd["after"], BOT_USERNAME, photo, cd["value"], cd["pick_pcts"], cd["no"], cd["duels"])
+                                          cd["after"], BOT_USERNAME, photo, cd["value"], cd["pick_pcts"], cd["no"], cd["duels"],
+                                          provisional=cd.get("provisional", False), status=cd.get("status", "day1"))
             tips = []
+            if cd.get("provisional"):
+                tips.append("⚠️ مركزك مؤقت؛ فيه محافظ تانية لسه بياناتها تحت التحقق.")
             if cd.get("status") == "wait":
-                tips.append("⏳ ترتيبك مستني إغلاق " + " و".join(cd.get("waiting") or []) + " يتأكد من مصدرين، "
+                tips.append("⏳ ترتيبك مستني تحقق أسعار الدخول والإغلاق لـ " + (" و".join(cd.get("waiting") or []) or "أسهم محفظتك") + "، "
                             "وبعدها دوس الزرار تاني تطلعلك الصورة بمركزك ونسبتك.")
             elif not cd["rank"]:
                 tips.append("🆕 لسه مفيش ترتيب: سعر دخولك إغلاق " + cd["after"] + "، وبعد الإغلاق اللي بعده دوس الزرار تاني "
@@ -1944,7 +1947,7 @@ async def on_button(bot: Bot, q) -> None:
                 tips.append("📸 النسخة دي من غير صورة بروفايل. لو حابب تستخدم صورتك باختيارك، دوس زرار الصورة الشخصية. مش محتاج تغيّر إعدادات الخصوصية.")
             if not cd["custom"]:
                 tips.append("✍️ عاوز اسمك الثنائي بدل اسم تليجرام؟ ابعت: <code>اسمي أحمد محمود</code>")
-            cap = ("🖼 صورتك بترتيبك الحقيقي في تحدي ميكا. ابعتها واتساب أو حطها ستوري، واللينك اللي عليها بيودّي على البوت."
+            cap = ("🖼 بطاقة محفظتك في تحدي ميكا. ابعتها واتساب أو حطها ستوري، واللينك اللي عليها بيودّي على البوت."
                    + ("\n\n" + "\n".join(tips) if tips else "") + "\n\nلعبة بفلوس افتراضية، مش توصية.")
             try:
                 await bot.send_photo(chat_id, img, caption=cap, parse_mode=ParseMode.HTML,
@@ -1981,9 +1984,21 @@ async def on_button(bot: Bot, q) -> None:
         await duel_button(bot, STATE, q.from_user, chat_id, data[3:])
     elif data == "ch:me":
         await challenge_cmd(bot, STATE, q.from_user, chat_id, "")
-    elif data == "ch:board":
+    elif data == "ch:board" or data.startswith("ch:board:"):
         from . import challenge as CH
-        await send(bot, chat_id, CH.board_text(STATE, 20) or "الترتيب لسه مش متاح. لازم أسعار نفس الجلسة تتأكد لكل الأسهم، وبعدها تظهر النتيجة.")
+        raw = data.removeprefix("ch:board:") if data != "ch:board" else "0"
+        if not raw.isdigit() or len(raw) > 6:
+            return
+        count, size = len(CH.board(STATE)), 10
+        page = min(int(raw), max(0, (count - 1) // size))
+        nav = []
+        if page:
+            nav.append(InlineKeyboardButton("⬅️ السابق", callback_data=f"ch:board:{page - 1}"))
+        if (page + 1) * size < count:
+            nav.append(InlineKeyboardButton("التالي ➡️", callback_data=f"ch:board:{page + 1}"))
+        rows = ([nav] if nav else []) + [[InlineKeyboardButton("🏆 التحدي", callback_data="ch:me")]]
+        await send(bot, chat_id, CH.board_text(STATE, size, offset=page * size) or "لسه مفيش لاعبين في التحدي.",
+                   markup=InlineKeyboardMarkup(rows))
     elif data == "mg:chk":
         MG.CACHE.pop(q.from_user.id, None)
         if not MG.active(STATE) or await MG.is_member(bot, STATE, q.from_user.id):
@@ -2389,15 +2404,21 @@ def close_on(sym: str, day: str) -> float | None:
     def bars(q):
         if not q:
             return {}
-        d = {q["day"]: (q["close"], q["volume"])}
-        if "bar1" in q:
-            d[q["bar1"]["day"]] = (q["bar1"]["Close"], q["bar1"]["Volume"])
-            if q.get("day2") and q.get("close2"):
-                d[q["day2"]] = (q["close2"], 1)  # historical volume unavailable; corroboration required below
+        d = {}
+        if q.get("day") and q.get("close") is not None and q.get("volume") is not None:
+            d[q["day"]] = (q["close"], q["volume"])
+        b1 = q.get("bar1") or {}
+        if b1.get("day") and b1.get("Close") is not None and b1.get("Volume") is not None:
+            d[b1["day"]] = (b1["Close"], b1["Volume"])
+        if q.get("day2") and q.get("close2"):
+            d[q["day2"]] = (q["close2"], 1)  # historical volume unavailable; corroboration required below
         return d
-    a = bars(tv_quote(sym))
-    time.sleep(0.3)
-    b = bars(tv_quote(sym))
+    try:
+        a = bars(tv_quote(sym))
+        time.sleep(0.3)
+        b = bars(tv_quote(sym))
+    except Exception:
+        return None  # a broken quote must not block other holdings
     if day not in a or day not in b:
         # A three-bar quote cannot recover older missed sessions; request
         # dated history and require two matching observations plus Yahoo.
@@ -2406,12 +2427,19 @@ def close_on(sym: str, day: str) -> float | None:
             a = tv_historical_closes(sym)
             time.sleep(0.3)
             b = tv_historical_closes(sym)
-        except ImportError:
+        except Exception:
             return None
-    if (day not in a or day not in b or not all(isfinite(v) and v > 0 for v in (a[day][0], b[day][0]))
-            or abs(a[day][0] - b[day][0]) > 0.001 * a[day][0] or a[day][1] <= 0 or b[day][1] <= 0):
+    try:
+        if day not in a or day not in b:
+            return None
+        pa, va = a[day]
+        pb, vb = b[day]
+        if (not all(isinstance(v, (float, int)) and not isinstance(v, bool) and isfinite(v) and v > 0
+                    for v in (pa, pb, va, vb)) or abs(pa - pb) > 0.001 * pa):
+            return None
+    except (TypeError, ValueError, KeyError):
         return None
-    px = a[day][0]
+    px = pa
     try:
         y = yf.Ticker(f"{sym.upper()}.CA").history(period="1mo", auto_adjust=False)["Close"].dropna()
     except Exception:
@@ -4551,7 +4579,8 @@ def challenge_kb(uid: int | None = None, private: bool = True) -> InlineKeyboard
         rows.append([InlineKeyboardButton(me, callback_data="ch:me")])
     else:
         rows.append([InlineKeyboardButton("🏆 ادخل التحدي · 100 ألف افتراضي و5 أسهم", callback_data="ch:join")])
-    rows.append([InlineKeyboardButton(f"📊 الترتيب الكامل · {len(CH_players(STATE))} لاعب", callback_data="ch:board")])
+    st = CH.board_status(STATE)
+    rows.append([InlineKeyboardButton(f"📊 الترتيب · {st['ranked']} محسوبة من {len(CH_players(STATE))}", callback_data="ch:board")])
     w, l, dr = DU.record(STATE, str(uid)) if uid else (0, 0, 0)
     rows.append([InlineKeyboardButton("⚔️ مبارزة يوم ضد يوم · سهم قصاد سهم" + (f" · {w}-{l}" if w or l else ""),
                                       callback_data="dl:rules")])
@@ -4620,17 +4649,34 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
     global CH_BUSY
     from . import challenge as CH
     c = CH.S(state)
-    if CH_BUSY or not c["players"] or today > CH.END_DAY or c.get("final"):
+    if CH_BUSY or not c["players"] or c.get("final"):
         return
+    def checked_close(sym, day):
+        try:
+            px = close_on(sym, day)
+            return px if CH.valid_price(px) else None
+        except Exception:
+            log.warning("challenge close fetch failed: %s %s", sym, day, exc_info=True)
+            return None
     # Catch-up (owner 2026-12-31 «احسب إغلاق النهارده كمان»): the last wrapped session was never scored (the contest
     # used to wait for a complete set forever) → score that session now, with whatever closes are confirmed.
     lw = state.get("last_wrap") or ""
-    catch = lw != today and "" < lw <= CH.END_DAY and (c.get("scored") or "") < lw and today > lw
+    # A partial session must also be recovered the next morning/weekend.
+    catch = lw != today and "" < lw <= CH.END_DAY and today > lw and (
+        (c.get("scored") or "") < lw or (c.get("scored") == lw and not CH.score_ready(state, lw)))
+    if today > CH.END_DAY:
+        if lw < CH.END_DAY:
+            return
+        # The closing day may have been incomplete. Retry its dated prices,
+        # never the next trading day; do not finalize with missing players.
+        today, catch = CH.END_DAY, True
     if catch:
-        today = lw
-    if state.get("last_wrap") != today:
+        if today != CH.END_DAY:
+            today = lw
+        weekday = datetime.strptime(today, "%Y-%m-%d").weekday()
+    if state.get("last_wrap") != today and not (today == CH.END_DAY and lw >= today):
         target = c.get("scored")
-        if target and target < today and CH.score_ready(state, target):
+        if target and target < today:
             late = CH.late_entries(state, target, inclusive=True)
             if late and time.time() - c.get("history_try", 0) >= 900:
                 c["history_try"] = int(time.time())
@@ -4642,7 +4688,7 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
                             back = {}
                             for day, picks in sorted(late.items()):
                                 for sym in sorted(picks):
-                                    px = close_on(sym, day)
+                                    px = checked_close(sym, day)
                                     if px:
                                         back.setdefault(day, {})[sym] = px
                             return back
@@ -4657,12 +4703,13 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
                         CH_BUSY = False
                 background(repair_history())
         return
-    if c.get("scored") == today and CH.score_ready(state, today) and not CH.late_entries(state, today, inclusive=True):
+    if (today != CH.END_DAY and c.get("scored") == today and CH.score_ready(state, today)
+            and not CH.late_entries(state, today, inclusive=True)):
         return
     topup = c.get("scored") == today and (c.get("missing") or {}).get("day") == today and bool(c["missing"].get("syms"))
-    if topup:   # partial score already posted: quietly retry only the missing stocks, every 15 min until 20:00
+    if topup and today != CH.END_DAY:   # quietly retry missing stocks, including the next morning
         tries = c.get("topup_try") or ["", 0]
-        if hm > "20:00" or (tries[0] == today and time.time() - tries[1] < 900):
+        if tries[0] == today and time.time() - tries[1] < 900:
             return
         c["topup_try"] = [today, int(time.time())]
         CH_BUSY = True
@@ -4671,9 +4718,16 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
             global CH_BUSY
             try:
                 miss = list(c["missing"]["syms"])
-                got = await asyncio.to_thread(lambda: {s_: v for s_ in miss if (v := close_on(s_, today))})
+                got = await asyncio.to_thread(lambda: {s_: v for s_ in miss if (v := checked_close(s_, today))})
                 if got and c.get("scored") == today:
-                    held = CH.apply_closes(state, today, got, {}, partial=True)
+                    jumps = {s: c["prices"][s][0] for s, px in got.items()
+                             if c["prices"].get(s) and CH.valid_price(c["prices"][s][1])
+                             and abs(px / c["prices"][s][1] - 1) > CH.JUMP}
+                    adj = await asyncio.to_thread(lambda: {s: checked_close(s, d) for s, d in jumps.items()})
+                    if c.get("scored") != today:
+                        return
+                    held = CH.apply_closes(state, today, got, adj, partial=True)
+                    CH.repair_verified_history(state)
                     CH.sync_last(state)
                     log.info("challenge top-up %s: +%s, still waiting %s (held %s)", today, sorted(got),
                              c.get("missing", {}).get("syms"), held)
@@ -4707,11 +4761,11 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
             def fetch():
                 out, back = {}, {}
                 for sym in syms:
-                    r = None if fix_only else close_on(sym, today)
+                    r = None if fix_only else checked_close(sym, today)
                     if r:
                         out[sym] = r
                     for day in sorted({d for d, ps in late.items() if sym in ps}):
-                        v = close_on(sym, day)
+                        v = checked_close(sym, day)
                         if v:
                             back.setdefault(day, {})[sym] = v
                     time.sleep(0.3)
@@ -4723,7 +4777,7 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
                 partial = complete is None
                 if partial:
                     staged = dict(c.get("pending_closes", {}).get("prices", {}))
-                    if (hm < "17:30" and not catch) or not staged:   # keep trying for the full set first (closes until ~17:30)
+                    if today == CH.END_DAY or (hm < "17:30" and not catch) or not staged:
                         log.warning("challenge: waiting for complete dated closes (%s), %d/%d so far", today, len(staged), len(syms))
                         return
                     closes = staged
@@ -4734,13 +4788,16 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
             adj = {}
             if jumps:
                 # A second fetch of one provider is not an independent confirmation.
-                adj = await asyncio.to_thread(lambda: {s_: close_on(s_, d_) for s_, d_ in jumps.items()})
+                adj = await asyncio.to_thread(lambda: {s_: checked_close(s_, d_) for s_, d_ in jumps.items()})
                 log.info("challenge: possible corporate action on %s; same-date corroboration %s", today, adj)
             if fix_only:  # already scored: only recover entries, no duplicate messages
                 fixed = CH.backfill(state, back)
                 CH.repair_verified_history(state)
                 log.info("challenge entry recovery: %d portfolios", len(fixed))
-                return
+                if today != CH.END_DAY:
+                    return
+                closes = {s: c["prices"][s][1] for s in CH.needed_syms(state, today)}
+                partial = False
             if today == CH.END_DAY and any(
                     day < today and not all(CH.valid_price(back.get(day, {}).get(sym)) for sym in picks)
                     for day, picks in late.items()):
@@ -4766,6 +4823,9 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
             fixed = CH.backfill(state, back)
             CH.repair_verified_history(state)
             CH.sync_last(state)
+            if today == CH.END_DAY and not CH.final_ready(state, today):
+                log.warning("challenge final withheld: incomplete portfolios or stale same-session closes")
+                return
             log.info("challenge scored for %s: %d/%d closes, %d players, %d recovered entries", today, len(closes), len(syms), len(c["players"]), len(fixed))
             for a in ADMIN_IDS | set(state["admins"]):
                 await send(bot, a, CH.admin_text(state, len(syms), len(closes)))
