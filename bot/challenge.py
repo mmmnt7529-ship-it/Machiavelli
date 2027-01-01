@@ -186,14 +186,16 @@ def current_player(state: dict, p: dict) -> bool:
 
 
 def sync_last(state: dict) -> int:
-    """Repair stale per-player copies only from a complete, dated closing snapshot."""
+    """Repair each portfolio independently from its five same-session closes."""
     c = S(state)
     scored = c.get("scored")
-    if not scored or not score_ready(state, scored):
+    if not scored:
         return 0
     n = 0
     for p in c["players"].values():
-        if correct_entry(p) and p["base_day"] <= scored:
+        if correct_entry(p) and p["base_day"] <= scored and all(
+                c["prices"].get(s, [None, None])[0] == scored
+                and valid_price(c["prices"][s][1]) for s in p["picks"]):
             last = {s: c["prices"][s][1] for s in p["picks"]}
             if p.get("last") != last:
                 p["last"] = last
@@ -246,12 +248,33 @@ def score_ready(state: dict, day: str) -> bool:
                for s in needed_syms(state, day))
 
 
+def final_ready(state: dict, day: str) -> bool:
+    """A provisional leaderboard must never become a prize decision."""
+    c = S(state)
+    return bool(day == END_DAY and c.get("scored") == day and c["players"]
+                and score_ready(state, day)
+                and all(current_player(state, p) and p["base_day"] < day
+                        for p in c["players"].values()))
+
+
+def board_status(state: dict) -> dict:
+    """Separate a normal first-close wait from genuinely incomplete scoring."""
+    c = S(state)
+    day = c.get("scored")
+    n_ranked = len(board(state))
+    first = sum(1 for p in c["players"].values() if day_one(state, p))
+    future = sum(1 for p in c["players"].values() if not day or p.get("base_day", "") > day)
+    return dict(ranked=n_ranked, first=first, future=future,
+                pending=len(c["players"]) - n_ranked - first - future)
+
+
 def stage_closes(state: dict, day: str, closes: dict[str, float]) -> dict[str, float] | None:
     c = S(state)
     pending = c.setdefault("pending_closes", {})
     if pending.get("day") != day:
         pending.clear()
-        pending.update(day=day, prices={})
+        pending.update(day=day, prices={s: row[1] for s, row in c["prices"].items()
+                                        if row[0] == day and valid_price(row[1])})
     pending["prices"].update({s: px for s, px in closes.items() if valid_price(px)})
     required = needed_syms(state, day)
     if not required or not all(s in pending["prices"] for s in required):
@@ -266,6 +289,8 @@ def apply_closes(state: dict, day: str, closes: dict[str, float], adj: dict[str,
     restated close of the stored day (caller must corroborate across sources): entry prices are scaled by adjusted/old, so the day's real
     move counts. Without a corroborated adjustment the score is withheld, not neutralized."""
     c = S(state)
+    if c.get("scored") and day < c["scored"]:
+        raise ValueError("cannot replace a newer scoring session")
     closes = {k: v for k, v in closes.items() if valid_price(v)}
     if not partial and not all(valid_price(closes.get(s)) for s in needed_syms(state, day)):
         raise ValueError("incomplete same-session close set")
@@ -281,7 +306,7 @@ def apply_closes(state: dict, day: str, closes: dict[str, float], adj: dict[str,
                 closes.pop(sym)
     for sym, px in closes.items():
         old = c["prices"].get(sym)
-        ratio = px / old[1] if old and old[1] else 1.0
+        ratio = px / old[1] if old and valid_price(old[1]) else 1.0
         if old and old[0] != day and abs(ratio - 1) > JUMP:
             a = (adj or {}).get(sym)
             f = a / old[1]
@@ -300,6 +325,8 @@ def apply_closes(state: dict, day: str, closes: dict[str, float], adj: dict[str,
         for s in p["picks"]:
             if s in day_px and p["base"]:
                 p["last"][s] = day_px[s]
+    if not closes and c.get("scored") != day:
+        return held  # no confirmed price: never stamp a new scoring date
     c["scored"] = day
     c["entry_fix"] = day
     c.pop("pending_closes", None)
@@ -382,19 +409,29 @@ def _pct(v: float) -> str:
     return f"{'+' if g >= 0 else '−'}{abs(g):.2f}٪"
 
 
-def board_text(state: dict, top: int = 10, title: str = "🏆 ترتيب تحدي ميكا") -> str:
+def board_text(state: dict, top: int = 10, title: str = "🏆 ترتيب تحدي ميكا", offset: int = 0) -> str:
     b = board(state)
     n_all = len(S(state)["players"])
-    if not b:
+    if not n_all:
         return ""
     medals = {1: "🥇", 2: "🥈", 3: "🥉"}
-    L = [f"<b>{title}</b>", f"<i>بعد إغلاق {S(state).get('scored')} · {len(b)} محفظة في الترتيب من {n_all} لاعب</i>", ""]
+    st = board_status(state)
+    day = S(state).get('scored') or 'لسه مفيش إغلاق متأكد'
+    L = [f"<b>{title}</b>", f"<i>آخر حساب: {day} · {len(b)} محفظة في الترتيب من {n_all} لاعب</i>"]
+    if st['pending']:
+        L.append(f"⚠️ ترتيب مؤقت: {st['pending']} محفظة مستنية بيانات إغلاق/دخول متحققة.")
+    if st['first'] or st['future']:
+        L.append(f"أول إغلاق بدون ترتيب: {st['first']} · لسه مستني أول إغلاق: {st['future']}")
+    if b:
+        L.append(f"عرض {offset + 1}–{min(offset + top, len(b))} من {len(b)} محفظة محسوبة")
+    L.append("")
     from html import escape
-    for uid, p, v in b[:top]:
+    for uid, p, v in b[offset:offset + top]:
         i = rank_of(b, uid)
         L.append(f"{medals.get(i, f'{i}.')} {escape(p['name'])}: {v:,.0f} ج ({_pct(v)}) · {' '.join(p['picks'])}")
     from . import duel as DU
-    L += DU.board_lines(state)
+    if not offset:
+        L += DU.board_lines(state)
     L += ["", "عاوز تدخل؟ ابعت للبوت في الخاص: <code>تحدي</code> وبعدها 5 أسهم.",
           "⚔️ وعاوز تنافس حد وش لوش ليوم واحد؟ ابعت <code>مبارزة</code>.", "", FOOT]
     return "\n".join(L)
@@ -430,6 +467,8 @@ def me_text(state: dict, uid: int) -> str:
     L = ["🏆 <b>محفظتك في تحدي ميكا</b>",
          (f"ترتيبك: <b>{rank}</b> من {len(b)} · " if rank else "") + f"قيمتها {v:,.0f} ج" + (f" ({_pct(v)})" if rank else ""),
          f"لاعب رقم {player_no(state, uid):03d} · دخلت التحدي: {p['joined']} · سعر دخولك: إغلاق {p['base_day']}", ""]
+    if rank and board_status(state)["pending"]:
+        L.append("⚠️ ترتيب مؤقت لحد ما باقي المحافظ تستكمل بياناتها.")
     for s in p["picks"]:
         b0, l0 = p["base"][s], p["last"].get(s, p["base"][s])
         L.append(f"{s}: دخول {px(b0)} ← آخر إغلاق {px(l0)} ({(l0 / b0 - 1) * 100:+.1f}٪)")
@@ -470,7 +509,8 @@ def share_text(state: dict, uid: int) -> str:
     b = board(state)
     rank = rank_of(b, uid)
     if p and rank:
-        return f"أنا رقم {rank} من {len(b)} في تحدي ميكا للبورصة المصرية بمحفظة {' '.join(p['picks'])}. تقدر تغلبني؟ 👇"
+        label = "مؤقتًا " if board_status(state)["pending"] else ""
+        return f"أنا {label}رقم {rank} من {len(b)} في تحدي ميكا للبورصة المصرية بمحفظة {' '.join(p['picks'])}. تقدر تغلبني؟ 👇"
     return "دخلت تحدي ميكا للبورصة المصرية: 100 ألف افتراضي و5 أسهم. تعالى نشوف مين يكسب 👇"
 
 
@@ -522,14 +562,14 @@ def card_data(state: dict, uid: int) -> dict | None:
          "no": player_no(state, uid), "duels": DU.record(state, str(uid)), "total": len(b)}
     if not rank:
         if p.get("base") and not day_one(state, p):
-            return d | {"rank": None, "pct": None, "after": p["base_day"], "value": None,
+            return d | {"rank": None, "pct": None, "after": S(state).get("scored") or p["base_day"], "value": None,
                         "pick_pcts": {}, "status": "wait", "waiting": waiting_syms(state, p)}
         return d | {"rank": None, "pct": None, "after": p["base_day"], "value": CAPITAL, "pick_pcts": {},
                     "status": "day1" if p.get("base") else "wait"}
     v = value(p)
     pp = {s: (p["last"].get(s, b0) / b0 - 1) * 100 for s, b0 in p["base"].items() if b0}
     return d | {"rank": rank, "pct": (v / CAPITAL - 1) * 100, "after": S(state)["scored"], "value": v, "pick_pcts": pp,
-                "status": "ranked"}
+                "status": "ranked", "provisional": bool(board_status(state)["pending"])}
 
 
 def clean_name(text: str, strict: bool = True) -> str:

@@ -284,7 +284,8 @@ def _chips(im: Image.Image, picks: list[str], pcts: dict | None, y: int, size: i
 
 def rank_card(name: str, rank: int, total: int, pct: float, picks: list[str], after: str, bot_username: str,
               photo: bytes | None = None, value: float | None = None, pick_pcts: dict | None = None,
-              player_no: int | None = None, duels: tuple[int, int, int] | None = None) -> bytes:
+              player_no: int | None = None, duels: tuple[int, int, int] | None = None,
+              provisional: bool = False, status: str = "day1") -> bytes:
     from .fbimage import MONTHS
     im = _blue_bg()
     _, m_, dd = after.split("-")
@@ -306,7 +307,7 @@ def rank_card(name: str, rank: int, total: int, pct: float, picks: list[str], af
         rm = _mask(f"#{rank}", 250, "Black", arabic=False)
         _extruded(im, rm, cx - pw / 2 + 60, cy + ph / 2 - 230, MEDAL.get(rank, CHROME), depth=20)
     else:      # not ranked yet: «جديد»
-        rm = _mask("جديد", 190, "Black")
+        rm = _mask("انتظار" if status == "wait" else "جديد", 155, "Black")
         _extruded(im, rm, cx - pw / 2 + 70, cy + ph / 2 - 200, CHROME, depth=16)
 
     # name + player number (big, white, slightly tilted like the poster's «NAME»)
@@ -314,19 +315,21 @@ def rank_card(name: str, rank: int, total: int, pct: float, picks: list[str], af
     layer = Image.new("RGBA", (nm.width + 200, nm.height + 200), (0, 0, 0, 0))
     _put_rgba(layer, nm, layer.width / 2, 100, (255, 255, 255))
     _paste_rgba(im, layer, W / 2, 1460, angle=3)
-    where = f"المركز {rank} من {total}" if rank else "دخل التحدي"
+    where = (f"المركز {'المؤقت ' if provisional else ''}{rank} من {total}" if rank
+             else "البيانات قيد المراجعة" if status == "wait" else "دخل التحدي")
     sub = f"لاعب رقم {player_no:03d} · {where}" if player_no else where
     _put(im, _mask(sub, 52, "Bold"), W / 2, 1570, ICE)
 
     # stats line: portfolio % + value + duel record
-    parts = [(_mask("محفظتي", 64), (255, 255, 255))]
+    parts = [(_mask("رأس مال افتراضي" if not rank and value else "محفظتي", 64), (255, 255, 255))]
     if pct is not None:
         parts.append((_mask(_pct_txt(pct), 70, arabic=False), GREEN if pct >= 0 else RED))
     if value:
         parts.append((_mask(f"{value:,.0f} ج", 50, "Bold"), ICE))
     _row(im, parts, 1700, 34)
     _chips(im, picks, pick_pcts, 1755)
-    extra = f"بعد إغلاق {when}" if rank else f"سعر الدخول: إغلاق {when} · الترتيب بيبدأ بعده"
+    extra = (f"بعد إغلاق {when}" if rank else f"البيانات لحد {when} قيد التحقق" if status == "wait"
+             else f"سعر الدخول: إغلاق {when} · الترتيب بيبدأ بعده")
     if duels and sum(duels):
         extra += f" · مبارزات: {duels[0]} فوز {duels[1]} خسارة"
     _put(im, _mask(extra, 38, "Bold"), W / 2, 1850, ICE)
