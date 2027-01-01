@@ -286,7 +286,11 @@ def apply_closes(state: dict, day: str, closes: dict[str, float], adj: dict[str,
             a = (adj or {}).get(sym)
             f = a / old[1]
             for p in c["players"].values():
-                if sym in p.get("base", {}) and p.get("base_day", day) < day:
+                b0, bd = p.get("base", {}).get(sym), p.get("base_day", day)
+                known = CP.known_close(sym, bd)
+                # only entries priced in the OLD basis: taken on/before the stored close's day and not already a verified
+                # adjusted price (owner 2027-01-01 «ELEC +98%»: a repaired 29-12 entry was scaled a second time)
+                if b0 and bd <= old[0] and not (known and isclose(b0, known, rel_tol=1e-6)):
                     p["base"][sym] *= f
             c.setdefault("actions", []).append({"sym": sym, "day": day, "old": old, "new": px, "factor": round(f, 6),
                                                 "src": "tv_adjusted"})
@@ -323,7 +327,8 @@ def repair_verified_history(state: dict) -> int:
         return 0
     changed = set()
     for sym, dates in CP.VERIFIED.items():
-        if any(a.get("sym") == sym and a.get("day", "") > CP.EX_DAY for a in c.get("actions", [])):
+        if any(a.get("sym") == sym and a.get("day", "") > CP.EX_DAY and not a.get("undone")
+               for a in c.get("actions", [])):
             continue
         row = c["prices"].get(sym)
         if scored == CP.EX_DAY and row and row[0] == scored:
@@ -342,6 +347,32 @@ def repair_verified_history(state: dict) -> int:
                 changed.add(uid)
     sync_last(state)
     return len(changed)
+
+
+def fix_double_adjust_20270101(state: dict) -> list[str]:
+    """One-off (owner 2027-01-01 «ELEC +98.5٪ دي إيه»): on 31-12 ELEC's jump from the stored RAW 29-12 close (1.56) was
+    treated as a new corporate action, so entries already at the verified adjusted price (0.8866) or taken on the ex-day
+    (1.04) were scaled by 0.568 again. Entries on a verified day go back to the verified price; that action is marked
+    undone. Returns the players fixed (once)."""
+    c = S(state)
+    if c.get("fix_double") or not isinstance(state.get("challenge"), dict):
+        return []
+    bad = [a for a in c.get("actions", []) if a.get("sym") in CP.VERIFIED and a.get("day", "") > CP.EX_DAY
+           and a.get("src") == "tv_adjusted" and not a.get("undone")]
+    if not bad:
+        return []
+    fixed = []
+    for a in bad:
+        sym, dates = a["sym"], CP.VERIFIED[a["sym"]]
+        a["undone"] = "2027-01-01: scaled entries already in the adjusted basis"
+        for uid, p in c["players"].items():
+            b0, bd = p.get("base", {}).get(sym), p.get("base_day")
+            if b0 and bd in dates and not isclose(b0, dates[bd], rel_tol=1e-6):
+                p.setdefault("base_was", {})[sym] = b0
+                p["base"][sym] = dates[bd]
+                fixed.append(uid)
+    c["fix_double"] = {"day": "2027-01-01", "players": len(fixed)}
+    return fixed
 
 
 def late_entries(state: dict, today: str, *, inclusive: bool = False) -> dict[str, set[str]]:

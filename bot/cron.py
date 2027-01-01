@@ -4622,6 +4622,19 @@ async def challenge_job(bot: Bot, state: dict, today: str, hm: str, weekday: int
     c = CH.S(state)
     if CH_BUSY or not c["players"] or today > CH.END_DAY or c.get("final"):
         return
+    if not CH_BUSY and not c.get("fix_double") and c.get("actions"):
+        fixed = CH.fix_double_adjust_20270101(state)
+        if fixed:
+            CH.sync_last(state)
+            log.info("challenge: double corporate-action adjustment undone for %d portfolios", len(fixed))
+            for uid in fixed:
+                await send(bot, int(uid), "🛠 <b>تصحيح في تحدي ميكا</b>\nسهم الكابلات (ELEC) اتحسب عندك غلط في إغلاق 31-12 "
+                           "(إجراء الشركة اتخصم مرتين، فالنسبة طلعت أكبر من الحقيقة بكتير). اتصلح دلوقتي 👇\n\n"
+                           + CH.me_text(state, int(uid)), markup=challenge_kb(int(uid)))
+                await asyncio.sleep(0.06)
+            for a in ADMIN_IDS | set(state["admins"]):
+                await send(bot, a, f"🛠 تحدي ميكا: الكابلات (ELEC) اتعدّلت مرتين في حساب 31-12 (+98٪ غلط). اتصلح لـ {len(fixed)} محفظة "
+                                   "وكل واحد وصله تصحيح.\n\n" + CH.admin_text(state))
     # Catch-up (owner 2026-12-31 «احسب إغلاق النهارده كمان»): the last wrapped session was never scored (the contest
     # used to wait for a complete set forever) → score that session now, with whatever closes are confirmed.
     lw = state.get("last_wrap") or ""

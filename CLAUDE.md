@@ -273,6 +273,11 @@ The owner runs a large Egyptian-stock Telegram group with this bot. Follow these
   Catch-up (owner 2026-12-31 «احسب إغلاق النهارده كمان»): if the last wrapped session (`last_wrap`) was never scored, the
   next pass (also on Fri/Sat, 10:00–21:00) scores THAT session with its confirmed closes (`catch` in `challenge_job`):
   board in the official group + each player's DM; groups only on a real Thursday pass.
+  Double adjustment fix (owner 2027-01-01 «ELEC +98.5٪ دي إيه»): 31-12 compared ELEC with the stored RAW 29-12 close and
+  scaled entries that were already at the verified adjusted price (or taken on the ex-day) a second time. Now a base is
+  scaled only if its day ≤ the stored close's day and it isn't a verified adjusted price (`CP.known_close`);
+  one-off `CH.fix_double_adjust_20270101` (`challenge["fix_double"]`, old value in `base_was`, action marked `undone`)
+  puts verified-day entries back and DMs each fixed player + admins.
 - 💬 Community posts (`bot/community.py`, `cron.community_job`, `state["community"]` done/ix; owner 2026-12-26: «ارجع اكتب في
   الجروب العام… حاجات مختلفة… قاعدة جماهيرية»): not market data. Session days 16:45 discussion question + 20:30 quiz
   (Mon poll, Wed bot tool, Thu humor); Friday 11:30 story, 13:30 quiz, 17:00 question, 19:00 humor, 21:00 bot tool;
