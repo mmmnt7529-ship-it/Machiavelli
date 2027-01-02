@@ -1,0 +1,7 @@
+function frame(c,t){wall(t);act(t);light(t);const v=rig(t);let sx=0,sy=0,ca=0;for(const[h,n]of HITS){sx+=hit(t,h,n*.6,61,7);sy+=hit(t,h,n,47,7);if(t>=h)ca+=n*Math.exp(-(t-h)*9)}cam.position.set(v[0]+.13*Math.sin(t*.9)+sx,v[1]+.09*Math.sin(t*1.25)+sy,v[2]);cam.up.set(Math.sin(v[6]+.006*Math.sin(t*1.1)+sx*.05),Math.cos(v[6]),0);cam.lookAt(v[3]+sx*.6,v[4]+sy*.6,v[5]);post.ca=.014+ca*.3;post.seed=(t*60%97)*.37;for(const[f,n]of FL_)if(t>=f)post.flash+=n*Math.exp(-(t-f)*18);
+ const f=FO.findLast(q=>t>=q[0]);cam.updateMatrixWorld();post.focus=-new THREE.Vector3(v[3],v[4],f[1]).applyMatrix4(cam.matrixWorldInverse).z;post.ap=f[2]*1.15;
+ c.globalAlpha=1;c.drawImage(E.shoot(),0,0);type(c,t)}
+const cA=mk(),cB=mk(),xA=cA.getContext('2d'),xB=cB.getContext('2d'),fast=t=>{const a=rig(t-.008),b=rig(t+.008);return Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2],(a[3]-b[3])*1.2,(a[4]-b[4])*1.2)>.26};
+window.draw=t=>{for(const[h,m,d,dr]of TR){const lead=m==7?.03:.42;if(t>h-d*lead&&t<h+d*(1-lead)){frame(xA,Math.min(t,h-.012));frame(xB,Math.max(t,h+.004));X.globalAlpha=1;X.drawImage(E.trans(cA,cB,(t-h+d*lead)/d,m,dr||1),0,0);return}}
+ if(window.noblur||t>=C.fall+.2&&t<C.los-.06||!fast(t)){frame(X,t);return}const N=3;for(let s=0;s<N;s++){frame(ct,Math.max(0,t+(s/N-.33)/60*.8));X.globalAlpha=1/(s+1);X.drawImage(tmp,0,0)}X.globalAlpha=1};
+window.grab=(t,z)=>{draw(t);return main.toDataURL('image/jpeg',z)};window.info={end:END,C,TR};window.ready=true;

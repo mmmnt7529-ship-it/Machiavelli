@@ -1,0 +1,2 @@
+const rig0=t=>{let v=K[0].slice(1,8);for(const k of K)if(t>=k[0]){const u=k[8]?eo(k[0],k[0]+k[8]*1.15,t)*.55+sm(k[0],k[0]+k[8],t)*.45:1;v=v.map((x,i)=>lerp(x,k[i+1],u))}let q=K[0][0];for(const k of K)if(t>=k[0]&&!k[8])q=k[0];const d=Math.min(2.6,Math.max(0,t-q-.25)),z=1-.03*d;return[v[3]+(v[0]-v[3])*z+.16*d*(Math.round(q*7)%2?1:-1),v[1]+.05*d,v[2]*z,v[3],v[4],v[5],v[6]+.006*d*(Math.round(q*7)%2?-1:1)]};
+const fol=SM,rig=t=>{const v=rig0(t);if(t>=C.c-.06&&t<C.los-.06){const p=fol(t);v[0]+=p.x;v[3]+=p.x;v[1]=Math.max(FL+.7,v[1]+p.y);v[4]+=p.y}return v};
